@@ -1,5 +1,5 @@
-import { X, Check, ChevronLeft, ChevronRight, Info } from 'lucide-react';
-import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { X, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from 'lucide-react';
+import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
 export function useSmoothHorizontalWheel(target: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
@@ -240,27 +240,65 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
 }) {
   const [draft, setDraft] = useState(mixed ? '' : shown(value));
   const [editing, setEditing] = useState(false);
-  const drag = useRef<{ pointer: number; y: number; value: number; next?: number }>(null);
+  const [scrubbing, setScrubbing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  /**
+   * A press on the number or on one of its arrows. Moving it 4px up or down scrubs: the value follows the pointer (a step
+   * per 4px, up to increase) from where it was pressed. An arrow steps at once and, held still, keeps stepping.
+   */
+  const drag = useRef<{ pointer: number; y: number; base: number; next?: number; scrubbing: boolean; repeat?: number }>(null);
   const committed = useRef<number>(undefined);
-  useEffect(() => { committed.current = undefined; if (!editing) setDraft(mixed ? '' : shown(value)); }, [value, editing, mixed]);
-  const endDrag = () => {
-    const next = drag.current?.next; drag.current = null;
-    if (deferred && next !== undefined && next !== value) { committed.current = next; onChange(next); }
+  useEffect(() => { committed.current = undefined; if (!editing && !drag.current?.scrubbing) setDraft(mixed ? '' : shown(value)); }, [value, editing, mixed]);
+  useEffect(() => () => { window.clearTimeout(drag.current?.repeat); if (drag.current?.scrubbing) document.documentElement.classList.remove('number-scrubbing'); }, []);
+  const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number(n.toFixed(10))));
+  const report = (next: number) => { if (drag.current) drag.current.next = next; setDraft(shown(next)); if (!deferred) onChange(next); };
+  const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    // A number typed but not entered yet is where stepping starts.
+    const typed = Number(draft);
+    const base = editing && draft.trim() && Number.isFinite(typed) ? clamp(typed) : value;
+    drag.current = { pointer: e.pointerId, y: e.clientY, base, scrubbing: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    return drag.current;
   };
-  return <Field label={label} icon={icon} hint={hint}><input aria-label={label} type="number" value={draft} min={min} max={max} step={step} disabled={disabled} title={title}
+  const moveDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    const press = drag.current;
+    if (!press || press.pointer !== e.pointerId) return;
+    if (!press.scrubbing) {
+      if (Math.abs(press.y - e.clientY) < 4) return;
+      // Scrubbing: no more repeats, the text is left (so moving doesn't select it) and the cursor shows the drag anywhere.
+      press.scrubbing = true; window.clearTimeout(press.repeat);
+      if (document.activeElement === input.current) input.current?.blur();
+      window.getSelection()?.removeAllRanges();
+      document.documentElement.classList.add('number-scrubbing'); setScrubbing(true);
+    }
+    report(clamp(press.base + Math.trunc((press.y - e.clientY) / 4) * step));
+  };
+  const endDrag = () => {
+    const press = drag.current; drag.current = null;
+    if (!press) return;
+    window.clearTimeout(press.repeat);
+    if (press.scrubbing) { document.documentElement.classList.remove('number-scrubbing'); setScrubbing(false); }
+    if (deferred && press.next !== undefined && press.next !== value) { committed.current = press.next; onChange(press.next); }
+  };
+  const arrow = (direction: 1 | -1) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || disabled) return;
+      e.preventDefault();
+      const press = startDrag(e);
+      const stepOnce = () => report(clamp((press.next ?? press.base) + direction * step));
+      const repeat = () => { stepOnce(); press.repeat = window.setTimeout(repeat, 60); };
+      stepOnce();
+      press.repeat = window.setTimeout(repeat, 400);
+    },
+    onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: endDrag,
+    // Inside the field's label a click would focus the number: the arrows step without taking you into the text.
+    onClick: (e: { preventDefault: () => void }) => e.preventDefault(),
+  });
+  return <Field label={label} icon={icon} hint={hint}><span className="number-input"><input ref={input} aria-label={label} type="number" value={draft} min={min} max={max} step={step} disabled={disabled} title={title}
     placeholder={mixed ? placeholder : undefined}
     onFocus={() => setEditing(true)}
-    onPointerDown={e => {
-      if (e.button !== 0) return;
-      drag.current = { pointer: e.pointerId, y: e.clientY, value };
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }}
-    onPointerMove={e => {
-      const start = drag.current;
-      if (!start || start.pointer !== e.pointerId || Math.abs(start.y - e.clientY) < 4) return;
-      const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number((start.value + Math.trunc((start.y - e.clientY) / 4) * step).toFixed(10))));
-      start.next = next; setDraft(shown(next)); if (!deferred) onChange(next);
-    }}
+    onPointerDown={e => { if (e.button === 0) startDrag(e); }}
+    onPointerMove={moveDrag}
     onPointerUp={endDrag}
     onPointerCancel={endDrag}
     onChange={e => {
@@ -276,5 +314,10 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
       setDraft(mixed && !typed ? '' : shown(next)); setEditing(false);
       if ((next !== value || (mixed && typed)) && next !== committed.current) onChange(next);
     }}
-    onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></Field>;
+    onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    {/* Mouse arrows in place of the browser's: the keyboard's Up and Down arrows step the field. */}
+    {!disabled && <span className={`number-steppers${scrubbing ? ' active' : ''}`} aria-hidden="true">
+      <span className="number-step" title="Increase (hold to repeat, drag to scrub)" {...arrow(1)}><ChevronUp size={10} strokeWidth={2.5} /></span>
+      <span className="number-step" title="Decrease (hold to repeat, drag to scrub)" {...arrow(-1)}><ChevronDown size={10} strokeWidth={2.5} /></span>
+    </span>}</span></Field>;
 }

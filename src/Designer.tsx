@@ -309,6 +309,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const editSession = useRef<{ target: unknown; recorded: boolean } | null>(null);
   const beginEdit = (target: unknown) => { if (editSession.current?.target !== target) editSession.current = { target, recorded: false }; };
   const endEdit = (target: unknown) => { if (editSession.current?.target === target) { editSession.current = null; flushLatest.current(); } };
+  // The number field or slider being pressed: a scrub (on its number or its arrows) leaves the field, so its edits share
+  // an entry while the pointer is down rather than while the field has focus.
+  const pressed = useRef<HTMLInputElement | null>(null);
+  const pressedControl = (target: EventTarget | null) => !(target instanceof Element) ? null
+    : target.closest('.number-input')?.querySelector('input') ?? (target instanceof HTMLInputElement && ['number', 'range'].includes(target.type) ? target : null);
+  const releasePress = (target: EventTarget) => { const control = pressed.current; pressed.current = null; endEdit(control ?? target); };
   const isFormControl = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
   useEffect(() => {
     const element = designer.current; if (!element) return;
@@ -421,7 +427,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
     return send(next, removedDataRow);
   };
   const update = (patch: Partial<Component>, removedDataRow?: number) => {
-    const session = editSession.current?.target === 'nudge' || editSession.current?.target === document.activeElement ? editSession.current : null;
+    const target = editSession.current?.target;
+    const session = target === 'nudge' || target === document.activeElement || (!!target && target === pressed.current) ? editSession.current : null;
     if (!session?.recorded) setHistory(h => [...h.slice(-39), structuredClone(component)]);
     if (session) session.recorded = true;
     setFuture([]);
@@ -1076,8 +1083,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const cancelImageDrag = () => { imageDragging.current = null; setImagePreview(undefined); };
   return <div ref={designer} className="designer-layout"
     onInputCapture={event => { if (isFormControl(event.target)) beginEdit(event.target); }}
-    onPointerDownCapture={event => { if (event.target instanceof HTMLInputElement && ['number', 'range'].includes(event.target.type)) beginEdit(event.target); }}
-    onPointerUp={event => endEdit(event.target)} onPointerCancel={event => endEdit(event.target)} onBlur={event => endEdit(event.target)}>
+    onPointerDownCapture={event => { const control = pressedControl(event.target); if (control) { pressed.current = control; beginEdit(control); } }}
+    onPointerUp={event => releasePress(event.target)} onPointerCancel={event => releasePress(event.target)} onBlur={event => { if (event.target !== pressed.current) endEdit(event.target); }}>
     <aside id="designer-layers-panel" className="layers-panel" style={{ width: panels.sizes.layers, minWidth: 0, flex: `0 0 ${panels.sizes.layers}px` }} hidden={!layersVisible}>
       <div className="panel-heading"><span><Layers size={15} /> Layers</span><span className="subtle">{nodes.length}</span></div>
       <HorizontalScroll contentClassName="face-tabs" label="Component faces"><button className={face === 'front' ? 'active' : ''} onClick={() => { setFace('front'); setSelected([]); }}>Front</button>

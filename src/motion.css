@@ -331,3 +331,13 @@ button[aria-disabled="true"] { opacity: .36; cursor: not-allowed; }
 .collapsible-block > summary .info-tip { margin-left: auto; flex-shrink: 0; }
 .collapsible-body { padding: 2px 9px 10px; }
 .collapsible-body > .field { margin: 0; }
+/* NumberField (ui.tsx): its own arrows in place of the browser's, and the drag cursor everywhere while a value is scrubbed. */
+.number-input { position: relative; display: block; min-width: 0; max-width: 100%; }
+.transform-grid .number-input { flex: 1 1 auto; }
+.number-input input { width: 100%; padding-right: 20px !important; appearance: textfield; -moz-appearance: textfield; }
+.number-input input::-webkit-inner-spin-button, .number-input input::-webkit-outer-spin-button { -webkit-appearance: none; display: none; margin: 0; }
+.number-steppers { position: absolute; top: 3px; right: 3px; bottom: 3px; display: flex; flex-direction: column; width: 14px; opacity: 0; transition: opacity .12s; }
+.number-input:hover .number-steppers, .number-input:focus-within .number-steppers, .number-steppers.active { opacity: 1; }
+.number-step { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; border-radius: 3px; color: currentColor; opacity: .55; cursor: default; touch-action: none; user-select: none; }
+.number-step:hover { opacity: 1; background: rgb(128 140 120 / .16); }
+html.number-scrubbing, html.number-scrubbing * { cursor: ns-resize !important; user-select: none !important; }
