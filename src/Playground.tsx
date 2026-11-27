@@ -85,6 +85,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const sourceItem = (id: string) => source.instances.find(item => item.id === id);
   const ownLock = (id: string) => sourceItem(id)?.locked ?? false;
   const ownOrderLock = (id: string) => sourceItem(id)?.orderLocked ?? false;
+  const ownHidden = (id: string) => sourceItem(id)?.hidden ?? false;
   // Bring forward and Send backward can't move pieces whose order is locked (their own lock or their group's).
   const orderHeld = p.instances.some(item => selected.includes(item.id) && item.orderLocked) && 'Its place in the order is locked. Unlock its order first.';
   const viewport = useRef<HTMLDivElement>(null);
@@ -405,6 +406,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     ? { 'aria-disabled': true as const, title: reason, onClick: () => notify(reason) }
     : { onClick, title };
   const nameOf = (item?: Instance) => p.components.find(c => c.id === item?.componentId)?.name ?? 'This piece';
+  /**
+   * H and Hide: hide table pieces from everyone, or show them again (clearing the seats they were hidden from). Pieces
+   * just hidden from you are selected, so they stay on your table, faded, until you select something else.
+   */
+  const toggleHidden = (ids: string[]) => {
+    const targets = p.instances.filter(item => ids.includes(item.id) && !item.holder);
+    if (!targets.length) { notify('Pieces in a hand can\'t be hidden.'); return; }
+    const hide = !ownHidden(targets[0].id), targetIds = targets.map(item => item.id);
+    void dispatch({ type: 'hide', ids: targetIds, hidden: hide, players: [] }).then(ok => { if (ok && hide && !showHidden) setSelected(targetIds); });
+  };
   const onTable = selectedPieces.some(i => !i.holder) ? undefined : 'Pieces in a hand have no place on the table.';
   const noHandPiece = selectedPieces.find(i => !p.components.find(c => c.id === i.componentId)?.hand);
   const drawReason = !currentPlayer ? 'Take a seat to draw.' : !p.settings.hands ? 'Player hands are off (Table settings).'
@@ -890,7 +901,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         dispatch(count === 1 ? { type: 'draw', id: shortcutPiece.id, playerId: actor } : { type: 'drawMany', id: shortcutPiece.id, playerId: actor, count });
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'p' && shortcutPiece) { e.preventDefault(); void dispatch({ type: 'ping', ids: shortcutIds }); }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l' && shortcutPiece) { e.preventDefault(); dispatch({ type: 'move', ids: shortcutIds, patch: { locked: !ownLock(shortcutPiece.id), lockPlayers: [] } }); }
+      // L switches the lock and Shift+L the order lock, H hides: each for everyone.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l' && shortcutPiece) {
+        e.preventDefault();
+        if (e.shiftKey) dispatch({ type: 'move', ids: shortcutIds, patch: { orderLocked: !ownOrderLock(shortcutPiece.id), orderLockPlayers: [] } });
+        else dispatch({ type: 'move', ids: shortcutIds, patch: { locked: !ownLock(shortcutPiece.id), lockPlayers: [] } });
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'h' && shortcutPiece) { e.preventDefault(); toggleHidden(shortcutIds); }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); dispatch({ type: 'delete', ids: shortcutIds }); setSelected([]); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); clone(shortcutIds); }
       // Ctrl/Cmd+] and [ step pieces forward or backward past the next piece they overlap; with Shift, to the front or back.
@@ -1373,6 +1390,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               <tr><th scope="row">Stack selection</th><td><kbd>G</kbd></td></tr>
               <tr><th scope="row">Draw cards</th><td><kbd>1–0</kbd></td></tr>
               <tr><th scope="row">Lock / unlock</th><td><kbd>L</kbd></td></tr>
+              <tr><th scope="row">Lock / unlock order</th><td><kbd>Shift L</kbd></td></tr>
+              <tr><th scope="row">Hide / unhide</th><td><kbd>H</kbd></td></tr>
               <tr><th scope="row">Ping for everyone</th><td><kbd>P</kbd></td></tr>
               <tr><th scope="row">Fullscreen preview</th><td><kbd>Z</kbd></td></tr>
               <tr><th scope="row">Hide this preview</th><td><kbd>Alt</kbd></td></tr>
@@ -1596,7 +1615,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'backward' }), 'Send backward (Ctrl/Cmd+[; with Shift, to the back)')}><SendToBack size={17} /><span>Send backward<kbd>Ctrl [</kbd></span></button>
             <button title={ownLock(piece.id) ? 'Unlock for everyone' : 'Lock for everyone (choose seats below)'} onClick={() => dispatch({ type: 'move', ids: selected, patch: { locked: !ownLock(piece.id), lockPlayers: [] } })}>{ownLock(piece.id) ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{ownLock(piece.id) ? 'Unlock' : 'Lock'}<kbd>L</kbd></span></button>
             <button title={ownOrderLock(piece.id) ? 'Unlock order: it can be brought forward, sent back and moved in the Pieces panel again' : 'Lock order: keep it in its place in the Pieces panel and the table order (it can still move on the table)'}
-              onClick={() => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } })}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}</span></button>
+              onClick={() => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } })}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}<kbd>Shift L</kbd></span></button>
+            {(() => {
+              const hidden = !!tablePieces[0] && ownHidden(tablePieces[0].id);
+              return <button {...available(onTable && 'Pieces in a hand can\'t be hidden.', () => toggleHidden(selected),
+                hidden ? 'Unhide: show it to everyone again' : 'Hide from everyone (choose seats below); while selected it stays on your table, faded')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}<kbd>H</kbd></span></button>;
+            })()}
             <button className="danger" onClick={() => { dispatch({ type: 'delete', ids: selected }); setSelected([]); }}><Trash2 size={17} /><span>Delete<kbd>Del</kbd></span></button>
           </div>
           {piece.locked && !ownLockCovers && <p className="help-text">Held in place by its locked group. Unlock the group in the Pieces panel to move it.</p>}

@@ -15,7 +15,7 @@ test('order locks keep pieces and groups in their places in the hierarchy, separ
   // A piece: Lock order in the Selection tab. It still moves, but Bring forward refuses and picking it up doesn't raise it.
   await tokens.nth(4).click();
   const id = await page.locator('.table-piece.selected').first().getAttribute('data-piece-id');
-  await page.getByRole('button', { name: 'Lock order', exact: true }).click();
+  await page.getByRole('button', { name: /^Lock order\s*Shift L$/ }).click();
   await expect.poll(async () => (await saved(page)).instances.find((i: { id: string }) => i.id === id).orderLocked).toBe(true);
   await expect(panel.getByRole('button', { name: 'Amber token, order locked', exact: true })).toHaveCount(1);
   const forward = page.getByRole('button', { name: /^Bring forward/ });
@@ -31,7 +31,7 @@ test('order locks keep pieces and groups in their places in the hierarchy, separ
   expect(await order(page)).toEqual(before);
   // Its panel row can't be dragged to another place.
   await expect(panel.getByRole('button', { name: 'Amber token, order locked', exact: true })).not.toHaveAttribute('draggable', 'true');
-  await page.getByRole('button', { name: 'Unlock order', exact: true }).click();
+  await page.getByRole('button', { name: /^Unlock order\s*Shift L$/ }).click();
   await expect(forward).not.toHaveAttribute('aria-disabled', 'true');
 
   // A group: its order lock (next to its lock) holds it and its pieces; Move up, Out of group and Ungroup say why.
