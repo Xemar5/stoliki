@@ -4,8 +4,8 @@ import { bytesToBase64 } from '../src/assets';
 import { makeInstance, type Component } from '../src/domain';
 import { createPortableZip, projectZip, readPortableZip } from '../src/portable';
 import {
-  addSnapshot, assignLegacySnapshots, deleteBlocker, deleteSession, deleteSnapshot, emptyHistory, hasUnsavedChanges, historySchema, isOutdated, latestSnapshot,
-  makeSnapshot, remapHistory, renameItem, restingSnapshot, restoreSnapshot, selectHistory, setStatus, startSession, type History,
+  addSnapshot, assignLegacySnapshots, cloneSession, copyName, deleteBlocker, deleteSession, deleteSnapshot, emptyHistory, findSnapshot, hasUnsavedChanges, historySchema, isOutdated,
+  latestSnapshot, makeSnapshot, overwriteBlocker, overwriteSnapshot, remapHistory, renameItem, restingSnapshot, restoreSnapshot, selectHistory, setStatus, startSession, type History,
 } from '../src/projectHistory';
 import { blankProject, template } from '../src/templates';
 import { starterTable } from './fixtures';
@@ -63,6 +63,49 @@ describe('project histories', () => {
     expect(deleteBlocker(fewer, fewer.sessions[0].snapshots[0].id)).toMatch(/only snapshot/);
     expect(() => deleteSession(history, session.id, { projectId: 'game', session: session.id })).toThrow(/Close the project/);
     expect(deleteSession(history, session.id).sessions).toEqual([]);
+  });
+
+  it('overwrites only snapshots of the session being played, or drafts outside one, and never the base', () => {
+    const { project, first, second, history, session } = finishedProject();
+    const [start, move] = history.sessions[0].snapshots;
+    const table = { ...project, instances: [] };
+    // In a session: its own snapshots only. The new one replaces the old and becomes the session's latest.
+    const replaced = overwriteSnapshot(history, start.id, makeSnapshot(table, 'Start again', 5), session.id);
+    expect(replaced.sessions[0].snapshots.map(snapshot => snapshot.name)).toEqual(['After a move', 'Start again']);
+    expect(findSnapshot(replaced, start.id)).toBeUndefined();
+    expect(latestSnapshot(replaced, session.id)?.project.instances).toEqual([]);
+    expect(replaced.snapshots).toBe(history.snapshots);
+    expect(historySchema.parse(replaced)).toEqual(replaced);
+    expect(overwriteBlocker(history, second.id, session.id)).toMatch(/session you are playing/);
+    // Outside a session: drafts only, and not a finished project's base.
+    expect(overwriteBlocker(history, move.id)).toMatch(/Only draft snapshots/);
+    expect(overwriteBlocker(history, first.id)).toMatch(/base/);
+    expect(() => overwriteSnapshot(history, first.id, makeSnapshot(table, 'New base'))).toThrow(/base/);
+    expect(overwriteBlocker(history, 'missing')).toMatch(/no longer exists/);
+    // As a draft, the old base can be overwritten; sessions from it then started from a snapshot that is gone.
+    const draft = overwriteSnapshot(setStatus(history, 'draft'), first.id, makeSnapshot(table, 'First draft', 6));
+    expect(draft.snapshots.map(snapshot => snapshot.name)).toEqual(['Second draft', 'First draft']);
+    expect(latestSnapshot(draft)?.project.instances).toEqual([]);
+    expect(isOutdated(setStatus(draft, 'finished', draft.snapshots[1].id), draft.sessions[0])).toBe(true);
+  });
+
+  it('clones a session with fresh identifiers and its start, leaving the original as it was', () => {
+    const { first, history, session } = finishedProject();
+    const { history: cloned, session: copy } = cloneSession(history, session.id, '', 9);
+    expect(copy).toMatchObject({ name: 'Friday (copy)', baseId: first.id, baseName: 'First draft', createdAt: 9 });
+    expect(copy.id).not.toBe(session.id);
+    expect(copy.snapshots.map(snapshot => snapshot.name)).toEqual(['Start', 'After a move']);
+    expect(copy.snapshots.map(snapshot => snapshot.project)).toEqual(cloned.sessions[0].snapshots.map(snapshot => snapshot.project));
+    expect(copy.snapshots[0].project).not.toBe(cloned.sessions[0].snapshots[0].project);
+    expect(cloned.sessions[0]).toBe(history.sessions[0]);
+    expect(historySchema.parse(cloned)).toEqual(cloned);
+    expect(isOutdated(cloned, copy)).toBe(false);
+    // Copies of copies get numbered names, and a name given is used.
+    expect(copyName(cloned, 'Friday')).toBe('Friday (copy 2)');
+    expect(cloneSession(cloned, copy.id, 'Branch').session.name).toBe('Branch');
+    expect(() => cloneSession(history, 'missing', 'X')).toThrow(/no longer exists/);
+    const full: History = { ...history, sessions: Array.from({ length: 50 }, (_, n) => ({ ...session, id: `session-${n}`, snapshots: [{ ...session.snapshots[0], id: `snapshot-${n}` }] })) };
+    expect(() => cloneSession(full, 'session-0', 'X')).toThrow(/at most 50 sessions/);
   });
 
   it('notices changes since the snapshot a table was loaded from, but not the project\'s name or key order', () => {

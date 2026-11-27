@@ -77,6 +77,52 @@ export function addSnapshot(history: History, snapshot: Snapshot, sessionId?: st
   return { ...history, sessions: history.sessions.map(other => other === session ? { ...session, snapshots: [...session.snapshots, snapshot] } : other) };
 }
 
+/**
+ * Why a snapshot can't be overwritten from where the table saves to (the session being played, or the drafts), if it
+ * can't: only that session's snapshots, or the draft snapshots, can be, and never a finished project's base.
+ */
+export function overwriteBlocker(history: History, snapshotId: string, sessionId?: string): string | undefined {
+  const found = findSnapshot(history, snapshotId);
+  if (!found) return 'That snapshot no longer exists.';
+  if (found.session?.id !== sessionId) return sessionId ? 'Only snapshots of the session you are playing can be overwritten.' : 'Only draft snapshots can be overwritten while you aren\'t playing a session.';
+  if (history.status === 'finished' && history.baseId === snapshotId) return 'This is the base of the finished project, which new games start from. Save a new draft snapshot and make it the base instead.';
+}
+/**
+ * Saves `snapshot` in place of one of the drafts, or of the session being played: the old one is gone, and the new one
+ * (with its own identifier, so sessions started from the old one count as started from a snapshot that no longer
+ * exists) is the newest of its list.
+ */
+export function overwriteSnapshot(history: History, snapshotId: string, snapshot: Snapshot, sessionId?: string): History {
+  const blocker = overwriteBlocker(history, snapshotId, sessionId);
+  if (blocker) throw new Error(blocker);
+  const replace = (snapshots: Snapshot[]) => [...snapshots.filter(item => item.id !== snapshotId), snapshot];
+  if (!sessionId) return { ...history, snapshots: replace(history.snapshots) };
+  return { ...history, sessions: history.sessions.map(session => session.id === sessionId ? { ...session, snapshots: replace(session.snapshots) } : session) };
+}
+
+/**
+ * A copy of a session under a new name, to play on from any of its snapshots without changing the original: the same
+ * snapshots (with new identifiers) and the same start. It is the newest session.
+ */
+export function cloneSession(history: History, sessionId: string, label: string, now = Date.now()): { history: History; session: Session } {
+  const original = findSession(history, sessionId);
+  if (!original) throw new Error('That session no longer exists.');
+  if (history.sessions.length >= SESSION_LIMIT) throw new Error(`A project keeps at most ${SESSION_LIMIT} sessions; delete some to clone another.`);
+  const session: Session = {
+    ...original, id: uid('session'), name: cleanLabel(label, copyName(history, original.name)), createdAt: now,
+    snapshots: original.snapshots.map(snapshot => ({ ...snapshot, id: uid('snapshot'), project: structuredClone(snapshot.project) })),
+  };
+  return { history: { ...history, sessions: [...history.sessions, session] }, session };
+}
+/** “Name (copy)”, or “Name (copy 2)” and so on when that session name is taken. */
+export function copyName(history: History, name: string) {
+  const taken = new Set(history.sessions.map(session => session.name.toLowerCase()));
+  const base = name.slice(0, 90);
+  let label = `${base} (copy)`;
+  for (let n = 2; taken.has(label.toLowerCase()); n++) label = `${base} (copy ${n})`;
+  return label;
+}
+
 /** Starts a new game of a finished project: a new session whose first snapshot is a copy of the base. */
 export function startSession(history: History, label: string, now = Date.now()): { history: History; session: Session } {
   const base = baseSnapshot(history);

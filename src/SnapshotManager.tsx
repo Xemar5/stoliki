@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight, Download, FlagTriangleRight, History as HistoryIcon, PencilLine, Play, Plus, Save, Star, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CopyPlus, Download, FlagTriangleRight, History as HistoryIcon, PencilLine, Play, Plus, Replace, Save, Star, Trash2, X } from 'lucide-react';
 import type { Project } from './domain';
-import { baseSnapshot, deleteBlocker, isOutdated, latestSnapshot, type History, type OpenProject, type Session, type Snapshot } from './projectHistory';
+import { baseSnapshot, copyName, deleteBlocker, isOutdated, latestSnapshot, overwriteBlocker, type History, type OpenProject, type Session, type Snapshot } from './projectHistory';
 import { Field, Modal } from './ui';
 import './snapshotManager.css';
 
@@ -54,30 +54,37 @@ function SnapshotRow({ snapshot, history, open, session, latest, onLoad, onRenam
   </li>;
 }
 
-/** Asks what to call a new game (session): a name is required. */
-function GameNameForm({ onStart, onCancel, disabled, title }: { onStart: (name: string) => void; onCancel?: () => void; disabled?: boolean; title?: string }) {
-  const [name, setName] = useState('');
+/** Asks what to call a new game (session), or a copy of one: a name is required. */
+function GameNameForm({ onStart, onCancel, disabled, title, initial = '', note, submit = <><Play size={15} /> Start a new game</> }: {
+  onStart: (name: string) => void; onCancel?: () => void; disabled?: boolean; title?: string; initial?: string; note?: ReactNode; submit?: ReactNode;
+}) {
+  const [name, setName] = useState(initial);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (initial) input.current?.select(); }, [initial]);
   return <form className="history-new-game-form" onSubmit={event => { event.preventDefault(); if (name.trim()) onStart(name.trim()); }}>
-    <Field label="Session name"><input autoFocus value={name} maxLength={100} required placeholder="What shall we call this game?" onChange={event => setName(event.target.value)} /></Field>
+    <Field label="Session name"><input ref={input} autoFocus value={name} maxLength={100} required placeholder="What shall we call this game?" onChange={event => setName(event.target.value)} /></Field>
+    {note && <p className="help-text">{note}</p>}
     <div className="modal-actions">
       {onCancel && <button type="button" className="button" onClick={onCancel}>Cancel</button>}
-      <button className="button primary" type="submit" disabled={disabled || !name.trim()} title={name.trim() ? title : 'Name the game first'}><Play size={15} /> Start a new game</button>
+      <button className="button primary" type="submit" disabled={disabled || !name.trim()} title={name.trim() ? title : 'Name the game first'}>{submit}</button>
     </div>
   </form>;
 }
 
 /**
  * A project's draft snapshots and sessions: its status (draft or finished, with its base), renaming, deleting and
- * loading them, and starting a new game (which asks what to call it). Saving a snapshot is SaveDialog's.
+ * loading them, starting a new game and cloning a session (which ask what to call it). Saving a snapshot is SaveDialog's.
  */
-export function HistoryManager({ project: _project, history, open, readOnly, onLoad, onContinue, onStartGame, onRename, onDeleteSnapshot, onDeleteSession, onStatus, onExport }: {
+export function HistoryManager({ project: _project, history, open, readOnly, onLoad, onContinue, onStartGame, onCloneSession, onRename, onDeleteSnapshot, onDeleteSession, onStatus, onExport }: {
   project: Project; history: History; open?: OpenProject; readOnly?: string;
-  onLoad: (snapshotId: string) => void; onContinue: (sessionId: string) => void; onStartGame: (name: string) => void;
+  onLoad: (snapshotId: string) => void; onContinue: (sessionId: string) => void; onStartGame: (name: string) => void; onCloneSession: (sessionId: string, name: string) => void;
   onRename: (id: string, name: string) => void; onDeleteSnapshot: (id: string) => void; onDeleteSession: (id: string) => void;
   onStatus: (status: History['status'], baseId?: string) => void; onExport: () => void;
 }) {
   const session = open?.session ? history.sessions.find(item => item.id === open.session) : undefined;
   const [naming, setNaming] = useState(false);
+  // The session being cloned, while its copy's name is asked for (one name form at a time).
+  const [cloning, setCloning] = useState<string>();
   const [expanded, setExpanded] = useState<string[]>(() => session ? [session.id] : []);
   const base = baseSnapshot(history);
   const finished = history.status === 'finished';
@@ -104,7 +111,7 @@ export function HistoryManager({ project: _project, history, open, readOnly, onL
     {(finished || sessions.length > 0) && <section className="history-section" aria-label="Sessions">
       <h3><Play size={15} /> Sessions <span className="history-count">{history.sessions.length}</span></h3>
       {finished && (naming ? <GameNameForm disabled={!!readOnly} title={readOnly} onCancel={() => setNaming(false)} onStart={name => { setNaming(false); onStartGame(name); }} />
-        : <button type="button" className="button history-new-game" disabled={!!readOnly} title={readOnly} onClick={() => setNaming(true)}><Plus size={14} /> Start a new game</button>)}
+        : <button type="button" className="button history-new-game" disabled={!!readOnly} title={readOnly} onClick={() => { setNaming(true); setCloning(undefined); }}><Plus size={14} /> Start a new game</button>)}
       {!sessions.length && <p className="help-text">No sessions yet.</p>}
       <ul className="history-list">{sessions.map(item => {
         const outdated = isOutdated(history, item), shown = expanded.includes(item.id), playing = open?.session === item.id;
@@ -122,9 +129,16 @@ export function HistoryManager({ project: _project, history, open, readOnly, onL
             </div>
             <div className="history-row-actions">
               <button type="button" className="button" disabled={!!readOnly} title={readOnly ?? `Load its latest snapshot, “${latestSnapshot(history, item.id)?.name}”`} aria-label={`Continue session ${item.name}`} onClick={() => onContinue(item.id)}>Continue</button>
+              <button type="button" className="icon-button" aria-label={`Clone session ${item.name}`} aria-pressed={cloning === item.id}
+                title="Clone: a copy of this session under a new name, to play on from any of its snapshots without changing it" onClick={() => { setCloning(cloning === item.id ? undefined : item.id); setNaming(false); }}><CopyPlus size={14} /></button>
               <DeleteButton label={`session ${item.name}`} blocker={playing ? 'Close the project before deleting the session you are playing.' : undefined} onDelete={() => onDeleteSession(item.id)} />
             </div>
           </div>
+          {cloning === item.id && <div className="history-clone" role="group" aria-label={`Clone ${item.name}`}>
+            <GameNameForm key={item.id} initial={copyName(history, item.name)} submit={<><CopyPlus size={15} /> Clone session</>} onCancel={() => setCloning(undefined)}
+              note={<>Copies its {item.snapshots.length} snapshot{item.snapshots.length === 1 ? '' : 's'}; {item.name} stays as it is.{playing ? ' Changes on the table since your last save aren’t copied: save them first to include them.' : ''}</>}
+              onStart={name => { setCloning(undefined); onCloneSession(item.id, name); }} />
+          </div>}
           {shown && <ul className="history-list history-session-snapshots">{[...item.snapshots].reverse().map((snapshot, index) => <SnapshotRow key={snapshot.id} snapshot={snapshot} history={history} open={open} session={item}
             latest={index === 0} readOnly={readOnly} onLoad={() => onLoad(snapshot.id)} onRename={value => onRename(snapshot.id, value)} onDelete={() => onDeleteSnapshot(snapshot.id)} />)}</ul>}
         </li>;
@@ -162,19 +176,58 @@ export function GameChooser({ project, history, onStart, onContinue, onClose }: 
   </Modal>;
 }
 
-/** Saves a snapshot of the loaded project: to its drafts, or to the session being played. */
+/**
+ * Saves a snapshot of the loaded project: to its drafts, or to the session being played, as a new snapshot or over one
+ * already there (only those: never another session's, nor a finished project's base).
+ */
 export function SaveDialog({ project, history, open, onSave, onClose }: {
-  project: Project; history: History; open?: OpenProject; onSave: (name: string) => void; onClose: () => void;
+  project: Project; history: History; open?: OpenProject; onSave: (name: string, overwrite?: string) => void; onClose: () => void;
 }) {
   const session = open?.session ? history.sessions.find(item => item.id === open.session) : undefined;
+  const targets = [...session?.snapshots ?? history.snapshots].reverse();
+  const blocker = (snapshot: Snapshot) => overwriteBlocker(history, snapshot.id, session?.id);
+  const choices = targets.filter(snapshot => !blocker(snapshot));
+  const [overwrite, setOverwrite] = useState(false);
   const [name, setName] = useState(() => snapshotName(project));
+  // Overwriting starts at the snapshot the table was loaded from or last saved to, under its own name.
+  const [target, setTarget] = useState(() => (choices.find(snapshot => snapshot.id === open?.from) ?? choices[0])?.id);
+  const chosen = choices.find(snapshot => snapshot.id === target);
+  const [overwriteName, setOverwriteName] = useState(() => chosen?.name ?? '');
+  const where = session ? <> in the session <strong>{session.name}</strong></> : null;
   return <Modal title="Save" subtitle="A snapshot keeps the whole playground: designs, table, hands, seats, scripts and memory." onClose={onClose}>
-    <form className="unsaved-dialog" onSubmit={event => { event.preventDefault(); onSave(name); }}>
-      <Field label="Snapshot name"><input autoFocus value={name} maxLength={100} onChange={event => setName(event.target.value)} /></Field>
-      <p className="help-text history-save-target">{session ? <>Saves to the session <strong>{session.name}</strong>.</> : 'Saves a draft snapshot, the latest version of the project. Load lists the snapshots.'}</p>
+    <form className="unsaved-dialog save-dialog" onSubmit={event => { event.preventDefault(); if (!overwrite) onSave(name); else if (chosen) onSave(overwriteName, chosen.id); }}>
+      <div className="history-status-switch save-mode" role="group" aria-label="Save as">
+        <button type="button" className={overwrite ? '' : 'active'} aria-pressed={!overwrite} onClick={() => setOverwrite(false)}><Plus size={14} /> New snapshot</button>
+        <button type="button" className={overwrite ? 'active' : ''} aria-pressed={overwrite} disabled={!choices.length}
+          title={choices.length ? `Save over one of the ${session ? `snapshots of ${session.name}` : 'draft snapshots'}` : `There is no ${session ? 'snapshot of this session' : 'draft snapshot'} to overwrite yet.`}
+          onClick={() => setOverwrite(true)}><Replace size={14} /> Overwrite</button>
+      </div>
+      <Field label="Snapshot name">{overwrite
+        ? <input key="overwrite" autoFocus value={overwriteName} maxLength={100} onChange={event => setOverwriteName(event.target.value)} />
+        : <input key="new" autoFocus value={name} maxLength={100} onChange={event => setName(event.target.value)} />}</Field>
+      {overwrite && <fieldset className="save-overwrite">
+        <legend>{session ? `Snapshot of ${session.name} to overwrite` : 'Draft snapshot to overwrite'}</legend>
+        <ul className="history-list">{targets.map(snapshot => {
+          const reason = blocker(snapshot), base = history.status === 'finished' && history.baseId === snapshot.id;
+          return <li key={snapshot.id}><label className={`save-overwrite-option${reason ? ' blocked' : ''}`} title={reason}>
+            <input type="radio" name="overwrite" checked={target === snapshot.id} disabled={!!reason} aria-label={`Overwrite ${snapshot.name}`}
+              onChange={() => { setTarget(snapshot.id); setOverwriteName(snapshot.name); }} />
+            <span className="history-snapshot-text"><span className="history-name"><strong>{snapshot.name}</strong>
+              {base && <span className="history-badge base"><Star size={10} /> Base</span>}
+              {open?.from === snapshot.id && <span className="history-badge loaded">Loaded</span>}</span>
+              <small>{when(snapshot.createdAt)} · {pieces(snapshot)}</small></span>
+          </label></li>;
+        })}</ul>
+      </fieldset>}
+      <p className="help-text history-save-target">{!overwrite
+        ? session ? <>Saves to the session <strong>{session.name}</strong>.</> : 'Saves a draft snapshot, the latest version of the project. Load lists the snapshots.'
+        : chosen && <>Replaces <strong>{chosen.name}</strong>{where} with this table{session ? '' : ', as the latest version of the project'}. What it held can't be recovered.
+          Only {session ? 'this session\'s snapshots' : 'draft snapshots'} can be overwritten from here.</>}</p>
       <div className="modal-actions">
         <button type="button" className="button" onClick={onClose}>Cancel</button>
-        <button type="submit" className="button primary"><Save size={15} /> Save snapshot</button>
+        {overwrite
+          ? <button type="submit" className="button primary" disabled={!chosen}><Replace size={15} /> Overwrite snapshot</button>
+          : <button type="submit" className="button primary"><Save size={15} /> Save snapshot</button>}
       </div>
     </form>
   </Modal>;

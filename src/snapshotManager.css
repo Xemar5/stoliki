@@ -72,3 +72,17 @@
 /* Naming a new game before it starts (GameNameForm). */
 .history-new-game-form { margin: 0 0 12px; padding: 12px; border: 1px solid #dfe8d3; border-radius: 10px; background: #fff; }
 .history-new-game-form .modal-actions { margin-top: 8px; }
+.history-new-game-form .help-text { margin: 6px 0 0; }
+/* Cloning a session asks its copy's name below the session's row. */
+.history-clone { padding: 8px 0 0 30px; }
+.history-row-actions .icon-button[aria-pressed='true'] { background: #eef3e7; color: #2f4f3b; }
+/* Save: a new snapshot, or over one of the drafts or of the session being played. */
+.save-mode { margin-bottom: 12px; }
+.save-overwrite { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.save-overwrite legend { margin-bottom: 6px; padding: 0; font-size: 11px; font-weight: 600; color: #6f7d68; }
+.save-overwrite .history-list { max-height: 220px; overflow-y: auto; scrollbar-width: thin; border: 1px solid #e1e8d8; border-radius: 10px; background: #fff; }
+.save-overwrite li + li { border-top: 1px solid #edf1e7; }
+.save-overwrite-option { display: flex; align-items: center; gap: 9px; padding: 7px 10px; cursor: pointer; }
+.save-overwrite-option input { width: auto; margin: 0; accent-color: var(--green); }
+.save-overwrite-option:has(input:checked) { background: #f1f6ea; }
+.save-overwrite-option.blocked { cursor: not-allowed; opacity: .55; }

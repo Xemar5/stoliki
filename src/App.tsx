@@ -6,8 +6,8 @@ import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPla
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
 import { gameProject, type GameProjectId } from './gameProjects';
 import { download, loadWorkspace, remapComponentBundle, saveWorkspace } from './storage';
-import { addSnapshot, assignLegacySnapshots, baseSnapshot, deleteSession, deleteSnapshot, DRAFT_LIMIT, emptyHistory, findSession, findSnapshot, hasUnsavedChanges, LEGACY_SNAPSHOTS_KEY, latestSnapshot,
-  loadHistories, loadOpenProject, makeSnapshot, readHistory, remapHistory, removeHistory, renameItem, restingSnapshot, restoreSnapshot, saveHistory, saveOpenProject, selectHistory, setStatus, startSession,
+import { addSnapshot, assignLegacySnapshots, baseSnapshot, cloneSession, deleteSession, deleteSnapshot, DRAFT_LIMIT, emptyHistory, findSession, findSnapshot, hasUnsavedChanges, LEGACY_SNAPSHOTS_KEY, latestSnapshot,
+  loadHistories, loadOpenProject, makeSnapshot, readHistory, remapHistory, removeHistory, renameItem, restingSnapshot, restoreSnapshot, saveHistory, saveOpenProject, selectHistory, setStatus, startSession, overwriteSnapshot,
   type History, type OpenProject, type Snapshot } from './projectHistory';
 import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog } from './SnapshotManager';
 import { addDraftEdit, clearDesignDraft, loadDesignDraft, recoverDesignDraft, saveDesignDraft, withDraft, type DesignDraft } from './designDraft';
@@ -755,17 +755,23 @@ export default function App() {
     if (current && current.projectId === committed.id && hasUnsavedChanges(currentTable(), historiesRef.current[current.projectId], current)) setUnsaved({ target, then });
     else then();
   };
-  /** Saves the loaded table as a snapshot: to its session when playing one, otherwise to the drafts. */
-  const saveSnapshot = (name: string) => {
+  /**
+   * Saves the loaded table as a snapshot: to its session when playing one, otherwise to the drafts; as a new snapshot,
+   * or over one of that session's (or of the drafts).
+   */
+  const saveSnapshot = (name: string, overwrite?: string) => {
     const current = openRef.current;
     if (!current) return false;
     try {
       const snapshot = makeSnapshot(currentTable(), name);
       const history = historiesRef.current[current.projectId] ?? emptyHistory();
-      if (!commitHistory(current.projectId, addSnapshot(history, snapshot, current.session))) return false;
+      const replaced = overwrite ? findSnapshot(history, overwrite)?.snapshot : undefined;
+      const next = overwrite ? overwriteSnapshot(history, overwrite, snapshot, current.session) : addSnapshot(history, snapshot, current.session);
+      if (!commitHistory(current.projectId, next)) return false;
       setOpen({ ...current, from: snapshot.id });
       const session = findSession(history, current.session);
-      notify(session ? `Saved “${snapshot.name}” to ${session.name}.` : `Saved the draft snapshot “${snapshot.name}”.`);
+      const saved = replaced ? `Overwrote “${replaced.name}”${replaced.name === snapshot.name ? '' : ` with “${snapshot.name}”`}` : `Saved “${snapshot.name}”`;
+      notify(session ? `${saved} ${replaced ? 'in' : 'to'} ${session.name}.` : replaced ? `${saved} in the drafts.` : `Saved the draft snapshot “${snapshot.name}”.`);
       return true;
     } catch (error) { notify(`Snapshot not saved: ${message(error)}`, true); return false; }
   };
@@ -845,6 +851,14 @@ export default function App() {
     history: histories[id] ?? emptyHistory(), open: open?.projectId === id ? open : undefined,
     onLoad: (snapshotId: string) => loadSnapshot(id, snapshotId), onContinue: (sessionId: string) => continueSession(id, sessionId),
     onStartGame: (name: string) => startGame(id, name),
+    onCloneSession: (sessionId: string, name: string) => {
+      let cloned: { from: string; name: string } | undefined;
+      if (updateHistory(id, history => {
+        const result = cloneSession(history, sessionId, name);
+        cloned = { from: findSession(history, sessionId)!.name, name: result.session.name };
+        return result.history;
+      }) && cloned) notify(`Cloned ${cloned.from} as ${cloned.name}.`);
+    },
     onRename: (itemId: string, name: string) => updateHistory(id, history => renameItem(history, itemId, name)),
     onDeleteSnapshot: (snapshotId: string) => updateHistory(id, history => deleteSnapshot(history, snapshotId, openRef.current?.projectId === id ? openRef.current : undefined)),
     onDeleteSession: (sessionId: string) => updateHistory(id, history => deleteSession(history, sessionId, openRef.current?.projectId === id ? openRef.current : undefined)),
@@ -1229,7 +1243,7 @@ export default function App() {
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}
     {modal === 'save' && open && <SaveDialog project={project} history={histories[open.projectId] ?? emptyHistory()} open={open} onClose={() => setModal(undefined)}
-      onSave={name => { if (saveSnapshot(name)) setModal(undefined); }} />}
+      onSave={(name, overwrite) => { if (saveSnapshot(name, overwrite)) setModal(undefined); }} />}
     {modal === 'load' && open && <Modal title="Load" subtitle="Snapshots keep the whole playground: designs, table, hands, seats, scripts and memory." wide onClose={() => setModal(undefined)}>
       <HistoryManager project={project} {...historyProps(open.projectId)} readOnly={session ? 'Leave the live table to load snapshots.' : undefined} />
     </Modal>}
