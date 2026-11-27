@@ -1527,7 +1527,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       <HorizontalScroll contentClassName="inspector-tabs" label="Table inspector tabs"><button className={panel === 'selection' ? 'active' : ''} onClick={() => setPanel('selection')}><MousePointer2 size={14} /> Selection</button><button className={panel === 'table' ? 'active' : ''} onClick={() => setPanel('table')}><Settings2 size={14} /> Table</button><button className={panel === 'players' ? 'active' : ''} onClick={() => setPanel('players')}><Users size={14} /> Players <span>{p.players.length}</span></button></HorizontalScroll>
       <div className="inspector-scroll">{panel === 'players' ? <>
         <div className="inspector-section"><div className="section-title"><h3>Around the table</h3><span className="pill">{online ? viewer ? 'Watching' : 'Live' : 'Hotseat'}</span></div>
-          <p className="help-text">{online ? viewer ? 'You are watching. Pick an empty seat to start playing.' : 'Switch to any empty seat, or leave yours to watch.' : 'No fixed player limit. Add seats for everyone sharing this screen.'}</p>
+          <p className="help-text">{online ? viewer ? 'You are watching. Pick an empty seat to start playing.' : 'Switch to any empty seat, or leave yours to watch.' : `No fixed player limit. Add seats for everyone sharing this screen.${p.settings.turns ? ' With the turn tracker on, the screen follows the turn: switching to a seat gives it the turn.' : ''}`}</p>
           <div className="player-list">{p.players.map((player, index) => <div key={player.id} data-player-row={player.id}
             className={`player-row ${actor === player.id ? 'active' : ''}${playerDrag === player.id ? ' player-dragging' : ''}${playerDrop?.id === player.id ? ` player-drop-${playerDrop.position}` : ''}`}
             onDragOver={e => {
@@ -1666,7 +1666,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <div className="grid-summary"><span>{grids.length ? `${grids.length} ${grids.length === 1 ? 'grid' : 'grids'}: ${grids.map(grid => grid.name).join(', ')}` : 'No grids'}<small>{snappingGrids ? `${snappingGrids} snapping` : 'Pieces move freely'}</small></span>
             <button type="button" className="button" onClick={() => { setTool('grid'); onShowInspector(); }}><Grid2X2 size={14} /> Edit grids</button></div>
           <Toggle label="Player hands" description="Keep a little mystery" checked={p.settings.hands} onChange={hands => dispatch({ type: 'settings', patch: { hands } })} />
-          <Toggle label="Turn tracker" checked={p.settings.turns} onChange={turns => dispatch({ type: 'settings', patch: { turns } })} />
+          {/* At a shared screen the turn starts with the seat playing there, since the screen follows the turn. */}
+          <Toggle label="Turn tracker" checked={p.settings.turns} onChange={turns => {
+            const seat = p.players.findIndex(player => player.id === actor);
+            dispatch({ type: 'settings', patch: turns && !online && seat >= 0 ? { turns, turn: seat } : { turns } });
+          }} />
           {online && <div className={!host && gameMaster ? 'gm-override' : undefined}><Toggle label="Players can edit scripts"
             description={host ? 'Otherwise only you, the host, and game masters can change scripts' : gameMaster ? 'Game master override: normally only the host changes this' : 'Only the host or a game master can change this'}
             checked={!!p.settings.scriptEditing} disabled={!host && !gameMaster} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} /></div>}

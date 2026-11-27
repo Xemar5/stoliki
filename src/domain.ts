@@ -1855,6 +1855,11 @@ const SEAT_ANGLES = (() => {
   return angles;
 })();
 
+/** The seat whose turn it is, while the turn tracker is on. */
+export function turnSeat(project: Project): Player | undefined {
+  return project.settings.turns && project.players.length ? project.players[project.settings.turn % project.players.length] : undefined;
+}
+
 export function nextSeatPlacement(players: Pick<Player, 'x' | 'y'>[]): Pick<Player, 'x' | 'y' | 'rotation'> {
   const taken = players.map(seat => (Math.atan2(-(seat.x - SEAT_RING.x) / SEAT_RING.rx, (seat.y - SEAT_RING.y) / SEAT_RING.ry) * 180 / Math.PI + 360) % 360);
   const gap = (angle: number) => Math.min(360, ...taken.map(other => { const d = Math.abs(angle - other) % 360; return Math.min(d, 360 - d); }));

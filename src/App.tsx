@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Crown, FolderOpen, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
-import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
+import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
@@ -41,6 +41,8 @@ const loadingWindow = <div className="script-empty" role="status">Loading…</di
 
 type LibraryView = 'large' | 'small' | 'list';
 const LIBRARY_VIEW_KEY = 'tablecraft.libraryView';
+/** The seat a table starts at on this screen: whoever's turn it is, so the screen follows the turn, or else the first seat. */
+const startingSeat = (project: Project) => (turnSeat(project) ?? project.players[0])?.id ?? '';
 const kindIcon = (kind: Component['kind'], size: number) => kind === 'card' ? <Layers size={size} /> : kind === 'token' ? <Circle size={size} /> : kind === 'artwork' ? <Palette size={size} />
   : kind === 'book' ? <BookOpen size={size} /> : kind === 'texture' ? <ImageIcon size={size} /> : kind === 'font' ? <Type size={size} />
   : kind === 'board' ? <LayoutGrid size={size} /> : kind === 'dice' ? <Dices size={size} /> : kind === 'button' ? <MousePointerClick size={size} />
@@ -179,9 +181,12 @@ export default function App() {
   const [gameMasterMode, setGameMasterMode] = useState(false);
   const [layersVisible, setLayersVisible] = useState(true);
   const [handVisible, setHandVisible] = useState(true);
-  const [actor, setActor] = useState(initialProject.players[0]?.id ?? '');
-  // Hotseat seat switches show a privacy curtain first; `endsTurn` when ending the turn passes the screen on.
-  const [curtain, setCurtain] = useState<Player & { endsTurn?: boolean }>();
+  // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
+  const [actor, setActor] = useState(() => startingSeat(initialProject));
+  // Hotseat seat switches show a privacy curtain first. With the turn tracker on, the screen follows the turn, and `pass`
+  // says how the turn reaches the next player: 'end' ends the turn when they confirm, 'give' gives them the turn (they
+  // were picked in Players), and 'follow' means it already moved without the screen (a script, undo, a removed seat).
+  const [curtain, setCurtain] = useState<Player & { pass?: 'end' | 'give' | 'follow' }>();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   // How the component library lays out its items; remembered in this browser.
@@ -560,14 +565,30 @@ export default function App() {
       void takeSeat(player.id).then(ok => { if (ok) { setSelected([]); notify(`You took ${player.name}'s seat.`); } });
       return;
     }
-    if (player.id !== actor) { setCurtain(player); setSelected([]); }
+    // With the turn tracker on, picking a seat gives it the turn: the screen and the turn go together.
+    if (player.id !== actor) { setCurtain(project.settings.turns ? { ...player, pass: 'give' } : player); setSelected([]); }
   };
   // Ending a turn at a shared screen passes it to the next player in turn order through the usual curtain; the turn only
   // ends when they confirm. Live rooms (and a next player who is already here) just end the turn.
   const endTurn = (next: Player | undefined) => {
     if (session || !next || next.id === actor) { void dispatch({ type: 'endTurn' }); return; }
-    setCurtain({ ...next, endsTurn: true }); setSelected([]);
+    setCurtain({ ...next, pass: 'end' }); setSelected([]);
   };
+  // The curtain stays up until the turn has passed, and the seat switches only if it did.
+  const passScreen = (seat: Player & { pass?: 'end' | 'give' | 'follow' }) => {
+    const index = project.players.findIndex(player => player.id === seat.id);
+    const command: Command | undefined = seat.pass === 'end' ? { type: 'endTurn' }
+      : seat.pass === 'give' && index >= 0 && index !== project.settings.turn % project.players.length ? { type: 'settings', patch: { turn: index } } : undefined;
+    if (!command) { setActor(seat.id); setCurtain(undefined); return; }
+    void dispatch(command).then(ok => { if (ok) setActor(seat.id); setCurtain(undefined); });
+  };
+  // At a shared screen with the turn tracker on, the screen follows the turn: when the turn moves without it (a script
+  // passing it, undo, removing the seat whose turn it was), the curtain asks to pass the screen to whoever's turn it is.
+  const turnHolder = session ? undefined : turnSeat(project);
+  useEffect(() => {
+    if (home || curtain || !turnHolder || turnHolder.id === actor) return;
+    setCurtain({ ...turnHolder, pass: 'follow' }); setSelected([]);
+  }, [home, curtain, turnHolder, actor]);
   const watch = () => { void takeSeat('').then(ok => { if (ok) { setSelected([]); notify('You left your seat and are now watching.'); } }); };
   const newSeat = () => { void takeSeat(uid('player')).then(ok => { if (ok) { setSelected([]); notify('You took a new seat at the table.'); } }); };
   const spawn = (component: Component, rows: number[] = [0], point = { x: 820, y: 450 }, stacked = false) => {
@@ -799,7 +820,7 @@ export default function App() {
       return { archive: next, histories };
     });
     setOpen({ projectId, ...(session ? { session } : {}), from: snapshot.id });
-    setProjectId(projectId); setActor(loaded.players[0]?.id ?? ''); setComponentId(loaded.components[0]?.id);
+    setProjectId(projectId); setActor(startingSeat(loaded)); setComponentId(loaded.components[0]?.id);
     setSelected([]); setSearch(''); setFilter('all'); setMode('playground'); setHome(false);
     setModal(undefined); setHistoryFor(undefined); setChooser(undefined);
     return true;
@@ -880,7 +901,7 @@ export default function App() {
       const next = game ? gameProject(game, name, description, profile) : blankProject(name, description, profile);
       const snapshot = makeSnapshot(next, `${next.name} - initial state`);
       unloadProject();
-      setProject(next); setActor(next.players[0].id); setComponentId(undefined); setSelected([]);
+      setProject(next); setActor(startingSeat(next)); setComponentId(undefined); setSelected([]);
       setSearch(''); setFilter('all'); setMode('playground'); setModal(game ? undefined : 'templates');
       setOpen({ projectId: next.id, ...(commitHistory(next.id, addSnapshot(emptyHistory(), snapshot)) ? { from: snapshot.id } : {}) });
     });
@@ -1271,7 +1292,7 @@ export default function App() {
       <div className="keyboard-shortcuts"><span><kbd>Z</kbd> Fullscreen preview</span><span><kbd>F</kbd> Flip</span><span><kbd>Q/E</kbd> Rotate</span><span><kbd>Shift Q/E</kbd> Turn page / die face</span><span><kbd>G</kbd> Group (over Pieces)</span><span><kbd>R</kbd> Shuffle / roll</span><span><kbd>G</kbd> Stack</span><span><kbd>Ctrl C/V</kbd> Copy / paste</span><span><kbd>Ctrl D</kbd> Clone</span><span><kbd>L</kbd> Lock</span><span><kbd>Shift L</kbd> Lock order</span><span><kbd>H</kbd> Hide</span><span><kbd>Del</kbd> Delete</span><span><kbd>Scroll</kbd> Zoom</span><span><kbd>Middle drag</kbd> Pan</span></div>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
-    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.endsTurn ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => { setActor(curtain.id); if (curtain.endsTurn) void dispatch({ type: 'endTurn' }); setCurtain(undefined); }}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button><button className="text-button" onClick={() => setCurtain(undefined)}>{curtain.endsTurn ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button></div>}
+    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => setCurtain(undefined)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></MemoryBindings.Provider>;
 }
 function CopyIcon() { return <Square size={14} />; }
