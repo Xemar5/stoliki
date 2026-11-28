@@ -171,4 +171,27 @@ describe('table scripts', () => {
     expect(dealt.instances.filter(i => i.holder === 'player-2')).toHaveLength(3);
     expect(dealt.instances.find(i => p.components.find(c => c.id === i.componentId)?.kind === 'dice')?.row).toBe(5);
   });
+
+  it('let scripts take one piece out of a stack, and put cards from hands back onto a stack', () => {
+    const p = withScript(`function pull()
+        local top = game.stacks()[1].top
+        game.extract(top, 50, 60)
+        memory.pulled = top.id
+      end
+      function back()
+        local deck = game.stacks()[1]
+        game.stackOnto(game.draw(deck.id, "player-2", 2), deck.id)
+        memory.before, memory.after = deck.count, game.stackOf(deck.id).count
+      end
+      function loose() game.extract(game.pieces({ kind = "dice" })[1]) end`);
+    const pulled = applyCommand(p, call('pull'));
+    expect(errors(pulled)).toEqual([]);
+    const top = pulled.instances.find(i => i.id === pulled.memory!.pulled)!;
+    expect([top.x, top.y, top.stack ?? undefined]).toEqual([50, 60, undefined]);
+    const back = applyCommand(p, call('back'));
+    expect(errors(back)).toEqual([]);
+    expect(back.memory!.after).toBe(back.memory!.before);
+    expect(back.instances.some(i => i.holder === 'player-2')).toBe(false);
+    expect(errors(applyCommand(p, call('loose')))[0]).toMatch(/game.extract takes a piece that is in a stack/);
+  });
 });

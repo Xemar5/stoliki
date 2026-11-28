@@ -82,8 +82,9 @@ export const SCRIPT_API = [
   { name: 'game.setRow', args: '(pieces, row)', doc: 'Shows variant, page or face number row (from 1).' },
   { name: 'game.roll', args: '(dice)', doc: 'Rolls dice and returns them; piece.row is the face rolled.' },
   { name: 'game.stack', args: '(pieces)', doc: 'Stacks pieces (the first at the bottom) and returns the stack id.' },
-  { name: 'game.stackOnto', args: '(pieces, stack)', doc: 'Puts pieces on top of a stack or piece (or an empty persistent stack).' },
+  { name: 'game.stackOnto', args: '(pieces, stack)', doc: 'Puts pieces on top of a stack or piece (or an empty persistent stack); cards from hands too.' },
   { name: 'game.unstack', args: '(stack)', doc: 'Spreads a stack out.' },
+  { name: 'game.extract', args: '(piece, x?, y?)', doc: 'Takes one piece out of its stack onto the table, at x, y (where the stack is when left out).' },
   { name: 'game.grids', args: '()', doc: 'The grids, first (highest priority) first: those pieces carry (topmost piece first), then the table’s. { id, name, shape ("square", "hex" or "points"), visible, snap, size, sizeY, offsetX, offsetY, orientation, rotation, radius, tags }; a grid a piece carries also has piece and bounds { x, y, width, height }, its id is "piece id/grid id", and its offsets and bounds are in the component’s own coordinates.' },
   { name: 'game.gridPoint', args: '(grid, point)', doc: 'A grid point { grid, point, x, y, rotation, label } on the table, or nil. point is "col,row" (square), "q,r" (hex) or a point id (points grids); two numbers work too: game.gridPoint(grid, 2, 3).' },
   { name: 'game.gridPoints', args: '(grid)', doc: 'The points of a points grid, on the table (nil for square and hex grids).' },
@@ -819,8 +820,19 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     stackOnto: L => {
       const items = withStacks(pieces(arg(L, 1, 'pieces'))), target = text(arg(L, 2, 'stack'), 'stack');
       if (!items.length) return 0;
-      if (state.live.stacks?.some(stack => stack.id === target)) act({ type: 'dropIntoStack', ids: items.map(i => i.id), stackId: target });
-      else act({ type: 'dropStack', ids: items.map(i => i.id), targetId: stackPiece(target).id, stackId: newId('stack') });
+      const persistent = state.live.stacks?.some(stack => stack.id === target);
+      // Cards from a hand go onto the stack as their hand's seat (only a hand's own seat may play from it).
+      byHolder(items, (ids, holder) => {
+        if (persistent) act({ type: 'dropIntoStack', ids, stackId: target }, holder);
+        else if (holder) act({ type: 'dropManyFromHand', ids, targetId: stackPiece(target).id, stackId: stackPiece(target).stack ?? newId('stack') }, holder);
+        else act({ type: 'dropStack', ids, targetId: stackPiece(target).id, stackId: newId('stack') });
+      });
+      return 0;
+    },
+    extract: L => {
+      const item = pieces(arg(L, 1, 'piece'))[0];
+      if (!item?.stack) throw new ScriptError('game.extract takes a piece that is in a stack.');
+      act({ type: 'extractMove', id: item.id, x: number(arg(L, 2, 'x'), 'x', item.x), y: number(arg(L, 3, 'y'), 'y', item.y) });
       return 0;
     },
     unstack: L => { act({ type: 'unstack', id: stackPiece(arg(L, 1, 'stack')).id }); return 0; },
