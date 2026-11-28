@@ -264,7 +264,9 @@ describe('game projects', () => {
     expect(snapTarget(game, componentNamed(game, 'Resource'), point.x, point.y)).toBeUndefined();
   });
 
-  describe("Tidewater's rules script", () => {
+  // Each test here runs the whole rules script for every move (one rolls until it has seen every total), which takes a
+  // few seconds on a slow CI runner, past vitest's 5-second default.
+  describe("Tidewater's rules script", { timeout: 30_000 }, () => {
     const errors = (p: Project) => (p.scriptLog ?? []).filter(line => line.level === 'error').map(line => line.text);
     const resourcesOf = (p: Project, seat: number) => p.instances.filter(item => item.holder === p.players[seat].id && item.componentId === componentNamed(p, 'Resource').id);
     const hand = (p: Project, seat: number) => resourcesOf(p, seat).map(item => componentNamed(p, 'Resource').rows[item.row].terrain).sort();

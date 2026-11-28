@@ -971,11 +971,13 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       return 0;
     },
     lockTurn: L => {
-      const reason = arg(L, 1, 'reason');
-      act({ type: 'lockTurn', reason: reason === undefined || reason === null || String(reason).trim() === '' ? 'The turn can’t end yet.' : String(reason).slice(0, 200) });
+      const given = arg(L, 1, 'reason');
+      const reason = given === undefined || given === null || String(given).trim() === '' ? 'The turn can’t end yet.' : String(given).slice(0, 200);
+      // Each action checks the whole project, and rules scripts lock or unlock on every change: skip it when nothing changes.
+      if (state.live.settings.turnLock !== reason) act({ type: 'lockTurn', reason });
       return 0;
     },
-    unlockTurn: () => { act({ type: 'lockTurn', reason: null }); return 0; },
+    unlockTurn: () => { if (state.live.settings.turnLock !== undefined) act({ type: 'lockTurn', reason: null }); return 0; },
     setTurnOrder: L => {
       const listed = seats(arg(L, 1, 'players'));
       if (!listed) throw new ScriptError('game.setTurnOrder needs the seats to put first, in their new order.');
