@@ -66,24 +66,26 @@ const luaSeats = () => `{\n${TIDEWATER_SEATS.map(seat =>
  * - "playing": it begins by itself after the last placement, dealing each player one resource for every tile
  *   touching the hut they placed in the second round. The dice roll once a turn (as it starts, or with Roll dice), huts
  *   and lighthouses beside the rolled tiles take resources, and a 7 (or a harbor guard) lets the player move the squall
- *   and take a card from someone beside it. After rolling, players build by putting pieces on the island: the script
+ *   and take a card from someone beside it (after a 7, once everyone holding more than 7 resource cards has discarded
+ *   half in the Discard popup). After rolling, players build by putting pieces on the island: the script
  *   checks where they may stand, takes the cost from the builder's hand, gives it back when a piece is taken back
  *   (off the island or onto its pile) the same turn, and locks what was built when the turn ends. The banner of the
  *   seat whose turn it is has Trade (with the supply, at 4:1 or the rates of harbors beside its buildings), Tide card
- *   (buys one) and End turn. Played harbor guards, shipwrights (two free boardwalks) and relics (a point) count, the
+ *   (buys one) and End turn. Played harbor guards, shipwrights (two free boardwalks), relics (a point) and market days
+ *   and good catches (a resource named in the Pick resource popup) count, the
  *   award cards move to whoever holds them, and the scoreboard keeps the points, with a Victory popup once the seat
  *   whose turn it is reaches the goal. The dice are locked for every seat (the script rolls them) and so is the
  *   squall, except for the seat whose turn it is while it may move it.
  *
  * It tells players what happens with popups: the Status banner says whose turn it is (with the buttons for that seat),
- * Notice shows rolls and events in the corner (also written to the console), Trade and Squall ask the seat whose turn
- * it is, and buttons that don't apply are hidden from every seat.
+ * Notice shows rolls and events in the corner (also written to the console), Trade, Squall and Pick resource ask the
+ * seat whose turn it is, Discard asks whoever owes discards, and buttons that don't apply are hidden from every seat.
  *
  * Memory it uses: `colors` (the colours in play, in seat order), `playerCount`, `inPlay` (each colour: in play or
  * not, for the scoreboard), `phase`, `host`, `randomIsland`, `shuffled`, `goal`, `autoRoll`, `round`, `lastRoll`,
  * `points` (per colour), `winner`; for the setup rounds `order` (seat ids in placing order), `step`, `stepHut`,
  * `stepWalk`, `secondHuts` and `placedPieces`; and during the game `rolled`, `built` (what was built this turn, with its
- * cost), `freeWalks`, `squallFor`, `squallChoice`, `trade`, `guards`, `relics`, `playedCards`, `longest` and
+ * cost), `freeWalks`, `squallFor`, `squallChoice`, `discards` and `discarding` (what each seat owes and has chosen), `picking`, `trade`, `guards`, `relics`, `playedCards`, `longest` and
  * `strongest` (the award holders).
  */
 export const TIDEWATER_SCRIPT = String.raw`-- Tidewater Isles: the game setup, the setup rounds, and the game itself: rolls, building, trading and the squall.
@@ -103,13 +105,15 @@ export const TIDEWATER_SCRIPT = String.raw`-- Tidewater Isles: the game setup, t
 -- 3. The game ("playing") begins after the last placement: each player takes one resource for every tile touching the
 --    hut they placed in the second round. Each turn the dice roll once (by themselves as the turn starts, or with Roll
 --    dice while memory.autoRoll is false). Every hut on a corner of a tile showing the rolled number takes one of its
---    resource and every lighthouse two, unless the squall is on that tile. A 7 (or a harbor guard) lets the player
---    move the squall to another tile and take a card from a player beside it.
+--    resource and every lighthouse two, unless the squall is on that tile. On a 7, everyone holding more than 7
+--    resource cards discards half (in the Discard popup); then the player moves the squall to another tile (as after a
+--    harbor guard) and takes a card from a player beside it.
 --    After rolling, players build by putting pieces on the island: the script checks where they may go, takes the
 --    cost from their hand, and gives it back if they take the piece back (off the island or onto its pile) before
 --    their turn ends. What they built is locked when the turn ends. Their banner has Trade (with the supply, at 4:1 or
 --    their harbors' rates), Tide card (buys one) and End turn. Played tide cards count: harbor guards towards the
---    Strongest guard, shipwrights give two free boardwalks, relics a point. The award cards move to whoever holds them.
+--    Strongest guard, shipwrights give two free boardwalks, relics a point, and Market day and Good catch name a
+--    resource in the Pick resource popup. The award cards move to whoever holds them.
 
 local CORNER = 56        -- from a tile's centre to its corners, and between neighbouring corners
 local HALF_EDGE = 28     -- from the middle of a tile edge (a boardwalk) to its corners (huts)
@@ -340,6 +344,22 @@ local function refund(seat, cost)
   if #cards > 0 then game.give(cards, seat) end
 end
 
+-- How many resource cards a seat holds.
+local function resourceCount(seat)
+  local count = 0
+  for _, card in ipairs(game.hand(seat)) do
+    if card.component == "Resource" then count = count + 1 end
+  end
+  return count
+end
+
+-- Cards from one seat's hand into another's.
+local function handOver(cards, to)
+  if #cards == 0 then return end
+  game.play(cards, cards[1].x, cards[1].y)
+  game.give(cards, to)
+end
+
 -- Popups ----------------------------------------------------------------------------------------------------------
 
 -- A note in the corner (the Notice popup) for everyone or only some seats, closing by itself after seconds (6 when
@@ -368,6 +388,25 @@ local function status(text, seat, mine, buttons)
   end
 end
 
+-- Whether some players still owe discards after a 7, and their names, in seat order.
+local function pendingDiscards() return next(memory.discards or {}) ~= nil end
+local function discarders()
+  local names = {}
+  for _, seat in ipairs(game.players()) do
+    if (memory.discards or {})[seat.id] then table.insert(names, seat.name) end
+  end
+  return names
+end
+
+-- What must happen first during the game before the seat whose turn it is trades, builds or ends its turn (nil when
+-- nothing): discards after a 7, a tide card's choice, then the squall.
+local function blocker(seat)
+  if pendingDiscards() then return "Wait until everyone holding more than 7 resource cards has discarded." end
+  if memory.picking then return "Choose a resource for your tide card first." end
+  if memory.squallChoice then return "Choose whom to take a card from first." end
+  if seat and memory.squallFor == seat.id then return "Move the squall to another tile first." end
+end
+
 -- Shows each button only to the seat it's for, hidden from everyone else (seats that join later too): Game setup to
 -- the host until the setup rounds start, and Roll dice to the seat whose turn it is during the game until it has
 -- rolled, while the dice don't roll by themselves (memory.autoRoll is false).
@@ -384,7 +423,7 @@ local function showButtons()
 end
 
 -- The dice are rolled by the script alone, so they're locked for every seat. The squall is too, except for the seat
--- whose turn it is while it may move it (after a 7 or a harbor guard). (The locks name the seats they cover, so the
+-- whose turn it is while it may move it (after a 7, once everyone has discarded, or a harbor guard). (The locks name the seats they cover, so the
 -- script can still roll and move them.)
 local function turnLocks()
   local current = memory.phase == "playing" and game.currentPlayer() or nil
@@ -395,7 +434,8 @@ local function turnLocks()
   end
   local dice, squalls = onTable("Die"), onTable("Squall")
   if #dice > 0 then game.lock(dice, false, everyone) end
-  if #squalls > 0 then game.lock(squalls, false, current and memory.squallFor == current.id and others or everyone) end
+  local moving = current and memory.squallFor == current.id and not pendingDiscards()
+  if #squalls > 0 then game.lock(squalls, false, moving and others or everyone) end
 end
 
 -- During the game, the banner says whose turn it is, and tells that seat what to do next, with its buttons.
@@ -403,14 +443,68 @@ local function turnStatus()
   if memory.phase ~= "playing" or memory.winner then return status(nil) end
   local seat = game.currentPlayer()
   if not seat then return status(nil) end
-  local mine
-  if memory.squallChoice then mine = "Choose whom to take a card from."
+  local mine, waiting = nil, discarders()
+  if #waiting > 0 then mine = "Waiting for " .. table.concat(waiting, ", ") .. " to discard."
+  elseif memory.picking then mine = "Choose a resource for your tide card."
+  elseif memory.squallChoice then mine = "Choose whom to take a card from."
   elseif memory.squallFor == seat.id then mine = "Move the squall to another tile."
   elseif not memory.rolled then mine = "Your turn: roll the dice."
   else mine = "Your turn: trade and build, then end your turn." end
   local free = memory.freeWalks or 0
   if free > 0 then mine = mine .. " " .. free .. " free boardwalk" .. (free > 1 and "s" or "") .. " left." end
   status(seat.name .. "'s turn.", seat, mine, "play")
+end
+
+-- Discards after a 7 ------------------------------------------------------------------------------------------------
+
+-- The Discard popup's fields for a seat: what it holds, what it has chosen, and whether that's the half it owes.
+local function discardData(seat)
+  local need, chosen, cards = memory.discards[seat.id], memory.discarding[seat.id] or {}, handCards(seat)
+  local data, total = { need = need }, 0
+  for _, terrain in ipairs(TERRAINS) do
+    data["have_" .. terrain] = cards[terrain] and #cards[terrain] or 0
+    data[terrain] = chosen[terrain] or 0
+    total = total + data[terrain]
+  end
+  data.ready = total == need and "yes" or "no"
+  data.left = total == need and ("Discard these " .. need .. " cards onto the supply.") or ("Choose " .. (need - total) .. " more of the " .. need .. " cards to discard.")
+  return data
+end
+
+local function closeDiscard(seat)
+  for _, open in ipairs(game.popups()) do
+    if open.component == "Discard" and open.players and open.players[1] == seat.id then game.closePopup(open.id) end
+  end
+end
+
+local function showDiscard(seat)
+  closeDiscard(seat)
+  game.popup("Discard", { players = seat, data = discardData(seat) })
+end
+
+-- A 7: every player holding more than 7 resource cards owes half of them (rounded down), chosen in the Discard popup.
+local function startDiscards()
+  memory.discards, memory.discarding = {}, {}
+  for _, seat in ipairs(seated()) do
+    local count = resourceCount(seat)
+    if count > 7 then
+      memory.discards[seat.id] = math.floor(count / 2)
+      memory.discarding[seat.id] = {}
+      showDiscard(seat)
+    end
+  end
+end
+
+-- A seat discards what it chose onto the supply; once everyone has, the squall can move.
+local function finishDiscard(seat, chosen)
+  local need = memory.discards[seat.id]
+  pay(seat, chosen)
+  memory.discards[seat.id] = nil
+  memory.discarding[seat.id] = nil
+  closeDiscard(seat)
+  notify(seat.name .. " discards " .. need .. " cards", costText(chosen) .. ".", nil, 6)
+  turnLocks()
+  turnStatus()
 end
 
 -- Scoring ---------------------------------------------------------------------------------------------------------
@@ -594,13 +688,13 @@ local function handOut(gains)
 end
 
 local function squallWarning(player)
-  local heavy = {}
-  for _, seat in ipairs(game.players()) do
-    local count = #game.hand(seat)
-    if count > 7 then table.insert(heavy, seat.name .. " (" .. count .. " cards: discard " .. math.floor(count / 2) .. ")") end
-  end
   local text = (player and player.name or "The player") .. " moves the squall to another tile and takes a card from a player beside it."
-  if #heavy > 0 then text = text .. " Discard half your cards: " .. table.concat(heavy, ", ") .. "." end
+  local heavy = {}
+  for _, seat in ipairs(seated()) do
+    local count = resourceCount(seat)
+    if count > 7 then table.insert(heavy, seat.name .. " (" .. math.floor(count / 2) .. " of " .. count .. ")") end
+  end
+  if #heavy > 0 then text = text .. " First, players holding more than 7 resource cards discard half: " .. table.concat(heavy, ", ") .. "." end
   return text
 end
 
@@ -620,7 +714,10 @@ local function roll(player)
   memory.rolled = true
   local title = (player and player.name or "The table") .. " rolled " .. total .. " (" .. table.concat(faces, " + ") .. ")"
   if total == 7 then
-    if player and memory.phase == "playing" then memory.squallFor = player.id end
+    if player and memory.phase == "playing" then
+      memory.squallFor = player.id
+      startDiscards()
+    end
     return title .. ": the squall!", squallWarning(player)
   end
   local lines, short = handOut(production(total))
@@ -645,7 +742,8 @@ end
 -- that shows the roll), and the buttons, locks and banner follow the turn.
 local function startTurn(player, title, intro)
   memory.rolled, memory.built, memory.freeWalks = false, {}, 0
-  memory.squallFor, memory.squallChoice = nil, nil
+  memory.squallFor, memory.squallChoice, memory.picking = nil, nil, nil
+  memory.discards, memory.discarding = {}, {}
   local rolledTitle, rolledText
   if memory.autoRoll ~= false and player then rolledTitle, rolledText = roll(player) end
   if title then
@@ -666,8 +764,8 @@ local function stepMissing() end
 local function unfinished(seat)
   if memory.phase == "placing" then return stepMissing() end
   if memory.phase == "playing" and not memory.winner then
-    if memory.squallChoice then return "Choose whom to take a card from first." end
-    if memory.squallFor == seat.id then return "Move the squall to another tile first." end
+    local why = blocker(seat)
+    if why then return why end
     if not memory.rolled then return "Roll the dice first." end
   end
 end
@@ -858,8 +956,8 @@ local function build(piece, player)
   end
   if memory.winner then return refuse("The game is over.") end
   if not seat or piece.data.color ~= color then return refuse("Build on your own turn: it's " .. (seat and seat.name or "nobody") .. "'s turn.") end
-  if memory.squallChoice then return refuse("Choose whom to take a card from first.") end
-  if memory.squallFor == seat.id then return refuse("Move the squall to another tile first.") end
+  local blocked = blocker(seat)
+  if blocked then return refuse(blocked) end
   if not memory.rolled then return refuse("Roll the dice first: you build after the roll.") end
   local why = whyNot(piece, color)
   if why then return refuse(why) end
@@ -964,31 +1062,46 @@ local function squallMoved(squall, player)
   turnStatus()
 end
 
--- Tide cards played from a hand onto the table during the game. Each card counts once.
+-- The Pick resource popup for the tide card being played (memory.picking): Market day or Good catch.
+local function showPick(seat)
+  local picking = memory.picking
+  game.closePopup("Pick resource")
+  local data = picking.kind == "market" and { title = "Market day", text = "Name a resource: every other player gives you all of theirs." }
+    or { title = "Good catch", text = "Take a resource card from the supply (" .. picking.left .. " to take)." }
+  game.popup("Pick resource", { players = seat, data = data })
+end
+
+-- Tide cards played from a hand onto the table during the game, on the player's own turn (other than relics, which
+-- go back to the hand otherwise). Each card counts once.
 local function played(hand, cards)
   local color = colorOf(hand)
   memory.playedCards = memory.playedCards or {}
   for _, card in ipairs(cards) do
     if card.component == "Tide card" and not memory.playedCards[card.id] and color then
       memory.playedCards[card.id] = true
-      local name, mine = card.data.name, isTurn(hand)
-      if name == "Harbor guard" then
+      local name = card.data.name
+      if name ~= "Relic" and not isTurn(hand) then
+        memory.playedCards[card.id] = nil
+        game.give(card, hand)
+        notify("Not now", "Play the " .. name:lower() .. " on your own turn: it's back in your hand.", hand)
+      elseif name == "Harbor guard" then
         memory.guards = memory.guards or {}
         memory.guards[color] = (memory.guards[color] or 0) + 1
-        if mine then
-          memory.squallFor = hand.id
-          turnLocks()
-        end
-        notify(hand.name .. " plays a harbor guard", mine and "They move the squall to another tile and take a card from a player beside it." or "It counts towards the strongest guard.", nil, 8)
+        memory.squallFor = hand.id
+        turnLocks()
+        notify(hand.name .. " plays a harbor guard", "They move the squall to another tile and take a card from a player beside it.", nil, 8)
       elseif name == "Shipwright" then
-        if mine then memory.freeWalks = (memory.freeWalks or 0) + 2 end
-        notify(hand.name .. " plays a shipwright", mine and "Their next two boardwalks this turn are free." or "Play shipwrights on your own turn to build with them.", nil, 8)
+        memory.freeWalks = (memory.freeWalks or 0) + 2
+        notify(hand.name .. " plays a shipwright", "Their next two boardwalks this turn are free.", nil, 8)
       elseif name == "Relic" then
         memory.relics = memory.relics or {}
         memory.relics[color] = (memory.relics[color] or 0) + 1
         notify(hand.name .. " reveals a relic", "It's worth 1 point.", nil, 8)
-      else
-        notify(hand.name .. " plays " .. name:lower(), card.data.text, nil, 10)
+      elseif name == "Market day" or name == "Good catch" then
+        local market = name == "Market day"
+        memory.picking = { kind = market and "market" or "catch", left = market and 1 or 2, got = {} }
+        notify(hand.name .. " plays " .. name:lower(), card.data.text, nil, 8)
+        showPick(hand)
       end
     end
   end
@@ -1032,8 +1145,8 @@ end
 local function notReady(seat)
   if memory.phase ~= "playing" or memory.winner then return "The game isn't on." end
   if not isTurn(seat) then return "Wait for your turn." end
-  if memory.squallChoice then return "Choose whom to take a card from first." end
-  if memory.squallFor == seat.id then return "Move the squall to another tile first." end
+  local blocked = blocker(seat)
+  if blocked then return blocked end
   if not memory.rolled then return "Roll the dice first." end
 end
 
@@ -1426,6 +1539,72 @@ function squallChoice(popup, player, layer)
   game.closePopup(popup.id)
   memory.squallChoice = nil
   if victim then stealFrom(player, victim, popup.data.tile) end
+  turnStatus()
+end
+
+-- The Discard popup: − and + choose how many of each resource to discard, Discard discards them once they're the
+-- half owed, and At random discards that many at random.
+function discard(popup, player, layer)
+  local need = player and (memory.discards or {})[player.id]
+  if not need then return game.closePopup(popup.id) end
+  local chosen, cards = memory.discarding[player.id] or {}, handCards(player)
+  local total = 0
+  for _, terrain in ipairs(TERRAINS) do total = total + (chosen[terrain] or 0) end
+  local more, less = layer:match("^More (%a+)$"), layer:match("^Less (%a+)$")
+  if more and total < need and (chosen[more] or 0) < (cards[more] and #cards[more] or 0) then
+    chosen[more] = (chosen[more] or 0) + 1
+  elseif less and (chosen[less] or 0) > 0 then
+    chosen[less] = chosen[less] - 1
+  elseif layer == "At random" then
+    local pool, random = {}, {}
+    for _, terrain in ipairs(TERRAINS) do
+      for _ = 1, cards[terrain] and #cards[terrain] or 0 do table.insert(pool, terrain) end
+    end
+    for _ = 1, need do
+      local terrain = table.remove(pool, game.random(#pool))
+      random[terrain] = (random[terrain] or 0) + 1
+    end
+    return finishDiscard(player, random)
+  elseif layer == "Discard" and total == need and not missing(player, chosen) then
+    return finishDiscard(player, chosen)
+  end
+  memory.discarding[player.id] = chosen
+  showDiscard(player)
+end
+
+-- The Pick resource popup: Market day takes every card of the resource from the other players; Good catch takes two
+-- from the supply, one pick at a time.
+function pickResource(popup, player, layer)
+  local terrain, picking = layer:match("^Pick (%a+)$"), memory.picking
+  if not terrain or not picking or not isTurn(player) then return end
+  terrain = terrain:lower()
+  if picking.kind == "market" then
+    local parts = {}
+    for _, seat in ipairs(seated()) do
+      local cards = seat.id ~= player.id and handCards(seat)[terrain] or {}
+      if #cards > 0 then
+        handOver(cards, player)
+        table.insert(parts, seat.name .. " gives " .. #cards)
+      end
+    end
+    memory.picking = nil
+    game.closePopup("Pick resource")
+    notify(player.name .. " calls a market day for " .. terrain, #parts > 0 and (table.concat(parts, "; ") .. ".") or "Nobody else had any.", nil, 8)
+  else
+    local supply = supplyOf(terrain)
+    if #supply == 0 then return notify("None left", "The supply has no " .. terrain .. " left.", player) end
+    game.give(supply[#supply], player)
+    picking.left = picking.left - 1
+    table.insert(picking.got, terrain)
+    if picking.left > 0 then
+      memory.picking = picking
+      showPick(player)
+    else
+      memory.picking = nil
+      game.closePopup("Pick resource")
+      notify(player.name .. " has a good catch", "They take " .. table.concat(picking.got, " and ") .. " from the supply.", nil, 8)
+    end
+  end
   turnStatus()
 end
 

@@ -390,13 +390,13 @@ describe('game projects', () => {
     it('is valid Lua with the buttons, popups and events it promises, and starts in its setup phase', () => {
       expect(checkScriptSyntax(TIDEWATER_SCRIPT)).toBeUndefined();
       const game = build('tidewater');
-      expect(scriptFunctions(game.scripts)).toEqual(expect.arrayContaining(['openSetup', 'gameSetup', 'rollDice', 'turnBar', 'trade', 'squallChoice']));
+      expect(scriptFunctions(game.scripts)).toEqual(expect.arrayContaining(['openSetup', 'gameSetup', 'rollDice', 'turnBar', 'trade', 'squallChoice', 'discard', 'pickResource']));
       for (const event of ['onTurnEnd', 'onTurnStart', 'onSnap', 'onMove', 'onStack', 'onPlay', 'onMemoryChanged']) expect(TIDEWATER_SCRIPT).toMatch(new RegExp(`^function ${event}\\(`, 'm'));
-      expect(game.memory).toMatchObject({ colors: COLORS, playerCount: 4, inPlay: { crimson: true, amber: true }, phase: 'setup', host: game.players[0].id, randomIsland: true, goal: 10, autoRoll: true, round: 0 });
+      expect(game.memory).toMatchObject({ colors: COLORS, playerCount: 4, inPlay: { crimson: true, amber: true }, phase: 'setup', host: game.players[0].id, randomIsland: false, goal: 10, autoRoll: true, round: 0 });
       expect(componentNamed(game, 'Game setup button')).toMatchObject({ kind: 'button', action: 'openSetup' });
       expect(componentNamed(game, 'Roll dice')).toMatchObject({ kind: 'button', action: 'rollDice' });
       expect(game.components.filter(item => item.kind === 'popup').map(item => [item.name, item.action])).toEqual([
-        ['Game setup', 'gameSetup'], ['Notice', undefined], ['Status', 'turnBar'], ['Trade', 'trade'], ['Squall', 'squallChoice'], ['Victory', undefined],
+        ['Game setup', 'gameSetup'], ['Notice', undefined], ['Status', 'turnBar'], ['Trade', 'trade'], ['Squall', 'squallChoice'], ['Discard', 'discard'], ['Pick resource', 'pickResource'], ['Victory', undefined],
       ]);
       // The host sees Game setup as soon as the table opens; everyone else sees whom they're waiting for.
       expect(popupsOf(game, 'Game setup').map(popup => popup.to)).toEqual([[game.players[0].id]]);
@@ -441,11 +441,15 @@ describe('game projects', () => {
       expect(p.memory!.goal).toBe(5);
       p = choose(choose(p, 'More points'), 'Dice button');
       expect(p.memory).toMatchObject({ goal: 6, autoRoll: false });
-      // Starting with a random island that was never shuffled shuffles it first.
+      // The island laid out at the start is the beginner one, and Game setup starts on Beginner: starting keeps it.
+      expect(game.memory).toMatchObject({ randomIsland: false, shuffled: false });
       const started = choose(game, 'Start placing');
       expect(errors(started)).toEqual([]);
-      expect(islandOf(started)).not.toEqual(beginner);
+      expect(islandOf(started)).toEqual(beginner);
       expect(popupsOf(started, 'Game setup')).toEqual([]);
+      // A random island that was never shuffled (set in the Memory window) is shuffled as the setup rounds start.
+      const random = applyCommand(game, { type: 'memory', changes: [{ path: ['randomIsland'], value: true }] }, game.players[0].id);
+      expect(islandOf(choose(random, 'Start placing'))).not.toEqual(beginner);
     });
 
     it('runs the setup rounds in turn order and back, letting the placer move their pair until they end their turn', () => {
@@ -635,6 +639,94 @@ describe('game projects', () => {
       expect(seven.memory!.squallFor).toBeUndefined();
       expect(piecesOf(seven, 'Squall')[0].lockPlayers).toEqual(ids);
       expect(banner(seven, 0)!.data!.text).toBe('Your turn: trade and build, then end your turn.');
+    });
+
+    it('has everyone holding more than 7 resource cards discard half on a 7 before the squall moves', () => {
+      const { p: started } = playing();
+      const ids = started.players.map(seat => seat.id);
+      // Crimson and Azure hold more than 7 resource cards; Ivory and Amber don't.
+      const many = (p: Project, seat: number) => stock(p, seat, Object.fromEntries(['reed', 'clay', 'salt', 'fish', 'stone'].map(terrain => [terrain, 2])));
+      let p = rollAs(many(many(started, 0), 1), 0, true);
+      expect(errors(p)).toEqual([]);
+      const owed = (seat: number) => Math.floor(hand(p, seat).length / 2);
+      expect(p.memory!.discards).toEqual({ [ids[0]]: owed(0), [ids[1]]: owed(1) });
+      expect(popupsOf(p, 'Discard').map(popup => [popup.to, popup.data!.need, popup.data!.ready])).toEqual([[[ids[0]], String(owed(0)), 'no'], [[ids[1]], String(owed(1)), 'no']]);
+      expect(notice(p)!.text).toMatch(new RegExp(`First, players holding more than 7 resource cards discard half: ${p.players[0].name} \\(${owed(0)} of ${hand(p, 0).length}\\), ${p.players[1].name}`));
+      // Until everyone has discarded, the squall stays locked and Crimson can't end the turn.
+      expect(piecesOf(p, 'Squall')[0].lockPlayers).toEqual(ids);
+      expect(banner(p, 0)!.data!.text).toBe(`Waiting for ${p.players[0].name}, ${p.players[1].name} to discard.`);
+      expect(notice(applyCommand(p, { type: 'endTurn' }, ids[0]))).toEqual({ title: 'Not yet', text: 'Wait until everyone holding more than 7 resource cards has discarded.' });
+      // Crimson picks with + and −: Discard shows once the choice is the half owed.
+      const click = (project: Project, seat: number, layer: string) =>
+        applyCommand(project, { type: 'call', name: 'discard', popup: popupsOf(project, 'Discard').find(popup => popup.to![0] === ids[seat])!.id, args: [layer, [layer]], seed: 2 }, ids[seat]);
+      const need = owed(0), before = counts(p, 0);
+      const order = ['reed', 'clay', 'salt', 'fish', 'stone'].flatMap(terrain => Array<string>(before[terrain]).fill(terrain)).slice(0, need);
+      p = click(p, 0, 'More reed');
+      p = click(p, 0, 'Less reed');
+      expect(p.memory!.discarding).toMatchObject({ [ids[0]]: { reed: 0 } });
+      for (const terrain of order) p = click(p, 0, `More ${terrain}`);
+      // (More than owed isn't taken.)
+      p = click(p, 0, 'More stone');
+      const mine = popupsOf(p, 'Discard').find(popup => popup.to![0] === ids[0])!;
+      expect(mine.data).toMatchObject({ ready: 'yes', left: `Discard these ${need} cards onto the supply.` });
+      p = click(p, 0, 'Discard');
+      expect(errors(p)).toEqual([]);
+      const after = counts(p, 0);
+      for (const terrain of ['reed', 'clay', 'salt', 'fish', 'stone']) expect(before[terrain] - after[terrain], terrain).toBe(order.filter(item => item === terrain).length);
+      expect(piecesOf(p, 'Squall')[0].lockPlayers).toEqual(ids);
+      // Azure discards at random: now the squall is Crimson's to move.
+      const azure = hand(p, 1).length;
+      p = click(p, 1, 'At random');
+      expect(errors(p)).toEqual([]);
+      expect(hand(p, 1).length).toBe(azure - Math.floor(azure / 2));
+      expect(p.memory!.discards).toEqual({});
+      expect(popupsOf(p, 'Discard')).toEqual([]);
+      expect(piecesOf(p, 'Squall')[0].lockPlayers).toEqual(ids.slice(1));
+      expect(banner(p, 0)!.data!.text).toBe('Move the squall to another tile.');
+    });
+
+    it('names a resource for Market day and Good catch, and gives other tide cards back when played out of turn', () => {
+      const { p: started } = playing();
+      const ids = started.players.map(seat => seat.id);
+      /** Gives a seat the first tide card of a kind from the deck and plays it onto the table. */
+      const play = (project: Project, seat: number, name: string) => {
+        const row = componentNamed(project, 'Tide card').rows.findIndex(item => item.name === name);
+        const card = project.instances.find(item => item.stack === 'tide-deck' && item.row === row)!;
+        project = applyCommand(project, { type: 'transferToHand', ids: [card.id], playerId: ids[seat] }, ids[seat]);
+        return { p: applyCommand(project, { type: 'releaseMany', ids: [card.id], x: 1200, y: 900 }, ids[seat]), id: card.id };
+      };
+      const pickAs = (project: Project, layer: string) =>
+        applyCommand(project, { type: 'call', name: 'pickResource', popup: popupsOf(project, 'Pick resource')[0].id, args: [layer, [layer]], seed: 1 }, ids[0]);
+      let p = stock(rollAs(started, 0), 1, { fish: 3 });
+      p = stock(p, 2, { fish: 1 });
+      // Market day: everyone else's fish go to Crimson.
+      p = play(p, 0, 'Market day').p;
+      expect(errors(p)).toEqual([]);
+      expect(popupsOf(p, 'Pick resource')).toMatchObject([{ to: [ids[0]], data: { title: 'Market day' } }]);
+      expect(banner(p, 0)!.data!.text).toBe('Choose a resource for your tide card.');
+      expect(notice(press(p, 0, 'End turn'))).toEqual({ title: 'Not yet', text: 'Choose a resource for your tide card first.' });
+      const fish = [0, 1, 2, 3].map(seat => counts(p, seat).fish);
+      p = pickAs(p, 'Pick fish');
+      expect(errors(p)).toEqual([]);
+      expect([0, 1, 2, 3].map(seat => counts(p, seat).fish)).toEqual([fish[0] + fish[1] + fish[2] + fish[3], 0, 0, 0]);
+      expect(popupsOf(p, 'Pick resource')).toEqual([]);
+      expect(notice(p, ids[1])!.title).toBe(`${p.players[0].name} calls a market day for fish`);
+      // Good catch: two picks from the supply.
+      const before = counts(p, 0);
+      p = play(p, 0, 'Good catch').p;
+      p = pickAs(p, 'Pick stone');
+      expect(popupsOf(p, 'Pick resource')[0].data!.text).toBe('Take a resource card from the supply (1 to take).');
+      p = pickAs(p, 'Pick clay');
+      expect(errors(p)).toEqual([]);
+      expect(counts(p, 0)).toEqual({ ...before, stone: before.stone + 1, clay: before.clay + 1 });
+      expect(p.memory!.picking).toBeUndefined();
+      expect(notice(p)).toEqual({ title: `${p.players[0].name} has a good catch`, text: 'They take stone and clay from the supply.' });
+      // Azure plays a shipwright on Crimson's turn: it goes back to Azure's hand.
+      const early = play(p, 1, 'Shipwright');
+      expect(errors(early.p)).toEqual([]);
+      expect(piece(early.p, early.id).holder).toBe(ids[1]);
+      expect(notice(early.p, ids[1])).toEqual({ title: 'Not now', text: "Play the shipwright on your own turn: it's back in your hand." });
+      expect(early.p.memory!.freeWalks).toBe(0);
     });
 
     it('builds only where the rules allow and after the roll, takes the cost from the hand, and gives it back when taken back', () => {

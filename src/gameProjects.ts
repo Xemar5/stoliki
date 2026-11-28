@@ -336,6 +336,8 @@ const RULES = [
  * - Trade: trading with the supply, for the seat whose turn it is: what to give and what to take (lit by memory.trade),
  *   its rates and Make the trade. Clicking runs trade.
  * - Squall: whom to take a card from when the squall settles beside several players. Clicking runs squallChoice.
+ * - Discard: after a 7, for each player holding more than 7 resource cards, which half to discard. Clicking runs discard.
+ * - Pick resource: the resource a Market day or Good catch names. Clicking runs pickResource.
  * - Victory: over the blurred table once a player reaches the goal, closed for everyone at once.
  */
 function tidewaterPopups() {
@@ -435,6 +437,43 @@ function tidewaterPopups() {
       ...[1, 2, 3].flatMap(index => button(`Choice ${index}`, `{{name${index}}}`, 24 + (index - 1) * 99, 98, 94, 32, ink, cream, [`show${index}`, 'yes'])),
     ],
   });
+  // Discarding half your resource cards after a 7: how many of each to discard (− and +), then Discard, or At random.
+  const discard = component('Discard', 'popup', 360, 300, {
+    action: 'discard',
+    rows: [{ need: '4', left: 'Choose 4 more of the 4 cards to discard.', ready: 'no', have_reed: '3', reed: '0', have_clay: '2', clay: '0', have_salt: '1', salt: '0', have_fish: '2', fish: '0', have_stone: '1', stone: '0' }],
+    popup: { anchor: 'center', margin: 40, fit: 'shrink', closable: false },
+    front: [
+      shape('Card', { x: 0, y: 0, width: 360, height: 300, fill: paper, stroke: '#4b5560', strokeWidth: 2, radius: 16 }),
+      text('Kicker', { x: 24, y: 18, width: 312, height: 12, text: 'THE SQUALL', fontSize: 8, letterSpacing: 1.6, color: teal, align: 'start' }),
+      text('Title', { x: 24, y: 32, width: 312, height: 26, text: 'Discard {{need}} cards', font: 'Lora', fontSize: 19, align: 'start' }),
+      ...TERRAINS.slice(0, 5).flatMap(({ terrain, resource }, index) => {
+        const y = 68 + index * 32;
+        return [
+          text(`${resource} name`, { x: 24, y, width: 80, height: 26, text: resource, fontSize: 12, fontWeight: 600, align: 'start' }),
+          text(`${resource} held`, { x: 104, y, width: 80, height: 26, text: `of {{have_${terrain}}}`, fontSize: 10.5, color: muted, align: 'start' }),
+          ...pill(`Less ${terrain}`, '−', 196, y, 30, undefined, 26),
+          text(`${resource} chosen`, { x: 230, y, width: 40, height: 26, text: `{{${terrain}}}`, font: 'Lora', fontSize: 16, fontWeight: 700 }),
+          ...pill(`More ${terrain}`, '+', 274, y, 30, undefined, 26),
+        ];
+      }),
+      text('Left', { x: 24, y: 230, width: 312, height: 14, text: '{{left}}', fontSize: 10, color: muted, align: 'start', autoFontSize: true, minFontSize: 7 }),
+      ...button('At random', 'At random', 24, 252, 110, 32, cream, ink),
+      ...button('Discard', 'Discard', 142, 252, 194, 32, ink, cream, ['ready', 'yes']),
+    ],
+  });
+  // A resource to name for a tide card (Market day takes it from everyone else; Good catch takes it from the supply).
+  const pick = component('Pick resource', 'popup', 360, 160, {
+    action: 'pickResource',
+    rows: [{ title: 'Market day', text: 'Name a resource: every other player gives you all of theirs.' }],
+    popup: { anchor: 'center', margin: 40, fit: 'shrink', closable: false },
+    front: [
+      shape('Card', { x: 0, y: 0, width: 360, height: 160, fill: paper, stroke: '#c9bf9f', strokeWidth: 1, radius: 16 }),
+      text('Kicker', { x: 24, y: 18, width: 312, height: 12, text: 'TIDE CARD', fontSize: 8, letterSpacing: 1.6, color: teal, align: 'start' }),
+      text('Title', { x: 24, y: 32, width: 312, height: 26, text: '{{title}}', font: 'Lora', fontSize: 19, align: 'start' }),
+      text('Text', { x: 24, y: 62, width: 312, height: 32, text: '{{text}}', fontSize: 10.5, lineHeight: 1.35, color: muted, align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 7 }),
+      ...TERRAINS.slice(0, 5).flatMap(({ terrain, resource }, index) => button(`Pick ${terrain}`, resource, 24 + index * 63.5, 108, 58, 30, ink, cream)),
+    ],
+  });
   const victory = component('Victory', 'popup', 380, 220, {
     rows: [{ name: 'Crimson', text: "Crimson's huts and lighthouses alone are worth 10 points, reaching the goal of 10." }],
     popup: { anchor: 'center', margin: 60, fit: 'shrink', blur: true, dismiss: 'all' },
@@ -447,7 +486,7 @@ function tidewaterPopups() {
       text('Text', { x: 40, y: 134, width: 300, height: 60, text: '{{text}}', fontSize: 12, lineHeight: 1.4, color: '#cfe3e6', autoFontSize: true, minFontSize: 8 }),
     ],
   });
-  return { setup, notice, banner, trade, steal, victory };
+  return { setup, notice, banner, trade, steal, discard, pick, victory };
 }
 
 export function tidewaterProject(name: string, description: string, profile: Profile): Project {
@@ -610,7 +649,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     ],
   });
 
-  const { setup, notice, banner, trade, steal, victory } = tidewaterPopups();
+  const { setup, notice, banner, trade, steal, discard, pick, victory } = tidewaterPopups();
 
   // The beginner island (see TIDEWATER_ISLAND): rows of 3, 4, 5, 4 and 3 tiles, with no 6 and 8 markers next to each
   // other. The host can deal a shuffled one in Game setup.
@@ -698,7 +737,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
   // The game starts in its setup phase, with the first seat as host.
   const memory = {
     colors: PLAYER_COLORS.map(item => item.color), playerCount: 4, inPlay: Object.fromEntries(PLAYER_COLORS.map(item => [item.color, true])),
-    phase: 'setup', host, randomIsland: true, shuffled: false, goal: 10,
+    phase: 'setup', host, randomIsland: false, shuffled: false, goal: 10,
     autoRoll: true, round: 0, lastRoll: '–', points: Object.fromEntries(PLAYER_COLORS.map(item => [item.color, 0])),
   };
   // The host sees Game setup as soon as the table opens; everyone else (watchers, and seats as they're added) sees whom
@@ -707,7 +746,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     { id: uid('popup'), componentId: setup.id, row: 0, to: [host] },
     { id: uid('popup'), componentId: banner.id, row: 0, data: { text: `Waiting for ${profile.name} to choose the settings and deal the island.` }, closed: [host] },
   ];
-  return { ...project(name, description, [...components, setup, notice, banner, trade, steal, victory], instances, players, groups, true), grids: islandGrids(),
+  return { ...project(name, description, [...components, setup, notice, banner, trade, steal, discard, pick, victory], instances, players, groups, true), grids: islandGrids(),
     scripts: [{ id: 'tidewater-rules', name: 'Tidewater rules', source: TIDEWATER_SCRIPT }], memory, popups };
 }
 
