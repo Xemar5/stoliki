@@ -58,7 +58,8 @@ const luaSeats = () => `{\n${TIDEWATER_SEATS.map(seat =>
  *   shuffled one (terrains, tide markers and harbors, with no 6 and 8 next to each other), the points to win and
  *   whether the dice roll by themselves.
  * - "placing": the setup rounds. Seats for the other players are added clockwise (left, top, right), each colour's
- *   pieces are locked (and order-locked) for every seat but its own, and in turn order and back again, each player
+ *   pieces are locked (and order-locked) for every seat but its own, and in turn order (then reversed with
+ *   game.setTurnOrder for the second round, and put back when the game begins), each player
  *   places a hut on a corner of the island and a boardwalk beside it. They can move the pair around until they end
  *   their turn (End turn in their banner, or the turn tracker's, which only passes the turn once the pair is down);
  *   then it's locked. Pieces placed out of turn, too close to another hut or away from the new hut go back to their
@@ -83,7 +84,8 @@ const luaSeats = () => `{\n${TIDEWATER_SEATS.map(seat =>
  *
  * Memory it uses: `colors` (the colours in play, in seat order), `playerCount`, `inPlay` (each colour: in play or
  * not, for the scoreboard), `phase`, `host`, `randomIsland`, `shuffled`, `goal`, `autoRoll`, `round`, `lastRoll`,
- * `points` (per colour), `winner`; for the setup rounds `order` (seat ids in placing order), `step`, `stepHut`,
+ * `points` (per colour), `winner`, `seatColors` (each seat's colour, by seat id, from the setup rounds on); for the
+ * setup rounds `order` (seat ids in placing order), `step`, `stepHut`,
  * `stepWalk`, `secondHuts` and `placedPieces`; and during the game `rolled`, `built` (what was built this turn, with its
  * cost), `freeWalks`, `squallFor`, `squallChoice`, `discards` and `discarding` (what each seat owes and has chosen), `picking`, `trade`, `guards`, `relics`, `playedCards`, `longest` and
  * `strongest` (the award holders).
@@ -210,12 +212,17 @@ local function endsOf(walk)
 end
 
 local function colors() return memory.colors or { "crimson", "azure", "ivory", "amber" } end
-local function colorOf(seat) return seat and colors()[seat.seat] end
+-- Each seat's colour: by seat number until the setup rounds start, then by seat (memory.seatColors), so it stays with
+-- its player when the turn order changes.
+local function colorOf(seat)
+  if not seat then return nil end
+  if memory.seatColors then return memory.seatColors[seat.id] end
+  return colors()[seat.seat]
+end
 
 local function seatFor(color)
-  local seats = game.players()
-  for index, name in ipairs(colors()) do
-    if name == color then return seats[index] end
+  for _, seat in ipairs(game.players()) do
+    if colorOf(seat) == color then return seat end
   end
 end
 
@@ -228,7 +235,7 @@ end
 local function seated()
   local seats = {}
   for _, seat in ipairs(game.players()) do
-    if colors()[seat.seat] then table.insert(seats, seat) end
+    if colorOf(seat) then table.insert(seats, seat) end
   end
   return seats
 end
@@ -1317,11 +1324,12 @@ stepMissing = function()
   if not joined then return "Place a boardwalk on an edge beside your hut first." end
 end
 
--- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down.
-local function promptPlacer()
+-- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down. With cancellable,
+-- a shared screen can take the turn back (the banner's End turn).
+local function promptPlacer(cancellable)
   local seat = placer()
   if not seat then return end
-  if not isTurn(seat) then game.setTurn(seat) end
+  if not isTurn(seat) then game.setTurn(seat, cancellable) end
   local which = memory.step > #memory.order / 2 and "second" or "first"
   local hut, walk, joined = stepPieces()
   local mine
@@ -1334,6 +1342,9 @@ end
 local function beginPlacing()
   addSeats()
   claimPieces()
+  local seatColors = {}
+  for index, seat in ipairs(game.players()) do seatColors[seat.id] = colors()[index] end
+  memory.seatColors = seatColors
   local order, seats = {}, seated()
   for _, seat in ipairs(seats) do table.insert(order, seat.id) end
   for index = #seats, 1, -1 do table.insert(order, seats[index].id) end
@@ -1345,7 +1356,7 @@ local function beginPlacing()
   memory.placedPieces = {}
   showButtons()
   turnLocks()
-  notify("The setup rounds", "In turn order and back again, each player places a hut on a corner of the island and a boardwalk beside it, then ends their turn. The second hut earns your starting resources.", nil, 10)
+  notify("The setup rounds", "In turn order, each player places a hut on a corner of the island and a boardwalk beside it, then ends their turn; then the turn order is reversed for a second pair. The second hut earns your starting resources.", nil, 10)
   promptPlacer()
 end
 
@@ -1368,6 +1379,10 @@ local function beginGame()
     end
   end
   local lines = handOut(gains)
+  -- The second round reversed the turn order: the game is played in the first round's order.
+  local firstRound = {}
+  for index = 1, #memory.order // 2 do table.insert(firstRound, memory.order[index]) end
+  game.setTurnOrder(firstRound)
   local first = seated()[1]
   if first then game.setTurn(first) end
   local text = (#lines > 0 and ("Starting resources: " .. table.concat(lines, "; ") .. ".") or "Nobody's second hut touches a producing tile.")
@@ -1375,8 +1390,9 @@ local function beginGame()
   startTurn(first, "The game begins", text)
 end
 
--- The placer ends their turn: the pair is locked and the next player places (or the game begins).
-local function completeStep()
+-- The placer ends their turn: the pair is locked and the next player places (or the game begins). After the first
+-- round the turn order is reversed for the second. With cancellable, a shared screen can take the turn back.
+local function completeStep(cancellable)
   local seat = placer()
   local hut, walk = stepPieces()
   game.lock({ hut, walk })
@@ -1385,8 +1401,13 @@ local function completeStep()
   if memory.step > #memory.order / 2 then memory.secondHuts[colorOf(seat)] = hut.id end
   memory.stepHut, memory.stepWalk = nil, nil
   memory.step = memory.step + 1
+  if memory.step == #memory.order // 2 + 1 then
+    local secondRound = {}
+    for index = memory.step, #memory.order do table.insert(secondRound, memory.order[index]) end
+    game.setTurnOrder(secondRound)
+  end
   tally()
-  if memory.step > #memory.order then beginGame() else promptPlacer() end
+  if memory.step > #memory.order then beginGame() else promptPlacer(cancellable) end
 end
 
 -- A piece snapped onto the island during the setup rounds. The placer can move their hut and boardwalk around until
@@ -1434,14 +1455,15 @@ local function placing(piece, player)
 end
 
 -- Ends the turn of the seat whose turn it is, as End turn in its banner does: when it may, the setup rounds move on,
--- or during the game what it built is locked and the next seat's turn begins.
+-- or during the game what it built is locked and the next seat's turn begins. On a shared screen the pass is
+-- cancellable, as the turn tracker's End turn is: Back to the current player undoes it.
 local function passTurn(seat)
   local why = unfinished(seat)
   if why then return notify("Not yet", why, seat) end
-  if memory.phase == "placing" then return completeStep() end
+  if memory.phase == "placing" then return completeStep(true) end
   if memory.phase ~= "playing" or memory.winner then return end
   finishTurn()
-  game.endTurn()
+  game.endTurn(true)
   nextTurn(game.currentPlayer())
 end
 

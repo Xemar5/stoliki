@@ -8,6 +8,7 @@ import { snapOf, snapTarget } from '../src/grids';
 import { checkScriptSyntax, scriptFunctions } from '../src/scripting';
 import { TIDEWATER_SCRIPT, TIDEWATER_SEATS } from '../src/tidewaterScript';
 import { groupMembers } from '../src/pieceGroups';
+import { applyPlaygroundCommand, emptyPlaygroundHistory, undoPlayground } from '../src/playgroundHistory';
 
 const profile = { name: 'Tester', color: '#b7cc91' };
 const build = (id: Parameters<typeof gameProject>[0]) => validateProject(projectSchema.parse(gameProject(id, 'Game', 'About the game', profile)));
@@ -332,12 +333,15 @@ describe('game projects', () => {
       chosen.sort((a, b) => tilesAt(p, b).length - tilesAt(p, a).length);
       return { first: chosen.slice(4), second: chosen.slice(0, 4) };
     };
-    /** Places a seat's hut on a corner and a boardwalk beside it, then ends the turn with End turn in its banner. */
+    /**
+     * Places a seat's hut on a corner and a boardwalk beside it, then ends the turn with End turn in its banner. The
+     * seat is its colour's (by its place in the first round: the second round reverses the turn order).
+     */
     const placePair = (p: Project, index: number, corner: { x: number; y: number }) => {
-      const seat = p.players[index].id;
+      const seat = (p.memory!.order as string[])[index];
       p = placeFrom(p, 'Hut', COLORS[index], corner, seat).p;
       p = placeFrom(p, 'Boardwalk', COLORS[index], edgesBeside(p, corner)[0], seat).p;
-      return press(p, index, 'End turn');
+      return press(p, p.players.findIndex(item => item.id === seat), 'End turn');
     };
     /** The beginner island, dice on the button (unless `auto`), through the setup rounds into the game. */
     const playing = (auto = false) => {
@@ -517,12 +521,18 @@ describe('game projects', () => {
       p = moveTo(moveTo(p, hut.id, spots.first[0], ids[0]), walk.id, edgesBeside(p, spots.first[0])[0], ids[0]);
       expect(errors(p)).toEqual([]);
       expect(banner(p, 0)!.data!.buttons).toBe('end');
-      // End turn in the banner: the pair is locked where it stands, and Azure is next.
-      p = press(p, 0, 'End turn');
+      // End turn in the banner: the pair is locked where it stands, and Azure is next. On a shared screen the pass can
+      // be taken back, as the turn tracker's End turn can.
+      const pressed = applyPlaygroundCommand(p, emptyPlaygroundHistory(), { type: 'call', name: 'turnBar', popup: banner(p, 0)!.id, args: ['End turn', ['End turn']], seed: 1 }, ids[0]);
+      // Taking the pass back (the curtain undoes it) puts everything back as it was, the banners too.
+      const kept = undoPlayground(pressed.project, pressed.history).project;
+      expect([kept.memory, kept.settings.turn, kept.popups]).toEqual([p.memory, 0, p.popups]);
+      p = pressed.project;
       expect(errors(p)).toEqual([]);
       expect(p.memory).toMatchObject({ step: 2, placedPieces: [hut.id, walk.id] });
       expect(p.memory!.stepHut).toBeUndefined();
       expect(p.settings.turn).toBe(1);
+      expect(p.settings.turnCancellable).toBe(true);
       expect([piece(p, hut.id), piece(p, walk.id)].map(item => [item.x, item.y, item.locked])).toEqual([
         [spots.first[0].x, spots.first[0].y, true], [edgesBeside(p, spots.first[0])[0].x, edgesBeside(p, spots.first[0])[0].y, true],
       ]);
@@ -561,9 +571,29 @@ describe('game projects', () => {
       expect(p.memory!.order).toEqual([...p.players, ...[...p.players].reverse()].map(seat => seat.id));
       expect(p.groups!.find(group => group.name === 'Amber pieces')).toMatchObject({ hidden: true, locked: true });
       const spots = hutSpots(p);
-      for (const index of [0, 1, 2]) p = placePair(p, index, spots.first[index]);
-      for (const index of [2, 1, 0]) p = placePair(p, index, spots.second[index]);
+      const ids = p.players.map(seat => seat.id);
+      for (const index of [0, 1]) p = placePair(p, index, spots.first[index]);
+      expect(p.players.map(seat => seat.id)).toEqual(ids);
+      // After the first round the turn order is reversed for the second, starting with the last placer (Ivory, again);
+      // each seat keeps its colour.
+      p = placePair(p, 2, spots.first[2]);
       expect(errors(p)).toEqual([]);
+      expect(p.players.map(seat => seat.id)).toEqual([...ids].reverse());
+      expect([p.players[p.settings.turn].id, p.memory!.seatColors]).toEqual([ids[2], { [ids[0]]: 'crimson', [ids[1]]: 'azure', [ids[2]]: 'ivory' }]);
+      expect(banner(p, 0)!.data!.text).toBe('Your turn: place your second hut on a corner of the island.');
+      p = placePair(p, 2, spots.second[2]);
+      expect(p.players[p.settings.turn].id).toBe(ids[1]);
+      // The turn tracker's End turn passes to the next placer too, now that the order is reversed.
+      p = placeFrom(p, 'Hut', 'azure', spots.second[1], ids[1]).p;
+      p = placeFrom(p, 'Boardwalk', 'azure', edgesBeside(p, spots.second[1])[0], ids[1]).p;
+      p = applyCommand(p, { type: 'endTurn' }, ids[1]);
+      expect(errors(p)).toEqual([]);
+      expect([p.players[p.settings.turn].id, p.memory!.step]).toEqual([ids[0], 6]);
+      // The game begins in the first round's order, with Crimson.
+      p = placePair(p, 0, spots.second[0]);
+      expect(errors(p)).toEqual([]);
+      expect(p.players.map(seat => seat.id)).toEqual(ids);
+      expect(p.settings.turn).toBe(0);
       expect(p.memory).toMatchObject({ phase: 'playing', points: { crimson: 2, azure: 2, ivory: 2 } });
       expect(p.memory!.points).not.toHaveProperty('amber');
     });
@@ -789,9 +819,10 @@ describe('game projects', () => {
       expect(piece(undone, hutAt.id).stack).toBe('hut-crimson');
       expect(undone.memory!.points).toMatchObject({ crimson: 2 });
       // Ending the turn locks what was built this turn for good, and the next player can't use it.
+      // (On a shared screen the pass can be taken back, as the turn tracker's End turn can.)
       const ended = press(p, 0, 'End turn');
       expect(errors(ended)).toEqual([]);
-      expect(ended.settings.turn).toBe(1);
+      expect([ended.settings.turn, ended.settings.turnCancellable]).toEqual([1, true]);
       expect([walk.id, line.ids[0], hutAt.id].map(id => piece(ended, id).locked)).toEqual([true, true, true]);
       expect([built(ended), ended.memory!.rolled]).toEqual([[], false]);
       expect(() => moveTo(ended, hutAt.id, { x: 1200, y: 980 }, crimson)).toThrow();
