@@ -445,8 +445,13 @@ local function turnLocks()
   if #squalls > 0 then game.lock(squalls, false, moving and others or everyone) end
 end
 
--- During the game, the banner says whose turn it is, and tells that seat what to do next, with its buttons.
+-- During the game, the banner says whose turn it is, and tells that seat what to do next, with its buttons. The turn
+-- is locked (the turn tracker's End turn, and giving the turn to another seat) until it may end, and once the game is won.
 local function turnStatus()
+  if memory.phase == "playing" then
+    local why = memory.winner and "The game is over." or blocker(game.currentPlayer()) or (not memory.rolled and "Roll the dice first.") or nil
+    if why then game.lockTurn(why) else game.unlockTurn() end
+  end
   if memory.phase ~= "playing" or memory.winner then return status(nil) end
   local seat = game.currentPlayer()
   if not seat then return status(nil) end
@@ -634,6 +639,7 @@ local function tally()
   game.log("Victory: " .. seat.name .. " wins with " .. points[color] .. " points.")
   status(nil)
   showButtons()
+  game.lockTurn("The game is over.")
 end
 
 -- What each colour gains when a number is rolled: gains[color][terrain] = count.
@@ -1324,11 +1330,14 @@ stepMissing = function()
   if not joined then return "Place a boardwalk on an edge beside your hut first." end
 end
 
--- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down.
+-- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down (until then the
+-- turn is locked, the turn tracker's End turn too).
 local function promptPlacer()
   local seat = placer()
   if not seat then return end
   if not isTurn(seat) then game.setTurn(seat) end
+  local why = stepMissing()
+  if why then game.lockTurn(why) else game.unlockTurn() end
   local which = memory.step > #memory.order / 2 and "second" or "first"
   local hut, walk, joined = stepPieces()
   local mine

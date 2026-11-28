@@ -207,6 +207,38 @@ describe('table scripts', () => {
     expect(errors(run(applyCommand(p, { type: 'settings', patch: { turns: false } }), 'pass').project)[0]).toMatch(/Turn on the turn tracker first/);
   });
 
+  it('lock the turn so players can neither end it nor give it away, while scripts still can', () => {
+    const source = `function lock() game.lockTurn("Roll the dice first.") end
+      function plain() game.lockTurn() end
+      function unlock() game.unlockTurn() end
+      function pass() game.endTurn() end
+      function give() game.setTurn(2) end`;
+    const p = applyCommand(withScript(source), { type: 'settings', patch: { turns: true, turn: 0 } });
+    const run = (project: Project, name: string) => applyPlaygroundCommand(project, emptyPlaygroundHistory(), call(name), 'player-1');
+    const locked = run(p, 'lock');
+    expect(errors(locked.project)).toEqual([]);
+    expect(locked.project.settings.turnLock).toBe('Roll the dice first.');
+    // Players can't end the turn (live, or asking at a shared screen) or give it to another seat.
+    for (const command of [{ type: 'endTurn' }, { type: 'passTurn', to: 'player-2' }, { type: 'settings', patch: { turn: 1 } }] as Command[]) {
+      expect(() => applyCommand(locked.project, command, 'player-1')).toThrow('Roll the dice first.');
+    }
+    // Everything else goes on as usual, the turn tracker going off included (the lock only holds while it's on).
+    expect(applyCommand(locked.project, { type: 'settings', patch: { turn: 0, grid: false } }, 'player-1').settings.grid).toBe(false);
+    expect(applyCommand(applyCommand(locked.project, { type: 'settings', patch: { turns: false } }, 'player-1'), { type: 'settings', patch: { turns: true, turn: 1 } }, 'player-1').settings.turn).toBe(1);
+    // Only scripts lock and unlock it.
+    expect(() => applyCommand(locked.project, { type: 'lockTurn', reason: null }, 'player-1')).toThrow('Only scripts can lock or unlock the turn.');
+    expect(() => applyCommand(p, { type: 'settings', patch: { turnLock: 'Mine' } }, 'player-1')).toThrow('Only scripts can lock or unlock the turn.');
+    // Scripts still pass it.
+    expect(run(locked.project, 'pass').project.turnPass).toEqual({ to: 'player-2' });
+    expect(run(locked.project, 'give').project.settings.turn).toBe(1);
+    // Undo puts the lock back as it was; unlocking lets players end the turn again.
+    expect(undoPlayground(locked.project, locked.history).project.settings.turnLock).toBeUndefined();
+    const unlocked = run(locked.project, 'unlock').project;
+    expect(unlocked.settings.turnLock).toBeUndefined();
+    expect(applyCommand(unlocked, { type: 'endTurn' }, 'player-1').settings.turn).toBe(1);
+    expect(run(p, 'plain').project.settings.turnLock).toBe('The turn can’t end yet.');
+  });
+
   it('keep lists, empty lists and tables apart in memory', () => {
     const p = withScript(`function shape()
       memory.list = { "a", "b" }; memory.empty = memory.empty; memory.map = { [3] = true }; memory.nested = { x = { 1, 2 } }

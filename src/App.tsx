@@ -566,8 +566,11 @@ export default function App() {
       void takeSeat(player.id).then(ok => { if (ok) { setSelected([]); notify(`You took ${player.name}'s seat.`); } });
       return;
     }
-    // With the turn tracker on, picking a seat gives it the turn: the screen and the turn go together.
-    if (player.id !== actor) { setCurtain(project.settings.turns ? { ...player, pass: 'give' } : player); setSelected([]); }
+    // With the turn tracker on, picking a seat gives it the turn: the screen and the turn go together. While a script
+    // has locked the turn (game.lockTurn), it can't be given away.
+    if (player.id === actor) return;
+    if (project.settings.turns && project.settings.turnLock) { notify(project.settings.turnLock, true); return; }
+    setCurtain(project.settings.turns ? { ...player, pass: 'give' } : player); setSelected([]);
   };
   // Ending a turn at a shared screen asks for the pass, as game.endTurn does: the curtain then asks the next player to
   // take the screen, and the turn passes when they confirm. Live rooms (and a next player who is already here) just end it.

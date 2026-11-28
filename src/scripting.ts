@@ -104,6 +104,8 @@ export const SCRIPT_API = [
   { name: 'game.toBack', args: '(pieces)', doc: 'Lowers pieces below the others (boards stay underneath).' },
   { name: 'game.endTurn', args: '(player?)', doc: 'Ends the turn as the End turn button does, passing it to the next seat (or to player). It doesn’t pass yet: a shared (hotseat) screen first asks to pass the screen, and the turn passes when the next player takes it (Back to the current player keeps it); in a live room it passes right after. onTurnEnd and onTurnStart run when it passes, so do what a turn change brings there.' },
   { name: 'game.setTurn', args: '(player)', doc: 'Gives the turn to a seat at once, without End turn’s curtain choice or the onTurnEnd and onTurnStart events (a shared screen still asks to pass the screen, with no way back). Moving the turn drops a turn pass waiting to be taken.' },
+  { name: 'game.lockTurn', args: '(reason?)', doc: 'Stops players ending the turn or giving it to another seat (End turn, or picking a seat at a shared screen) until game.unlockTurn(): End turn is unavailable and says reason (or “The turn can’t end yet.”). Scripts can still pass it. Undo puts the lock back as it was.' },
+  { name: 'game.unlockTurn', args: '()', doc: 'Lets players end the turn again (see game.lockTurn).' },
   { name: 'game.setTurnOrder', args: '(players)', doc: 'Rearranges the seats into a new turn order: the seats listed (a seat or a list of seats) come first, in that order, and the others follow in the order they had. The turn stays with the same player; seat numbers follow the new order.' },
   { name: 'game.addPlayer', args: '(options?)', doc: 'Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.' },
   { name: 'game.announce', args: '(text, players?)', doc: 'Shows a message to everyone at the table, or only to these seats (a seat or a list of seats; an empty list reaches no one). The console lists it either way.' },
@@ -162,6 +164,8 @@ type Event = { handler: HandlerName; args: unknown[] };
 
 /** Applies a command with the project's scripts around it (see the module comment). */
 export function runCommand(source: Project, command: Command, actor: string | undefined, apply: Apply): Project {
+  const refused = turnLockRefusal(source, command);
+  if (refused) throw new Error(refused);
   switch (command.type) {
     case 'call':
       return run(source, source, actor, apply, command.seed, { kind: 'call', name: command.name, piece: command.piece, popup: command.popup, args: command.args });
@@ -186,6 +190,22 @@ export function runCommand(source: Project, command: Command, actor: string | un
       if (!events.length) return next;
       return run(next, source, actor, apply, commandSeed(source, command), { kind: 'hooks', events });
     }
+  }
+}
+
+/**
+ * Why a player can't do this (nothing when they can): only scripts lock and unlock the turn, and while a script has
+ * locked it (game.lockTurn, with the turn tracker on) players can't end it or give it to another seat. Script actions
+ * don't come through here, so scripts can still pass it.
+ */
+export function turnLockRefusal(project: Project, command: Command): string | undefined {
+  if (command.type === 'lockTurn' || command.type === 'settings' && 'turnLock' in command.patch) return 'Only scripts can lock or unlock the turn.';
+  const lock = project.settings.turns ? project.settings.turnLock : undefined;
+  if (!lock) return;
+  if (command.type === 'endTurn' || command.type === 'passTurn') return lock;
+  if (command.type === 'settings' && command.patch.turn !== undefined && project.players.length) {
+    const seat = (turn: number) => project.players[turn % project.players.length]?.id;
+    if (seat(command.patch.turn) !== seat(project.settings.turn)) return lock;
   }
 }
 
@@ -950,6 +970,12 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       act({ type: 'settings', patch: { turn: state.live.players.indexOf(seat) } });
       return 0;
     },
+    lockTurn: L => {
+      const reason = arg(L, 1, 'reason');
+      act({ type: 'lockTurn', reason: reason === undefined || reason === null || String(reason).trim() === '' ? 'The turn can’t end yet.' : String(reason).slice(0, 200) });
+      return 0;
+    },
+    unlockTurn: () => { act({ type: 'lockTurn', reason: null }); return 0; },
     setTurnOrder: L => {
       const listed = seats(arg(L, 1, 'players'));
       if (!listed) throw new ScriptError('game.setTurnOrder needs the seats to put first, in their new order.');

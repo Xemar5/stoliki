@@ -514,18 +514,19 @@ describe('game projects', () => {
       expect(p.settings.turn).toBe(0);
       expect([piece(p, hut.id).locked, piece(p, walk.id).locked]).toEqual([false, false]);
       expect(banner(p, 0)!.data).toEqual({ text: 'Move them if you like, then end your turn.', buttons: 'end' });
-      // Moving the hut elsewhere leaves the boardwalk behind: the turn tracker's End turn doesn't pass the turn then.
+      expect(p.settings.turnLock).toBeUndefined();
+      // Moving the hut elsewhere leaves the boardwalk behind: the turn is locked then, so the turn tracker's End turn
+      // says why it can't end.
       p = moveTo(p, hut.id, spots.first[2], ids[0]);
       expect(errors(p)).toEqual([]);
       expect(banner(p, 0)!.data).toEqual({ text: 'Now place a boardwalk on an edge beside your hut.', buttons: 'none' });
-      const refused = applyCommand(p, { type: 'endTurn' }, ids[0]);
-      expect(errors(refused)).toEqual([]);
-      expect([refused.settings.turn, refused.memory!.step]).toEqual([0, 1]);
-      expect(notice(refused)).toEqual({ title: 'Not yet', text: 'Place a boardwalk on an edge beside your hut first.' });
+      expect(p.settings.turnLock).toBe('Place a boardwalk on an edge beside your hut first.');
+      expect(() => applyCommand(p, { type: 'endTurn' }, ids[0])).toThrow('Place a boardwalk on an edge beside your hut first.');
       p = moveTo(p, walk.id, edgesBeside(p, spots.first[2])[0], ids[0]);
       p = moveTo(moveTo(p, hut.id, spots.first[0], ids[0]), walk.id, edgesBeside(p, spots.first[0])[0], ids[0]);
       expect(errors(p)).toEqual([]);
       expect(banner(p, 0)!.data!.buttons).toBe('end');
+      expect(p.settings.turnLock).toBeUndefined();
       // End turn in the banner asks Azure to take the turn, as the turn tracker's End turn does: nothing changes until
       // they do, and declining keeps the turn and the pair as they were.
       const asked = applyPlaygroundCommand(p, emptyPlaygroundHistory(), { type: 'call', name: 'turnBar', popup: banner(p, 0)!.id, args: ['End turn', ['End turn']], seed: 1 }, ids[0]);
@@ -550,11 +551,8 @@ describe('game projects', () => {
       const close = placeFrom(p, 'Hut', 'azure', crowding, ids[1]);
       backInPile(close.p, close.id, 'hut-azure');
       expect(notice(close.p, ids[1])!.text).toBe('Too close: no hut may stand on a corner next to another hut.');
-      // Ending the turn doesn't skip a placement: the turn goes back to Azure.
-      const skipped = applyCommand(p, { type: 'endTurn' }, ids[1]);
-      expect(errors(skipped)).toEqual([]);
-      expect(skipped.settings.turn).toBe(1);
-      expect(notice(skipped, ids[1])).toEqual({ title: 'Not yet', text: 'Place your hut on a corner of the island first.' });
+      // Ending the turn doesn't skip a placement: Azure's turn is locked until their pair is down.
+      expect(() => applyCommand(p, { type: 'endTurn' }, ids[1])).toThrow('Place your hut on a corner of the island first.');
       // Lighthouses wait for the game.
       const tower = placeFrom(p, 'Lighthouse', 'azure', spots.first[1], ids[1]);
       backInPile(tower.p, tower.id, 'lighthouse-azure');
@@ -652,13 +650,15 @@ describe('game projects', () => {
       const { p, spots } = playing();
       const ids = p.players.map(seat => seat.id);
       for (const name of ['Die', 'Squall']) expect(piecesOf(p, name).every(item => JSON.stringify(item.lockPlayers) === JSON.stringify(ids)), name).toBe(true);
+      // The turn is locked until it may end: first the dice must roll.
+      expect(p.settings.turnLock).toBe('Roll the dice first.');
       // Crimson rolls a 7: the squall is Crimson's to move, and nothing else happens until it has moved.
       let seven = stock(rollAs(p, 0, true), 0, { reed: 1, clay: 1 });
       expect(seven.memory!.squallFor).toBe(ids[0]);
       expect(piecesOf(seven, 'Squall')[0].lockPlayers).toEqual(ids.slice(1));
       expect(banner(seven, 0)!.data!.text).toBe('Move the squall to another tile.');
-      const ended = applyCommand(seven, { type: 'endTurn' }, ids[0]);
-      expect([ended.settings.turn, notice(ended)]).toEqual([0, { title: 'Not yet', text: 'Move the squall to another tile first.' }]);
+      expect(seven.settings.turnLock).toBe('Move the squall to another tile first.');
+      expect(() => applyCommand(seven, { type: 'endTurn' }, ids[0])).toThrow('Move the squall to another tile first.');
       const early = placeFrom(seven, 'Boardwalk', 'crimson', edgesBeside(seven, spots.first[0])[1], ids[0]);
       expect(piece(early.p, early.id).stack).toBe('boardwalk-crimson');
       expect(notice(early.p)!.text).toBe('Move the squall to another tile first.');
@@ -678,6 +678,7 @@ describe('game projects', () => {
       expect(seven.memory!.squallFor).toBeUndefined();
       expect(piecesOf(seven, 'Squall')[0].lockPlayers).toEqual(ids);
       expect(banner(seven, 0)!.data!.text).toBe('Your turn: trade and build, then end your turn.');
+      expect(seven.settings.turnLock).toBeUndefined();
     });
 
     it('has everyone holding more than 7 resource cards discard half on a 7 before the squall moves', () => {
@@ -694,7 +695,7 @@ describe('game projects', () => {
       // Until everyone has discarded, the squall stays locked and Crimson can't end the turn.
       expect(piecesOf(p, 'Squall')[0].lockPlayers).toEqual(ids);
       expect(banner(p, 0)!.data!.text).toBe(`Waiting for ${p.players[0].name}, ${p.players[1].name} to discard.`);
-      expect(notice(applyCommand(p, { type: 'endTurn' }, ids[0]))).toEqual({ title: 'Not yet', text: 'Wait until everyone holding more than 7 resource cards has discarded.' });
+      expect(() => applyCommand(p, { type: 'endTurn' }, ids[0])).toThrow('Wait until everyone holding more than 7 resource cards has discarded.');
       // Crimson picks with + and −: Discard shows once the choice is the half owed.
       const click = (project: Project, seat: number, layer: string) =>
         applyCommand(project, { type: 'call', name: 'discard', popup: popupsOf(project, 'Discard').find(popup => popup.to![0] === ids[seat])!.id, args: [layer, [layer]], seed: 2 }, ids[seat]);
@@ -932,6 +933,8 @@ describe('game projects', () => {
       expect(p.memory).toMatchObject({ strongest: 'crimson', winner: 'crimson', points: { crimson: 7 } });
       expect(award(p, 1)).toMatchObject({ x: TIDEWATER_SEATS[0].spots.awards[1].x, y: TIDEWATER_SEATS[0].spots.awards[1].y });
       expect(popupsOf(p, 'Victory')).toMatchObject([{ data: { name: p.players[0].name, text: `${p.players[0].name} reaches 7 points (the goal is 7): 2 huts, 0 lighthouses, the longest boardwalk, the strongest guard, 1 relic.` } }]);
+      // The game is over: the turn can't end any more.
+      expect(p.settings.turnLock).toBe('The game is over.');
       expect(popupsOf(p, 'Status')).toEqual([]);
     });
 

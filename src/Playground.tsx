@@ -123,6 +123,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   };
   const turnPlayer = p.players.length ? p.players[p.settings.turn % p.players.length] : undefined;
   const nextTurnPlayer = p.players.length ? p.players[(p.settings.turn + 1) % p.players.length] : undefined;
+  // A script locked the turn (game.lockTurn): End turn says why it can't end yet.
+  const turnLock = p.settings.turns ? p.settings.turnLock : undefined;
   const endTurn = () => { if (onEndTurn) onEndTurn(nextTurnPlayer); else void dispatch({ type: 'endTurn' }); };
   const movePlayer = (id: string, targetId: string, position: 'before' | 'after') => {
     if (id === targetId) return;
@@ -1370,7 +1372,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         {p.settings.turns && turnPlayer && <div className="turn-pill" role="status" aria-label="Turn" onPointerDown={e => e.stopPropagation()}>
           <span className="turn-pill-avatar" style={{ background: turnPlayer.color }}>{turnPlayer.name.slice(0, 1).toUpperCase()}</span>
           <span className="turn-pill-name"><span className="turn-pill-label"><strong>{turnPlayer.name}</strong>'s turn</span>{turnPlayer.id === actor && <YouTag />}</span>
-          <button className="button primary" title={`Pass the turn to ${nextTurnPlayer?.name}`} disabled={viewer} onClick={endTurn}>End turn <ChevronRight size={13} /></button>
+          <button className="button primary" {...available(turnLock, endTurn, `Pass the turn to ${nextTurnPlayer?.name}`)} disabled={viewer}>End turn <ChevronRight size={13} /></button>
         </div>}
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
         {activePreviewId && !altDown && !fullscreenItem && (() => {
@@ -1676,7 +1678,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             checked={!!p.settings.scriptEditing} disabled={!host && !gameMaster} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} /></div>}
           {scriptsMention(p.scripts, 'update') && <NumberField deferred label="Script update every (s)" hint="How often the scripts' update(dt) runs while players are at the table." value={p.settings.updateInterval ?? 1} min={.1} max={3600} step={.1}
             onChange={updateInterval => dispatch({ type: 'settings', patch: { updateInterval } })} />}
-          {p.settings.turns && <div className="turn-tracker"><span>UP NEXT</span><strong>{turnPlayer?.name ?? 'Add a player'}</strong><button className="button full primary" onClick={endTurn}>End turn <ChevronRight size={15} /></button></div>}
+          {p.settings.turns && <div className="turn-tracker"><span>UP NEXT</span><strong>{turnPlayer?.name ?? 'Add a player'}</strong><button className="button full primary" {...available(turnLock, endTurn)}>End turn <ChevronRight size={15} /></button></div>}
         </fieldset>
         <div className="inspector-section"><div className="section-title"><h3>Around the table</h3><button className="text-button" onClick={() => setPanel('players')}>Manage</button></div>
           <div className="avatar-stack">{p.players.slice(0, 7).map(player => <button key={player.id} title={player.name} onClick={() => onSwitch(player)} style={{ background: player.color }}>{player.name[0]}</button>)}<button className="add-avatar" aria-label="Manage players" onClick={() => setPanel('players')}><Plus size={14} /></button></div>

@@ -315,6 +315,11 @@ export const projectSchema = z.object({
     hands: z.boolean(), allowOtherHands: z.boolean().optional(),
     allowHandInsert: z.boolean().optional(), allowHandTake: z.boolean().optional(),
     turns: z.boolean(), turn: z.number().int().min(0),
+    /**
+     * Set by a script (game.lockTurn): while the turn tracker is on, players can't end the turn or give it to another
+     * seat, and End turn says why. Scripts can still pass it.
+     */
+    turnLock: z.string().min(1).max(200).optional(),
     /** In a live room, whether players other than the host may change scripts. */
     scriptEditing: z.boolean().optional(),
     /** Seconds between calls of the scripts' update(dt) (1 when absent). */
@@ -408,6 +413,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('passTurn'), to: id }),
   /** Accepts (the turn passes) or declines (it stays) the turn pass waiting to be taken; with none waiting, nothing happens. */
   z.object({ type: z.literal('answerPass'), accept: z.boolean() }),
+  /** Locks the turn with a reason (null unlocks it); only scripts may (game.lockTurn, game.unlockTurn). */
+  z.object({ type: z.literal('lockTurn'), reason: z.string().min(1).max(200).nullable() }),
   z.object({ type: z.literal('handSettings'), playerId: id, patch: playerSchema.pick({ allowHandInsert: true, allowHandTake: true, handFaceUp: true, tableHandHidden: true, tableHandUnlocked: true }) }),
   z.object({ type: z.literal('settings'), patch: projectSchema.shape.settings.partial() }),
   z.object({ type: z.literal('rename'), name: z.string().min(1).max(100) }),
@@ -1652,6 +1659,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (command.accept && index >= 0 && p.settings.turns) p.settings.turn = index;
       break;
     }
+    case 'lockTurn':
+      if (command.reason === null) delete p.settings.turnLock; else p.settings.turnLock = command.reason;
+      break;
     case 'settings': {
       if (command.patch.allowOtherHands !== undefined || command.patch.allowHandInsert !== undefined || command.patch.allowHandTake !== undefined) throw new Error('Change hand permissions using the per-hand settings.');
       const was = p.players.length ? p.settings.turn % p.players.length : 0;
