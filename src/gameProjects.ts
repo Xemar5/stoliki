@@ -1,7 +1,7 @@
 import { componentTags, makeInstance, makeNode, nextSeatPlacement, uid, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import { hexCorners, type Grid } from './grids';
 import { filterFromTags } from './tags';
-import { TIDEWATER_COLORS, TIDEWATER_ISLAND, TIDEWATER_SCRIPT, TIDEWATER_SEATS } from './tidewaterScript';
+import { TIDEWATER_AWARDS, TIDEWATER_COLORS, TIDEWATER_ISLAND, TIDEWATER_SCRIPT, TIDEWATER_SEATS } from './tidewaterScript';
 import { WILDWOOD, wildwoodProject } from './wildwood';
 
 /**
@@ -317,9 +317,9 @@ const TIDE_CARDS = [
 ];
 const RULES = [
   { page: '1', title: 'Tidewater Isles', text: 'The tide has gone out on an unclaimed archipelago. Settle its islands, trade what the sea gives you and be the first to reach 10 points.\n\nTurn pages with Shift+Q and Shift+E.' },
-  { page: '2', title: 'Setting up', text: 'The host chooses the settings in Game setup: the beginner island or a shuffled one, the points to win and whether the dice roll by themselves. The squall starts on the dunes.\n\nEach player takes the huts, lighthouses and boardwalks of one colour. In turn order, place a hut on a corner and a boardwalk beside it; then, in reverse order, a second pair. Take one resource for each tile touching your second hut, and the game begins.' },
-  { page: '3', title: 'Your turn', text: 'Roll both dice. Every hut on a corner of a tile showing that tide marker takes one of its resource; a lighthouse takes two.\n\nThen trade: with other players on any terms, with the supply at 4 for 1, or 3 for 1 and 2 for 1 at harbors you have built beside. Then build.' },
-  { page: '4', title: 'Building', text: 'Boardwalk: reed and clay. Lay it on a tile edge joined to your own pieces.\n\nHut: reed, clay, salt and fish. Build on a corner joined to your boardwalks, with no other hut on a neighbouring corner.\n\nLighthouse: two fish and three stone. It replaces one of your huts.\n\nTide card: salt, fish and stone.' },
+  { page: '2', title: 'Setting up', text: 'The host chooses the settings in Game setup: the beginner island or a shuffled one, the points to win and whether the dice roll by themselves. The squall starts on the dunes.\n\nEach player takes the huts, lighthouses and boardwalks of one colour. In turn order, place a hut on a corner and a boardwalk beside it, then end your turn; then, in reverse order, a second pair. Take one resource for each tile touching your second hut, and the game begins.' },
+  { page: '3', title: 'Your turn', text: 'Roll both dice. Every hut on a corner of a tile showing that tide marker takes one of its resource; a lighthouse takes two.\n\nThen trade: with other players on any terms, or with the supply (Trade in your banner) at 4 for 1, or 3 for 1 and 2 for 1 at harbors you have built beside. Then build, and end your turn.' },
+  { page: '4', title: 'Building', text: 'Boardwalk: reed and clay. Lay it on a tile edge joined to your own pieces.\n\nHut: reed, clay, salt and fish. Build on a corner joined to your boardwalks, with no other hut on a neighbouring corner.\n\nLighthouse: two fish and three stone. It replaces one of your huts.\n\nTide card: salt, fish and stone.\n\nThe cost leaves your hand as you build; take a piece back the same turn to get it back.' },
   { page: '5', title: 'The squall', text: 'A roll of 7 brings the squall. Anyone holding more than 7 cards discards half of them, rounded down. Move the squall to another tile; it produces nothing while the squall is there. Take a random card from a player with a hut or lighthouse beside it.' },
   { page: '6', title: 'Winning', text: 'Huts are worth 1 point, lighthouses 2 and relics 1. The longest unbroken line of 5 or more boardwalks and the most harbor guards played (at least 3) are worth 2 points each, and pass to whoever beats them. Reach 10 points (or the goal the host chose) on your turn to win.' },
 ];
@@ -330,8 +330,13 @@ const RULES = [
  *   the table view so the island stays in sight while it's dealt. Clicking a choice runs gameSetup with its layer's
  *   name; the chosen options light up by memory conditions.
  * - Notice: a note in the top-right corner (rolls, the squall, a piece placed out of turn) that closes by itself.
- * - Status: the banner at the bottom (above the zoom controls) saying whose turn it is in the setup rounds.
- * - Victory: over the blurred table once a colour's buildings reach the goal, closed for everyone at once.
+ * - Status: the banner at the bottom (above the zoom controls) saying whose turn it is. The banner of the seat whose
+ *   turn it is says what to do next and has its buttons (by its data field buttons): End turn in the setup rounds, and
+ *   Trade, Tide card and End turn during the game. Clicking one runs turnBar.
+ * - Trade: trading with the supply, for the seat whose turn it is: what to give and what to take (lit by memory.trade),
+ *   its rates and Make the trade. Clicking runs trade.
+ * - Squall: whom to take a card from when the squall settles beside several players. Clicking runs squallChoice.
+ * - Victory: over the blurred table once a player reaches the goal, closed for everyone at once.
  */
 function tidewaterPopups() {
   const ink = '#24414b', teal = '#2d6f86', paper = '#f4ecd8', muted = '#4e5b4f';
@@ -376,12 +381,58 @@ function tidewaterPopups() {
       text('Text', { x: 18, y: 34, width: 290, height: 48, text: '{{text}}', fontSize: 10.5, lineHeight: 1.35, color: muted, align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 7 }),
     ],
   });
-  const banner = component('Status', 'popup', 460, 38, {
-    rows: [{ text: 'Player 2 is placing their first hut and boardwalk.' }],
+  /** A small button in a popup: a filled pill whose label, named `name`, is what's clicked; shown while `shown` holds. */
+  const button = (name: string, caption: string, x: number, y: number, width: number, height: number, fill: string, color: string, shown?: [string, string]) => [
+    shape(`${name} button`, { x, y, width, height, fill, radius: height / 2, ...shown ? when(...shown) : {} }),
+    label(name, { x, y, width, height, text: caption, fontSize: 11, fontWeight: 600, color, ...shown ? when(...shown) : {} }),
+  ];
+  const cream = '#f2ead6';
+  const banner = component('Status', 'popup', 600, 40, {
+    action: 'turnBar',
+    rows: [{ text: 'Player 2 is placing their first hut and boardwalk.', buttons: 'none' }],
     popup: { anchor: 'bottom', margin: 12, y: -52, fit: 'shrink', closable: false },
     front: [
-      shape('Pill', { x: 0, y: 0, width: 460, height: 38, fill: ink, radius: 19 }),
-      text('Text', { x: 18, y: 0, width: 424, height: 38, text: '{{text}}', fontSize: 12.5, fontWeight: 600, color: '#f2ead6', autoFontSize: true, minFontSize: 8 }),
+      shape('Pill', { x: 0, y: 0, width: 600, height: 40, fill: ink, radius: 20 }),
+      // The text takes the room the buttons leave.
+      text('Text', { x: 20, y: 0, width: 560, height: 40, text: '{{text}}', fontSize: 12.5, fontWeight: 600, color: cream, autoFontSize: true, minFontSize: 8, ...when('buttons', 'none') }),
+      text('Text before End turn', { x: 20, y: 0, width: 440, height: 40, text: '{{text}}', fontSize: 12.5, fontWeight: 600, color: cream, autoFontSize: true, minFontSize: 8, align: 'start', ...when('buttons', 'end') }),
+      text('Text before the buttons', { x: 20, y: 0, width: 290, height: 40, text: '{{text}}', fontSize: 12, fontWeight: 600, color: cream, autoFontSize: true, minFontSize: 8, align: 'start', ...when('buttons', 'play') }),
+      ...button('End turn', 'End turn', 476, 6, 110, 28, '#d99a2b', ink, ['buttons', 'end']),
+      ...button('Trade', 'Trade', 318, 6, 80, 28, cream, ink, ['buttons', 'play']),
+      ...button('Tide card', 'Tide card', 404, 6, 90, 28, cream, ink, ['buttons', 'play']),
+      ...button('End turn', 'End turn', 500, 6, 86, 28, '#d99a2b', ink, ['buttons', 'play']),
+    ],
+  });
+  // Trading with the supply: five choices to give, five to take, the player's rates and the trade they'd make.
+  const choices = (verb: string, y: number) => TERRAINS.slice(0, 5).flatMap(({ terrain, resource }, index) =>
+    pill(`${verb} ${terrain}`, resource, 24 + index * 63.5, y, 58, [`memory.trade.${verb.toLowerCase()}`, terrain], 26));
+  const trade = component('Trade', 'popup', 360, 272, {
+    action: 'trade',
+    popup: { anchor: 'left', margin: 24, fit: 'shrink', closable: true, dismiss: 'all' },
+    front: [
+      shape('Card', { x: 0, y: 0, width: 360, height: 272, fill: paper, stroke: '#c9bf9f', strokeWidth: 1, radius: 16 }),
+      text('Kicker', { x: 24, y: 20, width: 280, height: 12, text: 'TRADE WITH THE SUPPLY', fontSize: 8, letterSpacing: 1.6, color: teal, align: 'start' }),
+      text('Title', { x: 24, y: 34, width: 280, height: 26, text: 'Trade', font: 'Lora', fontSize: 19, align: 'start' }),
+      text('Give title', { x: 24, y: 66, width: 312, height: 12, text: 'GIVE', fontSize: 8, letterSpacing: 1.2, color: muted, align: 'start' }),
+      ...choices('Give', 80),
+      text('Rates', { x: 24, y: 110, width: 312, height: 12, text: '{{memory.trade.rates}}', fontSize: 8, color: muted, align: 'start', autoFontSize: true, minFontSize: 6 }),
+      text('Take title', { x: 24, y: 132, width: 312, height: 12, text: 'TAKE', fontSize: 8, letterSpacing: 1.2, color: muted, align: 'start' }),
+      ...choices('Take', 146),
+      text('Offer', { x: 24, y: 180, width: 312, height: 30, text: '{{memory.trade.text}}', fontSize: 10.5, lineHeight: 1.35, align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 7 }),
+      shape('Make trade button', { x: 24, y: 216, width: 312, height: 36, fill: ink, radius: 10 }),
+      text('Make trade', { x: 24, y: 216, width: 312, height: 36, text: 'Make the trade', fontSize: 13, fontWeight: 600, color: cream }),
+    ],
+  });
+  // Whom to take a card from when the squall settles beside several players (up to three).
+  const steal = component('Squall', 'popup', 340, 150, {
+    action: 'squallChoice',
+    rows: [{ text: 'The squall settles on the Reed marsh. Take a random card from:', show1: 'yes', name1: 'Player 2', show2: 'yes', name2: 'Player 3', show3: 'no', name3: '' }],
+    popup: { anchor: 'center', margin: 60, fit: 'shrink', closable: false, dismiss: 'all' },
+    front: [
+      shape('Card', { x: 0, y: 0, width: 340, height: 150, fill: paper, stroke: '#4b5560', strokeWidth: 2, radius: 16 }),
+      text('Kicker', { x: 24, y: 18, width: 292, height: 12, text: 'THE SQUALL', fontSize: 8, letterSpacing: 1.6, color: teal, align: 'start' }),
+      text('Text', { x: 24, y: 34, width: 292, height: 48, text: '{{text}}', fontSize: 11.5, lineHeight: 1.4, align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 8 }),
+      ...[1, 2, 3].flatMap(index => button(`Choice ${index}`, `{{name${index}}}`, 24 + (index - 1) * 99, 98, 94, 32, ink, cream, [`show${index}`, 'yes'])),
     ],
   });
   const victory = component('Victory', 'popup', 380, 220, {
@@ -396,7 +447,7 @@ function tidewaterPopups() {
       text('Text', { x: 40, y: 134, width: 300, height: 60, text: '{{text}}', fontSize: 12, lineHeight: 1.4, color: '#cfe3e6', autoFontSize: true, minFontSize: 8 }),
     ],
   });
-  return { setup, notice, banner, victory };
+  return { setup, notice, banner, trade, steal, victory };
 }
 
 export function tidewaterProject(name: string, description: string, profile: Profile): Project {
@@ -504,7 +555,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     ],
   });
   const award = component('Award', 'card', 100, 64, {
-    color: '#e9dcb6', flippable: false,
+    color: '#e9dcb6', flippable: false, previewWhenLocked: true,
     rows: [{ name: 'Longest boardwalk', text: '2 points · an unbroken line of 5 or more boardwalks' }, { name: 'Strongest guard', text: '2 points · 3 or more harbor guards played' }],
     front: [
       label('Title', { x: 4, y: 6, width: 92, height: 18, text: '{{name}}', font: 'Lora', fontSize: 10, color: '#3b3424' }),
@@ -559,7 +610,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     ],
   });
 
-  const { setup, notice, banner, victory } = tidewaterPopups();
+  const { setup, notice, banner, trade, steal, victory } = tidewaterPopups();
 
   // The beginner island (see TIDEWATER_ISLAND): rows of 3, 4, 5, 4 and 3 tiles, with no 6 and 8 markers next to each
   // other. The host can deal a shuffled one in Game setup.
@@ -593,12 +644,15 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     ...into(add('Harbors', island, true), harborPieces), ...into(island, [storm!]),
   ];
   const supply = add('Supply');
-  instances.push(...into(add('Resources', supply), TERRAINS.slice(0, 5).flatMap((_, row) => pile(resource, Array<number>(19).fill(row), 1450, 330 + row * 100))));
+  // The supply piles have ids the rules script knows: it pays building costs onto resource-reed, ... and buys tide
+  // cards from tide-deck.
+  instances.push(...into(add('Resources', supply), TERRAINS.slice(0, 5).flatMap(({ terrain }, row) => pile(resource, Array<number>(19).fill(row), 1450, 330 + row * 100, {}, `resource-${terrain}`))));
   const deck = TIDE_CARDS.flatMap(({ count }, row) => Array<number>(count).fill(row));
   for (let index = deck.length - 1; index > 0; index--) { const swap = Math.floor(Math.random() * (index + 1)); [deck[index], deck[swap]] = [deck[swap], deck[index]]; }
   instances.push(...into(supply, [
-    ...pile(tideCard, deck, 520, 330, { flipped: true }),
-    place(award, 0, 520, 460), place(award, 1, 520, 530),
+    ...pile(tideCard, deck, 520, 330, { flipped: true }, 'tide-deck'),
+    // The award cards are locked: the rules script moves them to whoever holds them.
+    ...TIDEWATER_AWARDS.map((spot, row) => place(award, row, spot.x, spot.y, { locked: true })),
     place(die, 2, 495, 603, { rotation: 8 }), place(die, 4, 550, 607, { rotation: -6 }),
     place(book, 0, 520, 810, { scale: .55, orderLocked: true }),
   ]));
@@ -607,23 +661,18 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     place(setupButton, 0, 520, 105, { locked: true }), place(scoreboard, 0, 520, 190, { locked: true }), place(rollButton, 0, 520, 665, { locked: true }),
   ]));
 
-  // Each colour's pieces lie in front of its seat, clockwise from the bottom (see TIDEWATER_SEATS), laid out from the
-  // seat's spot on the ring.
-  TIDEWATER_SEATS.forEach(({ ring: seat }, index) => {
-    const dx = CENTER.x - seat.x, dy = CENTER.y - seat.y, length = Math.hypot(dx, dy), ux = dx / length, uy = dy / length;
-    const reach = Math.abs(ux) > Math.abs(uy) ? 150 : 105, baseX = seat.x + ux * reach, baseY = seat.y + uy * reach;
-    const at = (offset: number) => ({ x: baseX - uy * offset, y: baseY + ux * offset });
-    const spot = [at(-72), at(-24), at(24)], costSpot = at(110);
-    // The piles have ids the rules script knows (hut-crimson, ...): it sends pieces placed wrongly in the setup rounds back.
-    const color = PLAYER_COLORS[index].color;
-    instances.push(...into(add(`${PLAYER_COLORS[index].name} pieces`), [
-      ...pile(hut, Array<number>(5).fill(index), spot[0].x, spot[0].y, { rotation: seat.rotation }, `hut-${color}`),
-      ...pile(lighthouse, Array<number>(4).fill(index), spot[1].x, spot[1].y, { rotation: seat.rotation }, `lighthouse-${color}`),
+  // Each colour's pieces lie in front of its seat, clockwise from the bottom, at the seat's spots (see TIDEWATER_SEATS).
+  TIDEWATER_SEATS.forEach(({ color, name, ring: { rotation }, spots }, index) => {
+    // The piles have ids the rules script knows (hut-crimson, ...): it sends pieces placed wrongly back, and pieces
+    // taken back go there.
+    instances.push(...into(add(`${name} pieces`), [
+      ...pile(hut, Array<number>(5).fill(index), spots.hut.x, spots.hut.y, { rotation }, `hut-${color}`),
+      ...pile(lighthouse, Array<number>(4).fill(index), spots.lighthouse.x, spots.lighthouse.y, { rotation }, `lighthouse-${color}`),
       // Across the seat, turned to the nearest tile-edge angle.
-      ...pile(boardwalk, Array<number>(15).fill(index), spot[2].x, spot[2].y, { rotation: (30 + 60 * Math.floor((seat.rotation + 60) / 60) + 360) % 360 }, `boardwalk-${color}`),
+      ...pile(boardwalk, Array<number>(15).fill(index), spots.boardwalk.x, spots.boardwalk.y, { rotation: (30 + 60 * Math.floor((rotation + 60) / 60) + 360) % 360 }, `boardwalk-${color}`),
       // The building costs card is a reference, so it is locked in front of its player, its order too (it still shows
       // its preview).
-      place(costs, 0, costSpot.x, costSpot.y, { rotation: seat.rotation, locked: true, orderLocked: true }),
+      place(costs, 0, spots.costs.x, spots.costs.y, { rotation, locked: true, orderLocked: true }),
     ]));
   });
   // The table starts with the host's seat alone, at the bottom; the rules script adds the others' seats (left, top and
@@ -658,7 +707,7 @@ export function tidewaterProject(name: string, description: string, profile: Pro
     { id: uid('popup'), componentId: setup.id, row: 0, to: [host] },
     { id: uid('popup'), componentId: banner.id, row: 0, data: { text: `Waiting for ${profile.name} to choose the settings and deal the island.` }, closed: [host] },
   ];
-  return { ...project(name, description, [...components, setup, notice, banner, victory], instances, players, groups, true), grids: islandGrids(),
+  return { ...project(name, description, [...components, setup, notice, banner, trade, steal, victory], instances, players, groups, true), grids: islandGrids(),
     scripts: [{ id: 'tidewater-rules', name: 'Tidewater rules', source: TIDEWATER_SCRIPT }], memory, popups };
 }
 

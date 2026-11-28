@@ -73,8 +73,9 @@ describe('game projects', () => {
     expect(named(tidewater, 'Island').filter(item => !playing.instances.find(other => other.id === item.id)!.locked)
       .map(item => tidewater.components.find(component => component.id === item.componentId)!.name)).toEqual(['Squall']);
     // The locked island parts players read during play still show their hover preview.
-    expect(tidewater.components.filter(component => component.previewWhenLocked).map(component => component.name)).toEqual(['Island tile', 'Tide marker', 'Harbor', 'Building costs', 'Scoreboard']);
-    expect(named(tidewater, 'Supply').some(item => item.locked)).toBe(false);
+    expect(tidewater.components.filter(component => component.previewWhenLocked).map(component => component.name)).toEqual(['Island tile', 'Tide marker', 'Harbor', 'Award', 'Building costs', 'Scoreboard']);
+    // In the supply only the award cards are locked: the rules script moves them to whoever holds them.
+    expect(named(tidewater, 'Supply').filter(item => item.locked).map(item => tidewater.components.find(component => component.id === item.componentId)!.name)).toEqual(['Award', 'Award']);
     for (const { name } of [{ name: 'Crimson' }, { name: 'Azure' }, { name: 'Ivory' }, { name: 'Amber' }]) {
       const pieces = named(tidewater, `${name} pieces`);
       expect(pieces).toHaveLength(25);
@@ -264,8 +265,14 @@ describe('game projects', () => {
 
   describe("Tidewater's rules script", () => {
     const errors = (p: Project) => (p.scriptLog ?? []).filter(line => line.level === 'error').map(line => line.text);
-    const hand = (p: Project, seat: number) => p.instances.filter(item => item.holder === p.players[seat].id)
-      .map(item => p.components.find(c => c.id === item.componentId)!.rows[item.row].terrain).sort();
+    const resourcesOf = (p: Project, seat: number) => p.instances.filter(item => item.holder === p.players[seat].id && item.componentId === componentNamed(p, 'Resource').id);
+    const hand = (p: Project, seat: number) => resourcesOf(p, seat).map(item => componentNamed(p, 'Resource').rows[item.row].terrain).sort();
+    /** How many of each resource a seat holds. */
+    const counts = (p: Project, seat: number) => {
+      const result: Record<string, number> = { reed: 0, clay: 0, salt: 0, fish: 0, stone: 0 };
+      for (const terrain of hand(p, seat)) result[terrain]++;
+      return result;
+    };
     const near = (a: { x: number; y: number }, b: { x: number; y: number }, distance: number, slack: number) => Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - distance) < slack;
     const terrainOf = (p: Project, item: Instance) => componentNamed(p, 'Island tile').rows[item.row].terrain;
     /** Tiles around a corner point that produce a resource. */
@@ -283,16 +290,31 @@ describe('game projects', () => {
     /** Clicks a layer of the open Game setup popup, as the host. */
     const choose = (p: Project, layer: string, seed = 1) =>
       applyCommand(p, { type: 'call', name: 'gameSetup', popup: popupsOf(p, 'Game setup')[0].id, args: [layer, [layer]], seed }, p.players[0].id);
+    /** The banner a seat sees: its own (with its buttons), or the one for everyone else. */
+    const banner = (p: Project, seat: number) => {
+      const id = p.players[seat].id;
+      return popupsOf(p, 'Status').find(popup => popup.to?.includes(id)) ?? popupsOf(p, 'Status').find(popup => !popup.to && !popup.closed?.includes(id));
+    };
+    /** Clicks a button in a seat's own banner (End turn, Trade, Tide card), as that seat. */
+    const press = (p: Project, seat: number, layer: string, seed = 1) =>
+      applyCommand(p, { type: 'call', name: 'turnBar', popup: banner(p, seat)!.id, args: [layer, [layer]], seed }, p.players[seat].id);
     const colorOf = (p: Project, item: Instance) => p.components.find(c => c.id === item.componentId)!.rows[item.row].color;
+    const piece = (p: Project, id: string) => p.instances.find(item => item.id === id)!;
     /** Moves the top piece of a colour's pile of a component to a point, as a seat. */
     const placeFrom = (p: Project, component: string, color: string, at: { x: number; y: number }, seat: string) => {
       const top = piecesOf(p, component).filter(item => item.stack === `${component.toLowerCase()}-${color}`).sort((a, b) => b.order - a.order)[0];
       return { p: applyCommand(p, { type: 'extractMove', id: top.id, x: at.x, y: at.y }, seat), id: top.id };
     };
+    const moveTo = (p: Project, id: string, at: { x: number; y: number }, seat: string) => applyCommand(p, { type: 'move', ids: [id], patch: { x: at.x, y: at.y } }, seat);
     const corners = (p: Project) => p.grids!.find(grid => grid.id === 'grid-corners')!.points!;
+    const edges = (p: Project) => p.grids!.find(grid => grid.id === 'grid-edges')!.points!;
     /** The edge points of the island beside a corner. */
-    const edgesBeside = (p: Project, at: { x: number; y: number }) =>
-      p.grids!.find(grid => grid.id === 'grid-edges')!.points!.filter(point => Math.abs(Math.hypot(point.x - at.x, point.y - at.y) - 28) < 1);
+    const edgesBeside = (p: Project, at: { x: number; y: number }) => edges(p).filter(point => near(point, at, 28, 1));
+    /** The corners at the ends of an edge. */
+    const endsOf = (p: Project, edge: { x: number; y: number }) => corners(p).filter(point => near(point, edge, 28, 1));
+    /** The piece of a component standing on a point, if any. */
+    const standing = (p: Project, at: { x: number; y: number }, component: string) =>
+      p.instances.find(item => !item.stack && !item.holder && item.componentId === componentNamed(p, component).id && Math.hypot(item.x - at.x, item.y - at.y) < 1);
     /** A comparable picture of the island: each tile's terrain and number, and the harbors' rows, by position. */
     const islandOf = (p: Project) => ({
       tiles: piecesOf(p, 'Island tile').map(tile => `${tile.x},${tile.y} ${terrainOf(p, tile)} ${numberOn(p, tile) ?? '-'}`).sort(),
@@ -310,11 +332,12 @@ describe('game projects', () => {
       chosen.sort((a, b) => tilesAt(p, b).length - tilesAt(p, a).length);
       return { first: chosen.slice(4), second: chosen.slice(0, 4) };
     };
-    /** Places a seat's hut on a corner and a boardwalk beside it. */
+    /** Places a seat's hut on a corner and a boardwalk beside it, then ends the turn with End turn in its banner. */
     const placePair = (p: Project, index: number, corner: { x: number; y: number }) => {
       const seat = p.players[index].id;
       p = placeFrom(p, 'Hut', COLORS[index], corner, seat).p;
-      return placeFrom(p, 'Boardwalk', COLORS[index], edgesBeside(p, corner)[0], seat).p;
+      p = placeFrom(p, 'Boardwalk', COLORS[index], edgesBeside(p, corner)[0], seat).p;
+      return press(p, index, 'End turn');
     };
     /** The beginner island, dice on the button (unless `auto`), through the setup rounds into the game. */
     const playing = (auto = false) => {
@@ -325,21 +348,63 @@ describe('game projects', () => {
       for (const index of [3, 2, 1, 0]) p = placePair(p, index, spots.second[index]);
       return { p, spots };
     };
+    /** Rolls with Roll dice as a seat, with the first seed that gives a 7 (when `seven`) or anything else. */
+    const rollAs = (p: Project, seat: number, seven = false) => {
+      for (let seed = 1; seed < 500; seed++) {
+        const rolled = applyCommand(p, call('rollDice', seed), p.players[seat].id);
+        if ((rolled.memory!.lastRoll === 7) === seven) return rolled;
+      }
+      throw new Error('No such roll.');
+    };
+    /** Gives a seat resource cards from the supply. */
+    const stock = (p: Project, seat: number, wanted: Record<string, number>) => {
+      for (const [terrain, count] of Object.entries(wanted)) {
+        const cards = p.instances.filter(item => item.stack === `resource-${terrain}`).slice(0, count).map(item => item.id);
+        p = applyCommand(p, { type: 'transferToHand', ids: cards, playerId: p.players[seat].id }, p.players[seat].id);
+      }
+      return p;
+    };
+    // (An empty list reads back from Lua as an empty table.)
+    const built = (p: Project) => Object.values((p.memory!.built ?? []) as Record<string, { id: string }>).map(entry => entry.id);
+    /**
+     * Builds boardwalks in a line from a corner, as a seat, each on the first free edge (towards the middle of the
+     * island) that the script accepts.
+     */
+    const extend = (p: Project, seat: number, from: { x: number; y: number }, count: number) => {
+      let corner = from;
+      const ids: string[] = [];
+      for (let n = 0; n < count; n++) {
+        const options = edgesBeside(p, corner).filter(edge => !standing(p, edge, 'Boardwalk'))
+          .map(edge => ({ edge, next: endsOf(p, edge).find(end => Math.hypot(end.x - corner.x, end.y - corner.y) > 1)! }))
+          .sort((a, b) => Math.hypot(a.next.x - 980, a.next.y - 550) - Math.hypot(b.next.x - 980, b.next.y - 550));
+        const found = options.map(({ edge, next }) => ({ next, ...placeFrom(p, 'Boardwalk', COLORS[seat], edge, p.players[seat].id) }))
+          .find(attempt => built(attempt.p).includes(attempt.id));
+        if (!found) break;
+        p = found.p;
+        ids.push(found.id);
+        corner = found.next;
+      }
+      return { p, ids, corner };
+    };
 
     it('is valid Lua with the buttons, popups and events it promises, and starts in its setup phase', () => {
       expect(checkScriptSyntax(TIDEWATER_SCRIPT)).toBeUndefined();
       const game = build('tidewater');
-      expect(scriptFunctions(game.scripts)).toEqual(expect.arrayContaining(['openSetup', 'gameSetup', 'rollDice']));
-      for (const event of ['onTurnStart', 'onSnap', 'onMove', 'onMemoryChanged']) expect(TIDEWATER_SCRIPT).toMatch(new RegExp(`^function ${event}\\(`, 'm'));
+      expect(scriptFunctions(game.scripts)).toEqual(expect.arrayContaining(['openSetup', 'gameSetup', 'rollDice', 'turnBar', 'trade', 'squallChoice']));
+      for (const event of ['onTurnEnd', 'onTurnStart', 'onSnap', 'onMove', 'onStack', 'onPlay', 'onMemoryChanged']) expect(TIDEWATER_SCRIPT).toMatch(new RegExp(`^function ${event}\\(`, 'm'));
       expect(game.memory).toMatchObject({ colors: COLORS, playerCount: 4, inPlay: { crimson: true, amber: true }, phase: 'setup', host: game.players[0].id, randomIsland: true, goal: 10, autoRoll: true, round: 0 });
       expect(componentNamed(game, 'Game setup button')).toMatchObject({ kind: 'button', action: 'openSetup' });
       expect(componentNamed(game, 'Roll dice')).toMatchObject({ kind: 'button', action: 'rollDice' });
-      expect(game.components.filter(item => item.kind === 'popup').map(item => item.name)).toEqual(['Game setup', 'Notice', 'Status', 'Victory']);
-      expect(componentNamed(game, 'Game setup')).toMatchObject({ action: 'gameSetup' });
+      expect(game.components.filter(item => item.kind === 'popup').map(item => [item.name, item.action])).toEqual([
+        ['Game setup', 'gameSetup'], ['Notice', undefined], ['Status', 'turnBar'], ['Trade', 'trade'], ['Squall', 'squallChoice'], ['Victory', undefined],
+      ]);
       // The host sees Game setup as soon as the table opens; everyone else sees whom they're waiting for.
       expect(popupsOf(game, 'Game setup').map(popup => popup.to)).toEqual([[game.players[0].id]]);
       expect(popupsOf(game, 'Status')).toMatchObject([{ closed: [game.players[0].id], data: { text: `Waiting for ${game.players[0].name} to choose the settings and deal the island.` } }]);
       expect(popupsOf(game, 'Status')[0].to).toBeUndefined();
+      // The supply piles and the tide deck have the ids the script pays onto and buys from; the award cards are locked.
+      expect(game.stacks!.map(record => record.id)).toEqual(expect.arrayContaining(['resource-reed', 'resource-stone', 'tide-deck']));
+      expect(piecesOf(game, 'Award').every(item => item.locked)).toBe(true);
     });
 
     it('lets the host deal a shuffled island, deal it again or go back to the beginner island, and choose the goal and dice', () => {
@@ -383,7 +448,7 @@ describe('game projects', () => {
       expect(popupsOf(started, 'Game setup')).toEqual([]);
     });
 
-    it('runs the setup rounds in turn order and back, sending back what is placed out of turn or in the wrong place', () => {
+    it('runs the setup rounds in turn order and back, letting the placer move their pair until they end their turn', () => {
       let p = choose(choose(build('tidewater'), 'Beginner island'), 'Dice button');
       p = choose(p, 'Start placing');
       const ids = p.players.map(seat => seat.id), names = p.players.map(seat => seat.name);
@@ -394,9 +459,9 @@ describe('game projects', () => {
       ]);
       expect(p.memory).toMatchObject({ phase: 'placing', step: 1, order: [...ids, ...[...ids].reverse()] });
       expect(p.settings.turn).toBe(0);
-      expect(popupsOf(p, 'Status').map(popup => [popup.to, popup.closed, popup.data!.text])).toEqual([
-        [undefined, [ids[0]], `${names[0]} is placing their first hut and boardwalk.`],
-        [[ids[0]], undefined, 'Your turn: place your first hut on a corner of the island, then a boardwalk beside it.'],
+      expect(popupsOf(p, 'Status').map(popup => [popup.to, popup.closed, popup.data])).toEqual([
+        [undefined, [ids[0]], { text: `${names[0]} is placing their first hut and boardwalk.`, buttons: 'none' }],
+        [[ids[0]], undefined, { text: 'Your turn: place your first hut on a corner of the island.', buttons: 'none' }],
       ]);
       // Each colour's pieces are locked, and order-locked, for the other seats only (so the script can still move them).
       const group = (project: Project, name: string) => project.groups!.find(item => item.name === name)!;
@@ -406,7 +471,7 @@ describe('game projects', () => {
       // The dice and the squall are locked for every seat while the setup rounds last.
       for (const name of ['Die', 'Squall']) expect(piecesOf(p, name).every(item => item.lockPlayers?.length === 4 && !item.locked), name).toBe(true);
       const spots = hutSpots(p);
-      const backInPile = (project: Project, id: string, pile: string) => expect(project.instances.find(item => item.id === id)!.stack).toBe(pile);
+      const backInPile = (project: Project, id: string, pile: string) => expect(piece(project, id).stack).toBe(pile);
       // Azure places out of turn: the hut goes back to its pile, with a note for Azure only.
       const early = placeFrom(p, 'Hut', 'azure', spots.first[1], ids[1]);
       expect(errors(early.p)).toEqual([]);
@@ -416,19 +481,47 @@ describe('game projects', () => {
       // A boardwalk before the hut, then one away from the new hut, go back too.
       const walkFirst = placeFrom(p, 'Boardwalk', 'crimson', edgesBeside(p, spots.first[0])[0], ids[0]);
       backInPile(walkFirst.p, walkFirst.id, 'boardwalk-crimson');
-      // (Crimson's pieces stay Crimson's.)
-      expect(notice(walkFirst.p)!.text).toBe('Place your hut first, then the boardwalk beside it.');
-      p = placeFrom(p, 'Hut', 'crimson', spots.first[0], ids[0]).p;
-      expect(p.memory!.stepHut).toBeDefined();
+      expect(notice(walkFirst.p)!.text).toBe('Place your hut first, then a boardwalk beside it.');
+      const hut = placeFrom(p, 'Hut', 'crimson', spots.first[0], ids[0]);
+      p = hut.p;
+      expect(p.memory!.stepHut).toBe(hut.id);
+      expect(banner(p, 0)!.data).toEqual({ text: 'Now place a boardwalk on an edge beside your hut.', buttons: 'none' });
       const away = placeFrom(p, 'Boardwalk', 'crimson', edgesBeside(p, spots.first[1])[0], ids[0]);
       backInPile(away.p, away.id, 'boardwalk-crimson');
-      expect(notice(away.p)!.text).toBe('The boardwalk goes on an edge beside the hut you just placed.');
-      // The pair is placed: it's locked, and Azure is next.
-      p = placeFrom(p, 'Boardwalk', 'crimson', edgesBeside(p, spots.first[0])[0], ids[0]).p;
+      expect(notice(away.p)!.text).toBe('The boardwalk goes on an edge beside your new hut.');
+      // A second hut goes back: the placer moves the one they placed instead.
+      const second = placeFrom(p, 'Hut', 'crimson', spots.first[2], ids[0]);
+      backInPile(second.p, second.id, 'hut-crimson');
+      expect(notice(second.p)!.text).toBe('One hut per turn: move the hut you placed instead.');
+      const walk = placeFrom(p, 'Boardwalk', 'crimson', edgesBeside(p, spots.first[0])[0], ids[0]);
+      p = walk.p;
       expect(errors(p)).toEqual([]);
-      expect(p.memory).toMatchObject({ step: 2 });
+      // The pair is down, but the turn hasn't moved on: the placer can still move it, and has End turn.
+      expect(p.memory).toMatchObject({ step: 1, stepHut: hut.id, stepWalk: walk.id });
+      expect(p.settings.turn).toBe(0);
+      expect([piece(p, hut.id).locked, piece(p, walk.id).locked]).toEqual([false, false]);
+      expect(banner(p, 0)!.data).toEqual({ text: 'Move them if you like, then end your turn.', buttons: 'end' });
+      // Moving the hut elsewhere leaves the boardwalk behind: the turn tracker's End turn doesn't pass the turn then.
+      p = moveTo(p, hut.id, spots.first[2], ids[0]);
+      expect(errors(p)).toEqual([]);
+      expect(banner(p, 0)!.data).toEqual({ text: 'Now place a boardwalk on an edge beside your hut.', buttons: 'none' });
+      const refused = applyCommand(p, { type: 'endTurn' }, ids[0]);
+      expect(errors(refused)).toEqual([]);
+      expect([refused.settings.turn, refused.memory!.step]).toEqual([0, 1]);
+      expect(notice(refused)).toEqual({ title: 'Not yet', text: 'Place a boardwalk on an edge beside your hut first.' });
+      p = moveTo(p, walk.id, edgesBeside(p, spots.first[2])[0], ids[0]);
+      p = moveTo(moveTo(p, hut.id, spots.first[0], ids[0]), walk.id, edgesBeside(p, spots.first[0])[0], ids[0]);
+      expect(errors(p)).toEqual([]);
+      expect(banner(p, 0)!.data!.buttons).toBe('end');
+      // End turn in the banner: the pair is locked where it stands, and Azure is next.
+      p = press(p, 0, 'End turn');
+      expect(errors(p)).toEqual([]);
+      expect(p.memory).toMatchObject({ step: 2, placedPieces: [hut.id, walk.id] });
+      expect(p.memory!.stepHut).toBeUndefined();
       expect(p.settings.turn).toBe(1);
-      expect(p.instances.filter(item => p.memory!.placedPieces && (p.memory!.placedPieces as string[]).includes(item.id)).map(item => item.locked)).toEqual([true, true]);
+      expect([piece(p, hut.id), piece(p, walk.id)].map(item => [item.x, item.y, item.locked])).toEqual([
+        [spots.first[0].x, spots.first[0].y, true], [edgesBeside(p, spots.first[0])[0].x, edgesBeside(p, spots.first[0])[0].y, true],
+      ]);
       // Azure's hut on a corner next to Crimson's goes back.
       const crowding = corners(p).find(corner => near(corner, spots.first[0], 56, 1))!;
       const close = placeFrom(p, 'Hut', 'azure', crowding, ids[1]);
@@ -438,9 +531,17 @@ describe('game projects', () => {
       const skipped = applyCommand(p, { type: 'endTurn' }, ids[1]);
       expect(errors(skipped)).toEqual([]);
       expect(skipped.settings.turn).toBe(1);
+      expect(notice(skipped, ids[1])).toEqual({ title: 'Not yet', text: 'Place your hut on a corner of the island first.' });
       // Lighthouses wait for the game.
       const tower = placeFrom(p, 'Lighthouse', 'azure', spots.first[1], ids[1]);
       backInPile(tower.p, tower.id, 'lighthouse-azure');
+      // With the pair down, the turn tracker's End turn passes the turn too.
+      p = placeFrom(p, 'Hut', 'azure', spots.first[1], ids[1]).p;
+      p = placeFrom(p, 'Boardwalk', 'azure', edgesBeside(p, spots.first[1])[0], ids[1]).p;
+      p = applyCommand(p, { type: 'endTurn' }, ids[1]);
+      expect(errors(p)).toEqual([]);
+      expect([p.settings.turn, p.memory!.step]).toEqual([2, 3]);
+      expect(banner(p, 2)!.data!.text).toBe('Your turn: place your first hut on a corner of the island.');
     });
 
     it('plays with three players: the fourth colour is hidden, its seat never added and its scoreboard row gone', () => {
@@ -463,34 +564,22 @@ describe('game projects', () => {
       expect(p.memory!.points).not.toHaveProperty('amber');
     });
 
-    it('locks the dice and the squall for every seat but the one whose turn it is', () => {
-      const { p } = playing();
-      const ids = p.players.map(seat => seat.id);
-      for (const name of ['Die', 'Squall']) expect(piecesOf(p, name).every(item => JSON.stringify(item.lockPlayers) === JSON.stringify(ids.slice(1))), name).toBe(true);
-      const next = applyCommand(p, { type: 'endTurn' }, ids[0]);
-      expect(piecesOf(next, 'Squall')[0].lockPlayers).toEqual([ids[0], ids[2], ids[3]]);
-      // Only the seat whose turn it is can move the squall; the script still rolls the dice.
-      const squall = piecesOf(next, 'Squall')[0];
-      expect(() => applyCommand(next, { type: 'move', ids: [squall.id], patch: { x: squall.x + 10 } }, ids[0])).toThrow();
-      expect(applyCommand(next, { type: 'move', ids: [squall.id], patch: { x: squall.x + 10 } }, ids[1]).instances.find(item => item.id === squall.id)!.x).toBe(squall.x + 10);
-      expect(errors(applyCommand(next, call('rollDice', 5), ids[1]))).toEqual([]);
-    });
-
     it('begins the game after the last placement, with starting resources for the second huts', () => {
       const { p, spots } = playing();
       expect(errors(p)).toEqual([]);
-      expect(p.memory).toMatchObject({ phase: 'playing', round: 1, points: { crimson: 2, azure: 2, ivory: 2, amber: 2 } });
+      expect(p.memory).toMatchObject({ phase: 'playing', round: 1, rolled: false, points: { crimson: 2, azure: 2, ivory: 2, amber: 2 } });
       expect(p.settings.turn).toBe(0);
-      // The placed pieces are free to move again, and the banner is gone.
-      expect(p.instances.filter(item => (p.memory!.placedPieces as string[]).includes(item.id)).every(item => !item.locked)).toBe(true);
-      expect(popupsOf(p, 'Status')).toEqual([]);
+      // What was placed in the setup rounds stays locked; the banner tells the first player to roll.
+      expect(p.instances.filter(item => (p.memory!.placedPieces as string[]).includes(item.id)).every(item => item.locked)).toBe(true);
+      expect(banner(p, 0)!.data).toEqual({ text: 'Your turn: roll the dice.', buttons: 'play' });
+      expect(banner(p, 1)!.data).toEqual({ text: `${p.players[0].name}'s turn.`, buttons: 'none' });
       // One resource for each tile touching each seat's second hut.
       for (const index of [0, 1, 2, 3]) expect(hand(p, index)).toEqual(tilesAt(p, spots.second[index]).map(tile => terrainOf(p, tile)).sort());
       expect(notice(p)).toMatchObject({ title: 'The game begins' });
       expect(notice(p)!.text).toMatch(new RegExp(`^Starting resources: ${p.players[0].name} takes .*\\. First to 10 points wins\\.$`));
     });
 
-    it('hands out resources for the huts beside the tiles showing the roll, and warns about the squall on a 7', () => {
+    it('hands out resources for the huts beside the tiles showing the roll, once a turn, and brings the squall on a 7', () => {
       const { p: started, spots } = playing();
       const seat = started.players[0].id, before = hand(started, 0).length;
       const rolls = new Map<number, Project>();
@@ -508,10 +597,227 @@ describe('game projects', () => {
         // Only the latest note stays open.
         expect(popupsOf(rolled, 'Notice')).toHaveLength(1);
       }
-      expect(notice(rolls.get(7)!)).toMatchObject({ title: expect.stringMatching(/: the squall!$/), text: expect.stringMatching(/^Move the squall to another tile/) });
+      expect(notice(rolls.get(7)!)).toMatchObject({ title: expect.stringMatching(/: the squall!$/), text: expect.stringMatching(/^Tester moves the squall to another tile/) });
+      // The dice roll once a turn, and only for the seat whose turn it is.
+      const once = rolls.get(8)!;
+      const again = applyCommand(once, call('rollDice', 3), seat);
+      expect([again.memory!.lastRoll, notice(again)]).toEqual([8, { title: 'Already rolled', text: 'The dice roll once a turn.' }]);
+      expect(notice(applyCommand(started, call('rollDice', 3), started.players[1].id), started.players[1].id)!.title).toBe('Not your turn');
     });
 
-    it("shows only the buttons that apply: Game setup before the setup rounds, Roll dice in the game while the dice don't roll by themselves", () => {
+    it('locks the dice for every seat, and the squall too except for the seat that rolled a 7 until it has moved it', () => {
+      const { p, spots } = playing();
+      const ids = p.players.map(seat => seat.id);
+      for (const name of ['Die', 'Squall']) expect(piecesOf(p, name).every(item => JSON.stringify(item.lockPlayers) === JSON.stringify(ids)), name).toBe(true);
+      // Crimson rolls a 7: the squall is Crimson's to move, and nothing else happens until it has moved.
+      let seven = stock(rollAs(p, 0, true), 0, { reed: 1, clay: 1 });
+      expect(seven.memory!.squallFor).toBe(ids[0]);
+      expect(piecesOf(seven, 'Squall')[0].lockPlayers).toEqual(ids.slice(1));
+      expect(banner(seven, 0)!.data!.text).toBe('Move the squall to another tile.');
+      const ended = applyCommand(seven, { type: 'endTurn' }, ids[0]);
+      expect([ended.settings.turn, notice(ended)]).toEqual([0, { title: 'Not yet', text: 'Move the squall to another tile first.' }]);
+      const early = placeFrom(seven, 'Boardwalk', 'crimson', edgesBeside(seven, spots.first[0])[1], ids[0]);
+      expect(piece(early.p, early.id).stack).toBe('boardwalk-crimson');
+      expect(notice(early.p)!.text).toBe('Move the squall to another tile first.');
+      const squall = piecesOf(seven, 'Squall')[0];
+      expect(() => moveTo(seven, squall.id, { x: squall.x + 10, y: squall.y }, ids[1])).toThrow();
+      // Onto a tile beside Azure's second hut (and no one else's): Crimson takes one of Azure's cards at random.
+      const target = tilesAt(seven, spots.second[1]).find(tile => Math.hypot(tile.x - squall.x, tile.y - squall.y) > 60)!;
+      const slot = seven.grids!.find(grid => grid.id === 'grid-slots')!.points!.find(point => Math.hypot(point.x - target.x, point.y - target.y) < 45)!;
+      const azureBefore = hand(seven, 1).length, crimsonBefore = hand(seven, 0).length;
+      seven = moveTo(seven, squall.id, slot, ids[0]);
+      expect(errors(seven)).toEqual([]);
+      expect([hand(seven, 0).length - crimsonBefore, hand(seven, 1).length - azureBefore]).toEqual([1, -1]);
+      const where = componentNamed(seven, 'Island tile').rows[target.row].name;
+      expect(notice(seven, ids[2])).toEqual({ title: `The squall settles on the ${where}`, text: `${seven.players[0].name} takes a card from ${seven.players[1].name}.` });
+      expect(notice(seven, ids[0])!.title).toMatch(/^You take (reed|clay|salt|fish|stone)$/);
+      expect(notice(seven, ids[1])!.title).toMatch(new RegExp(`^${seven.players[0].name} takes your `));
+      expect(seven.memory!.squallFor).toBeUndefined();
+      expect(piecesOf(seven, 'Squall')[0].lockPlayers).toEqual(ids);
+      expect(banner(seven, 0)!.data!.text).toBe('Your turn: trade and build, then end your turn.');
+    });
+
+    it('builds only where the rules allow and after the roll, takes the cost from the hand, and gives it back when taken back', () => {
+      const { p: started, spots } = playing();
+      const crimson = started.players[0].id;
+      let p = stock(started, 0, { reed: 4, clay: 4, salt: 1, fish: 1 });
+      const hut = spots.first[0], [free] = edgesBeside(p, hut).filter(edge => !standing(p, edge, 'Boardwalk'));
+      // Before the roll, nothing can be built.
+      const early = placeFrom(p, 'Boardwalk', 'crimson', free, crimson);
+      expect(piece(early.p, early.id).stack).toBe('boardwalk-crimson');
+      expect(notice(early.p)).toEqual({ title: 'Not there', text: 'Roll the dice first: you build after the roll.' });
+      p = rollAs(p, 0);
+      const before = counts(p, 0), supply = p.instances.filter(item => item.stack === 'resource-reed').length;
+      // A boardwalk beside Crimson's hut: reed and clay go from Crimson's hand onto their supply piles.
+      const walk = placeFrom(p, 'Boardwalk', 'crimson', free, crimson);
+      p = walk.p;
+      expect(errors(p)).toEqual([]);
+      expect(built(p)).toEqual([walk.id]);
+      expect(counts(p, 0)).toEqual({ ...before, reed: before.reed - 1, clay: before.clay - 1 });
+      expect(p.instances.filter(item => item.stack === 'resource-reed').length).toBe(supply + 1);
+      expect(notice(p, started.players[1].id)).toEqual({ title: `${p.players[0].name} builds a boardwalk`, text: 'For reed, clay. Taking it back this turn gives the cost back.' });
+      // A boardwalk that joins nothing of Crimson's, and a hut next to Crimson's own, go back unpaid.
+      const lonely = edges(p).find(edge => [...spots.first, ...spots.second].every(at => Math.hypot(edge.x - at.x, edge.y - at.y) > 90))!;
+      const stray = placeFrom(p, 'Boardwalk', 'crimson', lonely, crimson);
+      expect(piece(stray.p, stray.id).stack).toBe('boardwalk-crimson');
+      expect(notice(stray.p)!.text).toMatch(/^A boardwalk must join one of your huts, lighthouses or boardwalks/);
+      expect(counts(stray.p, 0)).toEqual(counts(p, 0));
+      const crowded = placeFrom(p, 'Hut', 'crimson', endsOf(p, free).find(end => Math.hypot(end.x - hut.x, end.y - hut.y) > 1)!, crimson);
+      expect(piece(crowded.p, crowded.id).stack).toBe('hut-crimson');
+      expect(notice(crowded.p)!.text).toBe('Too close: no hut may stand on a corner next to another building.');
+      // Taking the boardwalk back off the island returns it to its pile and its cost to the hand.
+      const back = moveTo(p, walk.id, { x: 1200, y: 980 }, crimson);
+      expect(errors(back)).toEqual([]);
+      expect(piece(back, walk.id).stack).toBe('boardwalk-crimson');
+      expect([built(back), counts(back, 0)]).toEqual([[], before]);
+      // A line of two boardwalks and a hut at its end; taking back the first boardwalk takes back the rest with it.
+      // (The second boardwalk leads to a corner with no building next to it.)
+      const bend = endsOf(p, free).find(end => Math.hypot(end.x - hut.x, end.y - hut.y) > 1)!;
+      const buildings = p.instances.filter(item => !item.stack && !item.holder && [componentNamed(p, 'Hut').id, componentNamed(p, 'Lighthouse').id].includes(item.componentId));
+      const [onward] = edgesBeside(p, bend).filter(edge => !standing(p, edge, 'Boardwalk'))
+        .map(edge => ({ edge, corner: endsOf(p, edge).find(end => Math.hypot(end.x - bend.x, end.y - bend.y) > 1)! }))
+        .filter(({ corner }) => buildings.every(item => Math.hypot(item.x - corner.x, item.y - corner.y) > 60));
+      const second = placeFrom(p, 'Boardwalk', 'crimson', onward.edge, crimson);
+      p = second.p;
+      const line = { ids: [second.id], corner: onward.corner };
+      // Without the cards, a hut goes back, saying what's missing.
+      const salt = resourcesOf(p, 0).filter(item => componentNamed(p, 'Resource').rows[item.row].terrain === 'salt').map(item => item.id);
+      const broke = placeFrom(applyCommand(p, { type: 'dropIntoStack', ids: salt, stackId: 'resource-salt' }, crimson), 'Hut', 'crimson', line.corner, crimson);
+      expect(piece(broke.p, broke.id).stack).toBe('hut-crimson');
+      expect(notice(broke.p)!.text).toBe("A hut costs reed, clay, salt, fish: you're missing salt.");
+      const hutAt = placeFrom(p, 'Hut', 'crimson', line.corner, crimson);
+      p = hutAt.p;
+      expect(errors(p)).toEqual([]);
+      expect(built(p)).toEqual([walk.id, line.ids[0], hutAt.id]);
+      expect(p.memory!.points).toMatchObject({ crimson: 3 });
+      const undone = applyCommand(p, { type: 'dropIntoStack', ids: [walk.id], stackId: 'boardwalk-crimson' }, crimson);
+      expect(errors(undone)).toEqual([]);
+      expect([built(undone), counts(undone, 0)]).toEqual([[], before]);
+      expect([walk.id, line.ids[0]].map(id => piece(undone, id).stack)).toEqual(['boardwalk-crimson', 'boardwalk-crimson']);
+      expect(piece(undone, hutAt.id).stack).toBe('hut-crimson');
+      expect(undone.memory!.points).toMatchObject({ crimson: 2 });
+      // Ending the turn locks what was built this turn for good, and the next player can't use it.
+      const ended = press(p, 0, 'End turn');
+      expect(errors(ended)).toEqual([]);
+      expect(ended.settings.turn).toBe(1);
+      expect([walk.id, line.ids[0], hutAt.id].map(id => piece(ended, id).locked)).toEqual([true, true, true]);
+      expect([built(ended), ended.memory!.rolled]).toEqual([[], false]);
+      expect(() => moveTo(ended, hutAt.id, { x: 1200, y: 980 }, crimson)).toThrow();
+    });
+
+    it('turns a hut into a lighthouse, and puts the hut back when the lighthouse is taken back', () => {
+      const { p: started, spots } = playing();
+      const crimson = started.players[0].id;
+      let p = rollAs(stock(started, 0, { fish: 2, stone: 3 }), 0);
+      const before = counts(p, 0), hut = standing(p, spots.first[0], 'Hut')!;
+      const tower = placeFrom(p, 'Lighthouse', 'crimson', spots.first[0], crimson);
+      p = tower.p;
+      expect(errors(p)).toEqual([]);
+      expect(piece(p, hut.id).stack).toBe('hut-crimson');
+      expect(counts(p, 0)).toEqual({ ...before, fish: before.fish - 2, stone: before.stone - 3 });
+      expect(p.memory!.points).toMatchObject({ crimson: 3 });
+      // A lighthouse that doesn't stand on a hut of Crimson's goes back.
+      const stray = placeFrom(p, 'Lighthouse', 'crimson', spots.first[1], crimson);
+      expect(piece(stray.p, stray.id).stack).toBe('lighthouse-crimson');
+      expect(notice(stray.p)!.text).toBe('A lighthouse replaces one of your huts: put it on the corner of a hut of yours.');
+      // Taken back, the lighthouse returns its cost, and a hut stands on the corner again, locked like before.
+      const back = moveTo(p, tower.id, { x: 1200, y: 980 }, crimson);
+      expect(errors(back)).toEqual([]);
+      expect(counts(back, 0)).toEqual(before);
+      expect(piece(back, tower.id).stack).toBe('lighthouse-crimson');
+      expect(standing(back, spots.first[0], 'Hut')).toMatchObject({ locked: true });
+      expect(back.memory!.points).toMatchObject({ crimson: 2 });
+    });
+
+    it('trades with the supply at its rates and sells tide cards from the banner', () => {
+      const { p: started } = playing();
+      const crimson = started.players[0].id;
+      let p = stock(started, 0, { reed: 4, salt: 1, fish: 1, stone: 1 });
+      // Not before the roll.
+      expect(notice(press(p, 0, 'Trade'))).toEqual({ title: 'Not yet', text: 'Roll the dice first.' });
+      p = rollAs(p, 0);
+      p = press(p, 0, 'Trade');
+      expect(errors(p)).toEqual([]);
+      const [popup] = popupsOf(p, 'Trade');
+      expect(popup.to).toEqual([crimson]);
+      expect(p.memory!.trade).toMatchObject({ text: 'Choose what to give and what to take.', rates: expect.stringMatching(/^Your rates: reed [234]:1 · clay [234]:1/) });
+      const click = (project: Project, layer: string) => applyCommand(project, { type: 'call', name: 'trade', popup: popup.id, args: [layer, [layer]], seed: 1 }, crimson);
+      p = click(click(p, 'Give reed'), 'Take clay');
+      const rate = Number((p.memory!.trade as { rates: string }).rates.match(/reed (\d):1/)![1]);
+      expect(p.memory!.trade).toMatchObject({ give: 'reed', take: 'clay', text: expect.stringMatching(new RegExp(`^Give ${rate} reed for 1 clay \\(you have \\d+ reed\\)\\.$`)) });
+      const before = counts(p, 0);
+      p = click(p, 'Make trade');
+      expect(errors(p)).toEqual([]);
+      expect(counts(p, 0)).toEqual({ ...before, reed: before.reed - rate, clay: before.clay + 1 });
+      expect(popupsOf(p, 'Trade')).toHaveLength(1);
+      // A tide card for salt, fish and stone.
+      const cards = (project: Project) => project.instances.filter(item => item.holder === crimson && item.componentId === componentNamed(project, 'Tide card').id).length;
+      const bought = press(p, 0, 'Tide card');
+      expect(errors(bought)).toEqual([]);
+      expect(cards(bought)).toBe(1);
+      expect(counts(bought, 0)).toEqual({ ...counts(p, 0), salt: counts(p, 0).salt - 1, fish: counts(p, 0).fish - 1, stone: counts(p, 0).stone - 1 });
+      // Without them, the banner says what's missing.
+      const stone = bought.instances.filter(item => item.holder === crimson && item.componentId === componentNamed(bought, 'Resource').id && componentNamed(bought, 'Resource').rows[item.row].terrain === 'stone').map(item => item.id);
+      const poor = press(stone.length ? applyCommand(bought, { type: 'dropIntoStack', ids: stone, stackId: 'resource-stone' }, crimson) : bought, 0, 'Tide card');
+      expect(cards(poor)).toBe(1);
+      expect(notice(poor)).toEqual({ title: 'Not enough', text: expect.stringMatching(/^A tide card costs salt, fish, stone: you're missing (.+, )?stone\.$/) });
+      // Ending the turn closes the trade.
+      expect(popupsOf(press(p, 0, 'End turn'), 'Trade')).toEqual([]);
+    });
+
+    it('counts played tide cards, moves the award cards to their holders, and declares the winner on their turn', () => {
+      const { p: started, spots } = playing();
+      const crimson = started.players[0].id;
+      /** Gives Crimson the first tide card of a kind from the deck and plays it onto the table. */
+      const play = (project: Project, name: string) => {
+        const row = componentNamed(project, 'Tide card').rows.findIndex(item => item.name === name);
+        const card = project.instances.find(item => item.stack === 'tide-deck' && item.row === row)!;
+        project = applyCommand(project, { type: 'transferToHand', ids: [card.id], playerId: crimson }, crimson);
+        return applyCommand(project, { type: 'releaseMany', ids: [card.id], x: 1200, y: 900 }, crimson);
+      };
+      let p = rollAs(stock(started, 0, { reed: 2, clay: 2 }), 0);
+      // A shipwright: two free boardwalks this turn.
+      p = play(p, 'Shipwright');
+      expect(errors(p)).toEqual([]);
+      expect(p.memory!.freeWalks).toBe(2);
+      const before = counts(p, 0);
+      const line = extend(p, 0, spots.first[0], 4);
+      expect(line.ids).toHaveLength(4);
+      p = line.p;
+      expect(counts(p, 0)).toEqual({ ...before, reed: before.reed - 2, clay: before.clay - 2 });
+      // Five boardwalks in a line (the one from the setup rounds and four more) take the Longest boardwalk.
+      expect(p.memory!.longest).toBe('crimson');
+      const award = (project: Project, row: number) => piecesOf(project, 'Award').find(item => item.row === row)!;
+      expect(award(p, 0)).toMatchObject({ x: TIDEWATER_SEATS[0].spots.awards[0].x, y: TIDEWATER_SEATS[0].spots.awards[0].y, locked: true });
+      expect(p.memory!.points).toMatchObject({ crimson: 4 });
+      // A relic is a point; three harbor guards take the Strongest guard; reaching the goal wins.
+      p = applyCommand(play(p, 'Relic'), { type: 'memory', changes: [{ path: ['goal'], value: 7 }] }, crimson);
+      expect(p.memory!.points).toMatchObject({ crimson: 5 });
+      p = play(play(p, 'Harbor guard'), 'Harbor guard');
+      expect(p.memory).toMatchObject({ guards: { crimson: 2 }, squallFor: crimson });
+      expect(p.memory!.winner).toBeUndefined();
+      p = play(p, 'Harbor guard');
+      expect(errors(p)).toEqual([]);
+      expect(p.memory).toMatchObject({ strongest: 'crimson', winner: 'crimson', points: { crimson: 7 } });
+      expect(award(p, 1)).toMatchObject({ x: TIDEWATER_SEATS[0].spots.awards[1].x, y: TIDEWATER_SEATS[0].spots.awards[1].y });
+      expect(popupsOf(p, 'Victory')).toMatchObject([{ data: { name: p.players[0].name, text: `${p.players[0].name} reaches 7 points (the goal is 7): 2 huts, 0 lighthouses, the longest boardwalk, the strongest guard, 1 relic.` } }]);
+      expect(popupsOf(p, 'Status')).toEqual([]);
+    });
+
+    it('takes the award back to the supply when the line that won it is broken', () => {
+      const { p: started, spots } = playing();
+      let p = rollAs(stock(started, 0, { reed: 4, clay: 4 }), 0);
+      const line = extend(p, 0, spots.first[0], 4);
+      p = line.p;
+      expect(p.memory!.longest).toBe('crimson');
+      const back = moveTo(p, line.ids[0], { x: 1200, y: 980 }, p.players[0].id);
+      expect(errors(back)).toEqual([]);
+      expect(back.memory!.longest).toBeUndefined();
+      expect(piecesOf(back, 'Award').find(item => item.row === 0)).toMatchObject({ x: 520, y: 460, rotation: 0, locked: true });
+      expect(colorOf(back, standing(back, spots.first[0], 'Hut')!)).toBe('crimson');
+    });
+
+    it('shows only the buttons that apply: Game setup before the setup rounds, Roll dice until the seat whose turn it is has rolled', () => {
       // The seats a piece is hidden from now (hidden from everyone, or from some seats).
       const hiddenFrom = (p: Project, name: string) => seatsCovered(scopeOf(piecesOf(p, name)[0], 'hide'), p.players.map(player => player.id));
       const everyone = (p: Project) => p.players.map(player => player.id);
@@ -522,11 +828,14 @@ describe('game projects', () => {
       expect(piecesOf(game, 'Roll dice')[0].hidePlayers).toBeUndefined();
       const placing = choose(game, 'Start placing');
       expect([hiddenFrom(placing, 'Game setup button'), hiddenFrom(placing, 'Roll dice')]).toEqual([everyone(placing), everyone(placing)]);
-      // During the game, Roll dice shows only to the seat whose turn it is, and follows the turn.
+      // During the game, Roll dice shows only to the seat whose turn it is, until it has rolled, and follows the turn.
       const manual = playing().p;
       expect([hiddenFrom(manual, 'Game setup button'), hiddenFrom(manual, 'Roll dice')]).toEqual([everyone(manual), everyone(manual).slice(1)]);
-      const passed = applyCommand(manual, { type: 'endTurn' }, manual.players[0].id);
+      const rolled = rollAs(manual, 0);
+      expect(hiddenFrom(rolled, 'Roll dice')).toEqual(everyone(rolled));
+      const passed = press(rolled, 0, 'End turn');
       expect(errors(passed)).toEqual([]);
+      expect(passed.settings.turn).toBe(1);
       expect(hiddenFrom(passed, 'Roll dice')).toEqual(everyone(passed).filter((_, index) => index !== 1));
       // Turning autoRoll on in memory hides Roll dice again; with it on from the start, Roll dice never shows.
       const auto = applyCommand(manual, { type: 'memory', changes: [{ path: ['autoRoll'], value: true }] }, manual.players[0].id);
@@ -541,27 +850,20 @@ describe('game projects', () => {
       expect(popupsOf(reopened, 'Game setup').map(popup => popup.to)).toEqual([[game.players[0].id]]);
     });
 
-    it('rolls by itself when a turn starts once the game is on, names the players beside the squall, and declares the winner', () => {
-      const { p: started, spots } = playing(true);
+    it('rolls by itself as each turn starts once the game is on, and counts the rounds', () => {
+      const { p: started } = playing(true);
       // Beginning rolls for the first player straight away.
       expect(notice(started)!.text).toMatch(new RegExp(`${started.players[0].name} rolled \\d+ \\(\\d \\+ \\d\\)`));
-      const next = applyCommand(started, { type: 'endTurn' }, started.players[0].id);
-      expect(errors(next)).toEqual([]);
-      expect(notice(next)!.title).toMatch(new RegExp(`^${next.players[1].name} rolled \\d+`));
-      // Moving the squall onto a tile beside Crimson's second hut names Crimson.
-      // (Huts stand well apart, so no other colour's hut touches that tile.)
-      const squall = piecesOf(next, 'Squall')[0], target = tilesAt(next, spots.second[0]).find(tile => Math.hypot(tile.x - squall.x, tile.y - squall.y) > 60)!;
-      const slot = next.grids!.find(grid => grid.id === 'grid-slots')!.points!.find(point => Math.hypot(point.x - target.x, point.y - target.y) < 45)!;
-      const moved = applyCommand(next, { type: 'move', ids: [squall.id], patch: { x: slot.x, y: slot.y } }, next.players[1].id);
-      expect(notice(moved)).toEqual({ title: `The squall settles on the ${componentNamed(next, 'Island tile').rows[target.row].name}`, text: `${next.players[1].name} takes a random card from ${next.players[0].name}.` });
-      // With the goal at 3, a third crimson hut wins the game.
-      const lowered = applyCommand(next, { type: 'memory', changes: [{ path: ['goal'], value: 3 }] }, next.players[0].id);
-      const free = corners(lowered).find(corner => [...spots.first, ...spots.second].every(at => Math.hypot(at.x - corner.x, at.y - corner.y) > 100))!;
-      const won = placeFrom(lowered, 'Hut', 'crimson', free, next.players[0].id).p;
-      expect(errors(won)).toEqual([]);
-      expect(won.memory!.winner).toBe('crimson');
-      expect(popupsOf(won, 'Victory')).toMatchObject([{ data: { name: next.players[0].name } }]);
-      expect(colorOf(won, won.instances.find(item => item.x === free.x && item.y === free.y)!)).toBe('crimson');
+      expect(started.memory).toMatchObject({ rolled: true, round: 1 });
+      let p = started;
+      for (const seat of [0, 1, 2, 3]) {
+        // A 7 needs the squall moved first; these rolls aren't 7s.
+        expect(p.memory!.squallFor, `seat ${seat}`).toBeUndefined();
+        p = applyCommand(p, { type: 'endTurn' }, p.players[seat].id);
+        expect(errors(p)).toEqual([]);
+        expect(notice(p)!.title).toMatch(new RegExp(`^${p.players[(seat + 1) % 4].name} rolled \\d+`));
+      }
+      expect([p.settings.turn, p.memory!.round]).toEqual([0, 2]);
     });
   });
 
