@@ -1324,12 +1324,11 @@ stepMissing = function()
   if not joined then return "Place a boardwalk on an edge beside your hut first." end
 end
 
--- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down. With cancellable,
--- a shared screen can take the turn back (the banner's End turn).
-local function promptPlacer(cancellable)
+-- Gives the placer the turn and the banner: what to place next, and End turn once the pair is down.
+local function promptPlacer()
   local seat = placer()
   if not seat then return end
-  if not isTurn(seat) then game.setTurn(seat, cancellable) end
+  if not isTurn(seat) then game.setTurn(seat) end
   local which = memory.step > #memory.order / 2 and "second" or "first"
   local hut, walk, joined = stepPieces()
   local mine
@@ -1391,8 +1390,8 @@ local function beginGame()
 end
 
 -- The placer ends their turn: the pair is locked and the next player places (or the game begins). After the first
--- round the turn order is reversed for the second. With cancellable, a shared screen can take the turn back.
-local function completeStep(cancellable)
+-- round the turn order is reversed for the second.
+local function completeStep()
   local seat = placer()
   local hut, walk = stepPieces()
   game.lock({ hut, walk })
@@ -1407,7 +1406,7 @@ local function completeStep(cancellable)
     game.setTurnOrder(secondRound)
   end
   tally()
-  if memory.step > #memory.order then beginGame() else promptPlacer(cancellable) end
+  if memory.step > #memory.order then beginGame() else promptPlacer() end
 end
 
 -- A piece snapped onto the island during the setup rounds. The placer can move their hut and boardwalk around until
@@ -1454,17 +1453,20 @@ local function placing(piece, player)
   promptPlacer()
 end
 
--- Ends the turn of the seat whose turn it is, as End turn in its banner does: when it may, the setup rounds move on,
--- or during the game what it built is locked and the next seat's turn begins. On a shared screen the pass is
--- cancellable, as the turn tracker's End turn is: Back to the current player undoes it.
+-- End turn in the banner of the seat whose turn it is ends the turn as the turn tracker's End turn does: once the next
+-- player takes the screen (a shared screen asks them; Back to the current player keeps the turn), onTurnEnd and
+-- onTurnStart move the game on. In the setup rounds the turn goes to the next placer; when that's the same seat (the
+-- order reverses after the first round, and the game begins after the last pair), its pair is locked and it carries on.
 local function passTurn(seat)
   local why = unfinished(seat)
   if why then return notify("Not yet", why, seat) end
-  if memory.phase == "placing" then return completeStep(true) end
+  if memory.phase == "placing" then
+    local nextPlacer = memory.order[memory.step + 1]
+    if not nextPlacer or nextPlacer == seat.id then return completeStep() end
+    return game.endTurn(nextPlacer)
+  end
   if memory.phase ~= "playing" or memory.winner then return end
-  finishTurn()
-  game.endTurn(true)
-  nextTurn(game.currentPlayer())
+  game.endTurn()
 end
 
 -- Buttons and popup actions -----------------------------------------------------------------------------------------
@@ -1655,8 +1657,8 @@ end
 -- Set when onTurnEnd has already started the next turn itself, so onTurnStart leaves it.
 local turnTaken = false
 
--- The turn tracker's End turn (or anything else passing the turn): it only passes once the seat has done what it
--- must; otherwise the turn goes back to it.
+-- The turn passed (the turn tracker's End turn, End turn in the banner, or anything else passing it): it only passes
+-- once the seat has done what it must; otherwise the turn goes back to it.
 function onTurnEnd(previous, next)
   if memory.phase == "placing" then
     turnTaken = true

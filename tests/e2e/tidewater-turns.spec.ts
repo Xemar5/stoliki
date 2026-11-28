@@ -26,7 +26,7 @@ test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:51
 ] }] } });
 const step = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].memory?.step);
 
-test("Tidewater's End turn in the banner passes the screen as cancellable", async ({ page }) => {
+test("Tidewater's End turn in the banner asks to pass the screen, as the turn tracker's does", async ({ page }) => {
   expect(project.memory).toMatchObject({ phase: 'placing', step: 1 });
   await page.goto('/');
   const curtain = page.locator('.privacy-curtain'), pill = page.locator('.turn-pill');
@@ -34,8 +34,9 @@ test("Tidewater's End turn in the banner passes the screen as cancellable", asyn
   await expect(pill).toContainText("Player 1's turn");
   await banner.getByText('End turn', { exact: true }).click();
   await expect(curtain).toContainText("It's Player 2's turn");
-  await expect.poll(() => step(page)).toBe(2);
-  // Back keeps the turn: the step is undone, and the pair can still be moved.
+  // Nothing has happened yet: the turn passes (and the setup rounds move on) once Player 2 takes the screen.
+  await expect.poll(() => step(page)).toBe(1);
+  // Back keeps the turn, and the pair can still be moved.
   await curtain.getByRole('button', { name: 'Back to the current player (keep the turn)' }).click();
   await expect(curtain).toHaveCount(0);
   await expect(pill).toContainText("Player 1's turn");
@@ -45,4 +46,6 @@ test("Tidewater's End turn in the banner passes the screen as cancellable", asyn
   await banner.getByText('End turn', { exact: true }).click();
   await curtain.getByRole('button', { name: "I'm Player 2. Let's play." }).click();
   await expect(pill).toContainText("Player 2's turn");
+  await expect.poll(() => step(page)).toBe(2);
+  await expect(page.locator('.table-popup[aria-label="Status"]').filter({ hasText: 'Your turn: place your first hut' })).toBeVisible();
 });

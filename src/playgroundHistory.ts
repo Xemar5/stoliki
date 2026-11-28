@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { gridSchema } from './grids';
-import { popupSchema } from './popups';
 import { applyCommand, commandSchema, instanceSchema, memorySchema, pieceGroupSchema, projectSchema, undoBaseOf, validateProject, type Command, type Project } from './domain';
 
 export const PLAYGROUND_HISTORY_LIMIT = 50;
@@ -21,11 +20,6 @@ const entrySchema = z.object({
   turnSeat: z.string().optional(),
   /** The seats in turn order, recorded only when the action rearranged them (game.setTurnOrder); undo puts them back. */
   order: z.array(z.string()).optional(),
-  /**
-   * The open popups, recorded only when the action passed the turn as cancellable (game.endTurn(true)): taking the pass
-   * back at the shared screen undoes it straight away, so the popups the script showed for the next turn go too.
-   */
-  popups: z.array(popupSchema).optional(),
   /**
    * Set (to the acting seat, '' for none) while the entry is still taking in that seat's commands as one undo step:
    * taking a piece off a stack opens it, and the drop that ends the drag closes it (see applyPlaygroundCommand).
@@ -51,7 +45,6 @@ const sameTable = (a: Project, b: Project) => a.instances === b.instances && a.s
 const seatOrder = (p: Project) => p.players.map(player => player.id);
 const sameOrder = (a: Project, b: Project) => a.players === b.players || JSON.stringify(seatOrder(a)) === JSON.stringify(seatOrder(b));
 const turnHolder = (p: Project) => p.players.length ? p.players[p.settings.turn % p.players.length].id : undefined;
-const passedCancellable = (before: Project, after: Project) => !!after.settings.turnCancellable && turnHolder(before) !== turnHolder(after);
 const sameProject = (a: Project, b: Project) => (a.components === b.components || JSON.stringify(a.components) === JSON.stringify(b.components)) &&
   JSON.stringify({ ...a, components: [] }) === JSON.stringify({ ...b, components: [] });
 
@@ -72,6 +65,8 @@ export function applyPlaygroundCommand(
   if (command.type === 'removePlayer') return { project: next, history: { entries: [], notice: 'Undo history cleared because a seat was removed.' } };
   // Popups open and close outside undo, like pings (entries don't record them, so undo leaves them as they are).
   if (['rename', 'reorderComponent', 'handSettings', 'reorderPlayers', 'ping', 'openPopup', 'closePopup'].includes(command.type)) return { project: next, history };
+  // A turn pass waiting to be taken is outside undo too: asking for one, or declining it, is no undo step (taking it is).
+  if (command.type === 'passTurn' || command.type === 'answerPass' && !command.accept) return { project: next, history };
   // A script may keep some changes out of undo: undo then goes back to its base rather than to the table before.
   const base = undoBaseOf(next) ?? project;
   if ((base !== project || scriptCommands.has(command.type)) && sameTable(base, next) && sameOrder(base, next)) return { project: next, history };
@@ -88,7 +83,6 @@ export function applyPlaygroundCommand(
     instances: base.instances, settings: base.settings, ...(base.groups?.length ? { groups: base.groups } : {}), memory: base.memory ?? null, grids: base.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
     turnSeat: turnHolder(base), ...(sameOrder(base, next) ? {} : { order: seatOrder(base) }),
-    ...(passedCancellable(project, next) ? { popups: project.popups ?? [] } : {}),
     ...(command.type === 'extractMove' ? { open: actor ?? '' } : {}),
   });
   return {
@@ -97,18 +91,14 @@ export function applyPlaygroundCommand(
   };
 }
 
-/**
- * The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given, the
- * seat order when `order` and the open popups when `popups`).
- */
-function snapshot(project: Project, seatId?: string, order = false, popups = false): Entry {
+/** The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given, and the seat order when `order`). */
+function snapshot(project: Project, seatId?: string, order = false): Entry {
   const player = seatId ? project.players.find(player => player.id === seatId) : undefined;
   return entrySchema.parse({
     instances: project.instances, settings: project.settings, ...(project.groups?.length ? { groups: project.groups } : {}),
     memory: project.memory ?? null, grids: project.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
     turnSeat: turnHolder(project), ...(order ? { order: seatOrder(project) } : {}),
-    ...(popups ? { popups: project.popups ?? [] } : {}),
   });
 }
 
@@ -129,7 +119,6 @@ function restore(project: Project, entry: Entry): Project {
     ...project, instances: entry.instances, settings: turn >= 0 ? { ...entry.settings, turn } : entry.settings, groups: entry.groups?.length ? entry.groups : undefined,
     ...(entry.memory !== undefined ? { memory: entry.memory ?? undefined } : {}),
     ...(entry.grids !== undefined ? { grids: entry.grids ?? undefined } : {}),
-    ...(entry.popups ? { popups: entry.popups.length ? entry.popups : undefined } : {}),
     players,
   }), components: project.components });
 }
@@ -143,7 +132,7 @@ export function undoPlayground(
   try {
     const next = restore(project, entry);
     // Redo comes back to the table as it is now.
-    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id, !!entry.order, !!entry.popups)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries: history.entries.slice(0, -1), redo, notice: '' }, undone: true };
   } catch (error) {
     // Do not repeatedly offer a broken inverse, or partially restore an invalid table.
@@ -160,7 +149,7 @@ export function redoPlayground(
   if (!entry) return { project, history, redone: false };
   try {
     const next = restore(project, entry);
-    const entries = [...history.entries, snapshot(project, entry.seat?.id, !!entry.order, !!entry.popups)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const entries = [...history.entries, snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries, redo: history.redo!.slice(0, -1), notice: '' }, redone: true };
   } catch (error) {
     const reason = error instanceof Error ? ` ${error.message}` : '';

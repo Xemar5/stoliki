@@ -296,9 +296,14 @@ describe('game projects', () => {
       const id = p.players[seat].id;
       return popupsOf(p, 'Status').find(popup => popup.to?.includes(id)) ?? popupsOf(p, 'Status').find(popup => !popup.to && !popup.closed?.includes(id));
     };
-    /** Clicks a button in a seat's own banner (End turn, Trade, Tide card), as that seat. */
-    const press = (p: Project, seat: number, layer: string, seed = 1) =>
-      applyCommand(p, { type: 'call', name: 'turnBar', popup: banner(p, seat)!.id, args: [layer, [layer]], seed }, p.players[seat].id);
+    /**
+     * Clicks a button in a seat's own banner (End turn, Trade, Tide card), as that seat. A turn pass it asks for (End
+     * turn) is taken, as the next player at a shared screen does.
+     */
+    const press = (p: Project, seat: number, layer: string, seed = 1) => {
+      const next = applyCommand(p, { type: 'call', name: 'turnBar', popup: banner(p, seat)!.id, args: [layer, [layer]], seed }, p.players[seat].id);
+      return next.turnPass ? applyCommand(next, { type: 'answerPass', accept: true }, p.players[seat].id) : next;
+    };
     const colorOf = (p: Project, item: Instance) => p.components.find(c => c.id === item.componentId)!.rows[item.row].color;
     const piece = (p: Project, id: string) => p.instances.find(item => item.id === id)!;
     /** Moves the top piece of a colour's pile of a component to a point, as a seat. */
@@ -521,18 +526,22 @@ describe('game projects', () => {
       p = moveTo(moveTo(p, hut.id, spots.first[0], ids[0]), walk.id, edgesBeside(p, spots.first[0])[0], ids[0]);
       expect(errors(p)).toEqual([]);
       expect(banner(p, 0)!.data!.buttons).toBe('end');
-      // End turn in the banner: the pair is locked where it stands, and Azure is next. On a shared screen the pass can
-      // be taken back, as the turn tracker's End turn can.
-      const pressed = applyPlaygroundCommand(p, emptyPlaygroundHistory(), { type: 'call', name: 'turnBar', popup: banner(p, 0)!.id, args: ['End turn', ['End turn']], seed: 1 }, ids[0]);
-      // Taking the pass back (the curtain undoes it) puts everything back as it was, the banners too.
-      const kept = undoPlayground(pressed.project, pressed.history).project;
-      expect([kept.memory, kept.settings.turn, kept.popups]).toEqual([p.memory, 0, p.popups]);
-      p = pressed.project;
+      // End turn in the banner asks Azure to take the turn, as the turn tracker's End turn does: nothing changes until
+      // they do, and declining keeps the turn and the pair as they were.
+      const asked = applyPlaygroundCommand(p, emptyPlaygroundHistory(), { type: 'call', name: 'turnBar', popup: banner(p, 0)!.id, args: ['End turn', ['End turn']], seed: 1 }, ids[0]);
+      expect(errors(asked.project)).toEqual([]);
+      expect([asked.project.turnPass, asked.project.memory, asked.project.settings.turn]).toEqual([{ to: ids[1] }, p.memory, 0]);
+      const kept = applyCommand(asked.project, { type: 'answerPass', accept: false }, ids[0]);
+      expect([kept.turnPass, kept.memory, kept.settings.turn, kept.popups]).toEqual([undefined, p.memory, 0, p.popups]);
+      // Once Azure takes it, the pair is locked where it stands, and Azure places next.
+      const taken = applyPlaygroundCommand(asked.project, asked.history, { type: 'answerPass', accept: true }, ids[0]);
+      expect(taken.history.entries).toHaveLength(1);
+      expect(undoPlayground(taken.project, taken.history).project.memory).toEqual(p.memory);
+      p = taken.project;
       expect(errors(p)).toEqual([]);
       expect(p.memory).toMatchObject({ step: 2, placedPieces: [hut.id, walk.id] });
       expect(p.memory!.stepHut).toBeUndefined();
       expect(p.settings.turn).toBe(1);
-      expect(p.settings.turnCancellable).toBe(true);
       expect([piece(p, hut.id), piece(p, walk.id)].map(item => [item.x, item.y, item.locked])).toEqual([
         [spots.first[0].x, spots.first[0].y, true], [edgesBeside(p, spots.first[0])[0].x, edgesBeside(p, spots.first[0])[0].y, true],
       ]);
@@ -818,11 +827,10 @@ describe('game projects', () => {
       expect([walk.id, line.ids[0]].map(id => piece(undone, id).stack)).toEqual(['boardwalk-crimson', 'boardwalk-crimson']);
       expect(piece(undone, hutAt.id).stack).toBe('hut-crimson');
       expect(undone.memory!.points).toMatchObject({ crimson: 2 });
-      // Ending the turn locks what was built this turn for good, and the next player can't use it.
-      // (On a shared screen the pass can be taken back, as the turn tracker's End turn can.)
+      // Ending the turn locks what was built this turn for good (once the next player takes it), and they can't use it.
       const ended = press(p, 0, 'End turn');
       expect(errors(ended)).toEqual([]);
-      expect([ended.settings.turn, ended.settings.turnCancellable]).toEqual([1, true]);
+      expect(ended.settings.turn).toBe(1);
       expect([walk.id, line.ids[0], hutAt.id].map(id => piece(ended, id).locked)).toEqual([true, true, true]);
       expect([built(ended), ended.memory!.rolled]).toEqual([[], false]);
       expect(() => moveTo(ended, hutAt.id, { x: 1200, y: 980 }, crimson)).toThrow();

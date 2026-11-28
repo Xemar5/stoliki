@@ -102,8 +102,8 @@ export const SCRIPT_API = [
   { name: 'game.hideFrom', args: '(pieces, players)', doc: 'Hides table pieces (with their stacks) from these seats only, the same as game.hide(pieces, false, players); an empty list {} shows them to everyone. piece.hiddenFrom lists the seats they are hidden from, and piece.hide their setting { everyone, players }.' },
   { name: 'game.toFront', args: '(pieces)', doc: 'Raises pieces above the others.' },
   { name: 'game.toBack', args: '(pieces)', doc: 'Lowers pieces below the others (boards stay underneath).' },
-  { name: 'game.endTurn', args: '(cancellable?)', doc: 'Passes the turn to the next seat. With cancellable, a shared (hotseat) screen lets the player passing it take it back, as End turn does: Back to the current player undoes the action that passed it.' },
-  { name: 'game.setTurn', args: '(player, cancellable?)', doc: 'Gives the turn to a seat. With cancellable, a shared (hotseat) screen lets the player passing it take it back, as End turn does: Back to the current player undoes the action that passed it.' },
+  { name: 'game.endTurn', args: '(player?)', doc: 'Ends the turn as the End turn button does, passing it to the next seat (or to player). It doesn’t pass yet: a shared (hotseat) screen first asks to pass the screen, and the turn passes when the next player takes it (Back to the current player keeps it); in a live room it passes right after. onTurnEnd and onTurnStart run when it passes, so do what a turn change brings there.' },
+  { name: 'game.setTurn', args: '(player)', doc: 'Gives the turn to a seat at once, without End turn’s curtain choice or the onTurnEnd and onTurnStart events (a shared screen still asks to pass the screen, with no way back). Moving the turn drops a turn pass waiting to be taken.' },
   { name: 'game.setTurnOrder', args: '(players)', doc: 'Rearranges the seats into a new turn order: the seats listed (a seat or a list of seats) come first, in that order, and the others follow in the order they had. The turn stays with the same player; seat numbers follow the new order.' },
   { name: 'game.addPlayer', args: '(options?)', doc: 'Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.' },
   { name: 'game.announce', args: '(text, players?)', doc: 'Shows a message to everyone at the table, or only to these seats (a seat or a list of seats; an empty list reaches no one). The console lists it either way.' },
@@ -258,11 +258,12 @@ function detectEvents(before: Project, after: Project, command: Command, actor?:
       path: memoryPathText(change.path), keys: change.path, value: change.value, old: memoryAt(before.memory, change.path),
     })), player);
   }
-  if (after.settings.turns && after.players.length && before.settings.turn !== after.settings.turn) {
-    const from = before.players[before.settings.turn % Math.max(before.players.length, 1)];
-    const to = after.players[after.settings.turn % after.players.length];
-    add('onTurnEnd', from && playerInfo(after, from.id), to && playerInfo(after, to.id));
-    if (to) add('onTurnStart', playerInfo(after, to.id));
+  // The turn passes when another seat has it (reordering the seats keeps it with the same player).
+  const from = before.players[before.settings.turn % Math.max(before.players.length, 1)];
+  const to = after.players.length ? after.players[after.settings.turn % after.players.length] : undefined;
+  if (after.settings.turns && to && from?.id !== to.id) {
+    add('onTurnEnd', from && playerInfo(after, from.id), playerInfo(after, to.id));
+    add('onTurnStart', playerInfo(after, to.id));
   }
   return events;
 }
@@ -586,8 +587,6 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
 
   // Arguments: pieces by id, piece table, stack id or stack table, or lists of them.
   const arg = (L: LuaState, index: number, name: string) => readValue(L, index, name);
-  /** Lua truthiness: anything but nil and false. */
-  const truthy = (value: MemoryValue | undefined) => value !== undefined && value !== null && value !== false;
   const text = (value: MemoryValue | undefined, name: string) => {
     if (typeof value === 'string') return value;
     if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.id === 'string') return value.id;
@@ -937,17 +936,18 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     },
     toFront: L => { const items = pieces(arg(L, 1, 'pieces')).filter(i => !i.holder); if (items.length) act({ type: 'zOrder', ids: items.map(i => i.id), move: 'front' }); return 0; },
     toBack: L => { const items = pieces(arg(L, 1, 'pieces')).filter(i => !i.holder); if (items.length) act({ type: 'zOrder', ids: items.map(i => i.id), move: 'back' }); return 0; },
-    // A cancellable pass is marked in the settings, so a hotseat screen can offer to take it back (by undoing the action).
+    // Like the End turn button, game.endTurn only asks for the pass: the screen (or, in a live room, the seat ending its
+    // turn) takes it after this run, and the turn events run then.
     endTurn: L => {
-      const before = state.live.settings.turn;
-      act({ type: 'endTurn' });
-      if (truthy(arg(L, 1, 'cancellable')) && state.live.settings.turn !== before) act({ type: 'settings', patch: { turnCancellable: true } });
+      const players = state.live.players, target = arg(L, 1, 'player');
+      if (!players.length) throw new ScriptError('Add a player first.');
+      const seat = target === undefined ? players[(state.live.settings.turn + 1) % players.length] : player(target);
+      act({ type: 'passTurn', to: seat.id });
       return 0;
     },
     setTurn: L => {
-      const seat = player(arg(L, 1, 'player')), turn = state.live.players.indexOf(seat);
-      const passes = turn !== state.live.settings.turn % state.live.players.length;
-      act({ type: 'settings', patch: passes && truthy(arg(L, 2, 'cancellable')) ? { turn, turnCancellable: true } : { turn } });
+      const seat = player(arg(L, 1, 'player'));
+      act({ type: 'settings', patch: { turn: state.live.players.indexOf(seat) } });
       return 0;
     },
     setTurnOrder: L => {

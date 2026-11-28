@@ -303,6 +303,11 @@ export const projectSchema = z.object({
   scriptLog: z.array(scriptLogEntrySchema).max(SCRIPT_LOG_LIMIT).optional(),
   /** Popups open on players' screens, oldest first (absent when none; see src/popups.ts). */
   popups: z.array(popupSchema).max(POPUP_LIMIT).optional(),
+  /**
+   * A turn pass waiting to be taken (End turn at a shared screen, or game.endTurn): the turn passes to `to` when it's
+   * accepted (answerPass), and stays when it's declined. Outside undo; any other turn change drops it.
+   */
+  turnPass: z.object({ to: id }).optional(),
   settings: z.object({
     grid: z.boolean(), snap: z.boolean(), gridSize: num.min(5).max(200),
     /** Where the grid's points sit: snap points are offset + n × gridSize on each axis (0 when absent). */
@@ -310,11 +315,6 @@ export const projectSchema = z.object({
     hands: z.boolean(), allowOtherHands: z.boolean().optional(),
     allowHandInsert: z.boolean().optional(), allowHandTake: z.boolean().optional(),
     turns: z.boolean(), turn: z.number().int().min(0),
-    /**
-     * Set when a script passed the turn as cancellable (game.endTurn(true), game.setTurn(player, true)): a shared screen
-     * then lets the player passing it take it back, undoing that action. Any other turn change clears it.
-     */
-    turnCancellable: z.boolean().optional(),
     /** In a live room, whether players other than the host may change scripts. */
     scriptEditing: z.boolean().optional(),
     /** Seconds between calls of the scripts' update(dt) (1 when absent). */
@@ -404,6 +404,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removePlayer'), playerId: id }),
   z.object({ type: z.literal('reorderPlayers'), ids: z.array(id).min(1) }),
   z.object({ type: z.literal('endTurn') }),
+  /** Asks to pass the turn to a seat, as End turn at a shared screen does: it passes once accepted (answerPass). */
+  z.object({ type: z.literal('passTurn'), to: id }),
+  /** Accepts (the turn passes) or declines (it stays) the turn pass waiting to be taken; with none waiting, nothing happens. */
+  z.object({ type: z.literal('answerPass'), accept: z.boolean() }),
   z.object({ type: z.literal('handSettings'), playerId: id, patch: playerSchema.pick({ allowHandInsert: true, allowHandTake: true, handFaceUp: true, tableHandHidden: true, tableHandUnlocked: true }) }),
   z.object({ type: z.literal('settings'), patch: projectSchema.shape.settings.partial() }),
   z.object({ type: z.literal('rename'), name: z.string().min(1).max(100) }),
@@ -1617,7 +1621,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       p.players.splice(index, 1);
       if (index < p.settings.turn) p.settings.turn--;
       p.settings.turn = p.players.length ? p.settings.turn % p.players.length : 0;
-      delete p.settings.turnCancellable;
+      delete p.turnPass;
       break;
     }
     case 'reorderPlayers': {
@@ -1632,15 +1636,29 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (!p.settings.turns) throw new Error('Turn on the turn tracker first.');
       if (!p.players.length) throw new Error('Add a player first.');
       p.settings.turn = (p.settings.turn + 1) % p.players.length;
-      delete p.settings.turnCancellable;
+      delete p.turnPass;
       break;
+    case 'passTurn': {
+      if (!p.settings.turns) throw new Error('Turn on the turn tracker first.');
+      const index = p.players.findIndex(player => player.id === command.to);
+      if (index < 0) throw new Error('Seat no longer exists.');
+      // Passing the turn to the seat that has it passes nothing.
+      if (index === p.settings.turn % p.players.length) delete p.turnPass; else p.turnPass = { to: command.to };
+      break;
+    }
+    case 'answerPass': {
+      const index = p.turnPass ? p.players.findIndex(player => player.id === p.turnPass!.to) : -1;
+      delete p.turnPass;
+      if (command.accept && index >= 0 && p.settings.turns) p.settings.turn = index;
+      break;
+    }
     case 'settings': {
       if (command.patch.allowOtherHands !== undefined || command.patch.allowHandInsert !== undefined || command.patch.allowHandTake !== undefined) throw new Error('Change hand permissions using the per-hand settings.');
       const was = p.players.length ? p.settings.turn % p.players.length : 0;
       Object.assign(p.settings, command.patch);
       if (p.players.length) p.settings.turn %= p.players.length;
-      // A turn passed any other way can't be taken back.
-      if (command.patch.turnCancellable === undefined && p.settings.turn !== was || !p.settings.turnCancellable) delete p.settings.turnCancellable;
+      // The turn moving any other way (or the tracker going off) drops a pass waiting to be taken.
+      if (p.settings.turn !== was || !p.settings.turns) delete p.turnPass;
       break;
     }
     case 'rename': p.name = command.name; break;

@@ -163,30 +163,48 @@ describe('table scripts', () => {
     expect(errors(applyCommand(p, call('missing'), 'player-1'))[0]).toMatch(/game.setTurnOrder needs the seats/);
   });
 
-  it('mark a turn passed as cancellable until the turn moves any other way', () => {
-    const source = `function pass() game.endTurn(true) end
-      function plain() game.endTurn() end
-      function give() game.setTurn(1, true) end
-      function stay() game.setTurn(game.currentPlayer(), true) end`;
-    const p = applyCommand(withScript(source), { type: 'settings', patch: { turns: true, turn: 0 } });
+  it('end the turn as End turn does: asking for the pass, which runs the turn events once it is taken', () => {
+    const source = `function pass() game.endTurn() end
+      function toFirst() game.endTurn(1) end
+      function stay() game.endTurn(game.currentPlayer()) end
+      function give() game.setTurn(2) end
+      function onTurnEnd(previous, next) memory.ended = previous.name .. ">" .. next.name end
+      function onTurnStart(player) memory.started = player.name end`;
+    let p = withScript(source);
+    p = applyCommand(p, { type: 'player', player: { ...p.players[0], id: 'player-3', name: 'Player 3', owner: '' } });
+    p = applyCommand(p, { type: 'settings', patch: { turns: true, turn: 0 } });
     const run = (project: Project, name: string) => applyPlaygroundCommand(project, emptyPlaygroundHistory(), call(name), 'player-1');
-    const passed = run(p, 'pass');
-    expect(errors(passed.project)).toEqual([]);
-    expect(passed.project.settings).toMatchObject({ turn: 1, turnCancellable: true });
-    // Undoing the action takes the turn back, unmarked.
-    const undone = undoPlayground(passed.project, passed.history).project;
-    expect(undone.settings.turn).toBe(0);
-    expect(undone.settings.turnCancellable).toBeUndefined();
-    expect(run(p, 'plain').project.settings.turnCancellable).toBeUndefined();
-    expect(run(passed.project, 'give').project.settings).toMatchObject({ turn: 0, turnCancellable: true });
-    // Giving the turn to the seat that has it passes nothing.
-    expect(run(p, 'stay').project.settings.turnCancellable).toBeUndefined();
-    expect(run(passed.project, 'stay').project.settings.turnCancellable).toBe(true);
-    // End turn, giving the turn from the table and removing a seat move it in ways that can't be taken back.
-    expect(applyCommand(passed.project, { type: 'endTurn' }).settings.turnCancellable).toBeUndefined();
-    expect(applyCommand(passed.project, { type: 'settings', patch: { turn: 0 } }).settings.turnCancellable).toBeUndefined();
-    expect(applyCommand(passed.project, { type: 'settings', patch: { grid: false } }).settings.turnCancellable).toBe(true);
-    expect(applyCommand(passed.project, { type: 'removePlayer', playerId: 'player-1' }).settings.turnCancellable).toBeUndefined();
+    // The turn doesn't pass yet, and asking is no undo step.
+    const asked = run(p, 'pass');
+    expect(errors(asked.project)).toEqual([]);
+    expect([asked.project.turnPass, asked.project.settings.turn, asked.project.memory]).toEqual([{ to: 'player-2' }, 0, undefined]);
+    expect(asked.history.entries).toHaveLength(0);
+    // Taking it passes the turn and runs the turn events, as one undo step; declining it keeps the turn.
+    const taken = applyPlaygroundCommand(asked.project, asked.history, { type: 'answerPass', accept: true }, 'player-1');
+    expect([taken.project.turnPass, taken.project.settings.turn]).toEqual([undefined, 1]);
+    expect(taken.project.memory).toEqual({ ended: 'Player 1>Player 2', started: 'Player 2' });
+    expect(taken.history.entries).toHaveLength(1);
+    expect(undoPlayground(taken.project, taken.history).project.settings.turn).toBe(0);
+    const declined = applyPlaygroundCommand(asked.project, asked.history, { type: 'answerPass', accept: false }, 'player-1');
+    expect([declined.project.turnPass, declined.project.settings.turn, declined.project.memory]).toEqual([undefined, 0, undefined]);
+    expect(declined.history.entries).toHaveLength(0);
+    // With nothing waiting, answering does nothing.
+    expect(applyCommand(p, { type: 'answerPass', accept: true }, 'player-1')).toEqual(p);
+    // A seat to pass it to; the seat that has the turn passes nothing.
+    const later = applyCommand(p, { type: 'settings', patch: { turn: 2 } });
+    expect(run(later, 'toFirst').project.turnPass).toEqual({ to: 'player-1' });
+    expect(run(p, 'stay').project.turnPass).toBeUndefined();
+    // Moving the turn any other way (game.setTurn, End turn in a live room, the tracker going off, a removed seat) drops it.
+    const given = run(asked.project, 'give').project;
+    expect([given.turnPass, given.settings.turn, given.memory]).toEqual([undefined, 1, undefined]);
+    expect(applyCommand(asked.project, { type: 'endTurn' }).turnPass).toBeUndefined();
+    expect(applyCommand(asked.project, { type: 'settings', patch: { turns: false } }).turnPass).toBeUndefined();
+    expect(applyCommand(asked.project, { type: 'settings', patch: { grid: false } }).turnPass).toEqual({ to: 'player-2' });
+    expect(applyCommand(asked.project, { type: 'removePlayer', playerId: 'player-3' }).turnPass).toBeUndefined();
+    // Reordering the seats keeps the turn with the same player: no turn events.
+    expect(applyCommand(p, { type: 'reorderPlayers', ids: ['player-3', 'player-1', 'player-2'] }).memory).toBeUndefined();
+    // Without the turn tracker there's no turn to end.
+    expect(errors(run(applyCommand(p, { type: 'settings', patch: { turns: false } }), 'pass').project)[0]).toMatch(/Turn on the turn tracker first/);
   });
 
   it('keep lists, empty lists and tables apart in memory', () => {

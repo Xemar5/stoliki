@@ -184,9 +184,10 @@ export default function App() {
   // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
   const [actor, setActor] = useState(() => startingSeat(initialProject));
   // Hotseat seat switches show a privacy curtain first. With the turn tracker on, the screen follows the turn, and `pass`
-  // says how the turn reaches the next player: 'end' ends the turn when they confirm, 'give' gives them the turn (they
-  // were picked in Players), and 'follow' means it already moved without the screen (a script, undo, a removed seat).
-  const [curtain, setCurtain] = useState<Player & { pass?: 'end' | 'give' | 'follow' }>();
+  // says how the turn reaches the next player: 'waiting' takes the turn pass waiting on the table (End turn,
+  // game.endTurn) when they confirm, 'give' gives them the turn (they were picked in Players), and 'follow' means it
+  // already moved without the screen (game.setTurn, undo, a removed seat).
+  const [curtain, setCurtain] = useState<Player & { pass?: 'waiting' | 'give' | 'follow' }>();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   // How the component library lays out its items; remembered in this browser.
@@ -568,30 +569,47 @@ export default function App() {
     // With the turn tracker on, picking a seat gives it the turn: the screen and the turn go together.
     if (player.id !== actor) { setCurtain(project.settings.turns ? { ...player, pass: 'give' } : player); setSelected([]); }
   };
-  // Ending a turn at a shared screen passes it to the next player in turn order through the usual curtain; the turn only
-  // ends when they confirm. Live rooms (and a next player who is already here) just end the turn.
+  // Ending a turn at a shared screen asks for the pass, as game.endTurn does: the curtain then asks the next player to
+  // take the screen, and the turn passes when they confirm. Live rooms (and a next player who is already here) just end it.
   const endTurn = (next: Player | undefined) => {
     if (session || !next || next.id === actor) { void dispatch({ type: 'endTurn' }); return; }
-    setCurtain({ ...next, pass: 'end' }); setSelected([]);
+    void dispatch({ type: 'passTurn', to: next.id });
   };
   // The curtain stays up until the turn has passed, and the seat switches only if it did.
-  const passScreen = (seat: Player & { pass?: 'end' | 'give' | 'follow' }) => {
+  const passScreen = (seat: Player & { pass?: 'waiting' | 'give' | 'follow' }) => {
     const index = project.players.findIndex(player => player.id === seat.id);
-    const command: Command | undefined = seat.pass === 'end' ? { type: 'endTurn' }
+    const command: Command | undefined = seat.pass === 'waiting' ? { type: 'answerPass', accept: true }
       : seat.pass === 'give' && index >= 0 && index !== project.settings.turn % project.players.length ? { type: 'settings', patch: { turn: index } } : undefined;
     if (!command) { setActor(seat.id); setCurtain(undefined); return; }
     void dispatch(command).then(ok => { if (ok) setActor(seat.id); setCurtain(undefined); });
   };
-  // At a shared screen with the turn tracker on, the screen follows the turn: when the turn moves without it (a script
-  // passing it, undo, removing the seat whose turn it was), the curtain asks to pass the screen to whoever's turn it is.
+  const backToCurrent = (seat: Player & { pass?: 'waiting' | 'give' | 'follow' }) => {
+    if (seat.pass === 'waiting') void dispatch({ type: 'answerPass', accept: false }).then(() => setCurtain(undefined));
+    else setCurtain(undefined);
+  };
+  // At a shared screen with the turn tracker on, the screen follows the turn. A pass waiting to be taken asks the next
+  // player to take the screen; when the turn moves without it (game.setTurn, undo, removing the seat whose turn it was),
+  // the curtain asks to pass the screen to whoever's turn it is, with no way back.
   const turnHolder = session ? undefined : turnSeat(project);
-  // A script that passed the turn as cancellable lets the player passing it take it back, as End turn does, by undoing
-  // the action that passed it (the latest undo step).
-  const takeBack = curtain?.pass === 'follow' && !!project.settings.turnCancellable && undoCount > 0;
+  const waiting = session || !project.settings.turns || !project.turnPass ? undefined : project.players.find(player => player.id === project.turnPass!.to);
   useEffect(() => {
-    if (home || curtain || !turnHolder || turnHolder.id === actor) return;
+    if (home || curtain) return;
+    if (waiting) { setCurtain({ ...waiting, pass: 'waiting' }); setSelected([]); return; }
+    if (!turnHolder || turnHolder.id === actor) return;
     setCurtain({ ...turnHolder, pass: 'follow' }); setSelected([]);
-  }, [home, curtain, turnHolder, actor]);
+  }, [home, curtain, waiting, turnHolder, actor]);
+  // In a live room nobody shares a screen, so a pass waiting to be taken (game.endTurn) is taken at once: by the seat
+  // ending its turn, or by any seated player when that seat is empty. Taking one that's already gone does nothing.
+  const answeredPass = useRef('');
+  useEffect(() => {
+    if (!session || !project.turnPass || !actor) return;
+    const holder = turnSeat(project);
+    if (holder?.owner && holder.id !== actor) return;
+    const key = `${project.turnPass.to}|${project.settings.turn}`;
+    if (answeredPass.current === key) return;
+    answeredPass.current = key;
+    void dispatch({ type: 'answerPass', accept: true });
+  }, [session, project, actor, dispatch]);
   const watch = () => { void takeSeat('').then(ok => { if (ok) { setSelected([]); notify('You left your seat and are now watching.'); } }); };
   const newSeat = () => { void takeSeat(uid('player')).then(ok => { if (ok) { setSelected([]); notify('You took a new seat at the table.'); } }); };
   const spawn = (component: Component, rows: number[] = [0], point = { x: 820, y: 450 }, stacked = false) => {
@@ -1295,7 +1313,7 @@ export default function App() {
       <div className="keyboard-shortcuts"><span><kbd>Z</kbd> Fullscreen preview</span><span><kbd>F</kbd> Flip</span><span><kbd>Q/E</kbd> Rotate</span><span><kbd>Shift Q/E</kbd> Turn page / die face</span><span><kbd>G</kbd> Group (over Pieces)</span><span><kbd>R</kbd> Shuffle / roll</span><span><kbd>G</kbd> Stack</span><span><kbd>Ctrl C/V</kbd> Copy / paste</span><span><kbd>Ctrl D</kbd> Clone</span><span><kbd>L</kbd> Lock</span><span><kbd>Shift L</kbd> Lock order</span><span><kbd>H</kbd> Hide</span><span><kbd>Del</kbd> Delete</span><span><kbd>Scroll</kbd> Zoom</span><span><kbd>Middle drag</kbd> Pan</span></div>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
-    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{(curtain.pass !== 'follow' || takeBack) && <button className="text-button" onClick={() => { if (takeBack) undo(); setCurtain(undefined); }}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
+    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></MemoryBindings.Provider>;
 }
 function CopyIcon() { return <Square size={14} />; }
