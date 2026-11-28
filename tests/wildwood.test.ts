@@ -115,6 +115,8 @@ describe('Wildwood sample', () => {
     expect(() => applyCommand(project, { type: 'transform', ids: [walker.id], dx: 1, dy: 0 }, 'player-1')).toThrow(/[Uu]nlock/);
     const arrived = applyCommand(project, { type: 'transform', ids: [walker.id], dx: heart.x - walker.x, dy: heart.y - walker.y, snap: true }, 'player-2');
     expect(arrived.popups?.at(-1)).toMatchObject({ componentId: byName('Heart of the wood').id, row: 1 });
+    // Whoever brought it there goes first from now on.
+    expect(arrived.players.map(player => player.id)).toEqual(['player-2', 'player-1']);
     expect(byName('Heart of the wood').rows[1]).toMatchObject({ color: 'ember', wanderer: 'Ember wanderer' });
     // The Quick rules button opens the panel for whoever pressed it, and closes it on the next press.
     const button = project.instances.find(item => item.componentId === byName('Quick rules button').id)!;

@@ -104,6 +104,7 @@ export const SCRIPT_API = [
   { name: 'game.toBack', args: '(pieces)', doc: 'Lowers pieces below the others (boards stay underneath).' },
   { name: 'game.endTurn', args: '()', doc: 'Passes the turn to the next seat.' },
   { name: 'game.setTurn', args: '(player)', doc: 'Gives the turn to a seat.' },
+  { name: 'game.setTurnOrder', args: '(players)', doc: 'Rearranges the seats into a new turn order: the seats listed (a seat or a list of seats) come first, in that order, and the others follow in the order they had. The turn stays with the same player; seat numbers follow the new order.' },
   { name: 'game.addPlayer', args: '(options?)', doc: 'Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.' },
   { name: 'game.announce', args: '(text, players?)', doc: 'Shows a message to everyone at the table, or only to these seats (a seat or a list of seats; an empty list reaches no one). The console lists it either way.' },
   { name: 'game.popup', args: '(popup, options?)', doc: 'Shows a popup component on screen and returns its id. options: { players, row, data = { field = "value" }, layout ("layout" or "fixed"), anchor ("center", "top", "top-left", ...), margin, fit ("none", "shrink" or "fill"), x, y, scale, blur, draggable, closable, dismiss ("each" or "all"), duration, closeOnAction }; settings left out come from the popup’s Behavior tab. players limits it to these seats; data fills its {{fields}}. Clicking one of its layers runs its script action with (popup, player, layer name).' },
@@ -938,6 +939,14 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     setTurn: L => {
       const seat = player(arg(L, 1, 'player'));
       act({ type: 'settings', patch: { turn: state.live.players.indexOf(seat) } });
+      return 0;
+    },
+    setTurnOrder: L => {
+      const listed = seats(arg(L, 1, 'players'));
+      if (!listed) throw new ScriptError('game.setTurnOrder needs the seats to put first, in their new order.');
+      const current = state.live.players.map(seat => seat.id);
+      const ids = [...listed, ...current.filter(id => !listed.includes(id))];
+      if (ids.some((id, index) => id !== current[index])) act({ type: 'reorderPlayers', ids });
       return 0;
     },
     addPlayer: L => {

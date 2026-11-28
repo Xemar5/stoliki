@@ -16,6 +16,10 @@ const entrySchema = z.object({
   /** Grid layers (null: the table had the grid from its settings). Entries from before grid layers have none, and undo keeps grids as they are. */
   grids: z.array(gridSchema).nullable().optional(),
   seat: seatPresentation.optional(),
+  /** The seat whose turn it was: undo gives the turn back to that seat, even when the seats have been reordered since. */
+  turnSeat: z.string().optional(),
+  /** The seats in turn order, recorded only when the action rearranged them (game.setTurnOrder); undo puts them back. */
+  order: z.array(z.string()).optional(),
   /**
    * Set (to the acting seat, '' for none) while the entry is still taking in that seat's commands as one undo step:
    * taking a piece off a stack opens it, and the drop that ends the drag closes it (see applyPlaygroundCommand).
@@ -37,6 +41,10 @@ export const emptyPlaygroundHistory = (): PlaygroundHistory => ({ entries: [], n
 const scriptCommands = new Set<Command['type']>(['call', 'tick', 'script', 'removeScript', 'reorderScripts', 'reloadScripts', 'clearScriptLog']);
 const sameTable = (a: Project, b: Project) => a.instances === b.instances && a.settings === b.settings && a.groups === b.groups && a.memory === b.memory && a.grids === b.grids ||
   JSON.stringify([a.instances, a.settings, a.groups, a.memory, a.grids]) === JSON.stringify([b.instances, b.settings, b.groups, b.memory, b.grids]);
+// Seat order is outside undo when the Players list rearranges it, but a script's game.setTurnOrder is part of its action.
+const seatOrder = (p: Project) => p.players.map(player => player.id);
+const sameOrder = (a: Project, b: Project) => a.players === b.players || JSON.stringify(seatOrder(a)) === JSON.stringify(seatOrder(b));
+const turnHolder = (p: Project) => p.players.length ? p.players[p.settings.turn % p.players.length].id : undefined;
 const sameProject = (a: Project, b: Project) => (a.components === b.components || JSON.stringify(a.components) === JSON.stringify(b.components)) &&
   JSON.stringify({ ...a, components: [] }) === JSON.stringify({ ...b, components: [] });
 
@@ -59,7 +67,7 @@ export function applyPlaygroundCommand(
   if (['rename', 'reorderComponent', 'handSettings', 'reorderPlayers', 'ping', 'openPopup', 'closePopup'].includes(command.type)) return { project: next, history };
   // A script may keep some changes out of undo: undo then goes back to its base rather than to the table before.
   const base = undoBaseOf(next) ?? project;
-  if ((base !== project || scriptCommands.has(command.type)) && sameTable(base, next)) return { project: next, history };
+  if ((base !== project || scriptCommands.has(command.type)) && sameTable(base, next) && sameOrder(base, next)) return { project: next, history };
   // Dragging a piece off a stack takes it off at once (extractMove) and drops it when the drag ends, so its entry stays
   // open for the same seat: the raise as it's let go keeps it open, and the drop (moving, stacking, going into a hand)
   // joins it and closes it. Undo then puts the piece straight back on its stack.
@@ -72,6 +80,7 @@ export function applyPlaygroundCommand(
   const entry = entrySchema.parse({
     instances: base.instances, settings: base.settings, ...(base.groups?.length ? { groups: base.groups } : {}), memory: base.memory ?? null, grids: base.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
+    turnSeat: turnHolder(base), ...(sameOrder(base, next) ? {} : { order: seatOrder(base) }),
     ...(command.type === 'extractMove' ? { open: actor ?? '' } : {}),
   });
   return {
@@ -80,26 +89,35 @@ export function applyPlaygroundCommand(
   };
 }
 
-/** The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given). */
-function snapshot(project: Project, seatId?: string): Entry {
+/** The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given, and the seat order when `order`). */
+function snapshot(project: Project, seatId?: string, order = false): Entry {
   const player = seatId ? project.players.find(player => player.id === seatId) : undefined;
   return entrySchema.parse({
     instances: project.instances, settings: project.settings, ...(project.groups?.length ? { groups: project.groups } : {}),
     memory: project.memory ?? null, grids: project.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
+    turnSeat: turnHolder(project), ...(order ? { order: seatOrder(project) } : {}),
   });
 }
 
 /** A project with an entry's tabletop state put back (designs, seat identities and ownership stay as they are). */
 function restore(project: Project, entry: Entry): Project {
   if (entry.seat && !project.players.some(player => player.id === entry.seat!.id)) throw new Error('Seat no longer exists.');
+  const players = project.players.map(player => player.id === entry.seat?.id ? { ...player, ...entry.seat } : player);
+  if (entry.order) {
+    // Seats the entry doesn't know keep their order after the others.
+    const rank = new Map(entry.order.map((id, index) => [id, index]));
+    const at = (id: string) => rank.get(id) ?? rank.size + project.players.findIndex(player => player.id === id);
+    players.sort((a, b) => at(a.id) - at(b.id));
+  }
+  const turn = entry.turnSeat ? players.findIndex(player => player.id === entry.turnSeat) : -1;
   // Undo never touches designs, so keep the current component objects (validateProject still checks them).
   // Entries without groups were recorded when the table had none.
   return validateProject({ ...projectSchema.omit({ components: true }).parse({
-    ...project, instances: entry.instances, settings: entry.settings, groups: entry.groups?.length ? entry.groups : undefined,
+    ...project, instances: entry.instances, settings: turn >= 0 ? { ...entry.settings, turn } : entry.settings, groups: entry.groups?.length ? entry.groups : undefined,
     ...(entry.memory !== undefined ? { memory: entry.memory ?? undefined } : {}),
     ...(entry.grids !== undefined ? { grids: entry.grids ?? undefined } : {}),
-    players: project.players.map(player => player.id === entry.seat?.id ? { ...player, ...entry.seat } : player),
+    players,
   }), components: project.components });
 }
 
@@ -112,7 +130,7 @@ export function undoPlayground(
   try {
     const next = restore(project, entry);
     // Redo comes back to the table as it is now.
-    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries: history.entries.slice(0, -1), redo, notice: '' }, undone: true };
   } catch (error) {
     // Do not repeatedly offer a broken inverse, or partially restore an invalid table.
@@ -129,7 +147,7 @@ export function redoPlayground(
   if (!entry) return { project, history, redone: false };
   try {
     const next = restore(project, entry);
-    const entries = [...history.entries, snapshot(project, entry.seat?.id)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const entries = [...history.entries, snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries, redo: history.redo!.slice(0, -1), notice: '' }, redone: true };
   } catch (error) {
     const reason = error instanceof Error ? ` ${error.message}` : '';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, setMemory, type Command, type Project } from '../src/domain';
-import { applyPlaygroundCommand, emptyPlaygroundHistory, undoPlayground } from '../src/playgroundHistory';
+import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground } from '../src/playgroundHistory';
 import { checkScriptSyntax, scriptFunctions } from '../src/scripting';
 import { starterTable } from './fixtures';
 
@@ -129,6 +129,38 @@ describe('table scripts', () => {
     const named = applyCommand(added, call('free'), p.players[0].id);
     expect(named.players.at(-1)).toMatchObject({ name: `Player ${before + 2}`, owner: '' });
     expect(errors(applyCommand(p, call('wrong'), p.players[0].id))[0]).toMatch(/game.addPlayer options should be a table/);
+  });
+
+  it('rearrange the seats into a new turn order as part of the action, keeping the turn with the same player', () => {
+    const source = `function order() game.setTurnOrder({ "Player 3", 1 }); memory.seats = game.players()[1].name .. "," .. game.players()[3].seat end
+      function first() game.setTurnOrder(game.players()[2]) end
+      function wrong() game.setTurnOrder({ "Nobody" }) end
+      function missing() game.setTurnOrder() end`;
+    let p = withScript(source);
+    p = applyCommand(p, { type: 'player', player: { ...p.players[0], id: 'player-3', name: 'Player 3', owner: '' } });
+    p = applyCommand(p, { type: 'settings', patch: { turns: true, turn: 1 } });
+    const names = (project: Project) => project.players.map(seat => seat.name);
+    const holder = (project: Project) => project.players[project.settings.turn].name;
+    const ordered = applyPlaygroundCommand(p, emptyPlaygroundHistory(), call('order'), 'player-1');
+    expect(errors(ordered.project)).toEqual([]);
+    expect(names(ordered.project)).toEqual(['Player 3', 'Player 1', 'Player 2']);
+    expect(holder(ordered.project)).toBe('Player 2');
+    // Seat numbers follow the new order at once.
+    expect(ordered.project.memory).toMatchObject({ seats: 'Player 3,3' });
+    // One undo step puts the seats (and memory) back, the turn still with Player 2; redo rearranges them again.
+    const undone = undoPlayground(ordered.project, ordered.history);
+    expect(names(undone.project)).toEqual(['Player 1', 'Player 2', 'Player 3']);
+    expect(holder(undone.project)).toBe('Player 2');
+    expect(undone.project.memory?.seats).toBeUndefined();
+    const redone = redoPlayground(undone.project, undone.history);
+    expect(names(redone.project)).toEqual(['Player 3', 'Player 1', 'Player 2']);
+    expect(holder(redone.project)).toBe('Player 2');
+    // A single seat moves to the front; a script that only rearranges the seats is still an undo step.
+    const moved = applyPlaygroundCommand(p, emptyPlaygroundHistory(), call('first'), 'player-1');
+    expect(names(moved.project)).toEqual(['Player 2', 'Player 1', 'Player 3']);
+    expect(moved.history.entries).toHaveLength(1);
+    expect(errors(applyCommand(p, call('wrong'), 'player-1'))[0]).toMatch(/There is no seat Nobody/);
+    expect(errors(applyCommand(p, call('missing'), 'player-1'))[0]).toMatch(/game.setTurnOrder needs the seats/);
   });
 
   it('keep lists, empty lists and tables apart in memory', () => {

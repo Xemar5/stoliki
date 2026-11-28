@@ -182,6 +182,18 @@ describe('shared Playground history', () => {
     expect(undoPlayground(joined, moved.history).project.players).toEqual(joined.players);
   });
 
+  it('gives the turn back to the same seat after the Players list reordered the seats, leaving their order alone', () => {
+    let state = { project: { ...table(), settings: { ...table().settings, turns: true, turn: 0 } }, history: emptyPlaygroundHistory() };
+    state = applyPlaygroundCommand(state.project, state.history, { type: 'endTurn' }, 'alice');
+    expect(state.project.players[state.project.settings.turn].id).toBe('bob');
+    // Reordering seats isn't an undo step, and undoing End turn afterwards keeps the new order.
+    state = applyPlaygroundCommand(state.project, state.history, { type: 'reorderPlayers', ids: ['bob', 'alice'] }, 'alice');
+    expect(state.history.entries).toHaveLength(1);
+    const undone = undoPlayground(state.project, state.history).project;
+    expect(undone.players.map(player => player.id)).toEqual(['bob', 'alice']);
+    expect(undone.players[undone.settings.turn].id).toBe('alice');
+  });
+
   it('clears history when a seat is removed so undo cannot reference it', () => {
     const moved = applyPlaygroundCommand(table(), emptyPlaygroundHistory(), { type: 'move', ids: ['a'], patch: { x: 123 } }, 'alice');
     const seat = { ...moved.project.players[0], id: 'hotseat' };
