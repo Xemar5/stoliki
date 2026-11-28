@@ -585,6 +585,9 @@ export default function App() {
   // At a shared screen with the turn tracker on, the screen follows the turn: when the turn moves without it (a script
   // passing it, undo, removing the seat whose turn it was), the curtain asks to pass the screen to whoever's turn it is.
   const turnHolder = session ? undefined : turnSeat(project);
+  // A script that passed the turn as cancellable lets the player passing it take it back, as End turn does, by undoing
+  // the action that passed it (the latest undo step).
+  const takeBack = curtain?.pass === 'follow' && !!project.settings.turnCancellable && undoCount > 0;
   useEffect(() => {
     if (home || curtain || !turnHolder || turnHolder.id === actor) return;
     setCurtain({ ...turnHolder, pass: 'follow' }); setSelected([]);
@@ -1292,7 +1295,7 @@ export default function App() {
       <div className="keyboard-shortcuts"><span><kbd>Z</kbd> Fullscreen preview</span><span><kbd>F</kbd> Flip</span><span><kbd>Q/E</kbd> Rotate</span><span><kbd>Shift Q/E</kbd> Turn page / die face</span><span><kbd>G</kbd> Group (over Pieces)</span><span><kbd>R</kbd> Shuffle / roll</span><span><kbd>G</kbd> Stack</span><span><kbd>Ctrl C/V</kbd> Copy / paste</span><span><kbd>Ctrl D</kbd> Clone</span><span><kbd>L</kbd> Lock</span><span><kbd>Shift L</kbd> Lock order</span><span><kbd>H</kbd> Hide</span><span><kbd>Del</kbd> Delete</span><span><kbd>Scroll</kbd> Zoom</span><span><kbd>Middle drag</kbd> Pan</span></div>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
-    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => setCurtain(undefined)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
+    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{(curtain.pass !== 'follow' || takeBack) && <button className="text-button" onClick={() => { if (takeBack) undo(); setCurtain(undefined); }}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></MemoryBindings.Provider>;
 }
 function CopyIcon() { return <Square size={14} />; }

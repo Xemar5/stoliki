@@ -102,8 +102,8 @@ export const SCRIPT_API = [
   { name: 'game.hideFrom', args: '(pieces, players)', doc: 'Hides table pieces (with their stacks) from these seats only, the same as game.hide(pieces, false, players); an empty list {} shows them to everyone. piece.hiddenFrom lists the seats they are hidden from, and piece.hide their setting { everyone, players }.' },
   { name: 'game.toFront', args: '(pieces)', doc: 'Raises pieces above the others.' },
   { name: 'game.toBack', args: '(pieces)', doc: 'Lowers pieces below the others (boards stay underneath).' },
-  { name: 'game.endTurn', args: '()', doc: 'Passes the turn to the next seat.' },
-  { name: 'game.setTurn', args: '(player)', doc: 'Gives the turn to a seat.' },
+  { name: 'game.endTurn', args: '(cancellable?)', doc: 'Passes the turn to the next seat. With cancellable, a shared (hotseat) screen lets the player passing it take it back, as End turn does: Back to the current player undoes the action that passed it.' },
+  { name: 'game.setTurn', args: '(player, cancellable?)', doc: 'Gives the turn to a seat. With cancellable, a shared (hotseat) screen lets the player passing it take it back, as End turn does: Back to the current player undoes the action that passed it.' },
   { name: 'game.setTurnOrder', args: '(players)', doc: 'Rearranges the seats into a new turn order: the seats listed (a seat or a list of seats) come first, in that order, and the others follow in the order they had. The turn stays with the same player; seat numbers follow the new order.' },
   { name: 'game.addPlayer', args: '(options?)', doc: 'Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.' },
   { name: 'game.announce', args: '(text, players?)', doc: 'Shows a message to everyone at the table, or only to these seats (a seat or a list of seats; an empty list reaches no one). The console lists it either way.' },
@@ -586,6 +586,8 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
 
   // Arguments: pieces by id, piece table, stack id or stack table, or lists of them.
   const arg = (L: LuaState, index: number, name: string) => readValue(L, index, name);
+  /** Lua truthiness: anything but nil and false. */
+  const truthy = (value: MemoryValue | undefined) => value !== undefined && value !== null && value !== false;
   const text = (value: MemoryValue | undefined, name: string) => {
     if (typeof value === 'string') return value;
     if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.id === 'string') return value.id;
@@ -935,10 +937,17 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     },
     toFront: L => { const items = pieces(arg(L, 1, 'pieces')).filter(i => !i.holder); if (items.length) act({ type: 'zOrder', ids: items.map(i => i.id), move: 'front' }); return 0; },
     toBack: L => { const items = pieces(arg(L, 1, 'pieces')).filter(i => !i.holder); if (items.length) act({ type: 'zOrder', ids: items.map(i => i.id), move: 'back' }); return 0; },
-    endTurn: () => { act({ type: 'endTurn' }); return 0; },
+    // A cancellable pass is marked in the settings, so a hotseat screen can offer to take it back (by undoing the action).
+    endTurn: L => {
+      const before = state.live.settings.turn;
+      act({ type: 'endTurn' });
+      if (truthy(arg(L, 1, 'cancellable')) && state.live.settings.turn !== before) act({ type: 'settings', patch: { turnCancellable: true } });
+      return 0;
+    },
     setTurn: L => {
-      const seat = player(arg(L, 1, 'player'));
-      act({ type: 'settings', patch: { turn: state.live.players.indexOf(seat) } });
+      const seat = player(arg(L, 1, 'player')), turn = state.live.players.indexOf(seat);
+      const passes = turn !== state.live.settings.turn % state.live.players.length;
+      act({ type: 'settings', patch: passes && truthy(arg(L, 2, 'cancellable')) ? { turn, turnCancellable: true } : { turn } });
       return 0;
     },
     setTurnOrder: L => {

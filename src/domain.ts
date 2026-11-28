@@ -310,6 +310,11 @@ export const projectSchema = z.object({
     hands: z.boolean(), allowOtherHands: z.boolean().optional(),
     allowHandInsert: z.boolean().optional(), allowHandTake: z.boolean().optional(),
     turns: z.boolean(), turn: z.number().int().min(0),
+    /**
+     * Set when a script passed the turn as cancellable (game.endTurn(true), game.setTurn(player, true)): a shared screen
+     * then lets the player passing it take it back, undoing that action. Any other turn change clears it.
+     */
+    turnCancellable: z.boolean().optional(),
     /** In a live room, whether players other than the host may change scripts. */
     scriptEditing: z.boolean().optional(),
     /** Seconds between calls of the scripts' update(dt) (1 when absent). */
@@ -1612,6 +1617,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       p.players.splice(index, 1);
       if (index < p.settings.turn) p.settings.turn--;
       p.settings.turn = p.players.length ? p.settings.turn % p.players.length : 0;
+      delete p.settings.turnCancellable;
       break;
     }
     case 'reorderPlayers': {
@@ -1626,12 +1632,17 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (!p.settings.turns) throw new Error('Turn on the turn tracker first.');
       if (!p.players.length) throw new Error('Add a player first.');
       p.settings.turn = (p.settings.turn + 1) % p.players.length;
+      delete p.settings.turnCancellable;
       break;
-    case 'settings':
+    case 'settings': {
       if (command.patch.allowOtherHands !== undefined || command.patch.allowHandInsert !== undefined || command.patch.allowHandTake !== undefined) throw new Error('Change hand permissions using the per-hand settings.');
+      const was = p.players.length ? p.settings.turn % p.players.length : 0;
       Object.assign(p.settings, command.patch);
       if (p.players.length) p.settings.turn %= p.players.length;
+      // A turn passed any other way can't be taken back.
+      if (command.patch.turnCancellable === undefined && p.settings.turn !== was || !p.settings.turnCancellable) delete p.settings.turnCancellable;
       break;
+    }
     case 'rename': p.name = command.name; break;
     case 'setRow':
       for (const key of new Set(command.ids)) {

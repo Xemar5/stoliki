@@ -163,6 +163,32 @@ describe('table scripts', () => {
     expect(errors(applyCommand(p, call('missing'), 'player-1'))[0]).toMatch(/game.setTurnOrder needs the seats/);
   });
 
+  it('mark a turn passed as cancellable until the turn moves any other way', () => {
+    const source = `function pass() game.endTurn(true) end
+      function plain() game.endTurn() end
+      function give() game.setTurn(1, true) end
+      function stay() game.setTurn(game.currentPlayer(), true) end`;
+    const p = applyCommand(withScript(source), { type: 'settings', patch: { turns: true, turn: 0 } });
+    const run = (project: Project, name: string) => applyPlaygroundCommand(project, emptyPlaygroundHistory(), call(name), 'player-1');
+    const passed = run(p, 'pass');
+    expect(errors(passed.project)).toEqual([]);
+    expect(passed.project.settings).toMatchObject({ turn: 1, turnCancellable: true });
+    // Undoing the action takes the turn back, unmarked.
+    const undone = undoPlayground(passed.project, passed.history).project;
+    expect(undone.settings.turn).toBe(0);
+    expect(undone.settings.turnCancellable).toBeUndefined();
+    expect(run(p, 'plain').project.settings.turnCancellable).toBeUndefined();
+    expect(run(passed.project, 'give').project.settings).toMatchObject({ turn: 0, turnCancellable: true });
+    // Giving the turn to the seat that has it passes nothing.
+    expect(run(p, 'stay').project.settings.turnCancellable).toBeUndefined();
+    expect(run(passed.project, 'stay').project.settings.turnCancellable).toBe(true);
+    // End turn, giving the turn from the table and removing a seat move it in ways that can't be taken back.
+    expect(applyCommand(passed.project, { type: 'endTurn' }).settings.turnCancellable).toBeUndefined();
+    expect(applyCommand(passed.project, { type: 'settings', patch: { turn: 0 } }).settings.turnCancellable).toBeUndefined();
+    expect(applyCommand(passed.project, { type: 'settings', patch: { grid: false } }).settings.turnCancellable).toBe(true);
+    expect(applyCommand(passed.project, { type: 'removePlayer', playerId: 'player-1' }).settings.turnCancellable).toBeUndefined();
+  });
+
   it('keep lists, empty lists and tables apart in memory', () => {
     const p = withScript(`function shape()
       memory.list = { "a", "b" }; memory.empty = memory.empty; memory.map = { [3] = true }; memory.nested = { x = { 1, 2 } }
