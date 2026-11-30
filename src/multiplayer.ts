@@ -15,11 +15,26 @@ export interface LiveSession {
   takeSeat: (playerId: string, name: string, color: string) => Promise<void>;
   disconnect: () => void;
 }
+const LOCAL_SERVER = /^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
+/**
+ * Says what to check when the connection can't be made. Browsers don't say why a WebSocket failed (nothing listening,
+ * or no such database), so "WebSocket error" becomes the server and database to check; other errors keep their text.
+ */
+export function connectionFailure(uri: string, database: string, error: unknown) {
+  const detail = error instanceof Error ? error.message : String(error ?? '');
+  if (detail && !/^(?:WebSocket error|Failed to (?:connect|fetch)|NetworkError|Load failed)/i.test(detail)) return `Couldn't connect to ${uri}: ${detail}`;
+  return LOCAL_SERVER.test(uri)
+    ? `Couldn't connect to database ${database} at ${uri}. Start the local SpaceTimeDB server and publish the module there (see Multiplayer in the README), or enter another server.`
+    : `Couldn't connect to database ${database} at ${uri}. Check the server address and the database name.`;
+}
+
 export function connectRoom(options: ConnectionOptions, onState: (p: Project, undo: { count: number; notice: string; redo: number }) => void, onError: (message: string) => void, onDisconnect: () => void): Promise<LiveSession> {
   return new Promise((resolve, reject) => {
     const tokenKey = `tablecraft.token:${options.uri}:${options.database}`;
     let settled = false;
     let intentional = false;
+    // Only a session that was opened can be lost: a failed join disconnects too, but that's said by its own error.
+    let opened = false;
     let previousComponents: Component[] = [];
     const timeout = setTimeout(() => {
       if (!settled) { settled = true; connection.disconnect(); reject(new Error('Connection timed out. Check the SpaceTimeDB address and database.')); }
@@ -46,6 +61,7 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
               onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 });
               if (!settled) {
                 settled = true;
+                opened = true;
                 clearTimeout(timeout);
                 resolve({
                   connection: conn, identity: identity.toHexString(), code: options.code, host: row.host,
@@ -68,8 +84,8 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
           });
         } catch (error) { fail(error instanceof Error ? error : new Error('Unable to join room.')); }
       })
-      .onConnectError((_ctx, error) => fail(error))
-      .onDisconnect(() => { if (settled && !intentional) onDisconnect(); })
+      .onConnectError((_ctx, error) => fail(new Error(connectionFailure(options.uri, options.database, error))))
+      .onDisconnect(() => { if (opened && !intentional) onDisconnect(); })
       .build();
   });
 }
