@@ -1,21 +1,26 @@
-/* The live dialog's open rooms list (RoomList.tsx) and its Close the room button. */
-.room-list { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
-.room-list-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.room-list-header strong { font-size: 11px; color: #2f4b3b; }
-.room-list-header p { font-size: 10px; color: #9ca990; line-height: 1.6; margin-top: 4px; }
-.room-list-header .button { flex: none; height: 30px; padding: 0 12px; font-size: 11px; }
-.room-list-header .spin { flex: none; color: #85a068; margin: 6px; }
-.room-list ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow: auto; }
-.room-list-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e1e8d9; border-radius: 9px; background: #fbfcf8; }
-.room-list-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.room-list-text strong { font-size: 12px; color: #2f4b3b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-list-code { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 1.5px; font-weight: 600; color: #6c8158; }
-.room-list-badge { letter-spacing: 0; font-weight: 500; font-size: 9px; padding: 2px 6px; border-radius: 4px; background: #e6efd9; color: #57783e; }
-.room-list-text small { font-size: 9px; color: #a1ad95; line-height: 1.5; }
-.room-list-actions, .room-list-confirm { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.room-list-actions .button, .room-list-confirm .button { height: 28px; padding: 0 9px; font-size: 11px; gap: 5px; }
-.room-list-empty { font-size: 10px; color: #a1ad95; margin-top: 12px; }
-.room-list-error { background: #fbede7; border: 1px solid #eedacf; border-radius: 6px; padding: 11px 13px; color: #ab7461; font-size: 10px; line-height: 1.6; margin-top: 12px; }
+/* Home's list of open rooms (RoomList.tsx), and the live dialog's close-on-leave toggle and Close the room button. */
+.home-rooms { max-width: 1200px; margin: 36px auto 0; }
+.home-rooms-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.home-rooms-header .home-section-title { margin: 0 0 6px; }
+.home-rooms-header p { font-size: 12px; color: #7e8d70; line-height: 1.6; }
+.home-rooms-header p strong { font-weight: 600; color: #5f7550; overflow-wrap: anywhere; }
+.home-rooms-header .button { flex: none; }
+.home-rooms-header .spin { flex: none; color: #85a068; margin: 8px; }
+.room-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.room-list-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.room-list-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.room-list-text strong { font-size: 14px; color: #2f4b3b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-list-code { font-size: 11px; letter-spacing: 1.5px; font-weight: 600; color: #6c8158; }
+.room-list-text small { font-size: 11px; color: #9aa78e; line-height: 1.5; }
+.room-list-actions, .room-list-confirm { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.room-list-actions .button, .room-list-confirm .button { gap: 6px; }
+.room-list-empty { font-size: 12px; color: #a2af94; margin-top: 14px; }
+.room-list-error { background: #fbede7; border: 1px solid #eedacf; border-radius: 8px; padding: 11px 13px; color: #ab7461; font-size: 12px; line-height: 1.6; margin-top: 14px; }
+@media (max-width: 640px) {
+  .room-list-row { flex-wrap: wrap; }
+  .room-list-actions, .room-list-confirm { margin-left: auto; }
+}
+
 .session-dialog > .toggle-row { margin-top: 12px; }
 .session-dialog > .button.full.close-room { margin-top: 12px; }
 .close-room-confirm { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid #eedacf; background: #fbede7; border-radius: 8px; }

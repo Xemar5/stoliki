@@ -7,6 +7,7 @@ import type { History } from './projectHistory';
 import './newProject.css';
 import './home.css';
 import { Field, Modal } from './ui';
+import { RoomList } from './RoomList';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -23,14 +24,16 @@ export function projectMatches(project: Pick<Project, 'name' | 'description' | '
 
 /**
  * The workshop: the loaded project (continue or close it) apart from the projects that can be loaded. Loading another
- * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles.
+ * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Below
+ * them, the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
  */
-export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onImport, onExport, onExportAll, onJoin }: {
+export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onImport, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
   onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void; onDelete: (id: string) => void;
   onReorder: (id: string, targetId: string, after: boolean) => void; onCreate: (name: string, description: string, game?: GameProjectId) => void;
   onUpdate: (id: string, patch: Pick<Project, 'name' | 'description'>) => void;
   onImport: () => void; onExport: (project: Project) => void; onExportAll: () => void; onJoin: () => void;
+  rooms: { uri: string; database: string }; onRejoin: (code: string) => void; notify: (message: string, error?: boolean) => void;
 }) {
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ id: string; after: boolean }>();
@@ -139,6 +142,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
     {searching && !shownLoaded && !shownOthers.length && <p className="empty-note">No projects match “{query.trim()}”.</p>}
     {loaded && !others.length && !searching && <p className="empty-note">No other projects. Create a project or import a Tablecraft export.</p>}
     <div className={listClass} aria-label={searching ? 'Matching projects' : undefined}>{shownOthers.map((project, index) => card(project, index))}</div>
+    <RoomList uri={rooms.uri} database={rooms.database} onRejoin={onRejoin} notify={notify} />
     {deleting && <Modal title={`Delete ${deleting.name}?`} subtitle="This removes the project from this browser. Export it first to keep a backup. Other projects keep their last linked snapshots." onClose={() => setDeleting(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setDeleting(undefined)}>Cancel</button><button className="button danger" onClick={() => { onDelete(deleting.id); setDeleting(undefined); }}>Delete project</button></div>
     </Modal>}

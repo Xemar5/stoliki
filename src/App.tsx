@@ -19,7 +19,6 @@ import { Designer } from './Designer';
 import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings } from './multiplayer';
-import { RoomList } from './RoomList';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { Home } from './Home';
@@ -1074,6 +1073,9 @@ export default function App() {
       onContinue={() => { setHome(false); setModal(undefined); }} onCloseProject={closeProject} onHistory={setHistoryFor}
       onUpdate={(id, patch) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => p.id === id ? { ...p, ...patch } : p) } }))}
       onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)} onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
+      rooms={{ uri, database }} notify={notify}
+      // Rejoining shows the join dialog, which says how connecting goes.
+      onRejoin={code => { if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
       onExportAll={() => {
         try { downloadZip('tablecraft-workspace.zip', createPortableZip(archive, Object.fromEntries(archive.projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
         catch (error) { notify(`Export failed: ${message(error)}`, true); }
@@ -1314,7 +1316,6 @@ export default function App() {
           {!liveRoom.closeOnLeave && <CloseRoomButton onClose={closeRoom} />}
         </>}
         <button className="button full" onClick={() => leave()}><WifiOff size={15} /> {session.host === session.identity && liveRoom.closeOnLeave ? 'Leave & close the room' : 'Leave session & keep local copy'}</button>
-        <RoomList uri={uri} database={database} current={session.code} notify={notify} />
       </> : <>
         {!home && <div className="session-note"><Users size={22} /><div><strong>Already sharing a screen?</strong><p>Hotseat works offline. Add players in the Players tab and switch seats to keep hands hidden.</p></div></div>}
         <div className="session-identity"><span className="mini-avatar" style={{ background: settings.color }}>{settings.name.trim()[0]?.toUpperCase()}</span><div><small>Playing as</small><strong>{settings.name.trim()}</strong></div><span>Change your name in Settings.</span></div>
@@ -1325,7 +1326,6 @@ export default function App() {
         <p className="help-text">{home ? 'The room opens as a project in your workshop, and you keep a local copy when you leave.' : 'Host publishes this playground to the room. Join opens an existing room.'} A room code grants editing access; use trusted playtesters. Hidden hand faces are a UI feature, not cryptographic privacy.</p>
         <Notice message={connectionError} className="inline-error" />
         <div className="button-row"><button className={`button ${home ? 'primary ' : ''}full`} disabled={connecting} onClick={() => void join(false)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Link size={15} />} Join room</button>{!home && <button className="button primary full" disabled={connecting} onClick={() => void join(true)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Wifi size={15} />} Host this table</button>}</div>
-        <RoomList uri={uri} database={database} notify={notify} onRejoin={connecting ? undefined : code => { setRoomCode(code); void join(false, code); }} />
       </>}</div>
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}
