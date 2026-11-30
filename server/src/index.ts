@@ -130,7 +130,7 @@ const releaseSeats = (project: Project, identity: string) => {
   for (const seat of project.players) if (seat.owner === identity) seat.owner = '';
 };
 
-const designCommands = new Set(['component', 'addComponents', 'syncLinkedComponents', 'removeComponent', 'reorderComponent', 'rename']);
+const designCommands = new Set(['component', 'addComponents', 'syncLinkedComponents', 'removeComponent', 'reorderComponent', 'rename', 'projectInfo']);
 const seatCommands = new Set(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 const scriptCommands = new Set(['script', 'removeScript', 'reorderScripts', 'reloadScripts']);
 

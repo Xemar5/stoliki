@@ -127,7 +127,8 @@ test('list rows show the project icon, or four components two by two, and Edit p
   // A new workspace's Wildwood shows its spirit cards.
   await expect(row.locator('.home-project-square-icon .component-thumbnail')).toHaveCount(1);
   await page.getByRole('button', { name: 'Edit project Wildwood', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit Wildwood' });
+  // The pencil opens the project settings.
+  const dialog = page.getByRole('dialog', { name: 'Project settings' });
   await expect(dialog.getByRole('radio', { name: 'Icon: Spirit cards' })).toBeChecked();
   // Fonts draw nothing, so they aren't offered.
   await expect(dialog.getByRole('radio')).toHaveCount(1 + 15);
@@ -189,9 +190,14 @@ test('a finished project starts new games from its base and saves to its session
   await chooseHeader(page, 'Save');
   await page.getByLabel('Snapshot name').fill('Version two');
   await page.getByRole('button', { name: 'Save snapshot', exact: true }).click();
+  // The project's status is in Save: finished, new games start from its latest draft snapshot (it applies at once).
+  await chooseHeader(page, 'Save');
+  await page.getByRole('dialog', { name: 'Save' }).getByRole('group', { name: 'Project status' }).getByRole('button', { name: 'Finished' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await chooseHeader(page, 'Load');
-  await page.getByRole('group', { name: 'Project status' }).getByRole('button', { name: 'Finished' }).click();
   await expect(page.getByRole('region', { name: 'Draft snapshots' }).locator('.history-snapshot').first()).toContainText('Base');
+  // Load says so, and where to change it.
+  await expect(page.getByRole('dialog', { name: 'Load' })).toContainText('Finished: new games start from the base Version two. Change it in Save or Project settings.');
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await chooseHeader(page, 'Close project');
   // Loading a finished project offers a new game from the base, or a session to continue.
@@ -215,11 +221,16 @@ test('a finished project starts new games from its base and saves to its session
   const sessions = page.getByRole('region', { name: 'Sessions' });
   await expect(sessions).toContainText('2 snapshots');
   await expect(sessions).toContainText('Turn one');
-  // Back to draft, a new base: the session is outdated and says where it started.
-  const status = page.getByRole('group', { name: 'Project status' });
+  // Back to draft, then finished with a new base (in Project settings): the session is outdated and says where it started.
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await chooseHeader(page, 'Project settings');
+  const status = page.getByRole('dialog', { name: 'Project settings' }).getByRole('group', { name: 'Project status' });
   await status.getByRole('button', { name: 'Draft' }).click();
   await status.getByRole('button', { name: 'Finished' }).click();
-  await page.getByRole('region', { name: 'Draft snapshots' }).locator('.history-snapshot').filter({ hasText: 'initial state' }).getByRole('button', { name: 'Make base' }).click();
+  const initial = await status.getByLabel('Base snapshot').locator('option', { hasText: 'initial state' }).getAttribute('value');
+  await status.getByLabel('Base snapshot').selectOption(initial!);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await chooseHeader(page, 'Load');
   await expect(sessions).toContainText('Outdated');
   await expect(sessions).toContainText('from “Version two”');
   // Starting another game from here asks for its name too.

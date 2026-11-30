@@ -36,10 +36,12 @@ test('Save overwrites a snapshot of the drafts or of the session being played, a
   await save.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await chooseHeader(page, 'Load');
   await drafts.locator('.history-snapshot').filter({ hasText: 'With a token' }).getByRole('button', { name: 'Load snapshot With a token' }).click();
-  await chooseHeader(page, 'Load');
-  await page.getByRole('group', { name: 'Project status' }).getByRole('button', { name: 'Finished' }).click();
-  await drafts.locator('.history-snapshot').filter({ hasText: 'With a token' }).getByRole('button', { name: 'Make base' }).click();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  // The status is set in Save: finished, with With a token as the base (it applies at once, without saving).
+  await chooseHeader(page, 'Save');
+  const status = save.getByRole('group', { name: 'Project status' });
+  await status.getByRole('button', { name: 'Finished' }).click();
+  await status.getByLabel('Base snapshot').selectOption({ label: 'With a token' });
+  await save.getByRole('button', { name: 'Cancel', exact: true }).click();
   await chooseHeader(page, 'Save');
   await mode.getByRole('button', { name: 'Overwrite' }).click();
   await expect(save.getByRole('radio', { name: 'Overwrite With a token' })).toBeDisabled();

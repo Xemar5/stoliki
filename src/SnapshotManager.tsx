@@ -31,9 +31,9 @@ function DeleteButton({ label, blocker, onDelete }: { label: string; blocker?: s
     onClick={() => { if (!blocker) setAsking(true); }}><Trash2 size={14} /></button>;
 }
 
-function SnapshotRow({ snapshot, history, open, session, latest, onLoad, onRename, onDelete, onBase, readOnly }: {
+function SnapshotRow({ snapshot, history, open, session, latest, onLoad, onRename, onDelete, readOnly }: {
   snapshot: Snapshot; history: History; open?: OpenProject; session?: Session; latest: boolean; readOnly?: string;
-  onLoad: () => void; onRename: (name: string) => void; onDelete: () => void; onBase?: () => void;
+  onLoad: () => void; onRename: (name: string) => void; onDelete: () => void;
 }) {
   const base = history.status === 'finished' && history.baseId === snapshot.id;
   const loaded = open?.from === snapshot.id;
@@ -47,7 +47,6 @@ function SnapshotRow({ snapshot, history, open, session, latest, onLoad, onRenam
       <small>{when(snapshot.createdAt)} · {pieces(snapshot)}</small>
     </div>
     <div className="history-row-actions">
-      {onBase && !base && <button type="button" className="button" title="Make this the base that new games start from" onClick={onBase}><Star size={13} /> Make base</button>}
       <button type="button" className="button" disabled={!!readOnly} title={readOnly} aria-label={`Load snapshot ${snapshot.name}`} onClick={onLoad}>Load</button>
       <DeleteButton label={`snapshot ${snapshot.name}`} blocker={deleteBlocker(history, snapshot.id, open)} onDelete={onDelete} />
     </div>
@@ -72,14 +71,39 @@ function GameNameForm({ onStart, onCancel, disabled, title, initial = '', note, 
 }
 
 /**
- * A project's draft snapshots and sessions: its status (draft or finished, with its base), renaming, deleting and
- * loading them, starting a new game and cloning a session (which ask what to call it). Saving a snapshot is SaveDialog's.
+ * A project's status, which applies at once: a draft (each new draft snapshot is the latest version, which loading the
+ * project loads) or finished (new games start from a base snapshot, chosen here). In Save and the project settings.
  */
-export function HistoryManager({ project: _project, history, open, readOnly, onLoad, onContinue, onStartGame, onCloneSession, onRename, onDeleteSnapshot, onDeleteSession, onStatus, onExport }: {
+export function ProjectStatus({ history, onStatus }: { history: History; onStatus: (status: History['status'], baseId?: string) => void }) {
+  const finished = history.status === 'finished';
+  const base = baseSnapshot(history);
+  return <div className="history-status" role="group" aria-label="Project status">
+    <div className="history-status-switch">
+      <button type="button" className={finished ? '' : 'active'} aria-pressed={!finished} onClick={() => onStatus('draft')}><PencilLine size={14} /> Draft</button>
+      <button type="button" className={finished ? 'active' : ''} aria-pressed={finished} disabled={!history.snapshots.length} title={history.snapshots.length ? undefined : 'Save a draft snapshot first'}
+        onClick={() => onStatus('finished', history.snapshots.some(item => item.id === history.baseId) ? history.baseId : history.snapshots.at(-1)?.id)}><FlagTriangleRight size={14} /> Finished</button>
+    </div>
+    <div className="history-status-text">
+      <p>{finished
+        ? <>New games start from the base snapshot. Loading the project asks whether to start a new game or continue a session.</>
+        : <>Each new draft snapshot is the latest version, and loading the project loads it. Mark the project finished to play sessions from a base snapshot.</>}</p>
+      {finished && <label className="history-base"><Star size={12} /> Base
+        <select value={base?.id ?? ''} aria-label="Base snapshot" onChange={event => onStatus('finished', event.target.value)}>
+          {[...history.snapshots].reverse().map(snapshot => <option key={snapshot.id} value={snapshot.id}>{snapshot.name}</option>)}
+        </select></label>}
+    </div>
+  </div>;
+}
+
+/**
+ * A project's draft snapshots and sessions: renaming, deleting and loading them, starting a new game and cloning a session
+ * (which ask what to call it). Saving a snapshot, and the project's status, are SaveDialog's (and the project settings').
+ */
+export function HistoryManager({ project: _project, history, open, readOnly, onLoad, onContinue, onStartGame, onCloneSession, onRename, onDeleteSnapshot, onDeleteSession, onExport }: {
   project: Project; history: History; open?: OpenProject; readOnly?: string;
   onLoad: (snapshotId: string) => void; onContinue: (sessionId: string) => void; onStartGame: (name: string) => void; onCloneSession: (sessionId: string, name: string) => void;
   onRename: (id: string, name: string) => void; onDeleteSnapshot: (id: string) => void; onDeleteSession: (id: string) => void;
-  onStatus: (status: History['status'], baseId?: string) => void; onExport: () => void;
+  onExport: () => void;
 }) {
   const session = open?.session ? history.sessions.find(item => item.id === open.session) : undefined;
   const [naming, setNaming] = useState(false);
@@ -91,22 +115,14 @@ export function HistoryManager({ project: _project, history, open, readOnly, onL
   const drafts = [...history.snapshots].reverse();
   const sessions = [...history.sessions].reverse();
   return <div className="history-manager">
-    <div className="history-status" role="group" aria-label="Project status">
-      <div className="history-status-switch">
-        <button type="button" className={finished ? '' : 'active'} aria-pressed={!finished} onClick={() => onStatus('draft')}><PencilLine size={14} /> Draft</button>
-        <button type="button" className={finished ? 'active' : ''} aria-pressed={finished} disabled={!history.snapshots.length} title={history.snapshots.length ? undefined : 'Save a draft snapshot first'}
-          onClick={() => onStatus('finished', history.snapshots.some(item => item.id === history.baseId) ? history.baseId : history.snapshots.at(-1)?.id)}><FlagTriangleRight size={14} /> Finished</button>
-      </div>
-      <p>{finished
-        ? <>New games start from the base <strong>{base?.name}</strong>. Loading the project asks whether to start a new game or continue a session.</>
-        : <>Each new draft snapshot is the latest version, and loading the project loads it. Mark the project finished to play sessions from a base snapshot.</>}</p>
-    </div>
+    <p className="help-text history-status-note">{finished
+      ? <><FlagTriangleRight size={12} /> Finished: new games start from the base <strong>{base?.name}</strong>.</>
+      : <><PencilLine size={12} /> A draft: loading the project loads its latest snapshot.</>} Change it in <strong>Save</strong> or <strong>Project settings</strong>.</p>
     <section className="history-section" aria-label="Draft snapshots">
       <h3><HistoryIcon size={15} /> Draft snapshots <span className="history-count">{history.snapshots.length}</span></h3>
       {!drafts.length && <p className="help-text">No draft snapshots yet.</p>}
       <ul className="history-list">{drafts.map((snapshot, index) => <SnapshotRow key={snapshot.id} snapshot={snapshot} history={history} open={open} latest={index === 0} readOnly={readOnly}
-        onLoad={() => onLoad(snapshot.id)} onRename={value => onRename(snapshot.id, value)} onDelete={() => onDeleteSnapshot(snapshot.id)}
-        onBase={finished ? () => onStatus('finished', snapshot.id) : undefined} />)}</ul>
+        onLoad={() => onLoad(snapshot.id)} onRename={value => onRename(snapshot.id, value)} onDelete={() => onDeleteSnapshot(snapshot.id)} />)}</ul>
     </section>
     {(finished || sessions.length > 0) && <section className="history-section" aria-label="Sessions">
       <h3><Play size={15} /> Sessions <span className="history-count">{history.sessions.length}</span></h3>
@@ -180,8 +196,9 @@ export function GameChooser({ project, history, onStart, onContinue, onClose }: 
  * Saves a snapshot of the loaded project: to its drafts, or to the session being played, as a new snapshot or over one
  * already there (only those: never another session's, nor a finished project's base).
  */
-export function SaveDialog({ project, history, open, onSave, onClose }: {
-  project: Project; history: History; open?: OpenProject; onSave: (name: string, overwrite?: string) => void; onClose: () => void;
+export function SaveDialog({ project, history, open, onSave, onStatus, onClose }: {
+  project: Project; history: History; open?: OpenProject; onSave: (name: string, overwrite?: string) => void;
+  onStatus: (status: History['status'], baseId?: string) => void; onClose: () => void;
 }) {
   const session = open?.session ? history.sessions.find(item => item.id === open.session) : undefined;
   const targets = [...session?.snapshots ?? history.snapshots].reverse();
@@ -223,6 +240,9 @@ export function SaveDialog({ project, history, open, onSave, onClose }: {
         ? session ? <>Saves to the session <strong>{session.name}</strong>.</> : 'Saves a draft snapshot, the latest version of the project. Load lists the snapshots.'
         : chosen && <>Replaces <strong>{chosen.name}</strong>{where} with this table{session ? '' : ', as the latest version of the project'}. What it held can't be recovered.
           Only {session ? 'this session\'s snapshots' : 'draft snapshots'} can be overwritten from here.</>}</p>
+      <fieldset className="save-status"><legend>Project status <small>(applies at once, whether or not you save)</small></legend>
+        <ProjectStatus history={history} onStatus={onStatus} />
+      </fieldset>
       <div className="modal-actions">
         <button type="button" className="button" onClick={onClose}>Cancel</button>
         {overwrite

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Bot, Crown, ExternalLink, FolderOpen, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
+import { Armchair, Bot, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
 import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -20,6 +20,7 @@ import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings } from './multiplayer';
 import type { AgentStep } from './agent';
+import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AiAccess } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
@@ -233,7 +234,7 @@ export default function App() {
   }, []);
   // A popup component previewed over the table on this screen only (clicking it in the library while playing).
   const [popupPreview, setPopupPreview] = useState<LocalPopup>();
-  const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print'>();
+  const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print' | 'project'>();
   // The script editor and memory windows float over the workspace and stay open while you play.
   const [scriptWindow, setScriptWindow] = useState(false);
   const [memoryWindow, setMemoryWindow] = useState(false);
@@ -581,6 +582,18 @@ export default function App() {
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [home, modal, curtain]);
+  /** Saves the loaded project's settings as ordinary commands, so a live room gets them too. */
+  const saveProjectSettings = (info: ProjectInfo, patch: Partial<Project['settings']>) => {
+    if (info.name !== project.name || info.description !== project.description || (info.icon ?? undefined) !== project.icon) {
+      void dispatch({ type: 'projectInfo', name: info.name, description: info.description, icon: info.icon ?? null });
+    }
+    if (Object.keys(patch).length) {
+      // At a shared screen the turn starts with the seat playing there, since the screen follows the turn (as in Table).
+      const seat = project.players.findIndex(player => player.id === actor);
+      void dispatch({ type: 'settings', patch: patch.turns && !session && seat >= 0 ? { ...patch, turn: seat } : patch });
+    }
+    setModal(undefined);
+  };
   /** Applies what an AI's calls did (the copy-paste bridge) as ordinary actions, in order, stopping at a refusal. */
   const applyAiSteps = async (steps: AgentStep[]) => {
     for (const step of steps) {
@@ -1085,8 +1098,10 @@ export default function App() {
       {/* One menu: saving, loading and printing first, then undo, then the panels and scripting windows as submenus. */}
       <div className="header-actions"><HeaderMenu label="Actions" title="Save, load, print, undo, panels and scripting" icon={<Menu size={17} />} items={[
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
-        { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, mark the project finished, or export it' },
-        { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF', divider: true },
+        { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
+        { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF' },
+        { label: 'Project settings', icon: <SlidersHorizontal size={16} />, onToggle: () => setModal('project'), divider: true,
+          hint: 'Name, description and icon, draft or finished, and the table’s and scripts’ settings' },
         ...mode === 'playground' ? [
           { label: 'Undo', icon: <Undo2 size={16} />, onToggle: undo, shortcut: 'Ctrl Z', disabled: !undoCount || !!modal || !!curtain || viewer,
             hint: undoNotice || `Undo the latest playground action for everyone · ${undoCount} available` },
@@ -1127,10 +1142,11 @@ export default function App() {
     {home && <Home projects={archive.projects} histories={histories} onLoad={loadProject} onCreate={createProject}
       open={open && { id: open.projectId, context: contextLabel(open, histories[open.projectId]), dirty: homeDirty }}
       onContinue={() => { setHome(false); setModal(undefined); }} onCloseProject={closeProject} onHistory={setHistoryFor}
-      onUpdate={(id, { icon, ...patch }) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
+      onStatus={(id, status, baseId) => historyProps(id).onStatus(status, baseId)}
+      onUpdate={(id, { icon, ...info }, patch) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
         if (p.id !== id) return p;
         const { icon: _previous, ...rest } = p;
-        return { ...rest, ...patch, ...(icon ? { icon } : {}) };
+        return { ...rest, ...info, ...(icon ? { icon } : {}), settings: { ...p.settings, ...patch } };
       }) } }))}
       onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)} onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
       rooms={{ uri, database }} notify={notify}
@@ -1235,7 +1251,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
@@ -1395,7 +1411,10 @@ export default function App() {
       </>}</div>
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}
+    {modal === 'project' && open && <ProjectSettings project={project} history={histories[open.projectId] ?? emptyHistory()} scriptEditing={!session || hosting || gameMaster}
+      onSave={saveProjectSettings} onStatus={historyProps(open.projectId).onStatus} onClose={() => setModal(undefined)} />}
     {modal === 'save' && open && <SaveDialog project={project} history={histories[open.projectId] ?? emptyHistory()} open={open} onClose={() => setModal(undefined)}
+      onStatus={historyProps(open.projectId).onStatus}
       onSave={(name, overwrite) => { if (saveSnapshot(name, overwrite)) setModal(undefined); }} />}
     {modal === 'load' && open && <Modal title="Load" subtitle="Snapshots keep the whole playground: designs, table, hands, seats, scripts and memory." wide onClose={() => setModal(undefined)}>
       <HistoryManager project={project} {...historyProps(open.projectId)} readOnly={session ? 'Leave the live table to load snapshots.' : undefined} />

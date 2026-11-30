@@ -420,6 +420,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('handSettings'), playerId: id, patch: playerSchema.pick({ allowHandInsert: true, allowHandTake: true, handFaceUp: true, tableHandHidden: true, tableHandUnlocked: true }) }),
   z.object({ type: z.literal('settings'), patch: projectSchema.shape.settings.partial() }),
   z.object({ type: z.literal('rename'), name: z.string().min(1).max(100) }),
+  /** The project's name, description and icon (a component id, or null for none), from the project settings. */
+  z.object({ type: z.literal('projectInfo'), name: z.string().min(1).max(100).optional(), description: z.string().max(1000).optional(), icon: id.nullable().optional() }),
   /** Sets pieces to a variant, page or face (zero-based row). */
   z.object({ type: z.literal('setRow'), ids: z.array(id).min(1), row: z.number().int().min(0) }),
   /** Adds a script, or replaces the one with its id in place. Scripts then reload (onUnload, then onLoad). */
@@ -1675,6 +1677,15 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     }
     case 'rename': p.name = command.name; break;
+    case 'projectInfo':
+      if (command.name !== undefined) p.name = command.name;
+      if (command.description !== undefined) p.description = command.description;
+      if (command.icon === null) delete p.icon;
+      else if (command.icon !== undefined) {
+        if (!p.components.some(component => component.id === command.icon)) throw new Error('That component no longer exists.');
+        p.icon = command.icon;
+      }
+      break;
     case 'setRow':
       for (const key of new Set(command.ids)) {
         const item = get(key), c = component(item);

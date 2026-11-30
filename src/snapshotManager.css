@@ -86,3 +86,12 @@
 .save-overwrite-option input { width: auto; margin: 0; accent-color: var(--green); }
 .save-overwrite-option:has(input:checked) { background: #f1f6ea; }
 .save-overwrite-option.blocked { cursor: not-allowed; opacity: .55; }
+/* The project status (ProjectStatus), in Save and the project settings, and the note in Load. */
+.history-status-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.history-base { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: #57783e; }
+.history-base select { flex: 1; min-width: 0; max-width: 260px; font-size: 11px; padding: 4px 6px; }
+.history-status-note { margin: 0 0 4px; }
+.history-status-note svg { vertical-align: -2px; margin-right: 4px; }
+.save-status { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.save-status legend { padding: 0; margin-bottom: 8px; font-size: 10px; font-weight: 600; color: #6f7d68; }
+.save-status legend small { font-weight: 400; color: #9aa78e; }

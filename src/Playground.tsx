@@ -41,6 +41,8 @@ type Props = {
   /** Your profile defaults, used for the first seat you add. */
   defaultSeat?: { name: string; color: string };
   onShowInspector: () => void;
+  /** Opens the project settings (everything set for the project as a whole). */
+  onProjectSettings?: () => void;
   panel: 'selection' | 'table' | 'players'; setPanel: (panel: 'selection' | 'table' | 'players') => void;
   panels: ReturnType<typeof usePanelLayout>;
   /** Whether the app's component library is shown; with the other panels it decides the table view's size. */
@@ -69,7 +71,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, notice, onDismissNotice, popupPreview, onClosePopupPreview }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, notice, onDismissNotice, popupPreview, onClosePopupPreview }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -1664,7 +1666,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {!viewer && <div className="action-grid"><button className="danger" onClick={() => { void dispatch({ type: 'unpersistStack', stackId: slotRecord.id }); setSelectedSlot(undefined); }}><Trash2 size={17} /><span>Remove stack</span></button></div>}
         </div> : <div className="inspector-section table-intro"><div className="intro-icon"><MousePointer2 size={23} /></div><h3>No component selected</h3><p>Select a component on the table or in your hand to see its settings and actions.</p></div>}
       </> : <>
-        <fieldset className="inspector-section table-settings" disabled={viewer}><div className="section-title"><h3>Table settings</h3><Settings2 size={14} /></div>
+        <fieldset className="inspector-section table-settings" disabled={viewer}><div className="section-title"><h3>Table settings</h3>
+          {onProjectSettings ? <button type="button" className="text-button" title="Everything set for the project: name, icon, status, table and scripts" onClick={onProjectSettings}><Settings2 size={13} /> All settings</button> : <Settings2 size={14} />}</div>
           <div className="grid-summary"><span>{grids.length ? `${grids.length} ${grids.length === 1 ? 'grid' : 'grids'}: ${grids.map(grid => grid.name).join(', ')}` : 'No grids'}<small>{snappingGrids ? `${snappingGrids} snapping` : 'Pieces move freely'}</small></span>
             <button type="button" className="button" onClick={() => { setTool('grid'); onShowInspector(); }}><Grid2X2 size={14} /> Edit grids</button></div>
           <Toggle label="Player hands" description="Keep a little mystery" checked={p.settings.hands} onChange={hands => dispatch({ type: 'settings', patch: { hands } })} />

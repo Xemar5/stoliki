@@ -145,3 +145,16 @@ describe('Wildwood sample', () => {
     expect(stem.width / 3).toBeCloseTo(stem.height / 148, 2);
   });
 });
+
+describe('project info', () => {
+  it('sets the name, description and icon together, clears the icon with null, and refuses a missing component', () => {
+    const project = validateProject(wildwoodProject());
+    const die = project.components.find(component => component.name === 'Spirit die')!;
+    const next = applyCommand(project, { type: 'projectInfo', name: 'Night wood', description: 'By moonlight.', icon: die.id });
+    expect([next.name, next.description, next.icon]).toEqual(['Night wood', 'By moonlight.', die.id]);
+    // Left out, a field stays as it was.
+    expect(applyCommand(next, { type: 'projectInfo', description: 'Only this.' })).toMatchObject({ name: 'Night wood', description: 'Only this.', icon: die.id });
+    expect(applyCommand(next, { type: 'projectInfo', icon: null }).icon).toBeUndefined();
+    expect(() => applyCommand(project, { type: 'projectInfo', icon: 'component-missing' })).toThrow('That component no longer exists.');
+  });
+});
