@@ -27,9 +27,36 @@ const live_connection = table({ name: 'live_connection' }, {
 const room_tick = table({ name: 'room_tick' }, {
   scheduledId: t.u64().primaryKey().autoInc(), scheduledAt: t.scheduleAt(), code: t.string().unique(), interval: t.f64(),
 });
-const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick });
+// What each room's host chose when opening it, and what lists it among their rooms (the project itself is too large to
+// read for a list): its name, when it opened, and whether it closes when the host leaves.
+const room_info = table({ name: 'room_info' }, {
+  code: t.string().primaryKey(), name: t.string(), openedAt: t.timestamp(), closeOnLeave: t.bool(),
+});
+// A room that closes when its host leaves, whose host lost their last connection, closes a minute later unless the host
+// joins it again first (a reload, or a dropped connection, shouldn't end everyone's game). Leaving on purpose closes it
+// at once (leave_room).
+const room_closing = table({ name: 'room_closing' }, {
+  scheduledId: t.u64().primaryKey().autoInc(), scheduledAt: t.scheduleAt(), code: t.string().unique(),
+});
+const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing });
 export default db;
 type Ctx = ReducerCtx<InferSchema<typeof db>>;
+
+const CLOSE_AFTER_LOST_MICROS = 60_000_000n;
+const hostOf = (ctx: Ctx, code: string) => ctx.db.room_host.code.find(code)?.identity;
+/** Deletes a room and everything kept for it. Its members' room_state goes empty, which tells them it closed. */
+function closeRoom(ctx: Ctx, code: string) {
+  ctx.db.room.code.delete(code);
+  ctx.db.playground_history.code.delete(code);
+  ctx.db.room_host.code.delete(code);
+  ctx.db.room_info.code.delete(code);
+  ctx.db.room_tick.code.delete(code);
+  ctx.db.room_closing.code.delete(code);
+  // Memberships go too, so a later room with the same code isn't shown to this one's players.
+  for (const member of [...ctx.db.membership.iter()]) if (member.code === code) ctx.db.membership.identity.delete(member.identity);
+}
+/** Whether the room closes when this identity leaves it: they host it and chose so when opening it. */
+const closesOnLeave = (ctx: Ctx, code: string, identity: string) => hostOf(ctx, code) === identity && !!ctx.db.room_info.code.find(code)?.closeOnLeave;
 
 /** Starts, restarts (when the interval changed) or stops a room's update timer to match its scripts. */
 function syncUpdates(ctx: Ctx, code: string, project: Project) {
@@ -41,8 +68,10 @@ function syncUpdates(ctx: Ctx, code: string, project: Project) {
 }
 
 // Keep the persisted room schema stable; additive history is a private table.
-export const room_state = db.view({ public: true }, t.array(t.object('PlaygroundRoomSnapshot', {
-  code: t.string(), state: t.string(), revision: t.u32(), undoCount: t.u32(), undoNotice: t.string(), host: t.string(), redoCount: t.u32(),
+// Keyed by code, so a change arrives as an update and only a closed room (or a left one) as a delete.
+export const room_state = db.view({ public: true }, t.array(t.row('PlaygroundRoomSnapshot', {
+  code: t.string().primaryKey(), state: t.string(), revision: t.u32(), undoCount: t.u32(), undoNotice: t.string(), host: t.string(), redoCount: t.u32(),
+  closeOnLeave: t.bool(),
 })), ctx => {
   const member = ctx.db.membership.identity.find(ctx.sender);
   if (!member) return [];
@@ -51,7 +80,36 @@ export const room_state = db.view({ public: true }, t.array(t.object('Playground
   const saved = ctx.db.playground_history.code.find(member.code);
   const history = saved ? playgroundHistorySchema.parse(JSON.parse(saved.history)) : emptyPlaygroundHistory();
   const host = ctx.db.room_host.code.find(member.code)?.identity ?? '';
-  return [{ ...current, undoCount: history.entries.length, undoNotice: history.notice, host, redoCount: history.redo?.length ?? 0 }];
+  const closeOnLeave = !!ctx.db.room_info.code.find(member.code)?.closeOnLeave;
+  return [{ ...current, undoCount: history.entries.length, undoNotice: history.notice, host, redoCount: history.redo?.length ?? 0, closeOnLeave }];
+});
+
+/**
+ * The rooms the sender opened (as host) that are still open, newest first, for them to rejoin or close. `online` counts
+ * the other players connected to each.
+ */
+export const my_rooms = db.view({ public: true }, t.array(t.row('HostedRoom', {
+  code: t.string().primaryKey(), name: t.string(), openedAt: t.option(t.timestamp()), closeOnLeave: t.bool(), online: t.u32(),
+})), ctx => {
+  const identity = ctx.sender.toHexString();
+  const connected = new Set([...ctx.db.live_connection.iter()].map(connection => connection.identity));
+  const rooms = [];
+  for (const host of ctx.db.room_host.iter()) {
+    if (host.identity !== identity) continue;
+    const current = ctx.db.room.code.find(host.code);
+    if (!current) continue;
+    const info = ctx.db.room_info.code.find(host.code);
+    let online = 0;
+    for (const member of ctx.db.membership.iter()) {
+      const who = member.identity.toHexString();
+      if (member.code === host.code && who !== identity && connected.has(who)) online++;
+    }
+    // Rooms opened before room_info have only their state to name them, and no opening time.
+    let name = info?.name ?? '';
+    if (!info) { try { name = String(JSON.parse(current.state).name ?? ''); } catch { /* unnamed */ } }
+    rooms.push({ code: host.code, name, openedAt: info?.openedAt, closeOnLeave: !!info?.closeOnLeave, online });
+  }
+  return rooms.sort((a, b) => Number((b.openedAt?.microsSinceUnixEpoch ?? 0n) - (a.openedAt?.microsSinceUnixEpoch ?? 0n)));
 });
 
 /** Online seats are owned by at most one identity at a time; an empty owner marks a seat anyone may take. */
@@ -67,8 +125,9 @@ const designCommands = new Set(['component', 'addComponents', 'syncLinkedCompone
 const seatCommands = new Set(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 const scriptCommands = new Set(['script', 'removeScript', 'reorderScripts', 'reloadScripts']);
 
+/** Joins a room, or opens one when `initialState` is given; `closeOnLeave` applies only to a room opened here. */
 export const join_room = db.reducer({
-  code: t.string(), initialState: t.string(), playerId: t.string(), name: t.string(), color: t.string(),
+  code: t.string(), initialState: t.string(), playerId: t.string(), name: t.string(), color: t.string(), closeOnLeave: t.bool(),
 }, (ctx, args) => {
   try {
     if (!/^[A-Z0-9-]{4,40}$/.test(args.code)) throw new Error('Room codes must contain 4-40 uppercase letters, digits or hyphens.');
@@ -99,7 +158,14 @@ export const join_room = db.reducer({
       ctx.db.room.insert(row);
       const hostRow = { code: args.code, identity };
       if (ctx.db.room_host.code.find(args.code)) ctx.db.room_host.code.update(hostRow); else ctx.db.room_host.insert(hostRow);
+      const info = { code: args.code, name: project.name, openedAt: ctx.timestamp, closeOnLeave: args.closeOnLeave };
+      if (ctx.db.room_info.code.find(args.code)) ctx.db.room_info.code.update(info); else ctx.db.room_info.insert(info);
     }
+    // The host is back in time: the room stays open.
+    if (hostOf(ctx, args.code) === identity) ctx.db.room_closing.code.delete(args.code);
+    // An identity is in one room at a time: joining another leaves the last one, which closes if it closes on leave.
+    const previous = ctx.db.membership.identity.find(ctx.sender);
+    if (previous && previous.code !== args.code && closesOnLeave(ctx, previous.code, identity)) closeRoom(ctx, previous.code);
     const member = { identity: ctx.sender, code: args.code };
     if (ctx.db.membership.identity.find(ctx.sender)) ctx.db.membership.identity.update(member);
     else ctx.db.membership.insert(member);
@@ -156,9 +222,46 @@ export const dispatch = db.reducer({ command: t.string(), actor: t.string() }, (
       ...current, state: JSON.stringify(next.project), revision: current.revision + 1,
     });
     if (scriptCommands.has(command.type) || command.type === 'settings') syncUpdates(ctx, member.code, next.project);
+    const info = ctx.db.room_info.code.find(member.code);
+    if (info && info.name !== next.project.name) ctx.db.room_info.code.update({ ...info, name: next.project.name });
   } catch (error) {
     throw new SenderError(error instanceof Error ? error.message : 'Command failed.');
   }
+});
+
+/** Closes (deletes) a room the sender opened, for everyone in it. Players keep the table as it was in their workshop. */
+export const close_room = db.reducer({ code: t.string() }, (ctx, args) => {
+  if (!ctx.db.room.code.find(args.code)) throw new SenderError('That room is already closed.');
+  if (hostOf(ctx, args.code) !== ctx.sender.toHexString()) throw new SenderError('Only the player who opened a room can close it.');
+  closeRoom(ctx, args.code);
+});
+
+/** Leaves the sender's room on purpose (they disconnect next): a room that closes when its host leaves closes now. */
+export const leave_room = db.reducer({}, ctx => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  if (member && closesOnLeave(ctx, member.code, ctx.sender.toHexString())) closeRoom(ctx, member.code);
+});
+
+/** Lets the host of the sender's room choose again whether it closes when they leave. */
+export const set_close_on_leave = db.reducer({ closeOnLeave: t.bool() }, (ctx, args) => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  const current = member && ctx.db.room.code.find(member.code);
+  if (!current) throw new SenderError('Join a room first.');
+  if (hostOf(ctx, current.code) !== ctx.sender.toHexString()) throw new SenderError('Only the player who opened this room can choose that.');
+  const info = ctx.db.room_info.code.find(current.code);
+  if (info) ctx.db.room_info.code.update({ ...info, closeOnLeave: args.closeOnLeave });
+  else {
+    let name = '';
+    try { name = String(JSON.parse(current.state).name ?? ''); } catch { /* unnamed */ }
+    ctx.db.room_info.insert({ code: current.code, name, openedAt: ctx.timestamp, closeOnLeave: args.closeOnLeave });
+  }
+});
+
+/** Closes a room whose host lost their connection a minute ago and hasn't joined it again (see room_closing). */
+export const close_abandoned_room = db.reducer({ onSchedule: room_closing }, { closing: room_closing.rowType }, (ctx, { closing }) => {
+  if (!ctx.sender.isEqual(ctx.databaseIdentity)) throw new SenderError('Only the server closes abandoned rooms.');
+  const host = hostOf(ctx, closing.code);
+  if (host && closesOnLeave(ctx, closing.code, host)) closeRoom(ctx, closing.code);
 });
 
 /** Runs a room's update(dt) on its timer while anyone in the room is connected. */
@@ -246,7 +349,8 @@ export const on_connect = db.clientConnected(ctx => {
   if (ctx.connectionId) ctx.db.live_connection.insert({ connection: ctx.connectionId.toHexString(), identity: ctx.sender.toHexString() });
 });
 
-// Leaving or losing the last connection frees the seat for other players.
+// Leaving or losing the last connection frees the seat for other players. A host whose room closes when they leave gets
+// a minute to come back before it closes.
 export const on_disconnect = db.clientDisconnected(ctx => {
   if (ctx.connectionId) ctx.db.live_connection.connection.delete(ctx.connectionId.toHexString());
   const identity = ctx.sender.toHexString();
@@ -254,6 +358,9 @@ export const on_disconnect = db.clientDisconnected(ctx => {
   const member = ctx.db.membership.identity.find(ctx.sender);
   const current = member && ctx.db.room.code.find(member.code);
   if (!current) return;
+  if (closesOnLeave(ctx, current.code, identity) && !ctx.db.room_closing.code.find(current.code)) {
+    ctx.db.room_closing.insert({ scheduledId: 0n, scheduledAt: ScheduleAt.time(ctx.timestamp.microsSinceUnixEpoch + CLOSE_AFTER_LOST_MICROS), code: current.code });
+  }
   try {
     const project = projectSchema.parse(JSON.parse(current.state));
     if (!project.players.some(p => p.owner === identity)) return;

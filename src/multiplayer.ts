@@ -1,10 +1,16 @@
 import { DbConnection } from './module_bindings';
 import { projectSchema, shareComponents, validateProject, type Command, type Component, type Project } from './domain';
 
-/** `playerId` is the seat a host keeps when creating a room; guests join as viewers. */
+/**
+ * `playerId` is the seat a host keeps when creating a room; guests join as viewers. `closeOnLeave` (for a room opened
+ * here) deletes the room from the server when its host leaves it, or a minute after the host loses their connection.
+ */
 export interface ConnectionOptions {
   uri: string; database: string; code: string; host: boolean; project: Project; playerId: string; name: string; color: string;
+  closeOnLeave?: boolean;
 }
+/** What the room is set to, besides its table and undo history. */
+export interface RoomSettings { closeOnLeave: boolean }
 export interface LiveSession {
   /** Identity hex of the player who created the room; empty for rooms created before hosts were recorded. */
   connection: DbConnection; identity: string; code: string; host: string;
@@ -13,8 +19,24 @@ export interface LiveSession {
   redo: (actor: string) => Promise<void>;
   /** Takes an empty seat (or creates playerId when new), releasing the current one; an empty id watches as a viewer. */
   takeSeat: (playerId: string, name: string, color: string) => Promise<void>;
+  /** Leaves on purpose and disconnects: a room that closes when its host leaves closes now, for everyone. */
+  leave: () => Promise<void>;
+  /** Closes (deletes) the room for everyone and disconnects; only its host may. */
+  close: () => Promise<void>;
+  /** The host chooses again whether the room closes when they leave. */
+  setCloseOnLeave: (closeOnLeave: boolean) => Promise<void>;
   disconnect: () => void;
 }
+/** A room this browser opened on a server and hasn't closed yet. `online` counts the other players connected to it. */
+export interface HostedRoom { code: string; name: string; openedAt?: Date; closeOnLeave: boolean; online: number }
+export interface RoomWatch {
+  /** Closes (deletes) one of the rooms for everyone in it. */
+  close: (code: string) => Promise<void>;
+  disconnect: () => void;
+}
+const tokenKey = (uri: string, database: string) => `tablecraft.token:${uri}:${database}`;
+/** Waits for a reducer at most `ms`; leaving shouldn't hang on a server that's gone. */
+const within = <T,>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out.')), ms))]);
 const LOCAL_SERVER = /^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
 /**
  * Says what to check when the connection can't be made. Browsers don't say why a WebSocket failed (nothing listening,
@@ -28,9 +50,15 @@ export function connectionFailure(uri: string, database: string, error: unknown)
     : `Couldn't connect to database ${database} at ${uri}. Check the server address and the database name.`;
 }
 
-export function connectRoom(options: ConnectionOptions, onState: (p: Project, undo: { count: number; notice: string; redo: number }) => void, onError: (message: string) => void, onDisconnect: () => void): Promise<LiveSession> {
+/**
+ * Joins (or opens) a room. `onDisconnect` says why an open session ended: the connection was lost, or the room was
+ * closed (by its host, or by the server once the host left); leaving or closing it here doesn't call it.
+ */
+export function connectRoom(options: ConnectionOptions,
+  onState: (p: Project, undo: { count: number; notice: string; redo: number }, room: RoomSettings) => void,
+  onError: (message: string) => void, onDisconnect: (reason: 'lost' | 'closed') => void): Promise<LiveSession> {
   return new Promise((resolve, reject) => {
-    const tokenKey = `tablecraft.token:${options.uri}:${options.database}`;
+    const key = tokenKey(options.uri, options.database);
     let settled = false;
     let intentional = false;
     // Only a session that was opened can be lost: a failed join disconnects too, but that's said by its own error.
@@ -46,10 +74,10 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
     const connection = DbConnection.builder()
       .withUri(options.uri)
       .withDatabaseName(options.database)
-      .withToken(localStorage.getItem(tokenKey) ?? undefined)
+      .withToken(localStorage.getItem(key) ?? undefined)
       .onConnect(async (conn, identity, token) => {
         try {
-          localStorage.setItem(tokenKey, token);
+          localStorage.setItem(key, token);
           const receive = () => {
             try {
               const row = [...conn.db.roomState.iter()].find(r => r.code === options.code);
@@ -58,7 +86,7 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
               // Keep unchanged designs as the same objects so a room update re-renders only what changed.
               const components = shareComponents(previousComponents, parsed.components);
               previousComponents = components;
-              onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 });
+              onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 }, { closeOnLeave: row.closeOnLeave });
               if (!settled) {
                 settled = true;
                 opened = true;
@@ -69,6 +97,19 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
                   undo: actor => conn.reducers.undo({ actor }),
                   redo: actor => conn.reducers.redo({ actor }),
                   takeSeat: (playerId, name, color) => conn.reducers.takeSeat({ playerId, name, color }),
+                  leave: async () => {
+                    intentional = true;
+                    // If this doesn't get through, the server closes it a minute after the connection drops.
+                    try { await within(conn.reducers.leaveRoom({}), 3000); } catch { /* disconnect anyway */ }
+                    conn.disconnect();
+                  },
+                  close: async () => {
+                    intentional = true;
+                    try { await conn.reducers.closeRoom({ code: options.code }); }
+                    catch (error) { intentional = false; throw error; }
+                    conn.disconnect();
+                  },
+                  setCloseOnLeave: closeOnLeave => conn.reducers.setCloseOnLeave({ closeOnLeave }),
                   disconnect: () => { intentional = true; conn.disconnect(); },
                 });
               }
@@ -76,16 +117,65 @@ export function connectRoom(options: ConnectionOptions, onState: (p: Project, un
           };
           conn.db.roomState.onInsert(receive);
           conn.db.roomState.onUpdate(receive);
+          // The room's row goes only when the room closes (its rows are keyed by code, so changes are updates).
+          conn.db.roomState.onDelete((_ctx, row) => {
+            if (row.code !== options.code || !opened || intentional) return;
+            intentional = true;
+            conn.disconnect();
+            onDisconnect('closed');
+          });
           conn.subscriptionBuilder().onApplied(receive).onError(ctx => fail(new Error(String(ctx.event))))
             .subscribe('SELECT * FROM room_state');
           await conn.reducers.joinRoom({
             code: options.code, initialState: options.host ? JSON.stringify(options.project) : '',
-            playerId: options.playerId, name: options.name, color: options.color,
+            playerId: options.playerId, name: options.name, color: options.color, closeOnLeave: !!options.closeOnLeave,
           });
         } catch (error) { fail(error instanceof Error ? error : new Error('Unable to join room.')); }
       })
       .onConnectError((_ctx, error) => fail(new Error(connectionFailure(options.uri, options.database, error))))
-      .onDisconnect(() => { if (opened && !intentional) onDisconnect(); })
+      .onDisconnect(() => { if (opened && !intentional) onDisconnect('lost'); })
+      .build();
+  });
+}
+
+/**
+ * Lists the rooms this browser opened on a server (by its saved identity there) that are still open, and keeps the list
+ * current until disconnected. Watching joins no room.
+ */
+export function watchMyRooms(uri: string, database: string, onRooms: (rooms: HostedRoom[]) => void, onLost: (message: string) => void): Promise<RoomWatch> {
+  return new Promise((resolve, reject) => {
+    const key = tokenKey(uri, database);
+    let settled = false;
+    let intentional = false;
+    const timeout = setTimeout(() => {
+      if (!settled) { settled = true; connection.disconnect(); reject(new Error('Connection timed out. Check the SpaceTimeDB address and database.')); }
+    }, 12000);
+    const fail = (error: Error) => {
+      if (!settled) { settled = true; clearTimeout(timeout); connection.disconnect(); reject(error); }
+      else onLost(error.message);
+    };
+    const connection = DbConnection.builder()
+      .withUri(uri)
+      .withDatabaseName(database)
+      .withToken(localStorage.getItem(key) ?? undefined)
+      .onConnect((conn, _identity, token) => {
+        localStorage.setItem(key, token);
+        const emit = () => onRooms([...conn.db.myRooms.iter()]
+          .map(row => ({ code: row.code, name: row.name, openedAt: row.openedAt?.toDate(), closeOnLeave: row.closeOnLeave, online: row.online }))
+          .sort((a, b) => (b.openedAt?.getTime() ?? 0) - (a.openedAt?.getTime() ?? 0)));
+        conn.db.myRooms.onInsert(emit);
+        conn.db.myRooms.onUpdate(emit);
+        conn.db.myRooms.onDelete(emit);
+        conn.subscriptionBuilder().onApplied(() => {
+          emit();
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          resolve({ close: code => conn.reducers.closeRoom({ code }), disconnect: () => { intentional = true; conn.disconnect(); } });
+        }).onError(ctx => fail(new Error(String(ctx.event)))).subscribe('SELECT * FROM my_rooms');
+      })
+      .onConnectError((_ctx, error) => fail(new Error(connectionFailure(uri, database, error))))
+      .onDisconnect(() => { if (settled && !intentional) onLost('Lost the connection to the server.'); })
       .build();
   });
 }

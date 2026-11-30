@@ -1,0 +1,147 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fillServer, pickSeat, settleJoin, setProfileName } from './liveSeat';
+
+const host = async (page: Page, code: string, closeOnLeave: boolean) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await fillServer(page);
+  await page.getByLabel('Room code', { exact: true }).fill(code);
+  const toggle = page.getByRole('checkbox', { name: /Close the room when I leave/ });
+  // On by default.
+  await expect(toggle).toBeChecked();
+  if (!closeOnLeave) await toggle.uncheck({ force: true });
+  await page.getByRole('button', { name: 'Host this table', exact: true }).click();
+  await expect(page.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+};
+const join = async (page: Page, code: string) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await fillServer(page);
+  await page.getByLabel('Room code', { exact: true }).fill(code);
+  await page.getByRole('button', { name: 'Join room', exact: true }).click();
+  await pickSeat(page);
+};
+const openRooms = async (page: Page) => {
+  const list = page.getByRole('region', { name: 'Your open rooms' });
+  await list.getByRole('button', { name: 'Show', exact: true }).click();
+  return list;
+};
+
+test('a host closes their room for everyone, from the live dialog or the list of rooms they opened, and rejoins one', async ({ browser, storageState }) => {
+  const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
+  const a = await first.newPage(), b = await second.newPage();
+  try {
+    await setProfileName(a, 'Alice');
+    await setProfileName(b, 'Bob');
+    const code = `CLOSE-${Date.now()}`;
+    await host(a, code, true);
+    await join(b, code);
+
+    // The live dialog: the room closes when Alice leaves; turning that off offers closing it now instead.
+    await a.locator('.connection-badge').click();
+    const dialog = a.getByRole('dialog');
+    const toggle = dialog.getByRole('checkbox', { name: /Close the room when I leave/ });
+    await expect(toggle).toBeChecked();
+    await expect(dialog.getByRole('button', { name: 'Leave & close the room' })).toBeVisible();
+    await toggle.uncheck({ force: true });
+    await expect(dialog.getByRole('button', { name: 'Leave session & keep local copy' })).toBeVisible();
+    // Her open rooms: this one, with Bob in it.
+    const list = await openRooms(a);
+    const row = list.locator('.room-list-row').filter({ hasText: code });
+    await expect(row).toContainText("You're here");
+    await expect(row).toContainText('1 other player connected');
+    await expect(row).not.toContainText('Closes when you leave');
+    // Bob isn't its host: his list is empty.
+    await b.locator('.connection-badge').click();
+    await expect((await openRooms(b)).getByText('No open rooms on this server.')).toBeVisible();
+    await b.keyboard.press('Escape');
+
+    // Closing asks once more, then drops everyone; both keep the table.
+    await dialog.getByRole('button', { name: 'Close the room for everyone' }).click();
+    await dialog.getByRole('group', { name: 'Close the room for everyone?' }).getByRole('button', { name: 'Close room', exact: true }).click();
+    await expect(a.getByText('Closed the room for everyone. Your table is saved locally.')).toBeVisible();
+    await expect(b.getByText('The host closed the room. Your latest table is saved locally.')).toBeVisible();
+    await expect(a.locator('.connection-badge')).toHaveText('Local workspace');
+    await expect(b.locator('.connection-badge')).toHaveText('Local workspace');
+    // Joining it again finds nothing.
+    await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+    await fillServer(b);
+    await b.getByLabel('Room code', { exact: true }).fill(code);
+    await b.getByRole('button', { name: 'Join room', exact: true }).click();
+    await expect(b.getByText('Room not found. Check the code or host a new room.')).toBeVisible();
+
+    // A room that stays open when Alice leaves is listed afterwards: she rejoins it, leaves, and closes it from the list.
+    const kept = `KEEP-${Date.now()}`;
+    await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+    await a.getByLabel('Room code', { exact: true }).fill(kept);
+    await a.getByRole('checkbox', { name: /Close the room when I leave/ }).uncheck({ force: true });
+    await a.getByRole('button', { name: 'Host this table', exact: true }).click();
+    await expect(a.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+    await a.locator('.connection-badge').click();
+    await a.getByRole('button', { name: 'Leave session & keep local copy' }).click();
+    await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+    let rooms = await openRooms(a);
+    const keptRow = rooms.locator('.room-list-row').filter({ hasText: kept });
+    await expect(keptRow).toContainText('No other players connected');
+    await expect(rooms.locator('.room-list-row').filter({ hasText: code })).toHaveCount(0);
+    await keptRow.getByRole('button', { name: 'Rejoin' }).click();
+    // Her seat was freed when she left: she takes it back.
+    await settleJoin(a, { seat: 'Alice' });
+    await a.locator('.connection-badge').click();
+    await a.getByRole('button', { name: 'Leave session & keep local copy' }).click();
+    await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+    rooms = await openRooms(a);
+    await rooms.getByRole('button', { name: `Close room ${kept}` }).click();
+    await rooms.getByRole('group', { name: `Close room ${kept}?` }).getByRole('button', { name: 'Close room', exact: true }).click();
+    await expect(a.getByText(/^Closed .*\(KEEP-\d+\)\. It's deleted from the server\.$/)).toBeVisible();
+    await expect(rooms.getByText('No open rooms on this server.')).toBeVisible();
+  } finally {
+    await first.close(); await second.close();
+  }
+});
+
+test("a room that closes when its host leaves outlasts the host's reload, so they can rejoin it", async ({ browser, storageState }) => {
+  const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
+  const a = await first.newPage(), b = await second.newPage();
+  try {
+    await setProfileName(a, 'Alice');
+    await setProfileName(b, 'Bob');
+    const code = `RELOAD-${Date.now()}`;
+    await host(a, code, true);
+    await join(b, code);
+    // A reload drops Alice's connection; the room waits a minute for her instead of closing at once.
+    await a.reload();
+    await expect(a.locator('.connection-badge')).toHaveText('Local workspace');
+    await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+    const rooms = await openRooms(a);
+    const row = rooms.locator('.room-list-row').filter({ hasText: code });
+    await expect(row).toContainText('Closes when you leave');
+    await expect(row).toContainText('1 other player connected');
+    await row.getByRole('button', { name: 'Rejoin' }).click();
+    await settleJoin(a, { seat: 'Alice' });
+    await expect(b.locator('.connection-badge')).toHaveText('Live session');
+    await expect(b.getByText('The host closed the room.')).toHaveCount(0);
+  } finally {
+    await first.close(); await second.close();
+  }
+});
+
+test("a room that closes when its host leaves closes a minute after the host's connection is gone for good", async ({ browser, storageState }) => {
+  test.setTimeout(150_000);
+  const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
+  const a = await first.newPage(), b = await second.newPage();
+  try {
+    await setProfileName(b, 'Bob');
+    const code = `GONE-${Date.now()}`;
+    await host(a, code, true);
+    await join(b, code);
+    // Alice closes her browser without leaving: Bob plays on for now, and is dropped once the minute is up.
+    await first.close();
+    await b.waitForTimeout(5000);
+    await expect(b.locator('.connection-badge')).toHaveText('Live session');
+    await expect(b.getByText('The host closed the room. Your latest table is saved locally.')).toBeVisible({ timeout: 90_000 });
+    await expect(b.locator('.connection-badge')).toHaveText('Local workspace');
+  } finally {
+    await first.close(); await second.close();
+  }
+});

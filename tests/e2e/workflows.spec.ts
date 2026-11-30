@@ -447,17 +447,20 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   await a.getByLabel('Snapshot name').fill('Multiplayer restore');
   await a.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await a.locator('.connection-badge').click();
-  await a.getByRole('button', { name: 'Leave session & keep local copy' }).click();
+  // Alice opened the room, which closes when she leaves (the default): Bob is dropped and keeps the table.
+  await a.getByRole('button', { name: 'Leave & close the room' }).click();
+  await expect(b.getByText('The host closed the room. Your latest table is saved locally.')).toBeVisible();
+  await expect(b.locator('.connection-badge')).toHaveText('Local workspace');
   await chooseHeader(a, 'Load');
-  await a.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(a.locator('.project-heading h1')).toHaveText('Multiplayer restore');
+  await a.getByRole('button', { name: 'Load snapshot Multiplayer restore', exact: true }).click();
+  // The snapshot brings the table back as saved, Bob's seat included (the project keeps its name).
+  await expect(a.getByRole('dialog', { name: 'Load' })).toHaveCount(0);
+  await expect(a.locator('.seat-marker')).toHaveCount(3);
   await a.getByRole('button', { name: 'Invite players', exact: false }).click();
   await fillServer(a);
   await a.getByLabel('Room code', { exact: true }).fill(`${code}-RESTORE`);
   await a.getByRole('button', { name: 'Host this table' }).click();
   await expect(a.locator('.connection-badge')).toHaveText('Live session');
-  await b.locator('.connection-badge').click();
-  await b.getByRole('button', { name: 'Leave session & keep local copy' }).click();
   await b.getByRole('button', { name: 'Invite players', exact: false }).click();
   await fillServer(b);
   await b.getByLabel('Room code', { exact: true }).fill(`${code}-RESTORE`);

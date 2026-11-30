@@ -10,6 +10,15 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const HostedRoom = __t.object("HostedRoom", {
+  code: __t.string(),
+  name: __t.string(),
+  openedAt: __t.option(__t.timestamp()),
+  closeOnLeave: __t.bool(),
+  online: __t.u32(),
+});
+export type HostedRoom = __Infer<typeof HostedRoom>;
+
 export const LiveConnection = __t.object("LiveConnection", {
   connection: __t.string(),
   identity: __t.string(),
@@ -21,6 +30,9 @@ export const Membership = __t.object("Membership", {
   code: __t.string(),
 });
 export type Membership = __Infer<typeof Membership>;
+
+export const MyRooms = __t.object("MyRooms", {});
+export type MyRooms = __Infer<typeof MyRooms>;
 
 export const PlaygroundHistory = __t.object("PlaygroundHistory", {
   code: __t.string(),
@@ -36,6 +48,7 @@ export const PlaygroundRoomSnapshot = __t.object("PlaygroundRoomSnapshot", {
   undoNotice: __t.string(),
   host: __t.string(),
   redoCount: __t.u32(),
+  closeOnLeave: __t.bool(),
 });
 export type PlaygroundRoomSnapshot = __Infer<typeof PlaygroundRoomSnapshot>;
 
@@ -46,11 +59,26 @@ export const Room = __t.object("Room", {
 });
 export type Room = __Infer<typeof Room>;
 
+export const RoomClosing = __t.object("RoomClosing", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  code: __t.string(),
+});
+export type RoomClosing = __Infer<typeof RoomClosing>;
+
 export const RoomHost = __t.object("RoomHost", {
   code: __t.string(),
   identity: __t.string(),
 });
 export type RoomHost = __Infer<typeof RoomHost>;
+
+export const RoomInfo = __t.object("RoomInfo", {
+  code: __t.string(),
+  name: __t.string(),
+  openedAt: __t.timestamp(),
+  closeOnLeave: __t.bool(),
+});
+export type RoomInfo = __Infer<typeof RoomInfo>;
 
 export const RoomState = __t.object("RoomState", {});
 export type RoomState = __Infer<typeof RoomState>;

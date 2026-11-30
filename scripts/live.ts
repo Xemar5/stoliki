@@ -71,7 +71,8 @@ export async function live(options: LiveOptions, commands: Command[], actorId?: 
               checkOpen();
               await connection.reducers.joinRoom({
                 code: options.code, initialState: options.initial ? JSON.stringify(options.initial) : '',
-                playerId: '', name: options.name, color: options.color,
+                // Each CLI call connects and disconnects, so a room it opens must not close when it leaves.
+                playerId: '', name: options.name, color: options.color, closeOnLeave: false,
               });
               checkOpen();
               const getRow = () => [...connection.db.roomState.iter()].find(row => row.code === options.code);

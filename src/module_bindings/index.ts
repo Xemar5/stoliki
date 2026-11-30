@@ -34,21 +34,32 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import CloseRoomReducer from "./close_room_reducer";
 import DispatchReducer from "./dispatch_reducer";
 import JoinRoomReducer from "./join_room_reducer";
+import LeaveRoomReducer from "./leave_room_reducer";
 import RedoReducer from "./redo_reducer";
+import SetCloseOnLeaveReducer from "./set_close_on_leave_reducer";
 import TakeSeatReducer from "./take_seat_reducer";
 import UndoReducer from "./undo_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import MyRoomsRow from "./my_rooms_table";
 import RoomStateRow from "./room_state_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  myRooms: __table({
+    name: 'my_rooms',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyRoomsRow),
   roomState: __table({
     name: 'room_state',
     indexes: [
@@ -60,9 +71,12 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("close_room", CloseRoomReducer),
   __reducerSchema("dispatch", DispatchReducer),
   __reducerSchema("join_room", JoinRoomReducer),
+  __reducerSchema("leave_room", LeaveRoomReducer),
   __reducerSchema("redo", RedoReducer),
+  __reducerSchema("set_close_on_leave", SetCloseOnLeaveReducer),
   __reducerSchema("take_seat", TakeSeatReducer),
   __reducerSchema("undo", UndoReducer),
 );
@@ -73,6 +87,8 @@ const proceduresSchema = __procedures(
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
   tables: typeof tablesSchema.schemaType.tables & {
+    /** @deprecated Use `myRooms` instead. This alias will be removed in the next major version. */
+    readonly "my_rooms": Omit<typeof tablesSchema.schemaType.tables["myRooms"], "accessorName"> & { readonly accessorName: "my_rooms" };
     /** @deprecated Use `roomState` instead. This alias will be removed in the next major version. */
     readonly "room_state": Omit<typeof tablesSchema.schemaType.tables["roomState"], "accessorName"> & { readonly accessorName: "room_state" };
   };
@@ -93,6 +109,7 @@ const REMOTE_MODULE = {
 >;
 
 const tableAccessorAliases = {
+  "my_rooms": "myRooms",
   "room_state": "roomState",
 } as const;
 
@@ -116,6 +133,8 @@ export type DbView = __DbConnectionImpl<typeof REMOTE_MODULE>["db"];
 
 type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
+  /** @deprecated Use `myRooms` instead. This alias will be removed in the next major version. */
+  readonly "my_rooms": __TablesBase["myRooms"];
   /** @deprecated Use `roomState` instead. This alias will be removed in the next major version. */
   readonly "room_state": __TablesBase["roomState"];
 };

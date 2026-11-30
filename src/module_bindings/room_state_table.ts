@@ -11,11 +11,12 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  code: __t.string(),
+  code: __t.string().primaryKey(),
   state: __t.string(),
   revision: __t.u32(),
   undoCount: __t.u32().name("undo_count"),
   undoNotice: __t.string().name("undo_notice"),
   host: __t.string(),
   redoCount: __t.u32().name("redo_count"),
+  closeOnLeave: __t.bool().name("close_on_leave"),
 });

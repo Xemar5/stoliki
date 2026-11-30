@@ -16,4 +16,5 @@ export default {
   playerId: __t.string(),
   name: __t.string(),
   color: __t.string(),
+  closeOnLeave: __t.bool(),
 };

@@ -18,7 +18,8 @@ import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
 import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
-import type { LiveSession } from './multiplayer';
+import type { LiveSession, RoomSettings } from './multiplayer';
+import { RoomList } from './RoomList';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { Home } from './Home';
@@ -140,6 +141,16 @@ const contextLabel = (open: OpenProject, history: History | undefined) => {
 // Dice faces and book pages are rows of one piece, not separately spawnable variants; a popup's rows are data for game.popup.
 const hasVariants = (component: Component) => !hasPages(component) && component.kind !== 'popup' && component.rows.length > 1;
 
+const CLOSE_ON_LEAVE_HINT = 'Deletes it from the server for everyone when you leave, or a minute after you lose your connection unless you rejoin. Everyone keeps the table in their workshop.';
+/** Closes the live room for everyone, after asking once more. */
+function CloseRoomButton({ onClose }: { onClose: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className="button full close-room" onClick={() => setAsking(true)}><FolderX size={15} /> Close the room for everyone</button>;
+  return <div className="close-room-confirm" role="group" aria-label="Close the room for everyone?"><span>Delete the room from the server? Everyone in it is dropped and keeps the table in their workshop.</span>
+    <button type="button" className="button danger" onClick={() => { setAsking(false); void onClose(); }}>Close room</button>
+    <button type="button" className="icon-button" aria-label="Keep it open" title="Keep it open" onClick={() => setAsking(false)}><X size={14} /></button></div>;
+}
+
 export default function App() {
   const [initial] = useState(boot);
   const [workspace, setWorkspace] = useState<{ archive: Archive; histories: Record<string, PlaygroundHistory> }>({ archive: initial.archive, histories: {} });
@@ -228,6 +239,9 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; error: boolean; id: number } | undefined>(() => initial.draftNotice ? { message: initial.draftNotice, error: false, id: Date.now() } : undefined);
   const [session, setSession] = useState<LiveSession>();
   const [liveUndo, setLiveUndo] = useState({ count: 0, notice: '', redo: 0 });
+  const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false });
+  // Whether a room hosted from here closes when its host leaves: on unless the host turns it off.
+  const [closeOnLeave, setCloseOnLeave] = useState(true);
   const sessionRef = useRef<LiveSession | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState('');
@@ -717,17 +731,21 @@ export default function App() {
       return true;
     } catch (error) { notify(`Export failed: ${message(error)}`, true); return false; }
   };
-  const join = async (host: boolean) => {
+  const join = async (host: boolean, code = roomCode) => {
     const fromHome = home;
     setConnecting(true); setConnectionError('');
     try {
       if (!/^https?:\/\//.test(uri) && !/^wss?:\/\//.test(uri)) throw new Error('Use an http(s) or ws(s) SpaceTimeDB address.');
-      if (!/^[A-Z0-9-]{4,40}$/.test(roomCode)) throw new Error('Use 4-40 uppercase letters, digits or hyphens for the room code.');
+      if (!/^[A-Z0-9-]{4,40}$/.test(code)) throw new Error('Use 4-40 uppercase letters, digits or hyphens for the room code.');
       const { connectRoom } = await import('./multiplayer');
       const live = await connectRoom({
-        uri, database, code: roomCode, host, project, playerId: host ? actor : '', name: settings.name.trim(), color: settings.color,
-      }, (next, history) => { setProject(next); setLiveUndo(history); }, message => notify(message, true), () => {
-        sessionRef.current = undefined; setSession(undefined); notify('Disconnected. Your latest table is saved locally.', true);
+        uri, database, code, host, project, playerId: host ? actor : '', name: settings.name.trim(), color: settings.color, closeOnLeave: host && closeOnLeave,
+      }, (next, history, room) => { setProject(next); setLiveUndo(history); setLiveRoom(room); }, message => notify(message, true), reason => {
+        const ended = sessionRef.current;
+        sessionRef.current = undefined; setSession(undefined);
+        notify(reason === 'lost' ? 'Disconnected. Your latest table is saved locally.'
+          : ended?.host && ended.host === ended.identity ? 'Your room was closed. Your latest table is saved locally.'
+          : 'The host closed the room. Your latest table is saved locally.', true);
       });
       const row = [...live.connection.db.roomState.iter()][0];
       const room = row ? JSON.parse(row.state) as Project : undefined;
@@ -749,16 +767,32 @@ export default function App() {
       setActor(ownPlayer?.id ?? '');
       setCurtain(undefined); setSelected([]);
       if (fromHome) setMode('playground');
-      if (ownPlayer) { setModal(undefined); notify(`Connected to ${roomCode}. Welcome to the table.`); }
-      else { setMode('playground'); setModal('seat'); notify(`Connected to ${roomCode}. Pick a seat or watch.`); }
+      if (ownPlayer) { setModal(undefined); notify(`Connected to ${code}. Welcome to the table.`); }
+      else { setMode('playground'); setModal('seat'); notify(`Connected to ${code}. Pick a seat or watch.`); }
     } catch (error) { setConnectionError(error instanceof Error ? error.message : String(error)); }
     finally { setConnecting(false); }
   };
-  const leave = () => {
-    sessionRef.current?.disconnect(); sessionRef.current = undefined; setSession(undefined); setModal(undefined);
+  /** Leaves the live room, keeping the table here; a room its host set to close when they leave closes too. */
+  const leave = (tell = false) => {
+    const live = sessionRef.current;
+    if (!live) return;
+    const closes = live.host === live.identity && liveRoom.closeOnLeave;
+    void live.leave();
+    sessionRef.current = undefined; setSession(undefined); setModal(undefined);
+    if (closes) notify('Left and closed the room. Your table is saved locally.');
+    else if (tell) notify('Left the live session. The latest table is saved locally.');
+  };
+  /** Closes (deletes) the live room for everyone; its host keeps the table here. */
+  const closeRoom = async () => {
+    const live = sessionRef.current;
+    if (!live) return;
+    try { await live.close(); } catch (error) { notify(message(error), true); return; }
+    if (sessionRef.current === live) { sessionRef.current = undefined; setSession(undefined); }
+    setModal(undefined);
+    notify('Closed the room for everyone. Your table is saved locally.');
   };
   const showHome = () => {
-    if (sessionRef.current) { leave(); notify('Left the live session. The latest table is saved locally.'); }
+    leave(true);
     setHome(true); setModal(undefined); setCurtain(undefined); setSelected([]);
   };
   /** Saves a project's history in this browser, or says why it couldn't (for example, when storage is full). */
@@ -1274,16 +1308,24 @@ export default function App() {
           void navigator.clipboard.writeText(`${session.code}\n${uri}\n${database}`).then(() => notify('Room details copied.')).catch(error => notify(String(error), true));
         }}><CopyIcon /> Copy room details</button></div>
         <p className="help-text">You're connected to {database}. Open the component designer without leaving the session. Everyone sees edits live.</p>
-        <button className="button full" onClick={leave}><WifiOff size={15} /> Leave session & keep local copy</button>
+        {session.host === session.identity && <>
+          <Toggle label="Close the room when I leave" description={CLOSE_ON_LEAVE_HINT} checked={liveRoom.closeOnLeave}
+            onChange={on => { setLiveRoom({ closeOnLeave: on }); void session.setCloseOnLeave(on).catch(error => notify(message(error), true)); }} />
+          {!liveRoom.closeOnLeave && <CloseRoomButton onClose={closeRoom} />}
+        </>}
+        <button className="button full" onClick={() => leave()}><WifiOff size={15} /> {session.host === session.identity && liveRoom.closeOnLeave ? 'Leave & close the room' : 'Leave session & keep local copy'}</button>
+        <RoomList uri={uri} database={database} current={session.code} notify={notify} />
       </> : <>
         {!home && <div className="session-note"><Users size={22} /><div><strong>Already sharing a screen?</strong><p>Hotseat works offline. Add players in the Players tab and switch seats to keep hands hidden.</p></div></div>}
         <div className="session-identity"><span className="mini-avatar" style={{ background: settings.color }}>{settings.name.trim()[0]?.toUpperCase()}</span><div><small>Playing as</small><strong>{settings.name.trim()}</strong></div><span>Change your name in Settings.</span></div>
         <Field label="SpaceTimeDB server"><input value={uri} onChange={e => setUri(e.target.value)} placeholder="http://127.0.0.1:3000" /></Field>
         <Field label="Database name"><input value={database} onChange={e => setDatabase(e.target.value)} /></Field>
         <Field label="Room code"><input className="room-code-input" maxLength={40} value={roomCode} onChange={e => setRoomCode(e.target.value.toUpperCase())} /></Field>
+        {!home && <Toggle label="Close the room when I leave" description={`When you host. ${CLOSE_ON_LEAVE_HINT}`} checked={closeOnLeave} onChange={setCloseOnLeave} />}
         <p className="help-text">{home ? 'The room opens as a project in your workshop, and you keep a local copy when you leave.' : 'Host publishes this playground to the room. Join opens an existing room.'} A room code grants editing access; use trusted playtesters. Hidden hand faces are a UI feature, not cryptographic privacy.</p>
         <Notice message={connectionError} className="inline-error" />
         <div className="button-row"><button className={`button ${home ? 'primary ' : ''}full`} disabled={connecting} onClick={() => void join(false)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Link size={15} />} Join room</button>{!home && <button className="button primary full" disabled={connecting} onClick={() => void join(true)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Wifi size={15} />} Host this table</button>}</div>
+        <RoomList uri={uri} database={database} notify={notify} onRejoin={connecting ? undefined : code => { setRoomCode(code); void join(false, code); }} />
       </>}</div>
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}

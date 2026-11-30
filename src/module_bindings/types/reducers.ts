@@ -6,15 +6,21 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import CloseRoomReducer from "../close_room_reducer";
 import DispatchReducer from "../dispatch_reducer";
 import JoinRoomReducer from "../join_room_reducer";
+import LeaveRoomReducer from "../leave_room_reducer";
 import RedoReducer from "../redo_reducer";
+import SetCloseOnLeaveReducer from "../set_close_on_leave_reducer";
 import TakeSeatReducer from "../take_seat_reducer";
 import UndoReducer from "../undo_reducer";
 
+export type CloseRoomParams = __Infer<typeof CloseRoomReducer>;
 export type DispatchParams = __Infer<typeof DispatchReducer>;
 export type JoinRoomParams = __Infer<typeof JoinRoomReducer>;
+export type LeaveRoomParams = __Infer<typeof LeaveRoomReducer>;
 export type RedoParams = __Infer<typeof RedoReducer>;
+export type SetCloseOnLeaveParams = __Infer<typeof SetCloseOnLeaveReducer>;
 export type TakeSeatParams = __Infer<typeof TakeSeatReducer>;
 export type UndoParams = __Infer<typeof UndoReducer>;
 
