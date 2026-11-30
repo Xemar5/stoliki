@@ -1,11 +1,30 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, validateProject } from '../src/domain';
 import { gridAccepts, placedGrids, placedPointPosition } from '../src/grids';
 import { gridColor } from '../src/GridLayers';
 import { templateBundle } from '../src/templates';
-import { wildwoodProject } from '../src/wildwood';
+import { WILDWOOD_SPIRITS_URL } from '../src/links';
+import { sheetData } from '../src/sheetLinks';
+import { sheetFromCsv } from '../src/sheetTable';
+import { spiritCards, wildwoodProject } from '../src/wildwood';
 
 describe('Wildwood sample', () => {
+  it('links its spirit cards to the sample sheet in the repository, whose rule skips the DRAFT card', () => {
+    const project = validateProject(wildwoodProject());
+    const card = project.components.find(component => component.name === 'Spirit cards')!;
+    expect(card.sheet?.url).toBe(WILDWOOD_SPIRITS_URL);
+    expect(WILDWOOD_SPIRITS_URL.endsWith('/docs/samples/wildwood-spirits.csv')).toBe(true);
+    // Refreshing gives the rows the cards already have.
+    const file = readFileSync(new URL('../docs/samples/wildwood-spirits.csv', import.meta.url), 'utf8');
+    const data = sheetData(sheetFromCsv(file), card.sheet!.rules);
+    expect(data.rows).toEqual(card.rows);
+    expect(data.skipped).toBe(1);
+    // The Add component card template brings no link.
+    expect(project.components.filter(component => component.sheet)).toHaveLength(1);
+    expect(spiritCards().sheet).toBeUndefined();
+  });
+
   it('stands for itself on Home with its spirit cards, an icon that goes when its component does', () => {
     const project = validateProject(wildwoodProject());
     expect(project.icon).toBe(project.components.find(component => component.name === 'Spirit cards')!.id);

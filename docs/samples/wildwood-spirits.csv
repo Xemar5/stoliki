@@ -1,0 +1,15 @@
+id,name,type,cost,power,description,art
+fern,Forest guardian,WOODLAND SPIRIT,3,4,"When played, draw a card.
+The forest remembers its own.",fern
+moon,Moonlit passage,ANCIENT MAGIC,2,2,"Move a spirit to any clearing.
+Follow the light between the trees.",moon
+sun,Golden harvest,SEASONAL RITUAL,1,3,"Gain two amber tokens.
+A little sunlight goes a long way.",sun
+draft,Whispering moss,DRAFT,2,2,"Not in the deck yet:
+the sheet link’s rule skips DRAFT cards.",fern
+oak,The elder oak of the deep wood,WOODLAND SPIRIT,5,10,"Protect all adjacent spirits.
+Deep roots. Quiet strength.",fern
+seed,A new beginning,SEASONAL RITUAL,1,1,"Return a spirit to your hand.
+Every story starts with a seed.",sun
+night,Night wanderer,WOODLAND SPIRIT,4,5,"Look at the top three cards.
+Not all who wander are lost.",moon

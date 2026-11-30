@@ -1,6 +1,7 @@
-import { makeInstance, makeNode, uid, type Component, type DesignNode, type Instance, type PieceGroup, type Project } from './domain';
+import { makeInstance, makeNode, uid, type Component, type DesignNode, type Instance, type PieceGroup, type Project, type SheetLink } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { filterFromTags } from './tags';
+import { WILDWOOD_SPIRITS_URL } from './links';
 
 /**
  * Wildwood, the sample project a new workspace starts with, and the card, token, board and dice templates (**Add
@@ -27,7 +28,7 @@ const cardRows = [
 const guidePages = [
   { page: '1', title: 'Welcome to Wildwood', text: 'A small sample of what Tablecraft can do. Every piece here is an ordinary component: click a name in the library to open it in the designer.\n\nTurn pages with Shift+Q and Shift+E.' },
   { page: '2', title: 'At the table', text: 'Double-click the spirit deck to draw, or hover it and press 1–9. Hover the deck or the die and press R to shuffle or roll.\n\nThe clearing is locked, so you can box-select over it. Hover it and press L to unlock it (Shift+L locks a piece’s order, H hides it). The Guide and controls group has its order locked, so it keeps its place in the Pieces panel.\n\nLocks, order locks and hiding can be for everyone or some seats (Selection tab): each wanderer is locked for everyone but its own player, seats that join later included. One spirit card is hidden from everyone: turn on Game master mode in the Actions menu to see it.' },
-  { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.' },
+  { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows, linked to a sheet on the web: Actions → Data sources shows them as a sheet to edit, and Refresh reads the sheet again, where a rule skips the cards marked DRAFT. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.' },
   { page: '4', title: 'Fitting text', text: 'Card names, rules and these pages use Auto font size: the text shrinks to fit its box, so The elder oak of the deep wood fits on one line.\n\nThe power number has its pivot at its bottom-right corner and hugs its digits, so a 10 grows to the left. Page numbers are pivoted at their bottom middle and stay centred.' },
   { page: '5', title: 'Grids', text: 'The table has a faint square grid (the Grids tool, under the select and pan tools, edits it). The stepping stones are a grid the Wanderer’s path board carries, so they travel with it: unlock and move the board, and they go along. It only takes wanderers, by their grid tag: drop one near a stone and it snaps on.\n\nOpen the path in the designer: its Stepping stones grid sits above its layers in the Layers panel. Select it to list its stones and see how close a wanderer must come to snap to each.' },
   { page: '6', title: 'Scripts and memory', text: 'Gather amber runs a Lua function from Actions → Scripting → Scripts. It draws from the amber supply, a stack that keeps its place even when empty, and counts in memory, which the Amber tally shows. When the supply runs out, the tally shows Supply empty: a layer whose Conditional visibility reads memory. Every fifth amber, the Amber milestone popup shows on the gatherer’s screen only (game.popup with players), filled in with data; its buttons run a script action. Bringing a wanderer to the Heart of the wood puts its player first in turn order (game.setTurnOrder).' },
@@ -421,13 +422,19 @@ function amberTally(artId: string): Component {
 export const WILDWOOD = { name: 'Wildwood', description: 'A little magic. A lot of possibility.' };
 
 /**
+ * The sheet the spirit cards' rows come from (a CSV file in the repository, docs/samples/wildwood-spirits.csv): its rows
+ * are the cards', plus a card marked DRAFT that the link's rule leaves out of the deck. Refresh reads it again.
+ */
+export const SPIRIT_SHEET: SheetLink = { url: WILDWOOD_SPIRITS_URL, rules: [{ action: 'skip', field: 'type', op: 'equals', value: 'DRAFT' }] };
+
+/**
  * The sample, laid out like the ready-to-play games (see src/gameProjects.ts): your profile takes the first seat, every
  * piece is filed in a Pieces-panel group, the boards are held by their groups' locks, and the starting piles (the
  * spirit deck and the amber supply) are persistent stacks that take only their own kind back.
  */
 export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.description, profile = { name: 'Player 1', color: '#b7cc91' }): Project {
   const art = botanicalArt();
-  const card = spiritCards(art.id), token = amberToken(art.id), board = forestClearing(art.id), die = spiritDie();
+  const card = { ...spiritCards(art.id), sheet: SPIRIT_SHEET }, token = amberToken(art.id), board = forestClearing(art.id), die = spiritDie();
   const walker = wanderer(), path = wanderersPath(), guide = wanderersGuide(), button = gatherButton(), tally = amberTally(art.id);
   // Popups (never on the table) and the button that shows Quick rules.
   const milestone = amberMilestone(art.id), stone = stoneReached(), heart = heartOfTheWood(art.id), rules = quickRules(), rulesPress = rulesButton();
