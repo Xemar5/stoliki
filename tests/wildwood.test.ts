@@ -6,6 +6,15 @@ import { templateBundle } from '../src/templates';
 import { wildwoodProject } from '../src/wildwood';
 
 describe('Wildwood sample', () => {
+  it('stands for itself on Home with its spirit cards, an icon that goes when its component does', () => {
+    const project = validateProject(wildwoodProject());
+    expect(project.icon).toBe(project.components.find(component => component.name === 'Spirit cards')!.id);
+    const die = project.components.find(component => component.name === 'Spirit die')!;
+    const removed = applyCommand({ ...project, icon: die.id }, { type: 'removeComponent', id: die.id });
+    expect(removed.icon).toBeUndefined();
+    expect(applyCommand(project, { type: 'removeComponent', id: die.id }).icon).toBe(project.icon);
+  });
+
   it('is a valid project with one shared art component, fitted inside every frame', () => {
     const project = validateProject(wildwoodProject());
     const names = project.components.map(component => component.name);

@@ -21,3 +21,21 @@
 .home-grid .library-drop-before::before, .home-grid .library-drop-after::after { top: 0; bottom: 0; width: 3px; height: auto; }
 .home-grid .library-drop-before::before { left: -11px; right: auto; }
 .home-grid .library-drop-after::after { right: -11px; left: auto; }
+
+/* List rows: a square on the left with the project's icon, or up to four of its components two by two. */
+.home-project-square { flex: none; width: 92px; height: 92px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #f3f6ee; overflow: hidden; }
+.home-project-square-cell { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; border-radius: 6px; background: #fbfcf8; }
+.home-project-square.home-project-square-icon { display: flex; align-items: center; justify-content: center; }
+.home-project-text { min-width: 0; }
+
+/* Edit project's icon picker: Automatic, then each component that can be drawn. */
+.project-icon-field { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.project-icon-field legend { padding: 0; margin-bottom: 8px; font-size: 9px; color: #8e9d80; }
+.project-icon-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: 280px; overflow: auto; padding: 2px; }
+.project-icon-option { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px; border: 1px solid #dfe6d5; border-radius: 8px; background: #fff; cursor: pointer; transition: border-color .15s, background .15s; }
+.project-icon-option:hover { border-color: #a6be8f; }
+.project-icon-option.active { border-color: #6f8f55; background: #f2f6ec; }
+.project-icon-option:focus-within { box-shadow: 0 0 0 3px #e6efdb; }
+.project-icon-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.project-icon-picture { width: 92px; height: 92px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.project-icon-option small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: #6c7d5f; }

@@ -1071,7 +1071,11 @@ export default function App() {
     {home && <Home projects={archive.projects} histories={histories} onLoad={loadProject} onCreate={createProject}
       open={open && { id: open.projectId, context: contextLabel(open, histories[open.projectId]), dirty: homeDirty }}
       onContinue={() => { setHome(false); setModal(undefined); }} onCloseProject={closeProject} onHistory={setHistoryFor}
-      onUpdate={(id, patch) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => p.id === id ? { ...p, ...patch } : p) } }))}
+      onUpdate={(id, { icon, ...patch }) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
+        if (p.id !== id) return p;
+        const { icon: _previous, ...rest } = p;
+        return { ...rest, ...patch, ...(icon ? { icon } : {}) };
+      }) } }))}
       onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)} onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
       rooms={{ uri, database }} notify={notify}
       // Rejoining shows the join dialog, which says how connecting goes.

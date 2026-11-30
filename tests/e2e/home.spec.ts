@@ -109,12 +109,39 @@ test('Home searches projects by name, description or component, and shows them a
   await expect(views.getByRole('radio', { name: 'List view' })).toBeChecked();
   await views.getByRole('radio', { name: 'Grid view' }).click();
   await expect(page.locator('.home-grid .home-project')).toHaveCount(2);
-  await expect(page.locator('.home-grid .home-project-previews').first().locator('.home-component-image')).not.toHaveCount(0);
+  // Chess shows its first components; Wildwood its icon, the spirit cards.
+  const tile = (name: string) => page.locator('.home-grid .home-project').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  await expect(tile('Chess').locator('.home-project-previews .home-component-image')).not.toHaveCount(0);
+  await expect(tile('Wildwood').locator('.home-project-previews .home-component-image')).toHaveCount(0);
+  await expect(tile('Wildwood').locator('.home-project-previews .component-thumbnail')).toHaveCount(1);
   // The loaded project reopens after a reload; Home comes back as a grid.
   await page.reload();
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   await expect(views.getByRole('radio', { name: 'Grid view' })).toBeChecked();
   await expect(page.locator('.home-grid .home-project')).toHaveCount(2);
+});
+
+test('list rows show the project icon, or four components two by two, and Edit project chooses the icon', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('.home-project').filter({ has: page.getByRole('heading', { name: 'Wildwood', exact: true }) });
+  // A new workspace's Wildwood shows its spirit cards.
+  await expect(row.locator('.home-project-square-icon .component-thumbnail')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit project Wildwood', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Wildwood' });
+  await expect(dialog.getByRole('radio', { name: 'Icon: Spirit cards' })).toBeChecked();
+  // Fonts draw nothing, so they aren't offered.
+  await expect(dialog.getByRole('radio')).toHaveCount(1 + 15);
+  await dialog.getByRole('radio', { name: 'Icon: automatic' }).check();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row.locator('.home-project-square-cell')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Edit project Wildwood', exact: true }).click();
+  await dialog.getByRole('radio', { name: 'Icon: Botanical artwork' }).check();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row.locator('.home-project-square-icon .component-thumbnail')).toHaveCount(1);
+  // The choice is kept with the project.
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit project Wildwood', exact: true }).click();
+  await expect(dialog.getByRole('radio', { name: 'Icon: Botanical artwork' })).toBeChecked();
 });
 
 test('fresh visits start at Home, open projects resume, and the logo returns Home', async ({ page }) => {

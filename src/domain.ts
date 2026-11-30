@@ -288,6 +288,8 @@ export const SCRIPT_LOG_LIMIT = 200;
 const scriptName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/, 'Use the name of a global function.').max(100);
 export const projectSchema = z.object({
   id, name: z.string().min(1).max(100), description: z.string().max(1000),
+  /** The component that stands for the project on Home; without one (or once it's gone), Home shows a few components. */
+  icon: id.optional(),
   components: z.array(componentSchema).max(500),
   instances: z.array(instanceSchema).max(10000),
   players: z.array(playerSchema),
@@ -1102,6 +1104,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         if (node.fontId === command.id) { delete node.fontId; node.font = 'DM Sans'; }
       }
       p.components = p.components.filter(c => c.id !== command.id);
+      if (p.icon === command.id) delete p.icon;
       p.instances = p.instances.filter(i => i.componentId !== command.id);
       break;
     }
