@@ -158,6 +158,21 @@ In the app, choose **Invite players**, enter a room code, then **Host this table
 - **Your open rooms**, on Home below your projects (**Show**), lists the rooms you opened that are still open, newest first, with when each opened, how many other players are connected and whether it closes when you leave. It uses the server and database last entered in **Invite players** or **Join a table** (the defaults from **Settings** until then). **Rejoin** one (Home asks to save the loaded project's changes first, as **Join a table** does), or close it with its bin button. Rooms belong to this browser profile's identity on that server, so another profile, browser or device lists its own. The list connects only when you press **Show**.
 - Rooms opened with the CLI (`live host`) never close on leave, since each CLI call connects and disconnects, and the CLI's identity is its own, so the app doesn't list them.
 
+### AI tools
+
+An AI assistant can build and change a live room's project: any AI tool that connects to MCP servers (most AI providers' apps and coding tools offer custom connectors), or one that calls a web API.
+
+1. Host the table (on a server the AI tool can reach: AI services on the internet need a public server such as Maincloud; AI tools on your computer can also reach a local one).
+2. In the live room dialog, turn on **Let AI tools edit this room** (only the host sees it) and copy the **connector address**.
+3. Add it to your AI tool as a custom connector: a remote MCP server (Streamable HTTP), without sign-in. Then ask it to build something.
+
+The address is `…/v1/database/<database>/route/mcp?key=<key>`: the module serves it itself, with no extra server. Tools that take a web API instead can POST each tool's input as JSON to `…/route/api/<tool>` (the key as `?key=` or `Authorization: Bearer`), described by the OpenAPI document at `…/route/openapi`.
+
+- **Tools:** `get_guide` (how Tablecraft works and how to build with these tools), `get_schema` (commands one type at a time, components, pieces, seats, projects), `get_script_reference` (the Lua API), `get_state` (a summary, one component, pieces, scripts, memory, the console or the whole project), `add_component` (from a template, with CSV variants), `spawn_pieces` (loose, or as a deck), `set_script`, `call_function`, `apply_commands` (any commands players' actions make, all or none) and `undo`.
+- **What it may do:** what the host could, except for seats players have taken: it acts as an empty seat or none, and only edits or removes empty seats. Everyone sees its changes live, each table change is an undo step, and a tool that fails changes nothing.
+- **The key:** anyone with the address can change the room, so share it only with your AI tool. **New address** makes a new key (the old one stops working); turning access off, or closing the room, ends it. The key is made in the host's browser and kept in a private table; only the host is sent it.
+- The routes answer with plain JSON (no event stream), which MCP allows. SpaceTimeDB answers browsers' CORS preflight itself, so MCP clients running inside a web page may be refused; AI services connect from their servers.
+
 For other computers, use a reachable SpaceTimeDB server and a reachable frontend. The default development listeners are deliberately loopback-only. For example, start Vite with `npm run dev -- --host 0.0.0.0`, bind SpaceTimeDB to a LAN interface, allow the chosen ports through your firewall, and enter that machine's LAN address in the connection dialog. Use HTTPS/WSS behind a reverse proxy for internet deployment.
 
 Optional frontend defaults in `.env.local`:

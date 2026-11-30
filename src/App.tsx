@@ -19,6 +19,7 @@ import { Designer } from './Designer';
 import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings } from './multiplayer';
+import { AiAccess } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { Home } from './Home';
@@ -238,7 +239,7 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; error: boolean; id: number } | undefined>(() => initial.draftNotice ? { message: initial.draftNotice, error: false, id: Date.now() } : undefined);
   const [session, setSession] = useState<LiveSession>();
   const [liveUndo, setLiveUndo] = useState({ count: 0, notice: '', redo: 0 });
-  const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false });
+  const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false, agentKey: '' });
   // Whether a room hosted from here closes when its host leaves: on unless the host turns it off.
   const [closeOnLeave, setCloseOnLeave] = useState(true);
   const sessionRef = useRef<LiveSession | undefined>(undefined);
@@ -1316,8 +1317,10 @@ export default function App() {
         <p className="help-text">You're connected to {database}. Open the component designer without leaving the session. Everyone sees edits live.</p>
         {session.host === session.identity && <>
           <Toggle label="Close the room when I leave" description={CLOSE_ON_LEAVE_HINT} checked={liveRoom.closeOnLeave}
-            onChange={on => { setLiveRoom({ closeOnLeave: on }); void session.setCloseOnLeave(on).catch(error => notify(message(error), true)); }} />
+            onChange={on => { setLiveRoom(room => ({ ...room, closeOnLeave: on })); void session.setCloseOnLeave(on).catch(error => notify(message(error), true)); }} />
           {!liveRoom.closeOnLeave && <CloseRoomButton onClose={closeRoom} />}
+          <AiAccess server={uri} database={database} agentKey={liveRoom.agentKey} notify={notify}
+            onKey={key => { setLiveRoom(room => ({ ...room, agentKey: key })); void session.setAgentKey(key).catch(error => notify(message(error), true)); }} />
         </>}
         <button className="button full" onClick={() => leave()}><WifiOff size={15} /> {session.host === session.identity && liveRoom.closeOnLeave ? 'Leave & close the room' : 'Leave session & keep local copy'}</button>
       </> : <>

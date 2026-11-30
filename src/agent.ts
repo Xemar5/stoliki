@@ -1,0 +1,429 @@
+// Tools for AI assistants that build and change a live room's project, and the two ways they reach them: MCP (JSON-RPC
+// over HTTP, which most AI providers' connectors speak) and a plain JSON API described by OpenAPI. Everything here is
+// pure: the server module (server/src/index.ts) serves it from HTTP routes, opening the room the access key names, and
+// saves the project when a tool changed it. Tools act as the room's host would, except for seats players have taken.
+import { z } from 'zod';
+import { commandSchema, componentSchema, instanceSchema, makeInstance, playerSchema, projectSchema, type Command, type Component, type Instance, type Project } from './domain';
+import { applyPlaygroundCommand, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
+import { SCRIPT_API, SCRIPT_HANDLERS, scriptFunctions } from './scripting';
+import { templateBundle, type TemplateKind } from './templates';
+
+/** A tool's own failure (bad input, a refused command): said to the AI as the tool's result, not as a protocol error. */
+export class AgentError extends Error {}
+
+export interface AgentState { project: Project; history: PlaygroundHistory }
+/** What tools need from where they run: fresh ids and seeds for random commands. */
+export interface AgentContext { id: (prefix: string) => string; seed: () => number }
+export interface ToolOutcome { result: unknown; state?: AgentState }
+
+type JsonSchema = Record<string, unknown>;
+interface AgentTool {
+  name: string; title: string; description: string; inputSchema: JsonSchema;
+  /** Reads only (no changes). */
+  readOnly: boolean;
+  /** Works on the room the access key opens; the others are reference and need no key. */
+  room: boolean;
+  run: (input: Record<string, unknown>, state: AgentState | undefined, context: AgentContext) => ToolOutcome;
+}
+
+export const AGENT_GUIDE = `Tablecraft is a board game workshop. You are connected to one live room: its project is the table the
+players see, and every change you make appears for them at once (they can undo each one).
+
+A project has:
+- components: designs (cards, tokens, boards, dice, books, artwork, buttons, popups). Each has a size in pixels, front and back
+  layers (text, shapes, images, nested components), and optional CSV data: each data row is a variant, and text like {{name}}
+  shows that row's column. Behaviour flags say whether it flips, stacks, shuffles or goes into hands.
+- pieces (instances): components placed on the table. x and y are table pixels at the piece's centre (a table usually spans
+  about 0-2000 by 0-1100), row picks the variant, flipped shows the back, stack and order make decks, holder puts it in a hand.
+- players: the seats. Seats players have taken are theirs: act as an empty seat or none.
+- groups (the Pieces panel), grids (snapping), settings (turn tracker, grids, scripting options).
+- scripts: Lua 5.3 run by the game engine, with a game API and persistent memory (see get_script_reference).
+
+A good way to build:
+1. get_state to see what's there.
+2. add_component from a template (card, token, board, dice, book, artwork, button), with your own name and, for variants, CSV
+   data. Then read it (get_state detail "component") to learn the layer format, and change it with apply_commands
+   {"type":"component","component":{...the whole component...}}.
+3. spawn_pieces to put pieces on the table (stack them into a deck, or one per variant).
+4. set_script, then call_function to run a function as players would press it.
+5. For anything else, apply_commands with commands from get_schema (what "command" lists them; add "type" for one).
+A batch either applies completely or not at all. Ids are any unique strings you choose (up to 100 characters).`;
+
+const TEMPLATES = ['card', 'token', 'board', 'dice', 'book', 'artwork', 'button'] as const;
+const commandOptions = (commandSchema as unknown as { options: z.ZodObject[] }).options;
+const typeOf = (option: z.ZodObject) => (option.shape.type as unknown as { value: string }).value;
+const COMMAND_TYPES = commandOptions.map(typeOf);
+const optional = (schema: z.ZodType) => schema.safeParse(undefined).success;
+
+const room = (state: AgentState | undefined) => {
+  if (!state) throw new AgentError('This tool needs the room: connect with the address from the room’s AI access (it includes the key).');
+  return state;
+};
+const text = (input: Record<string, unknown>, name: string, fallback?: string) => {
+  const value = input[name] ?? fallback;
+  if (typeof value !== 'string' || !value.trim()) throw new AgentError(`${name} should be a non-empty string.`);
+  return value;
+};
+const number = (input: Record<string, unknown>, name: string, fallback: number, min: number, max: number) => {
+  const value = input[name] ?? fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw new AgentError(`${name} should be a number from ${min} to ${max}.`);
+  return value;
+};
+const componentNamed = (project: Project, key: string) => {
+  const found = project.components.find(component => component.id === key) ?? project.components.find(component => component.name.toLowerCase() === key.toLowerCase());
+  if (!found) throw new AgentError(`There is no component ${key}. get_state lists them.`);
+  return found;
+};
+
+/**
+ * Seats players have taken belong to them: the AI acts as an empty seat or none, and edits or removes only empty seats,
+ * never assigning a seat to anyone or choosing game masters. The engine checks everything else.
+ */
+export function agentRefusal(project: Project, command: Command, actor?: string): string | undefined {
+  if (command.type === 'tick') return 'In a live room, the server runs update(dt) by itself.';
+  const seat = (id: string) => project.players.find(player => player.id === id);
+  if (actor) {
+    const acting = seat(actor);
+    if (!acting) return `There is no seat ${actor}.`;
+    if (acting.owner) return `${acting.name}'s seat belongs to a player: act as an empty seat or none.`;
+  }
+  if (command.type === 'player') {
+    const target = seat(command.player.id);
+    if (target?.owner) return `${target.name}'s seat belongs to a player.`;
+    if (command.player.owner) return 'Seats you add or change stay empty for players to take (owner "").';
+    if (!!command.player.gameMaster !== !!target?.gameMaster) return 'Only the host chooses game masters.';
+  }
+  if ((command.type === 'removePlayer' || command.type === 'handSettings') && seat(command.playerId)?.owner) return `${seat(command.playerId)!.name}'s seat belongs to a player.`;
+}
+
+/** Applies commands in order as one batch: each is its own undo step, and a failure leaves the room as it was. */
+function applyAll(state: AgentState, raw: unknown[], actor: string | undefined, context: AgentContext): AgentState {
+  let { project, history } = state;
+  raw.forEach((item, index) => {
+    // Random commands need a seed; the AI needn't invent one.
+    const withSeed = item && typeof item === 'object' && !Array.isArray(item) && ['roll', 'shuffle', 'call'].includes(String((item as { type?: unknown }).type)) && (item as { seed?: unknown }).seed === undefined
+      ? { ...item, seed: context.seed() } : item;
+    const parsed = commandSchema.safeParse(withSeed);
+    const at = raw.length > 1 ? `Command ${index + 1} (${String((item as { type?: unknown } | null)?.type ?? 'no type')}): ` : '';
+    if (!parsed.success) throw new AgentError(`${at}${z.prettifyError(parsed.error)}`);
+    const refused = agentRefusal(project, parsed.data, actor);
+    if (refused) throw new AgentError(at + refused);
+    try { ({ project, history } = applyPlaygroundCommand(project, history, parsed.data, actor)); }
+    catch (error) { throw new AgentError(at + (error instanceof Error ? error.message : String(error))); }
+  });
+  return { project, history };
+}
+
+/** What a batch changed, by id, so the AI can refer to what it made. */
+function changes(before: Project, after: Project) {
+  const added = <T extends { id: string }>(from: T[] | undefined, to: T[] | undefined) => { const ids = new Set((from ?? []).map(item => item.id)); return (to ?? []).filter(item => !ids.has(item.id)); };
+  const pieces = added(before.instances, after.instances);
+  const removedPieces = added(after.instances, before.instances);
+  const result: Record<string, unknown> = {};
+  const components = added(before.components, after.components).map(component => ({ id: component.id, name: component.name, kind: component.kind }));
+  if (components.length) result.addedComponents = components;
+  const goneComponents = added(after.components, before.components).map(component => component.name);
+  if (goneComponents.length) result.removedComponents = goneComponents;
+  if (pieces.length) result.addedPieces = { count: pieces.length, ids: pieces.slice(0, 200).map(piece => piece.id) };
+  if (removedPieces.length) result.removedPieces = removedPieces.length;
+  const players = added(before.players, after.players).map(player => ({ id: player.id, name: player.name }));
+  if (players.length) result.addedSeats = players;
+  const scripts = added(before.scripts, after.scripts).map(script => script.name);
+  if (scripts.length) result.addedScripts = scripts;
+  const groups = added(before.groups, after.groups).map(group => ({ id: group.id, name: group.name }));
+  if (groups.length) result.addedGroups = groups;
+  const seq = before.scriptLog?.at(-1)?.seq ?? 0;
+  const log = (after.scriptLog ?? []).filter(line => line.seq > seq).map(line => `${line.level === 'error' ? 'Error: ' : ''}${line.text}`);
+  if (log.length) result.scriptLog = log.slice(-50);
+  return result;
+}
+
+const piece = (item: Instance) => ({ id: item.id, componentId: item.componentId, row: item.row, x: item.x, y: item.y, rotation: item.rotation, scale: item.scale,
+  flipped: item.flipped, stack: item.stack, order: item.order, holder: item.holder, locked: item.locked });
+function summary(project: Project) {
+  const counts = new Map<string, number>();
+  for (const item of project.instances) counts.set(item.componentId, (counts.get(item.componentId) ?? 0) + 1);
+  return {
+    name: project.name, description: project.description,
+    players: project.players.map(player => ({ id: player.id, name: player.name, color: player.color, seat: player.owner ? 'taken by a player' : 'empty', ...(player.gameMaster ? { gameMaster: true } : {}) })),
+    components: project.components.map(component => ({ id: component.id, name: component.name, kind: component.kind, width: component.width, height: component.height,
+      variants: Math.max(1, component.rows.length), pieces: counts.get(component.id) ?? 0 })),
+    pieces: { onTable: project.instances.filter(item => !item.holder).length, inHands: project.instances.filter(item => item.holder).length,
+      stacks: new Set(project.instances.flatMap(item => item.stack ? [item.stack] : [])).size },
+    groups: (project.groups ?? []).map(group => ({ id: group.id, name: group.name, parent: group.parent })),
+    grids: (project.grids ?? []).length,
+    scripts: (project.scripts ?? []).map(script => ({ id: script.id, name: script.name, lines: script.source.split('\n').length })),
+    functions: scriptFunctions(project.scripts),
+    memory: Object.keys(project.memory ?? {}),
+    settings: project.settings,
+    recentLog: (project.scriptLog ?? []).slice(-10).map(line => `${line.level === 'error' ? 'Error: ' : ''}${line.text}`),
+  };
+}
+
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({ type: 'object', properties, required, additionalProperties: false });
+export const AGENT_TOOLS: AgentTool[] = [
+  {
+    name: 'get_guide', title: 'How Tablecraft works', readOnly: true, room: false,
+    description: 'Explains Tablecraft projects (components, pieces, seats, scripts) and the best way to build one with these tools. Read it first.',
+    inputSchema: object({}),
+    run: () => ({ result: AGENT_GUIDE }),
+  },
+  {
+    name: 'get_schema', title: 'Schemas', readOnly: true, room: false,
+    description: 'JSON Schemas for what the tools take. what "command" without type lists every command type with its fields; with type, that command\'s schema. Also "component", "instance", "player" and "project".',
+    inputSchema: object({ what: { type: 'string', enum: ['command', 'component', 'instance', 'player', 'project'] }, type: { type: 'string', description: 'One command type, for what "command".' } }, ['what']),
+    run: input => {
+      const what = text(input, 'what');
+      if (what === 'command') {
+        if (input.type === undefined) return { result: { types: commandOptions.map(option => {
+          const shape = option.shape as Record<string, z.ZodType>;
+          const fields = Object.keys(shape).filter(key => key !== 'type');
+          return { type: typeOf(option), required: fields.filter(key => !optional(shape[key])), optional: fields.filter(key => optional(shape[key])) };
+        }), hint: 'Call get_schema with what "command" and a type for its full schema.' } };
+        const option = commandOptions.find(item => typeOf(item) === input.type);
+        if (!option) throw new AgentError(`There is no command type ${String(input.type)}. Types: ${COMMAND_TYPES.join(', ')}.`);
+        return { result: z.toJSONSchema(option, { io: 'input' }) };
+      }
+      const schemas = { component: componentSchema, instance: instanceSchema, player: playerSchema, project: projectSchema } as Record<string, z.ZodType>;
+      if (!schemas[what]) throw new AgentError('what should be command, component, instance, player or project.');
+      return { result: z.toJSONSchema(schemas[what], { io: 'input' }) };
+    },
+  },
+  {
+    name: 'get_script_reference', title: 'Lua scripting reference', readOnly: true, room: false,
+    description: 'The Lua API scripts use: event handlers the game calls, and the game functions (pieces, hands, stacks, turns, popups, memory). Scripts are Lua 5.3 without file, network or clock access.',
+    inputSchema: object({}),
+    run: () => ({ result: { handlers: SCRIPT_HANDLERS, api: SCRIPT_API, notes: 'Global functions are buttons players can press (call_function runs one); a pressed function gets (piece, player, ...args). memory is a table that persists with the project. Scripts run in order on every change; onLoad runs when they are saved.' } }),
+  },
+  {
+    name: 'get_state', title: 'Read the room', readOnly: true, room: true,
+    description: 'Reads the room\'s project. detail "summary" (default) lists seats, components, counts, scripts and settings; "component" gives one component in full (id or name); "pieces" lists pieces (offset, limit); "scripts" the scripts with their source; "memory"; "log" the script console; "project" everything (can be large).',
+    inputSchema: object({ detail: { type: 'string', enum: ['summary', 'component', 'pieces', 'scripts', 'memory', 'log', 'project'] }, id: { type: 'string', description: 'Component id or name, for detail "component".' },
+      offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 1000 } }),
+    run: (input, state) => {
+      const { project } = room(state);
+      const detail = input.detail ?? 'summary';
+      if (detail === 'summary') return { result: summary(project) };
+      if (detail === 'component') return { result: componentNamed(project, text(input, 'id')) };
+      if (detail === 'pieces') {
+        const offset = number(input, 'offset', 0, 0, 1e6), limit = number(input, 'limit', 200, 1, 1000);
+        return { result: { total: project.instances.length, offset, pieces: project.instances.slice(offset, offset + limit).map(piece) } };
+      }
+      if (detail === 'scripts') return { result: project.scripts ?? [] };
+      if (detail === 'memory') return { result: project.memory ?? {} };
+      if (detail === 'log') return { result: project.scriptLog ?? [] };
+      if (detail === 'project') return { result: project };
+      throw new AgentError('detail should be summary, component, pieces, scripts, memory, log or project.');
+    },
+  },
+  {
+    name: 'add_component', title: 'Add a component', readOnly: false, room: true,
+    description: 'Adds a component made from a template, with a name and optional fields to override (for example csv with a header row for variants, width, height, flippable). Returns the whole component, to change with apply_commands {"type":"component"}.',
+    inputSchema: object({ template: { type: 'string', enum: [...TEMPLATES] }, name: { type: 'string', maxLength: 100 },
+      fields: { type: 'object', description: 'Component fields to set, as in get_schema what "component" (not id).', additionalProperties: true } }, ['template']),
+    run: (input, state, context) => {
+      const current = room(state);
+      const kind = text(input, 'template') as TemplateKind;
+      if (!(TEMPLATES as readonly string[]).includes(kind)) throw new AgentError(`template should be one of ${TEMPLATES.join(', ')}.`);
+      const fields = input.fields ?? {};
+      if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new AgentError('fields should be an object.');
+      const root = templateBundle(kind).root;
+      const parsed = componentSchema.safeParse({ ...root, ...fields, id: context.id('component'), ...(input.name ? { name: text(input, 'name') } : {}) });
+      if (!parsed.success) throw new AgentError(z.prettifyError(parsed.error));
+      // CSV text becomes the variants' rows, as the designer reads it.
+      let component: Component = parsed.data;
+      if (parsed.data.csv && !(fields as { rows?: unknown }).rows) {
+        try { component = { ...parsed.data, rows: csvRows(parsed.data.csv) }; } catch (error) { throw new AgentError(error instanceof Error ? error.message : String(error)); }
+      }
+      const next = applyAll(current, [{ type: 'component', component }], undefined, context);
+      return { result: next.project.components.find(item => item.id === component.id), state: next };
+    },
+  },
+  {
+    name: 'spawn_pieces', title: 'Put pieces on the table', readOnly: false, room: true,
+    description: 'Places pieces of a component on the table: count of one variant (row), or one of every variant (everyVariant), spread out in rows, or stacked into one deck (stack, optionally face down).',
+    inputSchema: object({ component: { type: 'string', description: 'Component id or name.' }, count: { type: 'integer', minimum: 1, maximum: 1000 }, row: { type: 'integer', minimum: 0 },
+      everyVariant: { type: 'boolean' }, x: { type: 'number' }, y: { type: 'number' }, stack: { type: 'boolean' }, faceDown: { type: 'boolean' }, actor: { type: 'string', description: 'An empty seat to act as.' } }, ['component']),
+    run: (input, state, context) => {
+      const current = room(state);
+      const component = componentNamed(current.project, text(input, 'component'));
+      const rows = input.everyVariant ? Array.from({ length: Math.max(1, component.rows.length) }, (_, n) => n)
+        : Array.from({ length: number(input, 'count', 1, 1, 1000) }, () => number(input, 'row', 0, 0, 9999));
+      const x = number(input, 'x', 700, -1e6, 1e6), y = number(input, 'y', 450, -1e6, 1e6);
+      const stack = input.stack ? context.id('stack') : null;
+      const instances = rows.map((row, n) => ({
+        ...makeInstance(component.id, row, stack ? x : x + (n % 10) * (component.width + 12), stack ? y : y + Math.floor(n / 10) * (component.height + 12)),
+        id: context.id('piece'), stack, order: stack ? n : 0, flipped: !!input.faceDown,
+      }));
+      // A new deck comes in as pasted pieces: spawn only places loose pieces.
+      const next = applyAll(current, [{ type: stack ? 'paste' : 'spawn', instances }], typeof input.actor === 'string' ? input.actor : undefined, context);
+      return { result: { ...changes(current.project, next.project), ...(stack ? { stack } : {}) }, state: next };
+    },
+  },
+  {
+    name: 'set_script', title: 'Write a script', readOnly: false, room: true,
+    description: 'Adds a Lua script, or replaces the one with that name. Its onLoad runs at once. Returns the global functions (buttons) and any errors.',
+    inputSchema: object({ name: { type: 'string', maxLength: 100 }, source: { type: 'string' } }, ['name', 'source']),
+    run: (input, state, context) => {
+      const current = room(state);
+      const name = text(input, 'name');
+      if (typeof input.source !== 'string') throw new AgentError('source should be the Lua source as a string.');
+      const existing = (current.project.scripts ?? []).find(script => script.name.toLowerCase() === name.toLowerCase());
+      const next = applyAll(current, [{ type: 'script', script: { id: existing?.id ?? context.id('script'), name, source: input.source } }], undefined, context);
+      return { result: { functions: scriptFunctions(next.project.scripts), ...changes(current.project, next.project) }, state: next };
+    },
+  },
+  {
+    name: 'call_function', title: 'Run a script function', readOnly: false, room: true,
+    description: 'Runs a global Lua function as if a player pressed it (as an empty seat, or none). The function gets (piece, player, ...args): the piece or popup it was pressed on (nil here unless piece is given), the seat (nil without actor), then args. Returns memory and the console lines it wrote; a script error fails the call and changes nothing.',
+    inputSchema: object({ name: { type: 'string' }, args: { type: 'array', maxItems: 20 }, piece: { type: 'string' }, actor: { type: 'string', description: 'An empty seat to act as.' } }, ['name']),
+    run: (input, state, context) => {
+      const current = room(state);
+      const next = applyAll(current, [{ type: 'call', name: text(input, 'name'), args: input.args ?? [], ...(input.piece ? { piece: input.piece } : {}) }],
+        typeof input.actor === 'string' ? input.actor : undefined, context);
+      const result = changes(current.project, next.project);
+      const failure = (result.scriptLog as string[] | undefined)?.find(line => line.startsWith('Error: '));
+      if (failure) throw new AgentError(failure.slice(7));
+      return { result: { memory: next.project.memory ?? {}, ...result }, state: next };
+    },
+  },
+  {
+    name: 'apply_commands', title: 'Apply commands', readOnly: false, room: true,
+    description: 'Applies commands (the same ones players\' actions make) in order, all or none. get_schema what "command" lists them. roll, shuffle and call get a seed when they have none. Returns what was added or removed.',
+    inputSchema: object({ commands: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', properties: { type: { type: 'string', enum: COMMAND_TYPES } }, required: ['type'], additionalProperties: true } },
+      actor: { type: 'string', description: 'An empty seat to act as (some commands need a seat).' } }, ['commands']),
+    run: (input, state, context) => {
+      const current = room(state);
+      if (!Array.isArray(input.commands) || !input.commands.length || input.commands.length > 500) throw new AgentError('commands should be a list of 1 to 500 commands.');
+      const next = applyAll(current, input.commands, typeof input.actor === 'string' ? input.actor : undefined, context);
+      return { result: { applied: input.commands.length, ...changes(current.project, next.project) }, state: next };
+    },
+  },
+  {
+    name: 'undo', title: 'Undo', readOnly: false, room: true,
+    description: 'Undoes the latest change in the room (yours or a player\'s), as Undo does for players.',
+    inputSchema: object({}),
+    run: (_input, state) => {
+      const current = room(state);
+      const undone = undoPlayground(current.project, current.history);
+      if (!undone.undone && !current.history.entries.length) throw new AgentError(current.history.notice || 'Nothing to undo.');
+      return { result: { undone: true, ...changes(current.project, undone.project) }, state: { project: undone.project, history: undone.history } };
+    },
+  },
+];
+
+/**
+ * CSV text (a header row, then one row per variant) as component rows, checked as the designer checks it (src/csv.ts uses
+ * papaparse, which the server module can't bundle). Quoted cells may hold commas, quotes and line breaks.
+ */
+export function csvRows(csv: string): Record<string, string>[] {
+  const lines: string[][] = [];
+  let cell = '', line: string[] = [], quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const char = csv[i];
+    if (quoted) {
+      if (char === '"' && csv[i + 1] === '"') { cell += '"'; i++; } else if (char === '"') quoted = false; else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { line.push(cell); cell = ''; }
+    else if (char === '\n' || char === '\r') { if (char === '\r' && csv[i + 1] === '\n') i++; line.push(cell); lines.push(line); line = []; cell = ''; }
+    else cell += char;
+  }
+  if (quoted) throw new Error('CSV: a quoted cell is never closed.');
+  if (cell || line.length) { line.push(cell); lines.push(line); }
+  const [headers, ...rows] = lines.filter(row => row.some(value => value.trim()));
+  if (!headers) return [];
+  if (headers.some(header => !header.trim())) throw new Error('CSV needs a non-empty name for every header column.');
+  if (new Set(headers).size !== headers.length) throw new Error('CSV header names must be unique.');
+  return rows.map((row, index) => {
+    if (row.length !== headers.length) throw new Error(`CSV row ${index + 2} has ${row.length} cells; expected ${headers.length}. Quote cells containing commas or line breaks.`);
+    return Object.fromEntries(headers.map((header, column) => [header, row[column]]));
+  });
+}
+
+/** Runs a tool by name; room tools get the room's state, and say if they changed it. */
+export function runAgentTool(name: string, input: unknown, state: AgentState | undefined, context: AgentContext): ToolOutcome {
+  const tool = AGENT_TOOLS.find(item => item.name === name);
+  if (!tool) throw new AgentError(`There is no tool ${name}.`);
+  if (input !== undefined && input !== null && (typeof input !== 'object' || Array.isArray(input))) throw new AgentError('Tool input should be a JSON object.');
+  return tool.run((input ?? {}) as Record<string, unknown>, state, context);
+}
+export const agentToolNeedsRoom = (name: string) => !!AGENT_TOOLS.find(tool => tool.name === name)?.room;
+
+// MCP (Streamable HTTP, answered with plain JSON: the module's routes can't stream, which the protocol allows).
+export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+export interface HttpReply { status: number; body?: unknown }
+type Call = (name: string, input: unknown) => unknown;
+const failure = (error: unknown) => error instanceof AgentError ? error.message : error instanceof z.ZodError ? z.prettifyError(error) : error instanceof Error ? error.message : String(error);
+const instructions = `${AGENT_GUIDE}\n\nStart with get_state. Tools: ${AGENT_TOOLS.map(tool => tool.name).join(', ')}.`;
+
+/** Answers one MCP request (or a batch of them). `call` runs a tool; it throws for the tool's own failures. */
+export function mcpReply(raw: string, call: Call): HttpReply {
+  let message: unknown;
+  try { message = JSON.parse(raw); } catch { return { status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: send a JSON-RPC message.' } } }; }
+  if (Array.isArray(message)) {
+    const replies = message.map(item => mcpMessage(item, call)).filter(reply => reply !== undefined);
+    return replies.length ? { status: 200, body: replies } : { status: 202 };
+  }
+  const reply = mcpMessage(message, call);
+  return reply === undefined ? { status: 202 } : { status: 200, body: reply };
+}
+function mcpMessage(message: unknown, call: Call): unknown {
+  const request = message as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> } | null;
+  if (!request || typeof request !== 'object' || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
+    return { jsonrpc: '2.0', id: request && typeof request === 'object' && 'id' in request ? request.id : null, error: { code: -32600, message: 'Invalid request.' } };
+  }
+  // Notifications (no id) and responses to us get no reply.
+  if (!('id' in request) || request.id === undefined) return undefined;
+  const ok = (result: unknown) => ({ jsonrpc: '2.0', id: request.id, result });
+  const error = (code: number, text: string) => ({ jsonrpc: '2.0', id: request.id, error: { code, message: text } });
+  switch (request.method) {
+    case 'initialize': {
+      const asked = String(request.params?.protocolVersion ?? '');
+      return ok({ protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'tablecraft', title: 'Tablecraft', version: '1.0.0' }, instructions });
+    }
+    case 'ping': return ok({});
+    case 'tools/list': return ok({ tools: AGENT_TOOLS.map(tool => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
+      annotations: { title: tool.title, readOnlyHint: tool.readOnly, destructiveHint: !tool.readOnly && tool.name !== 'spawn_pieces' && tool.name !== 'add_component', idempotentHint: tool.readOnly, openWorldHint: false } })) });
+    case 'tools/call': {
+      const name = String(request.params?.name ?? '');
+      if (!AGENT_TOOLS.some(tool => tool.name === name)) return error(-32602, `Unknown tool: ${name}.`);
+      try {
+        const result = call(name, request.params?.arguments ?? {});
+        return ok({ content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }], isError: false });
+      } catch (thrown) { return ok({ content: [{ type: 'text', text: failure(thrown) }], isError: true }); }
+    }
+    case 'resources/list': return ok({ resources: [] });
+    case 'prompts/list': return ok({ prompts: [] });
+    default: return error(-32601, `Method not found: ${request.method}.`);
+  }
+}
+
+/** Answers the plain JSON API: POST a tool's input as JSON, get { result } or { error }. */
+export function apiReply(name: string, raw: string, call: Call): HttpReply {
+  if (!AGENT_TOOLS.some(tool => tool.name === name)) return { status: 404, body: { error: `There is no tool ${name}. Tools: ${AGENT_TOOLS.map(tool => tool.name).join(', ')}.` } };
+  let input: unknown = {};
+  if (raw.trim()) { try { input = JSON.parse(raw); } catch { return { status: 400, body: { error: 'Send the tool\'s input as a JSON object.' } }; } }
+  try { return { status: 200, body: { result: call(name, input) } }; }
+  catch (thrown) { return { status: thrown instanceof AgentError && /key|room is closed/i.test(thrown.message) ? 401 : 400, body: { error: failure(thrown) } }; }
+}
+
+/** An OpenAPI description of the JSON API, for AI tools that take one (served at …/route/openapi). */
+export function openApiSpec(base: string) {
+  return {
+    openapi: '3.1.0',
+    info: { title: 'Tablecraft room', version: '1.0.0', description: AGENT_GUIDE },
+    servers: [{ url: base }],
+    components: { securitySchemes: { key: { type: 'apiKey', in: 'query', name: 'key' }, bearer: { type: 'http', scheme: 'bearer' } } },
+    security: [{ key: [] }, { bearer: [] }],
+    paths: Object.fromEntries(AGENT_TOOLS.map(tool => [`/api/${tool.name}`, { post: {
+      operationId: tool.name, summary: tool.title, description: tool.description,
+      requestBody: { required: false, content: { 'application/json': { schema: tool.inputSchema } } },
+      responses: {
+        200: { description: 'The result.', content: { 'application/json': { schema: { type: 'object', properties: { result: {} } } } } },
+        400: { description: 'The tool refused or failed; error says why.', content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'string' } } } } } },
+        401: { description: 'The key doesn\'t open a room.' },
+      },
+    } }])),
+  };
+}

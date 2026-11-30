@@ -19,4 +19,5 @@ export default __t.row({
   host: __t.string(),
   redoCount: __t.u32().name("redo_count"),
   closeOnLeave: __t.bool().name("close_on_leave"),
+  agentKey: __t.string().name("agent_key"),
 });

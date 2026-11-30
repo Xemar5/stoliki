@@ -1,4 +1,5 @@
-import { schema, table, t, SenderError, ScheduleAt, type InferSchema, type ReducerCtx } from 'spacetimedb/server';
+import { schema, table, t, Router, SenderError, ScheduleAt, SyncResponse, type InferSchema, type ReducerCtx, type HandlerContext, type Request } from 'spacetimedb/server';
+import { AGENT_TOOLS, AgentError, agentToolNeedsRoom, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState, type HttpReply } from '../../src/agent';
 import { applyCommand, commandSchema, nextSeatPlacement, projectSchema, validateProject, type Player, type Project } from '../../src/domain';
 import { scriptsMention } from '../../src/scripting';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, playgroundHistorySchema, redoPlayground, undoPlayground } from '../../src/playgroundHistory';
@@ -38,7 +39,12 @@ const room_info = table({ name: 'room_info' }, {
 const room_closing = table({ name: 'room_closing' }, {
   scheduledId: t.u64().primaryKey().autoInc(), scheduledAt: t.scheduleAt(), code: t.string().unique(),
 });
-const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing });
+// The access key a room's host made for AI tools (set_agent_key): whoever holds it may change the room as the host could,
+// over the module's HTTP routes (MCP at /route/mcp, a JSON API at /route/api/<tool>), except for seats players have taken.
+const room_agent = table({ name: 'room_agent' }, {
+  key: t.string().primaryKey(), code: t.string().unique(),
+});
+const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing, room_agent });
 export default db;
 type Ctx = ReducerCtx<InferSchema<typeof db>>;
 
@@ -52,6 +58,7 @@ function closeRoom(ctx: Ctx, code: string) {
   ctx.db.room_info.code.delete(code);
   ctx.db.room_tick.code.delete(code);
   ctx.db.room_closing.code.delete(code);
+  ctx.db.room_agent.code.delete(code);
   // Memberships go too, so a later room with the same code isn't shown to this one's players.
   for (const member of [...ctx.db.membership.iter()]) if (member.code === code) ctx.db.membership.identity.delete(member.identity);
 }
@@ -71,7 +78,8 @@ function syncUpdates(ctx: Ctx, code: string, project: Project) {
 // Keyed by code, so a change arrives as an update and only a closed room (or a left one) as a delete.
 export const room_state = db.view({ public: true }, t.array(t.row('PlaygroundRoomSnapshot', {
   code: t.string().primaryKey(), state: t.string(), revision: t.u32(), undoCount: t.u32(), undoNotice: t.string(), host: t.string(), redoCount: t.u32(),
-  closeOnLeave: t.bool(),
+  // The AI access key, for the host only (empty for everyone else, and when there is none).
+  closeOnLeave: t.bool(), agentKey: t.string(),
 })), ctx => {
   const member = ctx.db.membership.identity.find(ctx.sender);
   if (!member) return [];
@@ -81,7 +89,8 @@ export const room_state = db.view({ public: true }, t.array(t.row('PlaygroundRoo
   const history = saved ? playgroundHistorySchema.parse(JSON.parse(saved.history)) : emptyPlaygroundHistory();
   const host = ctx.db.room_host.code.find(member.code)?.identity ?? '';
   const closeOnLeave = !!ctx.db.room_info.code.find(member.code)?.closeOnLeave;
-  return [{ ...current, undoCount: history.entries.length, undoNotice: history.notice, host, redoCount: history.redo?.length ?? 0, closeOnLeave }];
+  const agentKey = host && host === ctx.sender.toHexString() ? ctx.db.room_agent.code.find(member.code)?.key ?? '' : '';
+  return [{ ...current, undoCount: history.entries.length, undoNotice: history.notice, host, redoCount: history.redo?.length ?? 0, closeOnLeave, agentKey }];
 });
 
 /**
@@ -257,6 +266,22 @@ export const set_close_on_leave = db.reducer({ closeOnLeave: t.bool() }, (ctx, a
   }
 });
 
+/**
+ * Gives AI tools access to the sender's room with this key (made in the host's browser, so it's properly random), or takes
+ * it away with an empty key. A new key replaces the old one, which stops working.
+ */
+export const set_agent_key = db.reducer({ key: t.string() }, (ctx, args) => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  const current = member && ctx.db.room.code.find(member.code);
+  if (!current) throw new SenderError('Join a room first.');
+  if (hostOf(ctx, current.code) !== ctx.sender.toHexString()) throw new SenderError('Only the player who opened this room can give AI tools access to it.');
+  ctx.db.room_agent.code.delete(current.code);
+  if (!args.key) return;
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(args.key)) throw new SenderError('An access key is 32 to 128 letters, digits, - or _.');
+  if (ctx.db.room_agent.key.find(args.key)) throw new SenderError('That key is in use. Make another.');
+  ctx.db.room_agent.insert({ key: args.key, code: current.code });
+});
+
 /** Closes a room whose host lost their connection a minute ago and hasn't joined it again (see room_closing). */
 export const close_abandoned_room = db.reducer({ onSchedule: room_closing }, { closing: room_closing.rowType }, (ctx, { closing }) => {
   if (!ctx.sender.isEqual(ctx.databaseIdentity)) throw new SenderError('Only the server closes abandoned rooms.');
@@ -368,3 +393,88 @@ export const on_disconnect = db.clientDisconnected(ctx => {
     ctx.db.room.code.update({ ...current, state: JSON.stringify(project), revision: current.revision + 1 });
   } catch { /* A room that cannot be parsed is left untouched. */ }
 });
+
+// AI tools reach a room over HTTP with its access key (?key=… or Authorization: Bearer …): MCP at /route/mcp, which most AI
+// providers' connectors speak (answered with plain JSON; these routes can't stream, which MCP allows), and the same tools as
+// a JSON API at /route/api/<tool>, described at /route/openapi (route paths can't have dots). Each request runs in one transaction: a tool that fails
+// leaves the room as it was.
+const NO_ROOM = 'This key doesn’t open a room. In Tablecraft, the room’s host turns on AI access in the live room dialog and copies the address (it includes the key).';
+const REQUEST_LIMIT = 16 * 1024 * 1024;
+const reply = ({ status, body }: HttpReply, headers: Record<string, string> = {}) => new SyncResponse(body === undefined ? null : JSON.stringify(body),
+  { status, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'access-control-allow-origin': '*', ...headers } });
+const keyOf = (req: Request) => {
+  const query = /[?&]key=([^&#]*)/.exec(req.uri)?.[1];
+  if (query) { try { return decodeURIComponent(query); } catch { return query; } }
+  return (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+};
+/** The public address of these routes, as the client reached them (maincloud sits behind a proxy). */
+function routesBase(req: Request) {
+  const uri = /^(https?):\/\/([^/]+)(\/[^?#]*)/.exec(req.uri);
+  const proto = req.headers.get('x-forwarded-proto') ?? uri?.[1] ?? 'https';
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? uri?.[2] ?? '';
+  const path = (uri?.[3] ?? '').replace(/\/route\/.*$/, '/route');
+  return `${proto}://${host}${path}`;
+}
+function agentCall(ctx: HandlerContext<InferSchema<typeof db>>, key: string) {
+  let seeds = 0;
+  const context: AgentContext = {
+    id: prefix => `${prefix}-${ctx.newUuidV4().toString().replace(/-/g, '').slice(0, 12)}`,
+    seed: () => Number((ctx.timestamp.microsSinceUnixEpoch + BigInt(++seeds) * 7919n) % 2147483647n),
+  };
+  return (name: string, input: unknown) => withIds(ctx, () => {
+    if (!agentToolNeedsRoom(name)) return runAgentTool(name, input, undefined, context).result;
+    return ctx.withTx(tx => {
+      const access = key ? tx.db.room_agent.key.find(key) : undefined;
+      if (!access) throw new AgentError(NO_ROOM);
+      const current = tx.db.room.code.find(access.code);
+      if (!current) throw new AgentError('That room is closed.');
+      const parsed = projectSchema.parse(JSON.parse(current.state));
+      const project = validateProject(upgradeLegacyArtworkProject(parsed));
+      const saved = tx.db.playground_history.code.find(access.code);
+      const history = project !== parsed ? { entries: [], notice: migrationNotice } : saved ? playgroundHistorySchema.parse(JSON.parse(saved.history)) : emptyPlaygroundHistory();
+      const outcome = runAgentTool(name, input, { project, history }, context);
+      if (outcome.state) saveRoom(tx, access.code, current.revision, outcome.state);
+      return outcome.result;
+    });
+  });
+}
+/**
+ * The module's runtime has no crypto, and templates name what they make with crypto.randomUUID(): while a request runs,
+ * that comes from the request's own UUIDs.
+ */
+function withIds<T>(ctx: HandlerContext<InferSchema<typeof db>>, run: () => T): T {
+  const global = globalThis as { crypto?: { randomUUID?: () => string } };
+  if (global.crypto?.randomUUID) return run();
+  const previous = global.crypto;
+  global.crypto = { ...previous, randomUUID: () => ctx.newUuidV4().toString() };
+  try { return run(); } finally { global.crypto = previous; }
+}
+/** Saves a room's project and history after AI tools changed them, as dispatch does for players. */
+function saveRoom(ctx: Ctx, code: string, revision: number, { project, history }: AgentState) {
+  const historyRow = { code, history: JSON.stringify(history) };
+  if (ctx.db.playground_history.code.find(code)) ctx.db.playground_history.code.update(historyRow); else ctx.db.playground_history.insert(historyRow);
+  ctx.db.room.code.update({ code, state: JSON.stringify(project), revision: revision + 1 });
+  syncUpdates(ctx, code, project);
+  const info = ctx.db.room_info.code.find(code);
+  if (info && info.name !== project.name) ctx.db.room_info.code.update({ ...info, name: project.name });
+}
+const guarded = (handle: () => SyncResponse) => {
+  try { return handle(); }
+  catch (error) { return reply({ status: 500, body: { error: error instanceof Error ? error.message : 'Something went wrong.' } }); }
+};
+export const agent_mcp = db.httpHandler((ctx, req) => guarded(() => {
+  if (req.method !== 'POST') return reply({ status: 405, body: { error: 'Send MCP JSON-RPC messages with POST (this server has no event stream).' } }, { allow: 'POST' });
+  const raw = req.text();
+  if (raw.length > REQUEST_LIMIT) return reply({ status: 413, body: { error: 'That request is too large.' } });
+  return reply(mcpReply(raw, agentCall(ctx, keyOf(req))));
+}));
+export const agent_api = db.httpHandler((ctx, req) => guarded(() => {
+  if (req.method !== 'POST') return reply({ status: 405, body: { error: 'POST the tool\'s input as JSON.' } }, { allow: 'POST' });
+  const raw = req.text();
+  if (raw.length > REQUEST_LIMIT) return reply({ status: 413, body: { error: 'That request is too large.' } });
+  const name = /\/route\/api\/([A-Za-z_]+)/.exec(req.uri)?.[1] ?? '';
+  return reply(apiReply(name, raw, agentCall(ctx, keyOf(req))));
+}));
+export const agent_openapi = db.httpHandler((_ctx, req) => guarded(() => reply({ status: 200, body: openApiSpec(routesBase(req)) })));
+export const agent_routes = db.httpRouter(AGENT_TOOLS.reduce((router, tool) => router.post(`/api/${tool.name}`, agent_api),
+  new Router().any('/mcp', agent_mcp).get('/openapi', agent_openapi)));

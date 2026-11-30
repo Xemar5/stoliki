@@ -39,6 +39,7 @@ import DispatchReducer from "./dispatch_reducer";
 import JoinRoomReducer from "./join_room_reducer";
 import LeaveRoomReducer from "./leave_room_reducer";
 import RedoReducer from "./redo_reducer";
+import SetAgentKeyReducer from "./set_agent_key_reducer";
 import SetCloseOnLeaveReducer from "./set_close_on_leave_reducer";
 import TakeSeatReducer from "./take_seat_reducer";
 import UndoReducer from "./undo_reducer";
@@ -76,6 +77,7 @@ const reducersSchema = __reducers(
   __reducerSchema("join_room", JoinRoomReducer),
   __reducerSchema("leave_room", LeaveRoomReducer),
   __reducerSchema("redo", RedoReducer),
+  __reducerSchema("set_agent_key", SetAgentKeyReducer),
   __reducerSchema("set_close_on_leave", SetCloseOnLeaveReducer),
   __reducerSchema("take_seat", TakeSeatReducer),
   __reducerSchema("undo", UndoReducer),

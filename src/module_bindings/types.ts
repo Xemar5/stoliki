@@ -49,6 +49,7 @@ export const PlaygroundRoomSnapshot = __t.object("PlaygroundRoomSnapshot", {
   host: __t.string(),
   redoCount: __t.u32(),
   closeOnLeave: __t.bool(),
+  agentKey: __t.string(),
 });
 export type PlaygroundRoomSnapshot = __Infer<typeof PlaygroundRoomSnapshot>;
 
@@ -58,6 +59,12 @@ export const Room = __t.object("Room", {
   revision: __t.u32(),
 });
 export type Room = __Infer<typeof Room>;
+
+export const RoomAgent = __t.object("RoomAgent", {
+  key: __t.string(),
+  code: __t.string(),
+});
+export type RoomAgent = __Infer<typeof RoomAgent>;
 
 export const RoomClosing = __t.object("RoomClosing", {
   scheduledId: __t.u64(),

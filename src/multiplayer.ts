@@ -9,8 +9,8 @@ export interface ConnectionOptions {
   uri: string; database: string; code: string; host: boolean; project: Project; playerId: string; name: string; color: string;
   closeOnLeave?: boolean;
 }
-/** What the room is set to, besides its table and undo history. */
-export interface RoomSettings { closeOnLeave: boolean }
+/** What the room is set to, besides its table and undo history. `agentKey` (the AI access key) reaches only the host. */
+export interface RoomSettings { closeOnLeave: boolean; agentKey: string }
 export interface LiveSession {
   /** Identity hex of the player who created the room; empty for rooms created before hosts were recorded. */
   connection: DbConnection; identity: string; code: string; host: string;
@@ -25,6 +25,8 @@ export interface LiveSession {
   close: () => Promise<void>;
   /** The host chooses again whether the room closes when they leave. */
   setCloseOnLeave: (closeOnLeave: boolean) => Promise<void>;
+  /** The host gives AI tools access with this key (a new one replaces the old), or takes it away with ''. */
+  setAgentKey: (key: string) => Promise<void>;
   disconnect: () => void;
 }
 /** A room this browser opened on a server and hasn't closed yet. `online` counts the other players connected to it. */
@@ -86,7 +88,7 @@ export function connectRoom(options: ConnectionOptions,
               // Keep unchanged designs as the same objects so a room update re-renders only what changed.
               const components = shareComponents(previousComponents, parsed.components);
               previousComponents = components;
-              onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 }, { closeOnLeave: row.closeOnLeave });
+              onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 }, { closeOnLeave: row.closeOnLeave, agentKey: row.agentKey });
               if (!settled) {
                 settled = true;
                 opened = true;
@@ -110,6 +112,7 @@ export function connectRoom(options: ConnectionOptions,
                     conn.disconnect();
                   },
                   setCloseOnLeave: closeOnLeave => conn.reducers.setCloseOnLeave({ closeOnLeave }),
+                  setAgentKey: key => conn.reducers.setAgentKey({ key }),
                   disconnect: () => { intentional = true; conn.disconnect(); },
                 });
               }
