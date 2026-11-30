@@ -151,3 +151,6 @@
 .library-script-text { display: grid; gap: 2px; min-width: 0; }
 .library-script-text strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-script-text small { font-size: 10px; color: #8f9c86; }
+/* The scripting guide (docs/scripting.md on GitHub), beside the Console and Reference tabs. */
+.script-guide-link { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 6px; font-size: 11px; color: #7a8b6d; text-decoration: none; }
+.script-guide-link:hover { background: #eef3e6; color: #365d46; }

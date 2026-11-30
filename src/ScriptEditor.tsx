@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, CirclePlay, FileCode2, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, TriangleAlert, Eraser, Megaphone, Info } from 'lucide-react';
+import { ChevronDown, ChevronUp, CirclePlay, ExternalLink, FileCode2, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, TriangleAlert, Eraser, Megaphone, Info } from 'lucide-react';
+import { SCRIPTING_GUIDE_URL } from './links';
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -260,6 +261,7 @@ export function ScriptEditor({ project, canEdit, canRun, dispatch, notify, focus
         <div className="script-pane-tabs" role="tablist">
           <button role="tab" aria-selected={pane === 'console'} className={pane === 'console' ? 'active' : ''} onClick={() => setPane('console')}>Console{!!project.scriptLog?.length && <span className="tab-count">{project.scriptLog.length}</span>}</button>
           <button role="tab" aria-selected={pane === 'reference'} className={pane === 'reference' ? 'active' : ''} onClick={() => setPane('reference')}>Reference</button>
+          <a className="script-guide-link" href={SCRIPTING_GUIDE_URL} target="_blank" rel="noreferrer" title="The scripting guide: how scripts run, every event and API function, and examples (opens in a new tab)">Guide <ExternalLink size={11} aria-hidden="true" /></a>
           <span className="toolbar-gap" />
           {pane === 'console' ? <button className="icon-button" aria-label="Clear console" title="Clear the console for everyone" disabled={!project.scriptLog?.length || !canRun} onClick={() => void dispatch({ type: 'clearScriptLog' })}><Eraser size={14} /></button>
             : <div className="search-input script-reference-search"><Search size={12} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find in the reference…" aria-label="Find in the reference" /></div>}

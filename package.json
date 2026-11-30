@@ -9,6 +9,7 @@
   "scripts": {
     "cli": "tsx scripts/tablecraft.ts",
     "cli:check": "tsc -p tsconfig.cli.json",
+    "docs:scripting": "tsx scripts/scripting-docs.ts",
     "dev": "vite --host 127.0.0.1 --open",
     "build": "tsc -b && vite build",
     "test": "vitest run",

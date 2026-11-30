@@ -132,3 +132,12 @@ describe('CSV for components made by AI tools', () => {
     expect(csvRows('')).toEqual([]);
   });
 });
+
+describe('the scripting reference for AI tools', () => {
+  it('lists the API with the guide\'s addresses, or returns the whole guide', async () => {
+    const { scriptingGuide } = await import('../src/scriptingGuide');
+    expect(runAgentTool('get_script_reference', {}, undefined, context()).result).toMatchObject({ guide: expect.stringContaining('docs/scripting.md'), rawGuide: expect.stringContaining('raw.githubusercontent.com') });
+    expect(runAgentTool('get_script_reference', { part: 'guide' }, undefined, context()).result).toBe(scriptingGuide());
+    expect(() => runAgentTool('get_script_reference', { part: 'everything' }, undefined, context())).toThrow('part should be api or guide.');
+  });
+});

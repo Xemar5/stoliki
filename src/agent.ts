@@ -7,6 +7,8 @@ import { commandSchema, componentSchema, instanceSchema, makeInstance, playerSch
 import { applyPlaygroundCommand, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { SCRIPT_API, SCRIPT_HANDLERS, scriptFunctions } from './scripting';
 import { templateBundle, type TemplateKind } from './templates';
+import { scriptingGuide } from './scriptingGuide';
+import { SCRIPTING_GUIDE_RAW_URL, SCRIPTING_GUIDE_URL } from './links';
 
 /** A tool's own failure (bad input, a refused command): said to the AI as the tool's result, not as a protocol error. */
 export class AgentError extends Error {}
@@ -45,7 +47,8 @@ A good way to build:
    data. Then read it (get_state detail "component") to learn the layer format, and change it with apply_commands
    {"type":"component","component":{...the whole component...}}.
 3. spawn_pieces to put pieces on the table (stack them into a deck, or one per variant).
-4. set_script, then call_function to run a function as players would press it.
+4. set_script, then call_function to run a function as players would press it. get_script_reference with part "guide" gives
+   the full scripting guide, with examples.
 5. For anything else, apply_commands with commands from get_schema (what "command" lists them; add "type" for one).
 A batch either applies completely or not at all. Ids are any unique strings you choose (up to 100 characters).`;
 
@@ -191,9 +194,14 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'get_script_reference', title: 'Lua scripting reference', readOnly: true, room: false,
-    description: 'The Lua API scripts use: event handlers the game calls, and the game functions (pieces, hands, stacks, turns, popups, memory). Scripts are Lua 5.3 without file, network or clock access.',
-    inputSchema: object({}),
-    run: () => ({ result: { handlers: SCRIPT_HANDLERS, api: SCRIPT_API, notes: 'Global functions are buttons players can press (call_function runs one); a pressed function gets (piece, player, ...args). memory is a table that persists with the project. Scripts run in order on every change; onLoad runs when they are saved.' } }),
+    description: 'The Lua API scripts use: part "api" (default) lists the event handlers the game calls and the game functions (pieces, hands, stacks, turns, popups, memory); part "guide" is the full scripting guide in Markdown: how scripts run, the values they see, examples and a checklist. Scripts are Lua 5.3 without file, network or clock access.',
+    inputSchema: object({ part: { type: 'string', enum: ['api', 'guide'] } }),
+    run: input => {
+      if (input.part === 'guide') return { result: scriptingGuide() };
+      if (input.part !== undefined && input.part !== 'api') throw new AgentError('part should be api or guide.');
+      return { result: { handlers: SCRIPT_HANDLERS, api: SCRIPT_API, guide: SCRIPTING_GUIDE_URL, rawGuide: SCRIPTING_GUIDE_RAW_URL,
+        notes: 'Global functions are buttons players can press (call_function runs one); a pressed function gets (piece, player, ...args). memory is a table that persists with the project. Scripts run in order on every change; onLoad runs when they are saved. Lua sees piece.row counting from 1. part "guide" has examples.' } };
+    },
   },
   {
     name: 'get_state', title: 'Read the room', readOnly: true, room: true,
