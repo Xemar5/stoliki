@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Bot, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
+import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
 import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -43,6 +43,7 @@ const ScriptEditor = lazy(() => import('./ScriptEditor').then(module => ({ defau
 // The AI bridge carries the tools, their schemas and the scripting guide; it loads the first time it opens.
 const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiBridge })));
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
+const DataSources = lazy(() => import('./DataSources').then(module => ({ default: module.DataSources })));
 const loadingWindow = <div className="script-empty" role="status">Loading…</div>;
 
 type LibraryView = 'large' | 'small' | 'list';
@@ -239,6 +240,7 @@ export default function App() {
   const [scriptWindow, setScriptWindow] = useState(false);
   const [memoryWindow, setMemoryWindow] = useState(false);
   const [aiWindow, setAiWindow] = useState(false);
+  const [dataWindow, setDataWindow] = useState(false);
   const memoryStore = useMemo(createMemoryStore, []);
   // Asks the script editor to show a script (from the component library); `n` makes repeated requests count.
   const [scriptFocus, setScriptFocus] = useState<{ id: string; n: number }>();
@@ -357,6 +359,8 @@ export default function App() {
     const selectInput = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLTextAreaElement) && !(target instanceof HTMLInputElement && ['text', 'number', 'search', 'url'].includes(target.type))) return;
+      // Fields that place the caret themselves (a sheet cell being typed into) opt out.
+      if (target.dataset.keepCaret !== undefined) return;
       if (pointer) { pointer.target = target; return; }
       requestAnimationFrame(() => { if (document.activeElement === target) target.select(); });
     };
@@ -1124,6 +1128,8 @@ export default function App() {
           { label: 'Scripts', icon: <FileCode2 size={16} />, checked: scriptWindow, onToggle: () => setScriptWindow(!scriptWindow), hint: 'Lua that buttons and events run for everyone' },
           { label: 'Memory', icon: <Database size={16} />, checked: memoryWindow, onToggle: () => setMemoryWindow(!memoryWindow), hint: 'Values shared by scripts and players' },
         ] },
+        { label: 'Data sources', icon: <Sheet size={16} />, checked: dataWindow, onToggle: () => setDataWindow(!dataWindow),
+          hint: 'Every component’s data rows as sheets to edit, and the spreadsheets (Google Sheets, Excel, CSV links) they refresh from' },
         { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow), divider: true,
           hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
         { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: 'Close it and go Home (asks to save unsaved changes first)' },
@@ -1272,6 +1278,10 @@ export default function App() {
     {!home && aiWindow && <FloatingWindow id="ai-bridge" title="Build with any AI" icon={<Bot size={15} />} onClose={() => setAiWindow(false)} minWidth={380} minHeight={360}
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(660, page.height - 140), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 320), y: 90 })}>
       <Suspense fallback={loadingWindow}><AiBridge project={project} history={session ? undefined : workspace.histories[project.id]} actor={actor} onApply={applyAiSteps} /></Suspense>
+    </FloatingWindow>}
+    {!home && dataWindow && <FloatingWindow id="data-sources" title="Data sources" icon={<Sheet size={15} />} onClose={() => setDataWindow(false)} minWidth={560} minHeight={320}
+      initial={page => ({ width: Math.min(980, page.width - 80), height: Math.min(620, page.height - 140), x: Math.max(16, (page.width - Math.min(980, page.width - 80)) / 2), y: 80 })}>
+      <Suspense fallback={loadingWindow}><DataSources components={project.components} dispatch={dispatch} onOpen={edit} notify={notify} focus={mode === 'designer' ? activeComponent?.id : undefined} /></Suspense>
     </FloatingWindow>}
     {!home && memoryWindow && <FloatingWindow id="memory" title="Memory" icon={<Database size={15} />} onClose={() => setMemoryWindow(false)} minWidth={380} minHeight={220}
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(440, page.height - 160), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 40), y: 130 })}>

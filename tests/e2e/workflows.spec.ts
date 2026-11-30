@@ -13,6 +13,7 @@ async function openDesigner(page: Page) {
 }
 async function updateCsv(page: Page, name: string) {
   await page.getByRole('button', { name: /Data bindings/ }).click();
+  await page.getByRole('button', { name: 'CSV text', exact: true }).click();
   await page.getByLabel('CSV data', { exact: true }).fill(`id,name,type,cost,power,description,art\nfern,${name},SPIRIT,3,4,Live rules text,fern`);
   await page.getByRole('button', { name: 'Apply data & refresh instances' }).click();
 }

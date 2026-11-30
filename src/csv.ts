@@ -18,3 +18,13 @@ export function parseCsvData(csv: string): Record<string, string>[] {
     return Object.fromEntries(headers.map((header, column) => [header, row[column]]));
   });
 }
+
+/** The index of the one row `after` lacks from `before`, when removing it is the only difference; otherwise undefined. */
+export function removedRowIndex(before: Record<string, string>[], after: Record<string, string>[]): number | undefined {
+  if (before.length !== after.length + 1) return undefined;
+  const same = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(a) === JSON.stringify(b);
+  let index = 0;
+  while (index < after.length && same(before[index], after[index])) index++;
+  for (let rest = index; rest < after.length; rest++) if (!same(before[rest + 1], after[rest])) return undefined;
+  return index;
+}

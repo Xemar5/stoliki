@@ -6,6 +6,7 @@ test('variant selectors show numbered first-column values rather than name or va
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit die', exact: true }).click();
   await page.getByRole('button', { name: /Data bindings/ }).click();
+  await page.getByRole('button', { name: 'CSV text', exact: true }).click();
   await page.getByLabel('CSV data', { exact: true }).fill('10,2,name,value\nAlpha,Other,Wrong,1\n,Other,Wrong,2\n"Beta, gamma",Other,Wrong,3');
   await page.getByRole('button', { name: 'Apply data & refresh instances', exact: true }).click();
   const labels = ['1. Alpha', '2.', '3. Beta, gamma'];
@@ -130,10 +131,12 @@ test('data bindings accepts edits to single-column dice CSV', async ({ page }) =
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit die', exact: true }).click();
   await page.getByRole('button', { name: /Data bindings/ }).click();
+  await page.getByRole('button', { name: 'CSV text', exact: true }).click();
   await page.getByLabel('CSV data', { exact: true }).fill('value\nOne\n"Two, and more"\n"Line one\nLine two"');
   await page.getByRole('button', { name: 'Apply data & refresh instances', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.artboard')).toContainText('One');
   await page.getByRole('button', { name: /Data bindings/ }).click();
+  // The dialog stays on the view it was last showing.
   await expect(page.getByLabel('CSV data', { exact: true })).toHaveValue('value\nOne\n"Two, and more"\n"Line one\nLine two"');
 });

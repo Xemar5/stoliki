@@ -24,6 +24,7 @@ test('behavior changes component type and edits dice variants with live CSV upda
   await expect.poll(variants).toBe(5);
   await expect(page.getByLabel('Variant value', { exact: true })).toHaveValue('5');
   await page.getByRole('button', { name: /Data bindings/ }).click();
+  await page.getByRole('button', { name: 'CSV text', exact: true }).click();
   await expect(page.getByLabel('CSV data', { exact: true })).toHaveValue('value\n1\n2\n3\n5\n6');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   for (let count = 5; count > 1; count--) {

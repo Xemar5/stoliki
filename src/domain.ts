@@ -87,12 +87,39 @@ const nodeFields = z.object({
 });
 export const nodeSchema = nodeFields.transform(node => withPivot(node));
 export type DesignNode = z.infer<typeof nodeSchema>;
+/**
+ * A rule a linked sheet's rows pass on Refresh: `keep` imports only the rows that match it, `skip` leaves those out. A
+ * row is imported when it passes every rule. Values compare trimmed and case-insensitively (see src/sheetLinks.ts).
+ */
+export const sheetRowRuleSchema = z.object({
+  action: z.enum(['keep', 'skip']),
+  field: z.string().min(1).max(200),
+  op: z.enum(['equals', 'notEquals', 'contains', 'empty', 'notEmpty']),
+  value: z.string().max(1000).optional(),
+});
+export type SheetRowRule = z.infer<typeof sheetRowRuleSchema>;
+/**
+ * A spreadsheet on the web that a component's data rows come from (Google Sheets, an Excel file, or any CSV link; see
+ * src/sheetLinks.ts). Only Refresh reads it, when someone asks: the rows it gave are kept in `csv`/`rows` like any data.
+ */
+export const sheetLinkSchema = z.object({
+  url: z.string().min(1).max(2000).regex(/^https?:\/\/\S+$/i, 'Link a sheet by its web address (https://…).'),
+  /** The tab (worksheet) to read, by name or Google gid; absent, the one in the link, or the first. */
+  tab: z.string().max(200).optional(),
+  rules: z.array(sheetRowRuleSchema).max(20).optional(),
+  /** When the rows were last read from it (ms since 1970), and how many rows its rules left out then. */
+  refreshedAt: z.number().int().min(0).optional(),
+  skipped: z.number().int().min(0).optional(),
+});
+export type SheetLink = z.infer<typeof sheetLinkSchema>;
 export const componentSchema = z.object({
   id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup']),
   width: num.min(20).max(2000), height: num.min(20).max(2000), color,
   front: z.array(nodeSchema).max(300), back: z.array(nodeSchema).max(300),
   csv: z.string().max(1_000_000),
   rows: z.array(z.record(z.string(), z.string())).max(10000),
+  /** The spreadsheet its rows are refreshed from, if linked to one. */
+  sheet: sheetLinkSchema.optional(),
   flippable: z.boolean(), hand: z.boolean(), hideInHand: z.boolean(),
   stackable: z.boolean(), shufflable: z.boolean(),
   /** Legacy single stack tag, read as one more entry of `stackTags` (new edits leave it empty). */

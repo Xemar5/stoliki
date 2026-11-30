@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, FileSpreadsheet, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
 import { componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
@@ -22,7 +22,10 @@ import { ColorField, Field, HorizontalScroll, IconChoice, InfoTip, Modal, Number
 import { closestSegmentParameter, expandPathBounds, fitPathBounds, segmentControls, splitPathSegment } from './vectorGeometry';
 import { resizeCenteredBox, resizeNode, rotateNode, snapTo, zoomPrecision } from './designTransform';
 import { SearchSelect } from './SearchSelect';
-import { parseCsvData, variantLabels } from './csv';
+import { parseCsvData, removedRowIndex, variantLabels } from './csv';
+import { SheetEditor } from './SheetEditor';
+import { refreshSheet, SheetLinkPanel, SheetLinkStatus, type DataPatch } from './SheetLink';
+import { fileAsCsv } from './sheetLinks';
 import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { ZoomPresets } from './ZoomPresets';
 import { cssPx, uiScale } from './uiScale';
@@ -263,6 +266,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const [draggedLayer, setDraggedLayer] = useState<string[]>([]);
   const [dropTarget, setDropTarget] = useState<{ id: string; mode: 'inside' | 'before' | 'after' }>();
   const [dataOpen, setDataOpen] = useState(false);
+  const [dataView, setDataView] = useState<'sheet' | 'csv' | 'link'>('sheet');
   const [csv, setCsv] = useState(component.csv);
   const [row, setRow] = useState(0);
   useEffect(() => { setRow(current => Math.min(current, Math.max(0, component.rows.length - 1))); }, [component.rows.length]);
@@ -888,6 +892,13 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const rowOptions = useMemo(() => rowLabels.map((label, index) => ({ value: String(index), label })), [rowLabels]);
   if (!variantFields.length) variantFields.push('value');
   const updateVariants = (rows: Component['rows'], removedDataRow?: number) => update({ rows, csv: Papa.unparse(rows) }, removedDataRow);
+  // A linked sheet's rows arrive a moment after Refresh, and go into the component as it is by then.
+  const latestUpdate = useRef(update);
+  latestUpdate.current = update;
+  const patchData = (change: DataPatch) => latestUpdate.current({ ...change.csv === undefined ? {} : { csv: change.csv }, ...change.rows ? { rows: change.rows } : {}, sheet: change.sheet });
+  /** Edited sheet data; removing one book page or dice face keeps pieces on the pages they showed. */
+  const updateData = (text: string, rows: Component['rows']) => update({ csv: text, rows }, hasPages(component) ? removedRowIndex(component.rows, rows) : undefined);
+  const openData = (view: 'sheet' | 'csv' | 'link' = dataView) => { setCsv(component.csv); setDataView(view); setDataOpen(true); };
   const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
     const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
     const dragClass = dropTarget?.id === item.id ? ` drop-${dropTarget.mode}` : '';
@@ -1118,7 +1129,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
         })}</div>}
         {layers(null)}{!nodes.length && <p className="empty-note">A blank canvas.<br />Add your first layer above.</p>}
       </div>
-      <div className="layer-footer"><button onClick={() => { setCsv(component.csv); setDataOpen(true); }}><Database size={16} /><span>Data bindings<small>{component.rows.length} rows connected</small></span><ChevronRight size={14} /></button></div>
+      <div className="layer-footer"><button onClick={() => openData()}><Database size={16} /><span>Data bindings<small>{component.rows.length} rows connected</small></span><ChevronRight size={14} /></button></div>
     </aside>
     {layersVisible && <PanelSeparator label="Resize designer layers" controls="designer-layers-panel" value={panels.sizes.layers} {...panels.limits.layers} onResize={value => panels.resize('layers', value)} />}
     <section className="designer-canvas">
@@ -1653,19 +1664,38 @@ export function Designer({ component: incoming, components, functions = [], onCh
           </div>
           <div className="inspector-section design-section">
             <SectionTitle title="Data" hint="Use {{name}} in any text or image layer to connect it to a CSV column. Each row becomes a different instance of this component." />
-            <button className="button full" onClick={() => { setCsv(component.csv); setDataOpen(true); }}><Database size={14} /> Connect your data <span className="subtle">{component.rows.length} rows</span></button>
+            <button className="button full" onClick={() => openData()}><Database size={14} /> Connect your data <span className="subtle">{component.rows.length} rows</span></button>
+            {component.sheet ? <SheetLinkStatus component={component} onRefresh={() => void refreshSheet(component, patchData)} />
+              : <button className="text-link data-link-open" onClick={() => openData('link')}>Link a Google Sheet, Excel file or CSV link…</button>}
           </div>
         </>}
       </div>
     </aside>
     {dataOpen && <Modal title="A little data. A whole deck." subtitle="Each CSV row becomes a different instance of this component." wide onClose={() => setDataOpen(false)}>
-      <div className="data-dialog"><div className="data-toolbar"><span><FileSpreadsheet size={16} /> CSV data source</span><label className="button"><Upload size={14} /> Import CSV<input type="file" accept=".csv,text/csv" hidden onChange={async event => {
-        try { const file = event.target.files?.[0]; if (file) setCsv(await file.text()); } catch (error) { notify(String(error), true); }
-      }} /></label></div>
-        {!!component.rows.length && <SearchSelect label="Preview row" value={String(row)} options={rowOptions} onChange={value => setRow(Number(value))} />}
-        <textarea className="csv-editor" aria-label="CSV data" value={csv} onChange={event => setCsv(event.target.value)} spellCheck={false} />
-        <p className="help-text">Include a header row. Quoted cells, commas and multiline text are supported. Updating data refreshes existing pieces by row index.</p>
-        <div className="modal-actions"><button className="button" onClick={() => setDataOpen(false)}>Cancel</button><button className="button primary" onClick={saveCsv}><Database size={15} /> Apply data & refresh instances</button></div>
+      <div className="data-dialog"><div className="data-toolbar">
+        <div className="data-view-switch" role="group" aria-label="Data view">
+          <button aria-pressed={dataView === 'sheet'} onClick={() => setDataView('sheet')}>Sheet</button>
+          <button aria-pressed={dataView === 'csv'} onClick={() => { setCsv(component.csv); setDataView('csv'); }}>CSV text</button>
+          <button aria-pressed={dataView === 'link'} onClick={() => setDataView('link')}>{component.sheet ? 'Linked sheet' : 'Link a sheet'}</button>
+        </div>
+        {dataView === 'csv' && <label className="button"><Upload size={14} /> Import file<input type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={async event => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          try { if (file) setCsv(await fileAsCsv(file)); } catch (error) { notify(error instanceof Error ? error.message : String(error), true); }
+        }} /></label>}</div>
+        {component.sheet && dataView !== 'link' && <SheetLinkStatus component={component} onRefresh={() => void refreshSheet(component, patchData)} />}
+        {!!component.rows.length && dataView !== 'link' && <SearchSelect label="Preview row" value={String(row)} options={rowOptions} onChange={value => setRow(Number(value))} />}
+        {dataView === 'sheet' && <><div className="data-dialog-sheet"><SheetEditor csv={component.csv} label="Component data" onCommit={updateData}
+          notice={component.sheet ? 'Linked: edits here last until the next Refresh reads the sheet again.' : undefined} /></div>
+          <p className="help-text">The first row names the columns that {'{{bindings}}'} read; each row below is one variant. Edits apply at once, and pieces follow their row number.</p>
+          <div className="modal-actions"><button className="button primary" onClick={() => setDataOpen(false)}><Check size={15} /> Done</button></div></>}
+        {dataView === 'csv' && <>
+          <textarea className="csv-editor" aria-label="CSV data" value={csv} onChange={event => setCsv(event.target.value)} spellCheck={false} />
+          <p className="help-text">Include a header row. Quoted cells, commas and multiline text are supported. Updating data refreshes existing pieces by row index.</p>
+          <div className="modal-actions"><button className="button" onClick={() => setDataOpen(false)}>Cancel</button><button className="button primary" onClick={saveCsv}><Database size={15} /> Apply data & refresh instances</button></div>
+        </>}
+        {dataView === 'link' && <><SheetLinkPanel component={component} apply={patchData} />
+          <div className="modal-actions"><button className="button primary" onClick={() => setDataOpen(false)}><Check size={15} /> Done</button></div></>}
       </div></Modal>}
     {deleteOpen && <Modal title="Remove this component?" subtitle={`This deletes ${component.name} and every spawned instance, including pieces in hands. Export it first if you want to keep a copy.`} onClose={() => setDeleteOpen(false)}>
       <div className="data-dialog"><div className="modal-actions"><button className="button" onClick={() => setDeleteOpen(false)}>Keep component</button><button className="button danger" onClick={onDelete}><Trash2 size={15} /> Delete component & instances</button></div></div>
