@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ClipboardCopy, Play, TriangleAlert } from 'lucide-react';
 import type { AgentStep } from './agent';
-import { BridgeFailure, bridgePrompt, failureText, parseBridgeReply, resultsText, runBridge } from './aiBridge';
+import { BridgeFailure, bridgePrompt, failureText, readBridgeReply, resultsText, runBridge } from './aiBridge';
 import { uid, type Project } from './domain';
 import { emptyPlaygroundHistory, type PlaygroundHistory } from './playgroundHistory';
 import './aiBridge.css';
 
-type Outcome = { ok: true; calls: number; changes: number; copy: string } | { ok: false; message: string; copy: string };
+type Outcome = { ok: true; calls: number; changes: number; repairs: string[]; copy: string } | { ok: false; message: string; copy: string };
 
 /** Copies text, with the older copy command when the browser refuses the clipboard (some do, on some pages). */
 async function writeClipboard(text: string) {
@@ -61,11 +61,11 @@ export function AiBridge({ project, history, actor, onApply }: {
   const apply = async () => {
     setApplying(true);
     try {
-      const calls = parseBridgeReply(reply);
+      const { calls, repairs } = readBridgeReply(reply);
       const run = runBridge(calls, { project, history: history ?? emptyPlaygroundHistory() },
         { id: prefix => uid(prefix), seed: () => Math.floor(Math.random() * 0x7fffffff), as: actor });
       const ok = await onApply(run.steps);
-      setOutcome(ok ? { ok: true, calls: calls.length, changes: run.steps.length, copy: resultsText(run) }
+      setOutcome(ok ? { ok: true, calls: calls.length, changes: run.steps.length, repairs, copy: resultsText(run, repairs) }
         : { ok: false, message: 'The table refused one of the changes (the notice says why); the ones before it stay.', copy: failureText(new Error('The table refused one of the changes, though it checked out.')) });
     } catch (error) {
       setOutcome({ ok: false, message: error instanceof BridgeFailure ? `Call ${error.index + 1} (${error.tool}): ${error.message}` : error instanceof Error ? error.message : String(error), copy: failureText(error) });
@@ -90,7 +90,7 @@ export function AiBridge({ project, history, actor, onApply }: {
     </section>
     {outcome && <div className={`ai-bridge-outcome${outcome.ok ? '' : ' failed'}`} role="status">
       {outcome.ok ? <Check size={16} /> : <TriangleAlert size={16} />}
-      <p>{outcome.ok ? `Applied ${outcome.calls} call${outcome.calls === 1 ? '' : 's'} (${outcome.changes} change${outcome.changes === 1 ? '' : 's'}). Paste the results back so the AI can continue.` : outcome.message}</p>
+      <p>{outcome.ok ? `Applied ${outcome.calls} call${outcome.calls === 1 ? '' : 's'} (${outcome.changes} change${outcome.changes === 1 ? '' : 's'}).${outcome.repairs.length ? ` Its JSON had slips, fixed first: ${outcome.repairs.join('; ')}.` : ''} Paste the results back so the AI can continue.` : outcome.message}</p>
       <button type="button" className="button" onClick={() => copy('results', outcome.copy)}>{copied === 'results' ? <Check size={14} /> : <ClipboardCopy size={14} />} {outcome.ok ? 'Copy results for the AI' : 'Copy the error for the AI'}</button>
     </div>}
     {manual?.what === 'results' && <ManualCopy text={manual.text} onDone={() => setManual(undefined)} />}

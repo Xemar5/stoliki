@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AgentStep } from '../src/agent';
-import { BridgeFailure, bridgePrompt, failureText, parseBridgeReply, resultsText, runBridge } from '../src/aiBridge';
+import { BridgeFailure, bridgePrompt, failureText, parseBridgeReply, readBridgeReply, repairJson, resultsText, runBridge } from '../src/aiBridge';
 import { emptyPlaygroundHistory } from '../src/playgroundHistory';
 import { wildwoodProject } from '../src/wildwood';
 
@@ -68,5 +69,31 @@ describe('the copy-paste AI bridge', () => {
     expect(short).not.toContain('# Tablecraft scripting guide');
     expect(short).toContain('I’ll tell you in my next message.');
     expect(short.length).toBeLessThan(prompt.length - 20000);
+  });
+});
+
+describe('replies with broken JSON', () => {
+  it('mends a real reply with a stray closing brace, says where, and runs its calls', () => {
+    // A Gemini reply that built a mahjong table: one extra } closing the fourth call.
+    const reply = readFileSync(new URL('./replies/ai-reply-stray-brace.txt', import.meta.url), 'utf8');
+    expect(() => JSON.parse(reply)).toThrow();
+    const { calls, repairs } = readBridgeReply(reply);
+    expect(calls.map(call => call.tool)).toEqual(['set_script', 'add_component', 'spawn_pieces', 'add_component', 'spawn_pieces']);
+    expect(repairs).toEqual(['removed a stray } at line 5, column 1301']);
+    const run = runBridge(calls, { project: wildwoodProject(), history: emptyPlaygroundHistory() }, context());
+    expect(run.state.project.components.find(component => component.name === 'Next Wind')).toMatchObject({ kind: 'button', action: 'nextRound' });
+    expect(run.state.project.memory).toMatchObject({ roundWind: 'East', roundNumber: 1 });
+    expect(resultsText(run, repairs)).toContain('(Your JSON had slips Tablecraft fixed first: removed a stray } at line 5, column 1301. Please check your brackets.)');
+  });
+
+  it('drops stray brackets and commas before closing brackets, closes what was left open, and leaves strings alone', () => {
+    expect(repairJson('{"a": [1, 2,], "b": "x}]"}}')).toEqual({ text: '{"a": [1, 2], "b": "x}]"}', fixes: ['removed a comma before the ] at line 1, column 13', 'removed a stray } at line 1, column 27'] });
+    expect(repairJson('{"calls": [{"tool": "undo", "input": {}}')).toEqual({ text: '{"calls": [{"tool": "undo", "input": {}}]}', fixes: ['added the missing ]} at the end'] });
+    expect(repairJson('{"say": "a \\"quoted\\" ] word"}')).toEqual({ text: '{"say": "a \\"quoted\\" ] word"}', fixes: [] });
+    expect(readBridgeReply('```json\n{"calls": [{"tool": "undo", "input": {}},]}\n```')).toEqual({ calls: [{ tool: 'undo', input: {} }], repairs: ['removed a comma before the ] at line 1, column 42'] });
+  });
+
+  it('says where JSON it can\'t mend breaks, instead of that there are no calls', () => {
+    expect(() => parseBridgeReply('{"calls": [{"tool": "undo" "input": {}}]}')).toThrow(/^The reply’s JSON is broken, so Tablecraft can’t read its calls: .*(position|line)/);
   });
 });

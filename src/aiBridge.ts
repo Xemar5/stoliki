@@ -35,6 +35,7 @@ export function bridgePrompt({ project, request, guide }: { project: Project; re
     '## How to reply',
     'Say briefly what you’ll do, then give ONE fenced JSON block of calls, like this:',
     REPLY_EXAMPLE,
+    '- A program reads the block, so keep it strict JSON: balanced brackets (count them in long calls), double quotes, no comments and no trailing commas.',
     '- The calls run in order, all or none: if one fails, nothing changes and I paste you the error to fix.',
     '- They run as me, with my seat and permissions.',
     '- To look at something (a component’s full design, the pieces, scripts, a command’s exact fields), call get_state or get_schema: I paste the results back and you continue.',
@@ -61,30 +62,92 @@ export function bridgePrompt({ project, request, guide }: { project: Project; re
   ].join('\n');
 }
 
-/** Reads the calls from an AI's reply: a fenced JSON block (or bare JSON) of {"calls": [...]}, a list of calls, or one call. */
-export function parseBridgeReply(text: string): BridgeCall[] {
+/**
+ * Mends the bracket slips AIs make writing long JSON: a closing bracket that closes nothing open (dropped), brackets left
+ * open at the end (closed), and commas before a closing bracket (dropped). Text inside strings is left alone. Says what it
+ * changed, by line and column, so the player and the AI can see it.
+ */
+export function repairJson(text: string): { text: string; fixes: string[] } {
+  const open: string[] = [];
+  const out: string[] = [];
+  const fixes: string[] = [];
+  let inString = false, escaped = false, line = 1, column = 0;
+  for (const char of text) {
+    if (char === '\n') { line++; column = 0; } else column++;
+    if (inString) {
+      out.push(char);
+      if (escaped) escaped = false; else if (char === '\\') escaped = true; else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{' || char === '[') open.push(char === '{' ? '}' : ']');
+    else if (char === '}' || char === ']') {
+      if (open.at(-1) !== char) { fixes.push(`removed a stray ${char} at line ${line}, column ${column}`); continue; }
+      open.pop();
+      // A comma right before a closing bracket.
+      let at = out.length - 1;
+      while (at >= 0 && /\s/.test(out[at])) at--;
+      if (out[at] === ',') { out.splice(at, 1); fixes.push(`removed a comma before the ${char} at line ${line}, column ${column}`); }
+    }
+    out.push(char);
+  }
+  if (!inString && open.length) {
+    fixes.push(`added the missing ${open.slice().reverse().join('')} at the end`);
+    out.push(...open.reverse());
+  }
+  return { text: out.join(''), fixes };
+}
+
+/** The calls in an AI's reply, and how its JSON was mended to read them (empty when it needed nothing). */
+export interface BridgeReply { calls: BridgeCall[]; repairs: string[] }
+
+/**
+ * Reads the calls from an AI's reply: a fenced JSON block (or bare JSON) of {"calls": [...]}, a list of calls, or one call.
+ * JSON with bracket slips is mended (see repairJson); JSON that still doesn't read is reported with where it breaks.
+ */
+export function readBridgeReply(text: string): BridgeReply {
   const blocks = [...text.matchAll(/```[a-zA-Z]*[ \t]*\r?\n([\s\S]*?)```/g)].map(match => match[1]);
   const start = text.search(/[[{]/), end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
   if (start >= 0 && end > start) blocks.push(text.slice(start, end + 1));
   let found = false;
+  let broken = '';
   for (const block of blocks) {
     let value: unknown;
-    try { value = JSON.parse(block); } catch { continue; }
+    let repairs: string[] = [];
+    try { value = JSON.parse(block); }
+    catch (error) {
+      const repaired = repairJson(block);
+      try { value = JSON.parse(repaired.text); repairs = repaired.fixes; }
+      catch { if (!broken) broken = brokenAt(block, error); continue; }
+    }
     const list = Array.isArray(value) ? value : value && typeof value === 'object' && Array.isArray((value as { calls?: unknown }).calls) ? (value as { calls: unknown[] }).calls
       : value && typeof value === 'object' && ('tool' in value || 'name' in value) ? [value] : undefined;
     if (!list) continue;
     found = true;
     if (!list.length) throw new Error('The reply’s calls are empty.');
-    return list.map((item, index) => {
+    return { repairs, calls: list.map((item, index) => {
       const call = (item ?? {}) as { tool?: unknown; name?: unknown; input?: unknown; arguments?: unknown; args?: unknown };
       const tool = String(call.tool ?? call.name ?? '');
       if (!AGENT_TOOLS.some(entry => entry.name === tool)) throw new Error(`Call ${index + 1} names no tool Tablecraft has (${tool || 'none'}). Tools: ${AGENT_TOOLS.map(entry => entry.name).join(', ')}.`);
       const input = call.input ?? call.arguments ?? call.args ?? {};
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(`Call ${index + 1} (${tool}): its input should be a JSON object.`);
       return { tool, input: input as Record<string, unknown> };
-    });
+    }) };
   }
-  throw new Error(found ? 'The reply has no calls.' : 'The reply has no tool calls: it should include a JSON block like {"calls": [{"tool": "…", "input": {…}}]}.');
+  if (found) throw new Error('The reply has no calls.');
+  if (broken) throw new Error(`The reply’s JSON is broken, so Tablecraft can’t read its calls: ${broken}`);
+  throw new Error('The reply has no tool calls: it should include a JSON block like {"calls": [{"tool": "…", "input": {…}}]}.');
+}
+/** Just the calls (see readBridgeReply). */
+export const parseBridgeReply = (text: string) => readBridgeReply(text).calls;
+
+/** Where JSON stops reading, as the browser says it, with the text around that spot when it gives a position. */
+function brokenAt(text: string, error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const position = Number(/position (\d+)/.exec(message)?.[1]);
+  if (!Number.isFinite(position)) return message;
+  const near = text.slice(Math.max(0, position - 40), position + 20).replace(/\s+/g, ' ');
+  return `${message}, near “${near}”`;
 }
 
 /** Runs the calls on a copy of the table, as the player (`as`, their seat or ''): all of them, or a BridgeFailure. */
@@ -104,9 +167,10 @@ export function runBridge(calls: BridgeCall[], state: AgentState, context: Omit<
   return { results, steps, state: current };
 }
 
-/** What to paste back to the AI after its calls ran. */
-export function resultsText(run: BridgeRun) {
+/** What to paste back to the AI after its calls ran (with how its JSON was mended, so it can mind its brackets). */
+export function resultsText(run: BridgeRun, repairs: string[] = []) {
   return [`Tablecraft ran your ${run.results.length} call${run.results.length === 1 ? '' : 's'}:`, '',
+    ...repairs.length ? [`(Your JSON had slips Tablecraft fixed first: ${repairs.join('; ')}. Please check your brackets.)`, ''] : [],
     ...run.results.map((item, index) => `${index + 1}. ${item.tool}: ${typeof item.result === 'string' ? item.result : JSON.stringify(item.result)}`), '',
     'Continue with another JSON block of calls, or say you’re done.'].join('\n');
 }
