@@ -25,6 +25,8 @@ test('the header has one menu, with the panel and scripting toggles in its Visib
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Close project', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
+  await expect(headerItem(page, 'Build with any AI')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
   const scripting = page.getByRole('menuitem', { name: 'Scripting', exact: true });
   await expect(scripting).toBeFocused();
   await page.keyboard.press('ArrowRight');

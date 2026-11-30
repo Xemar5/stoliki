@@ -15,7 +15,17 @@ export class AgentError extends Error {}
 
 export interface AgentState { project: Project; history: PlaygroundHistory }
 /** What tools need from where they run: fresh ids and seeds for random commands. */
-export interface AgentContext { id: (prefix: string) => string; seed: () => number }
+/** A change a tool made: a command applied as a seat (or none), or an undo. */
+export type AgentStep = { command: Command; actor?: string } | { undo: true };
+/**
+ * What tools need from where they run: fresh ids and seeds for random commands. `as` runs them as the player using the
+ * app (the copy-paste bridge, src/aiBridge.ts): their seat (an empty string for none) and their own permissions, in place
+ * of an AI's seat rules. `record` hears each change a tool makes, in order.
+ */
+export interface AgentContext { id: (prefix: string) => string; seed: () => number; as?: string; record?: (step: AgentStep) => void }
+/** The seat a tool acts as: the player's own when running as them, else an empty seat the input names, or none. */
+const actorOf = (input: Record<string, unknown>, context: AgentContext) =>
+  context.as !== undefined ? context.as || undefined : typeof input.actor === 'string' ? input.actor : undefined;
 export interface ToolOutcome { result: unknown; state?: AgentState }
 
 type JsonSchema = Record<string, unknown>;
@@ -28,10 +38,8 @@ interface AgentTool {
   run: (input: Record<string, unknown>, state: AgentState | undefined, context: AgentContext) => ToolOutcome;
 }
 
-export const AGENT_GUIDE = `Tablecraft is a board game workshop. You are connected to one live room: its project is the table the
-players see, and every change you make appears for them at once (they can undo each one).
-
-A project has:
+/** What a Tablecraft project holds, and how to build one with the tools (shared by the connector and the bridge). */
+export const PROJECT_GUIDE = `A project has:
 - components: designs (cards, tokens, boards, dice, books, artwork, buttons, popups). Each has a size in pixels, front and back
   layers (text, shapes, images, nested components), and optional CSV data: each data row is a variant, and text like {{name}}
   shows that row's column. Behaviour flags say whether it flips, stacks, shuffles or goes into hands.
@@ -51,6 +59,10 @@ A good way to build:
    the full scripting guide, with examples.
 5. For anything else, apply_commands with commands from get_schema (what "command" lists them; add "type" for one).
 A batch either applies completely or not at all. Ids are any unique strings you choose (up to 100 characters).`;
+export const AGENT_GUIDE = `Tablecraft is a board game workshop. You are connected to one live room: its project is the table the
+players see, and every change you make appears for them at once (they can undo each one).
+
+${PROJECT_GUIDE}`;
 
 const TEMPLATES = ['card', 'token', 'board', 'dice', 'book', 'artwork', 'button'] as const;
 const commandOptions = (commandSchema as unknown as { options: z.ZodObject[] }).options;
@@ -109,10 +121,11 @@ function applyAll(state: AgentState, raw: unknown[], actor: string | undefined, 
     const parsed = commandSchema.safeParse(withSeed);
     const at = raw.length > 1 ? `Command ${index + 1} (${String((item as { type?: unknown } | null)?.type ?? 'no type')}): ` : '';
     if (!parsed.success) throw new AgentError(`${at}${z.prettifyError(parsed.error)}`);
-    const refused = agentRefusal(project, parsed.data, actor);
+    const refused = context.as === undefined && agentRefusal(project, parsed.data, actor);
     if (refused) throw new AgentError(at + refused);
     try { ({ project, history } = applyPlaygroundCommand(project, history, parsed.data, actor)); }
     catch (error) { throw new AgentError(at + (error instanceof Error ? error.message : String(error))); }
+    context.record?.({ command: parsed.data, ...(actor ? { actor } : {}) });
   });
   return { project, history };
 }
@@ -243,7 +256,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (parsed.data.csv && !(fields as { rows?: unknown }).rows) {
         try { component = { ...parsed.data, rows: csvRows(parsed.data.csv) }; } catch (error) { throw new AgentError(error instanceof Error ? error.message : String(error)); }
       }
-      const next = applyAll(current, [{ type: 'component', component }], undefined, context);
+      const next = applyAll(current, [{ type: 'component', component }], actorOf(input, context), context);
       return { result: next.project.components.find(item => item.id === component.id), state: next };
     },
   },
@@ -264,7 +277,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         id: context.id('piece'), stack, order: stack ? n : 0, flipped: !!input.faceDown,
       }));
       // A new deck comes in as pasted pieces: spawn only places loose pieces.
-      const next = applyAll(current, [{ type: stack ? 'paste' : 'spawn', instances }], typeof input.actor === 'string' ? input.actor : undefined, context);
+      const next = applyAll(current, [{ type: stack ? 'paste' : 'spawn', instances }], actorOf(input, context), context);
       return { result: { ...changes(current.project, next.project), ...(stack ? { stack } : {}) }, state: next };
     },
   },
@@ -277,7 +290,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       const name = text(input, 'name');
       if (typeof input.source !== 'string') throw new AgentError('source should be the Lua source as a string.');
       const existing = (current.project.scripts ?? []).find(script => script.name.toLowerCase() === name.toLowerCase());
-      const next = applyAll(current, [{ type: 'script', script: { id: existing?.id ?? context.id('script'), name, source: input.source } }], undefined, context);
+      const next = applyAll(current, [{ type: 'script', script: { id: existing?.id ?? context.id('script'), name, source: input.source } }], actorOf(input, context), context);
       return { result: { functions: scriptFunctions(next.project.scripts), ...changes(current.project, next.project) }, state: next };
     },
   },
@@ -288,7 +301,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: (input, state, context) => {
       const current = room(state);
       const next = applyAll(current, [{ type: 'call', name: text(input, 'name'), args: input.args ?? [], ...(input.piece ? { piece: input.piece } : {}) }],
-        typeof input.actor === 'string' ? input.actor : undefined, context);
+        actorOf(input, context), context);
       const result = changes(current.project, next.project);
       const failure = (result.scriptLog as string[] | undefined)?.find(line => line.startsWith('Error: '));
       if (failure) throw new AgentError(failure.slice(7));
@@ -303,7 +316,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: (input, state, context) => {
       const current = room(state);
       if (!Array.isArray(input.commands) || !input.commands.length || input.commands.length > 500) throw new AgentError('commands should be a list of 1 to 500 commands.');
-      const next = applyAll(current, input.commands, typeof input.actor === 'string' ? input.actor : undefined, context);
+      const next = applyAll(current, input.commands, actorOf(input, context), context);
       return { result: { applied: input.commands.length, ...changes(current.project, next.project) }, state: next };
     },
   },
@@ -311,10 +324,11 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'undo', title: 'Undo', readOnly: false, room: true,
     description: 'Undoes the latest change in the room (yours or a player\'s), as Undo does for players.',
     inputSchema: object({}),
-    run: (_input, state) => {
+    run: (_input, state, context) => {
       const current = room(state);
       const undone = undoPlayground(current.project, current.history);
       if (!undone.undone && !current.history.entries.length) throw new AgentError(current.history.notice || 'Nothing to undo.');
+      context.record?.({ undo: true });
       return { result: { undone: true, ...changes(current.project, undone.project) }, state: { project: undone.project, history: undone.history } };
     },
   },

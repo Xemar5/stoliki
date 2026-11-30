@@ -173,6 +173,14 @@ The address is `…/v1/database/<database>/route/mcp?key=<key>`: the module serv
 - **The key:** anyone with the address can change the room, so share it only with your AI tool. **New address** makes a new key (the old one stops working); turning access off, or closing the room, ends it. The key is made in the host's browser and kept in a private table; only the host is sent it.
 - The routes answer with plain JSON (no event stream), which MCP allows. SpaceTimeDB answers browsers' CORS preflight itself, so MCP clients running inside a web page may be refused; AI services connect from their servers.
 
+**Any AI chat, by copy and paste.** For AI chats that can't connect (or accounts whose AI app doesn't allow custom connectors), **Actions → Build with any AI** works offline and in live rooms with Gemini, ChatGPT, Claude or any other chat:
+
+1. Describe what you want and press **Copy prompt**: it copies how Tablecraft works, the tools, how to reply, the table as it is (a summary) and, if ticked, the [scripting guide](docs/scripting.md). Paste it into the chat.
+2. The AI replies with tool calls in a JSON block (`{"calls": [{"tool": "add_component", "input": {...}}, ...]}`). Paste its whole reply and press **Apply**.
+3. The calls run as you (your seat and permissions), all or none, through the same tools as the connector, and each table change is an ordinary undoable action. **Copy results for the AI** (or **Copy the error for the AI**) gives it what happened, ids included, to continue.
+
+Nothing leaves your browser except what you copy. If the browser won't copy, the text is shown selected for you to copy yourself.
+
 For other computers, use a reachable SpaceTimeDB server and a reachable frontend. The default development listeners are deliberately loopback-only. For example, start Vite with `npm run dev -- --host 0.0.0.0`, bind SpaceTimeDB to a LAN interface, allow the chosen ports through your firewall, and enter that machine's LAN address in the connection dialog. Use HTTPS/WSS behind a reverse proxy for internet deployment.
 
 Optional frontend defaults in `.env.local`:

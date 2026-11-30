@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Crown, ExternalLink, FolderOpen, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
+import { Armchair, Bot, Crown, ExternalLink, FolderOpen, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
 import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -19,6 +19,7 @@ import { Designer } from './Designer';
 import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings } from './multiplayer';
+import type { AgentStep } from './agent';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AiAccess } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
@@ -38,6 +39,8 @@ import './library.css';
 
 // The code editor is large; it loads the first time the window opens.
 const ScriptEditor = lazy(() => import('./ScriptEditor').then(module => ({ default: module.ScriptEditor })));
+// The AI bridge carries the tools, their schemas and the scripting guide; it loads the first time it opens.
+const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiBridge })));
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
 const loadingWindow = <div className="script-empty" role="status">Loading…</div>;
 
@@ -232,6 +235,7 @@ export default function App() {
   // The script editor and memory windows float over the workspace and stay open while you play.
   const [scriptWindow, setScriptWindow] = useState(false);
   const [memoryWindow, setMemoryWindow] = useState(false);
+  const [aiWindow, setAiWindow] = useState(false);
   const memoryStore = useMemo(createMemoryStore, []);
   // Asks the script editor to show a script (from the component library); `n` makes repeated requests count.
   const [scriptFocus, setScriptFocus] = useState<{ id: string; n: number }>();
@@ -539,6 +543,14 @@ export default function App() {
   }, [actor, projectId, notify]);
   const undo = useCallback(() => historyStep('undo'), [historyStep]);
   const redo = useCallback(() => historyStep('redo'), [historyStep]);
+  /** Applies what an AI's calls did (the copy-paste bridge) as ordinary actions, in order, stopping at a refusal. */
+  const applyAiSteps = async (steps: AgentStep[]) => {
+    for (const step of steps) {
+      if ('undo' in step) { undo(); continue; }
+      if (!await dispatch(step.command)) return false;
+    }
+    return true;
+  };
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       // Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo.
@@ -1057,6 +1069,8 @@ export default function App() {
           { label: 'Scripts', icon: <FileCode2 size={16} />, checked: scriptWindow, onToggle: () => setScriptWindow(!scriptWindow), hint: 'Lua that buttons and events run for everyone' },
           { label: 'Memory', icon: <Database size={16} />, checked: memoryWindow, onToggle: () => setMemoryWindow(!memoryWindow), hint: 'Values shared by scripts and players' },
         ] },
+        { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow), divider: true,
+          hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
         { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: 'Close it and go Home (asks to save unsaved changes first)' },
       ]} /><button className="button primary compact-invite" onClick={() => setModal('session')}><Users size={15} />{session ? session.code : 'Invite players'}</button><button className="help-button icon-button" title="How to use Tablecraft" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
       </>}
@@ -1198,6 +1212,10 @@ export default function App() {
     {!home && scriptWindow && <FloatingWindow id="scripts" title="Scripts" icon={<FileCode2 size={15} />} onClose={() => setScriptWindow(false)} minWidth={480} minHeight={300}
       initial={page => ({ width: Math.min(820, page.width - 80), height: Math.min(560, page.height - 140), x: Math.max(16, page.width - Math.min(820, page.width - 80) - 300), y: 90 })}>
       <Suspense fallback={loadingWindow}><ScriptEditor project={project} canEdit={scriptEditor} canRun={!viewer} dispatch={dispatch} notify={notify} focus={scriptFocus} /></Suspense>
+    </FloatingWindow>}
+    {!home && aiWindow && <FloatingWindow id="ai-bridge" title="Build with any AI" icon={<Bot size={15} />} onClose={() => setAiWindow(false)} minWidth={380} minHeight={360}
+      initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(660, page.height - 140), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 320), y: 90 })}>
+      <Suspense fallback={loadingWindow}><AiBridge project={project} history={session ? undefined : workspace.histories[project.id]} actor={actor} onApply={applyAiSteps} /></Suspense>
     </FloatingWindow>}
     {!home && memoryWindow && <FloatingWindow id="memory" title="Memory" icon={<Database size={15} />} onClose={() => setMemoryWindow(false)} minWidth={380} minHeight={220}
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(440, page.height - 160), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 40), y: 130 })}>
