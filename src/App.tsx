@@ -196,6 +196,8 @@ export default function App() {
   const [gameMasterMode, setGameMasterMode] = useState(false);
   const [layersVisible, setLayersVisible] = useState(true);
   const [handVisible, setHandVisible] = useState(true);
+  // The panels showing before Shift+0 hid them all, to bring back with it.
+  const panelsBeforeHiding = useRef<{ library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean }>(undefined);
   // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
   const [actor, setActor] = useState(() => startingSeat(initialProject));
   // Hotseat seat switches show a privacy curtain first. With the turn tracker on, the screen follows the turn, and `pass`
@@ -543,6 +545,42 @@ export default function App() {
   }, [actor, projectId, notify]);
   const undo = useCallback(() => historyStep('undo'), [historyStep]);
   const redo = useCallback(() => historyStep('redo'), [historyStep]);
+  /** Whether any of this view's panels show (Shift+0 hides them all, or brings back the ones that showed). */
+  const anyPanel = libraryVisible || layersVisible || (mode === 'playground' ? handVisible || inspectorVisible : designerInspectorVisible);
+  const toggleAllPanels = () => {
+    const shown = { library: libraryVisible, layers: layersVisible, hand: handVisible, inspector: inspectorVisible, designerInspector: designerInspectorVisible };
+    const next = anyPanel ? { library: false, layers: false, hand: false, inspector: false, designerInspector: false }
+      : panelsBeforeHiding.current ?? { library: true, layers: true, hand: true, inspector: true, designerInspector: true };
+    panelsBeforeHiding.current = anyPanel ? shown : undefined;
+    setLibraryVisible(next.library); setLayersVisible(next.layers); setHandVisible(next.hand);
+    setInspectorVisible(next.inspector); setDesignerInspectorVisible(next.designerInspector);
+  };
+  /** Shift+1–4 toggle the library, the Pieces (or Layers) panel, the hand panel and the inspector; Shift+0 all of them. */
+  const togglePanel = (digit: string) => {
+    if (digit === '0') toggleAllPanels();
+    else if (digit === '1') setLibraryVisible(visible => !visible);
+    else if (digit === '2') setLayersVisible(visible => !visible);
+    else if (digit === '3') { if (mode === 'playground') setHandVisible(visible => !visible); }
+    else if (digit === '4') { if (mode === 'playground') setInspectorVisible(visible => !visible); else setDesignerInspectorVisible(visible => !visible); }
+  };
+  const panelShortcut = useRef(togglePanel);
+  panelShortcut.current = togglePanel;
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      // By key position, so every layout has them; layouts that type digits with Shift (such as AZERTY) keep those for
+      // drawing cards instead.
+      const digit = /^Digit([0-4])$/.exec(event.code)?.[1];
+      if (!digit || !event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || /^[0-9]$/.test(event.key)) return;
+      if (home || modal || curtain || event.defaultPrevented || event.isComposing || event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      event.preventDefault();
+      panelShortcut.current(digit);
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [home, modal, curtain]);
   /** Applies what an AI's calls did (the copy-paste bridge) as ordinary actions, in order, stopping at a refusal. */
   const applyAiSteps = async (steps: AgentStep[]) => {
     for (const step of steps) {
@@ -1059,11 +1097,13 @@ export default function App() {
               : 'Only the host, and players the host marks as game masters in Players, can use game master mode' },
         ] : [],
         { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels', items: [
-          { label: 'Component library', icon: <LibraryBig size={16} />, checked: libraryVisible, onToggle: () => setLibraryVisible(!libraryVisible) },
-          { label: mode === 'playground' ? 'Pieces panel' : 'Layers panel', icon: <PanelLeft size={16} />, checked: layersVisible, onToggle: () => setLayersVisible(!layersVisible) },
-          ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible) },
-            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible) }]
-            : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible) }],
+          { label: 'Component library', icon: <LibraryBig size={16} />, checked: libraryVisible, onToggle: () => setLibraryVisible(!libraryVisible), shortcut: 'Shift 1' },
+          { label: mode === 'playground' ? 'Pieces panel' : 'Layers panel', icon: <PanelLeft size={16} />, checked: layersVisible, onToggle: () => setLayersVisible(!layersVisible), shortcut: 'Shift 2' },
+          ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible), shortcut: 'Shift 3' },
+            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' }]
+            : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible), shortcut: 'Shift 4' }],
+          { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0',
+            hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
         ] },
         { label: 'Scripting', icon: <FileCode2 size={16} />, hint: 'Scripts and memory', divider: true, items: [
           { label: 'Scripts', icon: <FileCode2 size={16} />, checked: scriptWindow, onToggle: () => setScriptWindow(!scriptWindow), hint: 'Lua that buttons and events run for everyone' },
@@ -1381,7 +1421,7 @@ export default function App() {
       onSave={name => { const { then } = unsaved; if (saveSnapshot(name)) { setUnsaved(undefined); then(); } }} />}
     {modal === 'help' && <Modal title="Welcome to your workshop." subtitle="Less setup. More 'what if?'" wide onClose={() => setModal(undefined)}>
       <div className="help-grid"><div><span>01</span><h3>Make your pieces</h3><p>Start from a template or a blank component. Add layers and nested frames, style them, and connect text or images to CSV columns with {'{{bindings}}'}.</p></div><div><span>02</span><h3>Bring them to the table</h3><p>Click a library component to spawn it. Shift-click to select multiple pieces, then stack compatible pieces. Double-click to flip a card or draw from a stack.</p></div><div><span>03</span><h3>Find the fun</h3><p>Add hotseat players, switch seats and play. Connect a SpaceTimeDB room for online play. Design changes stay live for everyone.</p></div></div>
-      <div className="keyboard-shortcuts"><span><kbd>Z</kbd> Fullscreen preview</span><span><kbd>F</kbd> Flip</span><span><kbd>Q/E</kbd> Rotate</span><span><kbd>Shift Q/E</kbd> Turn page / die face</span><span><kbd>G</kbd> Group (over Pieces)</span><span><kbd>R</kbd> Shuffle / roll</span><span><kbd>G</kbd> Stack</span><span><kbd>Ctrl C/V</kbd> Copy / paste</span><span><kbd>Ctrl D</kbd> Clone</span><span><kbd>L</kbd> Lock</span><span><kbd>Shift L</kbd> Lock order</span><span><kbd>H</kbd> Hide</span><span><kbd>Del</kbd> Delete</span><span><kbd>Scroll</kbd> Zoom</span><span><kbd>Middle drag</kbd> Pan</span></div>
+      <div className="keyboard-shortcuts"><span><kbd>Z</kbd> Fullscreen preview</span><span><kbd>F</kbd> Flip</span><span><kbd>Q/E</kbd> Rotate</span><span><kbd>Shift Q/E</kbd> Turn page / die face</span><span><kbd>G</kbd> Group (over Pieces)</span><span><kbd>R</kbd> Shuffle / roll</span><span><kbd>G</kbd> Stack</span><span><kbd>Ctrl C/V</kbd> Copy / paste</span><span><kbd>Ctrl D</kbd> Clone</span><span><kbd>L</kbd> Lock</span><span><kbd>Shift L</kbd> Lock order</span><span><kbd>H</kbd> Hide</span><span><kbd>Del</kbd> Delete</span><span><kbd>Scroll</kbd> Zoom</span><span><kbd>Middle drag</kbd> Pan</span><span><kbd>Shift 1–4</kbd> Library / pieces / hand / inspector</span><span><kbd>Shift 0</kbd> All panels</span></div>
       <p className="help-links"><a href={SCRIPTING_GUIDE_URL} target="_blank" rel="noreferrer">Scripting guide <ExternalLink size={12} aria-hidden="true" /></a> How Lua scripts run, every event and game function, and examples: for you, or to give your AI assistant.</p>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}

@@ -27,3 +27,7 @@
 .header-submenu > .header-submenu-list::before { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 6px; }
 .header-submenu > .header-submenu-list.opens-left::before { left: auto; right: -6px; }
 .header-menu-list [role="menuitem"][aria-expanded="true"] { background: #f1f5ea; }
+/* A toggle's shortcut, before its tick. */
+.header-menu-list [role="menuitemcheckbox"]:has(.header-menu-shortcut) { grid-template-columns: 20px 1fr auto 14px; }
+.header-menu-label { white-space: nowrap; }
+.header-menu-shortcut { font: 10px/1 'DM Sans', sans-serif; color: #8a9a7c; background: #f1f4ec; border-radius: 4px; padding: 3px 5px; flex: none; }

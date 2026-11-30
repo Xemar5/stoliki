@@ -74,12 +74,15 @@ export function HeaderMenu({ label, icon, items, title }: { label: string; icon:
   };
   const entry = (item: HeaderMenuItem) => <Fragment key={item.label}>
     <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} title={item.hint}
+      aria-keyshortcuts={item.shortcut?.replace(/ /g, '+')}
       aria-disabled={item.disabled || undefined} className={item.disabled ? 'disabled' : undefined}
       onPointerEnter={() => setSubmenu(current => items.some(top => top.label === item.label) ? undefined : current)}
       onClick={() => { if (item.disabled) return; if (item.checked === undefined) close(); item.onToggle?.(); }}>
       <span className="header-menu-icon" aria-hidden="true">{item.icon}</span>
       <span className="header-menu-label">{item.label}</span>
-      <span className="header-menu-check" aria-hidden="true">{item.checked ? <Check size={14} /> : item.shortcut && <kbd>{item.shortcut}</kbd>}</span>
+      {/* Toggles keep their tick in the last slot, so their shortcut goes before it. */}
+      {item.checked !== undefined && item.shortcut && <kbd className="header-menu-shortcut" aria-hidden="true">{item.shortcut}</kbd>}
+      <span className="header-menu-check" aria-hidden="true">{item.checked ? <Check size={14} /> : item.checked === undefined && item.shortcut && <kbd>{item.shortcut}</kbd>}</span>
     </button>{item.divider && <hr className="header-menu-divider" />}</Fragment>;
   return <div className="header-menu" ref={root} onKeyDown={keyDown}>
     <button ref={trigger} type="button" className={`header-menu-trigger${active ? ' has-active' : ''}`} aria-label={label} title={title ?? label}
