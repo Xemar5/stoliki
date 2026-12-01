@@ -21,7 +21,7 @@ test('designer edits reach the table when the playground opens, and a pending dr
   expect(await savedColor(page)).toBe(original);
 
   await page.reload();
-  await expect(page.getByRole('status')).toContainText('Restored 1 unsaved designer change.');
+  await expect(page.locator('.toast')).toContainText('Restored 1 unsaved designer change.');
   await expect.poll(() => savedColor(page)).toBe('#123456');
   await expect.poll(() => draft(page)).toBeNull();
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pickSeat } from './liveSeat';
-import { headerItem, toggleHeader } from './headerMenus';
+import { headerItem, setHeader } from './headerMenus';
 
 test('in game master mode the room host can change other seats, marked as overrides, while guests cannot until the host marks them', async ({ browser, storageState }) => {
   const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
@@ -21,12 +21,14 @@ test('in game master mode the room host can change other seats, marked as overri
     const guestId = (await guest.locator('.seat-marker.active').getAttribute('data-seat-id'))!;
     await expect(host.locator(`[data-seat-id="${guestId}"]`)).toBeVisible();
     const guestName = (await host.locator(`[data-seat-id="${guestId}"] .seat-badge strong`).textContent())!;
+    // Hosting your draft starts in game master mode; turn it off for standard play.
+    await setHeader(host, 'Game master mode', false);
 
     await host.locator(`[data-seat-id="${guestId}"]`).click();
     const inspector = host.locator('.seat-inspector');
     // Without game master mode, even the host can't change another player's seat.
     await expect(host.getByLabel('Player name', { exact: true })).toBeDisabled();
-    await toggleHeader(host, 'Game master mode');
+    await setHeader(host, 'Game master mode', true);
     await expect(inspector.locator('.gm-override-note')).toBeVisible();
     await expect(inspector.locator('fieldset.seat-fields.gm-override')).toBeVisible();
     // A claimed seat's name is its player's profile name, so even the host can't rename it.

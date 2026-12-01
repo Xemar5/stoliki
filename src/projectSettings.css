@@ -4,3 +4,9 @@
 .project-settings h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6f8a5c; }
 .project-settings h3 small { font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #9aa78e; }
 .project-settings .help-text { margin-top: 2px; }
+/* The table's and scripts' settings change only in game master mode: the note says so, and the controls are disabled. */
+.project-settings-table { display: contents; }
+.project-settings .project-settings-table > section:first-child { border-top: 1px solid var(--line); padding-top: 14px; }
+.project-settings-table:disabled section { opacity: .6; }
+.project-settings .gm-only-note { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; padding: 8px 10px; border-radius: 7px; background: #f4f8ec; color: #5f7457; font-size: 11px; line-height: 1.45; }
+.project-settings .gm-only-note svg { flex: none; color: #c0392b; }

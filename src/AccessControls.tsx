@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { EyeOff, ListOrdered, LockKeyhole } from 'lucide-react';
 import { appliesTo, toggleSeat, type AccessKind, type Scope } from './access';
 import type { Player } from './domain';
-import { Collapsible } from './ui';
+import { Collapsible, Toggle } from './ui';
 
 const KINDS: Record<AccessKind, { title: string; icon: ReactNode; on: string; off: string; hint: string }> = {
   hide: {
@@ -32,16 +32,17 @@ export function scopeSummary(scope: Scope, players: Player[]) {
  * chips pick the seats it covers; with it on, it covers every seat (seats that join later too) but those whose chips are
  * turned off. Turning Everyone on or off starts afresh.
  */
-export function AccessControls({ name, kinds, scopes, players, seat, disabled, onChange }: {
+export function AccessControls({ name, kinds, scopes, players, seat, disabled: blocked, onChange }: {
   /** Names the blocks (pieces' and groups' open separately). */
   name: string;
   kinds: AccessKind[]; scopes: Record<AccessKind, Scope>; players: Player[]; seat?: string;
-  /** Why the controls can't be used (viewers). */
-  disabled?: string | false;
+  /** Why the controls can't be used (viewers), or why each kind's can't (one only game master mode changes). */
+  disabled?: string | false | ((kind: AccessKind) => string | false | undefined);
   onChange: (kind: AccessKind, scope: Scope) => void;
 }) {
   return <div className="access-controls">{kinds.map(kind => {
     const { title, icon, on, off, hint } = KINDS[kind], scope = scopes[kind];
+    const disabled = typeof blocked === 'function' ? blocked(kind) : blocked;
     return <Collapsible key={kind} name={`${name}-${kind}`} title={title} hint={hint} summary={scopeSummary(scope, players)}>
       <div className={`field access-row access-${kind}`} role="group" aria-label={title}>
       <div className="access-seats">
@@ -60,4 +61,15 @@ export function AccessControls({ name, kinds, scopes, players, seat, disabled, o
       </div>
     </Collapsible>;
   })}</div>;
+}
+
+/** The table settings that let players lock, order lock and hide pieces and groups; switched off, only game master mode does. */
+export function PlayerPermissions({ lock, orderLock, hide, onChange }: {
+  lock: boolean; orderLock: boolean; hide: boolean; onChange: (kind: AccessKind, on: boolean) => void;
+}) {
+  return <>
+    <Toggle label="Players can lock pieces" description="Otherwise only game master mode locks and unlocks pieces and groups" checked={lock} onChange={on => onChange('lock', on)} />
+    <Toggle label="Players can lock order" description="Otherwise only game master mode locks and unlocks their order" checked={orderLock} onChange={on => onChange('orderLock', on)} />
+    <Toggle label="Players can hide pieces" description="Otherwise only game master mode hides and shows pieces and groups" checked={hide} onChange={on => onChange('hide', on)} />
+  </>;
 }

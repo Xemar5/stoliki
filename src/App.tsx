@@ -193,9 +193,10 @@ export default function App() {
   const [inspectorVisible, setInspectorVisible] = useState(true);
   // The designer's inspector (right panel) is shown and hidden on its own, apart from the table inspector.
   const [designerInspectorVisible, setDesignerInspectorVisible] = useState(true);
-  // Shows pieces hidden from your seat (faded, labelled) and labels every hidden piece; local to this browser.
-  // Game master mode, as you've switched it (it only applies while you may use it; see gameMasterAllowed).
+  // Game master mode, as you've switched it (it only applies while you may use it; see gameMasterAllowed), and the loaded
+  // project (and session) it was last set for: it starts again with each project you load.
   const [gameMasterMode, setGameMasterMode] = useState(false);
+  const [gameMasterFor, setGameMasterFor] = useState<string>();
   const [layersVisible, setLayersVisible] = useState(true);
   const [handVisible, setHandVisible] = useState(true);
   // The panels showing before Shift+0 hid them all, to bring back with it.
@@ -492,6 +493,16 @@ export default function App() {
   const hosting = !session || session.host === session.identity;
   const gameMasterAllowed = hosting || (!viewer && !!project.players.find(player => player.id === actor)?.gameMaster);
   const gameMaster = gameMasterMode && gameMasterAllowed;
+  // A draft you load (or open the app with) starts in game master mode, since you're making the game there; a finished
+  // project's session, and another host's room, start without it (joining or leaving one starts the mode afresh).
+  const loadedKey = open ? JSON.stringify([open.projectId, open.session ?? '', hosting]) : '';
+  if (gameMasterFor !== loadedKey) {
+    setGameMasterFor(loadedKey);
+    setGameMasterMode(!!open && hosting && !open.session && histories[open.projectId]?.status !== 'finished');
+  }
+  // The table settings change only in game master mode (see src/tableRules.ts); otherwise, why not.
+  const tableSettingsLocked = gameMaster ? undefined : gameMasterAllowed ? 'Turn on game master mode (Actions menu, at the table) to change the table settings.'
+    : 'Only the host, and players the host marks as game masters, change the table settings, in game master mode.';
   const scriptEditor = hosting || gameMaster || (!!project.settings.scriptEditing && !viewer);
   const seenLog = useRef<{ project: string; seq: number }>(undefined);
   useEffect(() => {
@@ -1113,7 +1124,7 @@ export default function App() {
           { label: 'Redo', icon: <Redo2 size={16} />, onToggle: redo, shortcut: 'Ctrl Y', disabled: !redoCount || !!modal || !!curtain || viewer, divider: true,
             hint: `Redo the latest undone action for everyone · ${redoCount} available` },
           { label: 'Game master mode', icon: <Crown size={16} />, checked: gameMaster, onToggle: () => setGameMasterMode(!gameMaster), disabled: !gameMasterAllowed, divider: true,
-            hint: gameMasterAllowed ? 'Show hidden pieces, and change what your seat normally can’t: other players’ seats and hand settings, and in a live room scripts. Those changes are marked red.'
+            hint: gameMasterAllowed ? 'Show hidden pieces, change the table settings and the order of players, and change what your seat normally can’t: other players’ seats and hand settings, and in a live room scripts. Those changes are marked red. Drafts start with it on.'
               : 'Only the host, and players the host marks as game masters in Players, can use game master mode' },
         ] : [],
         { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels', items: [
@@ -1422,7 +1433,7 @@ export default function App() {
       </>}</div>
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}
-    {modal === 'project' && open && <ProjectSettings project={project} history={histories[open.projectId] ?? emptyHistory()} scriptEditing={!session || hosting || gameMaster}
+    {modal === 'project' && open && <ProjectSettings project={project} history={histories[open.projectId] ?? emptyHistory()} locked={tableSettingsLocked}
       onSave={saveProjectSettings} onStatus={historyProps(open.projectId).onStatus} onClose={() => setModal(undefined)} />}
     {modal === 'save' && open && <SaveDialog project={project} history={histories[open.projectId] ?? emptyHistory()} open={open} onClose={() => setModal(undefined)}
       onStatus={historyProps(open.projectId).onStatus}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openBlock } from './blocks';
-import { toggleHeader } from './headerMenus';
+import { setHeader } from './headerMenus';
 
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
 
@@ -21,6 +21,8 @@ async function groupTwoTokens(page: Page) {
 
 test('a group hides from the Pieces panel and the table, stays while picked, and shows in red in game master mode', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const { panel, groupRow, ids } = await groupTwoTokens(page);
   const groupName = (await saved(page)).groups[0].name as string;
   const pieces = ids.map(id => page.locator(`.table-piece[data-piece-id="${id}"]`));
@@ -45,7 +47,7 @@ test('a group hides from the Pieces panel and the table, stays while picked, and
   await expect(panel.getByRole('button', { name: /^Amber token/ })).not.toHaveCount(0);
 
   // Game master mode shows it in red, with its pieces (each with an eye icon) and on the table.
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await expect(groupRow).toHaveClass(/gm-hidden/);
   await expect(groupRow.locator('.layer-row')).toHaveCSS('color', 'rgb(192, 57, 43)');
   const member = panel.locator('.playground-piece.gm-hidden:not(.piece-group)');
@@ -58,13 +60,15 @@ test('a group hides from the Pieces panel and the table, stays while picked, and
   await page.locator('.group-inspector .action-grid').getByRole('button', { name: 'Unhide' }).click();
   await expect.poll(async () => (await saved(page)).groups[0].hidden).toBeUndefined();
   await expect(groupRow).not.toHaveClass(/gm-hidden/);
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', false);
   await expect(groupRow).toHaveCount(1);
   for (const piece of pieces) await expect(piece).toBeVisible();
 });
 
 test('rows hidden from other seats only stay in the Pieces panel with an eye icon', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const panel = page.locator('#playground-pieces-panel');
   await panel.getByRole('button', { name: /^Amber token/ }).first().click();
   await openBlock(page, 'Hidden from');
@@ -78,6 +82,8 @@ test('rows hidden from other seats only stay in the Pieces panel with an eye ico
 
 test('changing a piece’s lock or hiding while its group has it says that the group still covers it', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const { panel, groupRow } = await groupTwoTokens(page);
   const groupName = (await saved(page)).groups[0].name as string;
   await groupRow.hover();

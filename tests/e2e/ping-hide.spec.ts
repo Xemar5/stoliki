@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { openBlock } from './blocks';
 import { savedWorkspace } from './savedWorkspace';
-import { toggleHeader } from './headerMenus';
+import { setHeader } from './headerMenus';
 
 test('P pings the hovered piece, and pieces hidden from a seat come back labelled with Visibility → Hidden pieces', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const token = page.locator('.table-viewport').getByRole('button', { name: 'Amber token', exact: true }).first();
   const id = (await token.getAttribute('data-piece-id'))!;
   const piece = page.locator(`.table-piece[data-piece-id="${id}"]`);
@@ -42,7 +44,7 @@ test('P pings the hovered piece, and pieces hidden from a seat come back labelle
   await page.mouse.click(view.x + 60, view.y + view.height - 40);
   await expect(piece).toHaveCount(0);
   // Game master mode shows hidden pieces.
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await expect(piece).toHaveClass(/hidden-from-you/);
   await expect(piece.locator('.hidden-count')).toContainText('Hidden from you');
   // The Selection tab shows the seats it's hidden from, and shows it to everyone again.

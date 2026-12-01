@@ -164,7 +164,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
       </fieldset>
       <p className="new-project-hint">You can change the name and description later.</p>
       <div className="modal-actions"><button className="button" type="button" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" type="submit"><Plus size={16} /> Create project</button></div></form></Modal>}
-    {edited && <ProjectSettings project={edited} history={histories[edited.id] ?? emptyHistory()} scriptEditing
+    {edited && <ProjectSettings project={edited} history={histories[edited.id] ?? emptyHistory()}
       onSave={(info, settings) => { onUpdate(edited.id, info, settings); setEditing(undefined); }} onStatus={(status, baseId) => onStatus(edited.id, status, baseId)} onClose={() => setEditing(undefined)} />}
   </section>;
 }

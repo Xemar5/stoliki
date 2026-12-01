@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Player } from '../../src/domain';
-import { chooseHeader, toggleHeader } from './headerMenus';
+import { chooseHeader, setHeader } from './headerMenus';
 
 const seat = (page: Page, id: string) => page.evaluate(id => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].players.find((p: Player) => p.id === id) as Player, id);
 
 test('clicking a seat selects it and edits its settings in the inspector as single undo steps', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const original = await seat(page, 'player-2');
   await page.locator('[data-seat-id="player-2"]').click();
   await expect(page.locator('[data-seat-id="player-2"]')).toHaveAttribute('aria-pressed', 'true');
@@ -28,7 +30,7 @@ test('clicking a seat selects it and edits its settings in the inspector as sing
   // Another hotseat seat's settings are Player 2's own: only game master mode changes them, marked as overrides.
   await expect(page.getByLabel('Player name', { exact: true })).toBeDisabled();
   await expect(otherTake).toBeDisabled();
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await expect(page.locator('.gm-pill')).toBeVisible();
   await expect(page.locator('.seat-inspector .gm-override-note')).toContainText('Game master override');
   await expect(page.locator('.seat-inspector fieldset.seat-fields')).toHaveClass(/gm-override/);

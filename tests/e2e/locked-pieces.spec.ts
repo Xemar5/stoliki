@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Archive } from '../../src/domain';
-import { toggleHeader } from './headerMenus';
+import { setHeader } from './headerMenus';
 
 test('locked pieces let box selections start over them, and only game master mode selects them, with Ctrl-click', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const tokenId = (await page.locator('.table-piece').filter({ has: page.locator('.component-token') }).first().getAttribute('data-piece-id'))!;
   const token = page.locator(`[data-piece-id="${tokenId}"]`);
@@ -45,7 +47,7 @@ test('locked pieces let box selections start over them, and only game master mod
   await expect(page.locator('.selected')).toHaveCount(0);
 
   // Game master mode selects it with Ctrl-click (or Ctrl+Enter), and still not with a plain click.
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await expect(page.locator('.gm-pill')).toBeVisible();
   await token.click();
   await expect(token).not.toHaveClass(/selected/);
@@ -59,7 +61,7 @@ test('locked pieces let box selections start over them, and only game master mod
   await expect(token).not.toHaveClass(/selected/);
   await page.keyboard.press('Control+Enter');
   await expect(token).toHaveClass(/selected/);
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', false);
   await expect(page.locator('.gm-pill')).toHaveCount(0);
 
   await page.locator('.table-viewport').click({ position: { x: 5, y: 5 } });

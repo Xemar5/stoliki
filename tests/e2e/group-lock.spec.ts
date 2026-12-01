@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { toggleHeader } from './headerMenus';
+import { setHeader } from './headerMenus';
 
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
 // Bottom-to-top table order of the pieces (boards excluded, stacks once).
@@ -11,6 +11,8 @@ const order = async (page: Page) => {
 
 test('a group locks separately from its pieces, and selecting locked pieces never reorders the table', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const panel = page.locator('#playground-pieces-panel');
   const tokens = panel.getByRole('button', { name: 'Amber token', exact: true });
   await tokens.nth(0).click();
@@ -51,7 +53,7 @@ test('a group locks separately from its pieces, and selecting locked pieces neve
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 5 });
   await page.mouse.up();
   // In game master mode Ctrl/Cmd-click selects it, and selecting it doesn't bring it (or its group) to the front.
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await piece.click({ modifiers: ['ControlOrMeta'] });
   await expect(piece).toHaveClass(/selected/);
   await expect(page.getByText('Held in place by its locked group.', { exact: false })).toBeVisible();
@@ -72,6 +74,8 @@ test('a group locks separately from its pieces, and selecting locked pieces neve
 
 test('selecting a piece locked on its own leaves the table order alone', async ({ page }) => {
   await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
   const board = page.locator('.table-viewport').getByRole('button', { name: 'Forest clearing', exact: true });
   const id = await page.locator('.table-viewport').getByRole('button', { name: 'Spirit cards', exact: true }).first().getAttribute('data-piece-id');
   const card = page.locator(`.table-piece[data-piece-id="${id}"]`);
@@ -81,7 +85,7 @@ test('selecting a piece locked on its own leaves the table order alone', async (
   await page.keyboard.press('Escape');
   const before = await order(page);
   // Only game master mode selects a locked piece on the table (with Ctrl/Cmd-click).
-  await toggleHeader(page, 'Game master mode');
+  await setHeader(page, 'Game master mode', true);
   await card.click({ modifiers: ['ControlOrMeta'] });
   await expect(card).toHaveClass(/selected/);
   await page.waitForTimeout(300);

@@ -55,3 +55,10 @@ export async function expectHeaderEnabled(page: Page, item: string, enabled: boo
 /** Checks whether a header menu item is on, opening and closing its menu. */
 export const expectHeaderChecked = (page: Page, item: string, checked: boolean) =>
   withMenu(page, item, () => expect(headerItem(page, item)).toHaveAttribute('aria-checked', String(checked)));
+
+/** Turns an on/off header item (such as Game master mode) on or off, whatever it was, opening and closing its menu. */
+export const setHeader = (page: Page, item: string, on: boolean) => withMenu(page, item, async () => {
+  const entry = headerItem(page, item);
+  if (await entry.getAttribute('aria-checked') !== String(on)) await entry.click();
+  await expect(entry).toHaveAttribute('aria-checked', String(on));
+});

@@ -17,7 +17,8 @@ import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaq
 import { GridEditor } from './GridEditor';
 import { PointsPanel } from './GridPoints';
 import { PopupLayer, type LocalPopup } from './PopupLayer';
-import { AccessControls } from './AccessControls';
+import { AccessControls, PlayerPermissions } from './AccessControls';
+import { accessKindsOf, DOING, gameMasterOnly, playersMay, PLAYERS_MAY } from './tableRules';
 import { appliesTo, covers, scopeOf, type AccessKind, type Scope } from './access';
 import { pointGroupAncestors } from './grids';
 import { cssPx } from './uiScale';
@@ -138,6 +139,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [selectedSeatId, setSelectedSeatId] = useState<string>();
   const selectedSeat = p.players.find(player => player.id === selectedSeatId);
   useEffect(() => { if (selected.length) setSelectedSeatId(undefined); }, [selected]);
+  // The Table tab (the table settings) and the grid tool are there only in game master mode.
+  useEffect(() => { if (!gameMaster && panel === 'table') setPanel('selection'); }, [gameMaster, panel, setPanel]);
+  useEffect(() => { if (!gameMaster && tool === 'grid') setTool('select'); }, [gameMaster, tool]);
+  // Why a piece's or group's lock, order lock or hiding is game master mode's alone to change at this table, if it is.
+  const masterOnly = (kind: AccessKind) => !gameMaster && !playersMay(p.settings, kind)
+    && `At this table only game master mode can ${DOING[kind]} (Table settings).`;
   const selectSeat = (player: Player) => { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(player.id); setPanel('selection'); onShowInspector(); };
   const [hovered, setHovered] = useState<string>();
   // Persistent stacks (domain.ts): the empty ones show as slots on the table that can be selected, moved and dropped into.
@@ -291,6 +298,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   useEffect(() => { if (!layersVisible) piecesHovered.current = false; }, [layersVisible]);
   const dispatch = useCallback((command: Command) => {
     if (viewer && !(host && SEAT_COMMANDS.has(command.type))) { notify(VIEWER_NOTICE, true); return Promise.resolve(false); }
+    // Table settings, grids, the order of players, and locks or hiding the table keeps from players are game master mode's.
+    const refused = !gameMaster && gameMasterOnly(source, command);
+    if (refused) { notify(`Only game master mode can ${refused}${accessKindsOf(command).length ? ' at this table' : ''}.`, true); return Promise.resolve(false); }
     if (command.type === 'draw' || command.type === 'drawMany' || command.type === 'drawSelection' || command.type === 'transferToHand') {
       return dispatchCommand({ ...command, faceUp: p.players.find(player => player.id === command.playerId)?.handFaceUp ?? true });
     }
@@ -299,7 +309,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const held = groupHoldNotice(source, command);
     const result = dispatchCommand(command);
     return held ? result.then(ok => { if (ok) notify(held, 'warning'); return ok; }) : result;
-  }, [dispatchCommand, p.players, source, viewer, host, notify]);
+  }, [dispatchCommand, p.players, source, viewer, host, notify, gameMaster]);
   const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number }>();
   // Hand cards fill the tray's height (keeping their aspect ratio), so resizing the tray resizes the cards.
   const [handCardHeight, setHandCardHeight] = useState(80);
@@ -1080,7 +1090,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <button className="icon-button" title="Group selected pieces (G while pointing at this panel)" aria-label="Group selected pieces" disabled={viewer || !canGroup} onClick={groupSelected}><FolderPlus size={14} /></button>
         <button className="icon-button" title="Ungroup selected groups (Shift+G while pointing at this panel)" aria-label="Ungroup selected groups" disabled={viewer || !ungroupIds.length} onClick={ungroupSelected}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
-      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={dispatch} readOnly={viewer} seat={seat} gameMaster={showHidden}
+      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={dispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
         onSelect={(ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); }} />
       </>}
     </aside>
@@ -1362,8 +1372,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div className="floating-tools" onPointerDown={e => e.stopPropagation()}>
           <button className={tool === 'select' ? 'active' : ''} title="Select & move" aria-label="Select and move" onClick={() => setTool('select')}><MousePointer2 size={19} /></button>
           <button className={tool === 'pan' ? 'active' : ''} title="Pan table" aria-label="Pan table" onClick={() => setTool('pan')}><Hand size={19} /></button>
-          <span /><button className={tool === 'grid' ? 'active' : ''} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points" aria-label="Grid tool"
-            onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button>
+          {gameMaster && <><span /><button className={`gm-tool${tool === 'grid' ? ' active' : ''}`} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points (game master mode)" aria-label="Grid tool"
+            onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button></>}
         </div>
         {(plan?.error || notice) && <div className="table-warnings" onPointerDown={e => e.stopPropagation()}>
           {notice && <div className="warning-card undo-toast" role="status" title="Click to dismiss" onClick={onDismissNotice}>
@@ -1536,7 +1546,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     <aside id="playground-inspector-panel" className="inspector playground-inspector" style={{ width: panels.sizes.playgroundInspector, minWidth: 0, flex: `0 0 ${panels.sizes.playgroundInspector}px` }} hidden={!inspectorVisible}>
       {tool === 'grid' ? <div className="inspector-scroll"><GridEditor grids={shownGrids} selected={editedGrid} onSelect={setGridId} point={gridPoint} onSelectPoint={setGridPoint}
         actions={tableGridActions} disabled={viewer} tags={gridTags} onDone={() => setTool('select')} /></div> : <>
-      <HorizontalScroll contentClassName="inspector-tabs" label="Table inspector tabs"><button className={panel === 'selection' ? 'active' : ''} onClick={() => setPanel('selection')}><MousePointer2 size={14} /> Selection</button><button className={panel === 'table' ? 'active' : ''} onClick={() => setPanel('table')}><Settings2 size={14} /> Table</button><button className={panel === 'players' ? 'active' : ''} onClick={() => setPanel('players')}><Users size={14} /> Players <span>{p.players.length}</span></button></HorizontalScroll>
+      <HorizontalScroll contentClassName="inspector-tabs" label="Table inspector tabs"><button className={panel === 'selection' ? 'active' : ''} onClick={() => setPanel('selection')}><MousePointer2 size={14} /> Selection</button>{gameMaster && <button className={`gm-tab${panel === 'table' ? ' active' : ''}`} title="The table settings (game master mode)" onClick={() => setPanel('table')}><Settings2 size={14} /> Table</button>}<button className={panel === 'players' ? 'active' : ''} onClick={() => setPanel('players')}><Users size={14} /> Players <span>{p.players.length}</span></button></HorizontalScroll>
       <div className="inspector-scroll">{panel === 'players' ? <>
         <div className="inspector-section"><div className="section-title"><h3>Around the table</h3><span className="pill">{online ? viewer ? 'Watching' : 'Live' : 'Hotseat'}</span></div>
           <p className="help-text">{online ? viewer ? 'You are watching. Pick an empty seat to start playing.' : 'Switch to any empty seat, or leave yours to watch.' : `No fixed player limit. Add seats for everyone sharing this screen.${p.settings.turns ? ' With the turn tracker on, the screen follows the turn: switching to a seat gives it the turn.' : ''}`}</p>
@@ -1556,7 +1566,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               movePlayer(playerDrag, player.id, e.clientY < rect.top + rect.height / 2 ? 'before' : 'after');
               setPlayerDrag(undefined); setPlayerDrop(undefined);
             }}>
-            <button className="icon-button player-reorder" draggable aria-label={`Reorder ${player.name}`} title="Drag to reorder; use Up/Down arrows when focused"
+            {gameMaster && <button className="icon-button player-reorder" draggable aria-label={`Reorder ${player.name}`} title="Drag to reorder; use Up/Down arrows when focused (game master mode)"
               onDragStart={e => { e.dataTransfer.setData('text/plain', player.id); e.dataTransfer.effectAllowed = 'move'; setPlayerDrag(player.id); }}
               onDragEnd={() => { setPlayerDrag(undefined); setPlayerDrop(undefined); }}
               onKeyDown={e => {
@@ -1564,7 +1574,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 e.preventDefault();
                 const target = p.players[index + (e.key === 'ArrowUp' ? -1 : 1)];
                 if (target) movePlayer(player.id, target.id, e.key === 'ArrowUp' ? 'before' : 'after');
-              }}><GripVertical size={14} /></button>
+              }}><GripVertical size={14} /></button>}
             <button onClick={() => onSwitch(player)}><span className="mini-avatar" style={{ background: player.color }}>{player.name[0]}</span><span><span className="player-row-name">{player.name}{actor === player.id && <YouTag />}{online && player.gameMaster && <span className="gm-tag" title="Game master: may use game master mode">GM</span>}</span><small>{p.settings.turns && turnPlayer?.id === player.id ? 'Current turn · ' : ''}{seatStatus(player)}</small></span></button>
             {canEditSeat(player) && <button className={`icon-button${seatOverride(player) ? ' gm-override' : ''}`} title={seatOverride(player) ? `Edit ${player.name} (game master override)` : `Edit ${player.name}`} aria-label={`Edit ${player.name}`} onClick={() => selectSeat(player)}><Settings2 size={14} /></button>}
           </div>)}</div>
@@ -1625,12 +1635,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             </>}
             <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'forward' }), 'Bring forward (Ctrl/Cmd+]; with Shift, to the front)')}><BringToFront size={17} /><span>Bring forward<kbd>Ctrl ]</kbd></span></button>
             <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'backward' }), 'Send backward (Ctrl/Cmd+[; with Shift, to the back)')}><SendToBack size={17} /><span>Send backward<kbd>Ctrl [</kbd></span></button>
-            <button title={ownLock(piece.id) ? 'Unlock for everyone' : 'Lock for everyone (choose seats below)'} onClick={() => dispatch({ type: 'move', ids: selected, patch: { locked: !ownLock(piece.id), lockPlayers: [] } })}>{ownLock(piece.id) ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{ownLock(piece.id) ? 'Unlock' : 'Lock'}<kbd>L</kbd></span></button>
-            <button title={ownOrderLock(piece.id) ? 'Unlock order: it can be brought forward, sent back and moved in the Pieces panel again' : 'Lock order: keep it in its place in the Pieces panel and the table order (it can still move on the table)'}
-              onClick={() => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } })}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}<kbd>Shift L</kbd></span></button>
+            <button {...available(masterOnly('lock'), () => dispatch({ type: 'move', ids: selected, patch: { locked: !ownLock(piece.id), lockPlayers: [] } }), ownLock(piece.id) ? 'Unlock for everyone' : 'Lock for everyone (choose seats below)')}>{ownLock(piece.id) ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{ownLock(piece.id) ? 'Unlock' : 'Lock'}<kbd>L</kbd></span></button>
+            <button {...available(masterOnly('orderLock'), () => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } }),
+              ownOrderLock(piece.id) ? 'Unlock order: it can be brought forward, sent back and moved in the Pieces panel again' : 'Lock order: keep it in its place in the Pieces panel and the table order (it can still move on the table)')}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}<kbd>Shift L</kbd></span></button>
             {(() => {
               const hidden = !!tablePieces[0] && ownHidden(tablePieces[0].id);
-              return <button {...available(onTable && 'Pieces in a hand can\'t be hidden.', () => toggleHidden(selected),
+              return <button {...available(onTable && 'Pieces in a hand can\'t be hidden.' || masterOnly('hide'), () => toggleHidden(selected),
                 hidden ? 'Unhide: show it to everyone again' : 'Hide from everyone (choose seats below); while selected it stays on your table, faded')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}<kbd>H</kbd></span></button>;
             })()}
             <button className="danger" onClick={() => { dispatch({ type: 'delete', ids: selected }); setSelected([]); }}><Trash2 size={17} /><span>Delete<kbd>Del</kbd></span></button>
@@ -1638,7 +1648,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {piece.locked && !ownLockCovers && <p className="help-text">Held in place by its locked group. Unlock the group in the Pieces panel to move it.</p>}
           {piece.orderLocked && !ownOrderCovers && <p className="help-text">Kept in its place in the order by its group. Unlock the group’s order in the Pieces panel to reorder it.</p>}
           {p.players.length > 0 && <AccessControls name="piece" kinds={tablePieces.length ? ['hide', 'lock', 'orderLock'] : ['lock', 'orderLock']} players={p.players} seat={seat}
-            scopes={pieceScopes} disabled={viewer && 'Take a seat to change who it’s hidden from or locked for. Viewers can only look.'} onChange={setPieceScope} />}
+            scopes={pieceScopes} disabled={viewer ? 'Take a seat to change who it’s hidden from or locked for. Viewers can only look.' : masterOnly} onChange={setPieceScope} />}
           {selectionStack && <TagFilterEditor collapsible="stack-filter" label="Stack filter" filter={stackFilterOf(p, selectionStack)} suggestions={stackTags} disabled={viewer}
             hint="Which pieces may join this stack, by their components' stack tags (Behavior tab). A new stack takes every tag its pieces share."
             onChange={filter => void dispatch({ type: 'setStackFilter', stackId: selectionStack, filter })} />}
@@ -1654,7 +1664,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             <summary>Scripting</summary>
             <PieceIds ids={selected} stack={selectionStack} notify={notify} />
           </details>
-        </div> : pickedGroups.length ? <GroupInspector groups={pickedGroups} project={p} viewer={viewer} available={available}
+        </div> : pickedGroups.length ? <GroupInspector groups={pickedGroups} project={p} viewer={viewer} available={available} masterOnly={masterOnly}
           onClose={() => setPickedGroupIds([])}
           onSelectPieces={() => { const ids = [...new Set(pickedGroups.flatMap(group => groupMembers(p, group.id)))]; setPickedGroupIds([]); setSelected(ids); }}
           onRename={(id, name) => void dispatch({ type: 'renameGroup', id, name })}
@@ -1685,9 +1695,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const seat = p.players.findIndex(player => player.id === actor);
             dispatch({ type: 'settings', patch: turns && !online && seat >= 0 ? { turns, turn: seat } : { turns } });
           }} />
-          {online && <div className={!host && gameMaster ? 'gm-override' : undefined}><Toggle label="Players can edit scripts"
-            description={host ? 'Otherwise only you, the host, and game masters can change scripts' : gameMaster ? 'Game master override: normally only the host changes this' : 'Only the host or a game master can change this'}
-            checked={!!p.settings.scriptEditing} disabled={!host && !gameMaster} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} /></div>}
+          {/* Off, only game master mode locks, order locks or hides pieces and groups. */}
+          <PlayerPermissions lock={playersMay(p.settings, 'lock')} orderLock={playersMay(p.settings, 'orderLock')} hide={playersMay(p.settings, 'hide')}
+            onChange={(kind, on) => dispatch({ type: 'settings', patch: { [PLAYERS_MAY[kind]]: on } })} />
+          {online && <Toggle label="Players can edit scripts" description="Otherwise only the host and game masters can change scripts"
+            checked={!!p.settings.scriptEditing} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} />}
           {scriptsMention(p.scripts, 'update') && <NumberField deferred label="Script update every (s)" hint="How often the scripts' update(dt) runs while players are at the table." value={p.settings.updateInterval ?? 1} min={.1} max={3600} step={.1}
             onChange={updateInterval => dispatch({ type: 'settings', patch: { updateInterval } })} />}
           {p.settings.turns && <div className="turn-tracker"><span>UP NEXT</span><strong>{turnPlayer?.name ?? 'Add a player'}</strong><button className="button full primary" {...available(turnLock, endTurn)}>End turn <ChevronRight size={15} /></button></div>}
@@ -2037,11 +2049,13 @@ function PieceIds({ ids, stack, notify }: { ids: string[]; stack?: string; notif
  * or down among its neighbours (up is towards the front) or out of its parent group, locks or hides it, ungroups it, or
  * selects every piece in it.
  */
-function GroupInspector({ groups, project: p, viewer, seat, available, onClose, onSelectPieces, onRename, onLock, onOrderLock, onHide, onScope, move, dispatch, onOut, onUngroup }: {
+function GroupInspector({ groups, project: p, viewer, seat, available, masterOnly, onClose, onSelectPieces, onRename, onLock, onOrderLock, onHide, onScope, move, dispatch, onOut, onUngroup }: {
   groups: NonNullable<Project['groups']>; project: Project; viewer: boolean; seat?: string;
   /** Sets who the groups are hidden from, locked for or order locked for. */
   onScope: (kind: AccessKind, scope: Scope) => void;
   available: (reason: string | false | undefined, onClick: () => void, title?: string) => object;
+  /** Why only game master mode may change a kind at this table, if only it may. */
+  masterOnly: (kind: AccessKind) => string | false;
   onClose: () => void; onSelectPieces: () => void; onRename: (id: string, name: string) => void; onLock: (locked: boolean) => void; onOrderLock: (locked: boolean) => void;
   /** Hides the groups' pieces from everyone, or shows them again. */
   onHide: (hidden: boolean) => void;
@@ -2073,13 +2087,13 @@ function GroupInspector({ groups, project: p, viewer, seat, available, onClose, 
         <button {...available(readOnly || kept || (!down && 'It is already at the bottom of its group.'), () => { if (down) void dispatch(down); }, 'Move down in the Pieces panel, behind the row below')}><ArrowDown size={17} /><span>Move down<kbd>Alt ↓</kbd></span></button>
         <button {...available(readOnly || kept || (!parent && 'It is not inside another group.'), () => onOut(group), parent ? `Move it out of ${parent.name}` : undefined)}><FolderOutput size={17} /><span>Out of group</span></button>
       </>}
-      <button {...available(readOnly, () => onLock(!locked), locked ? 'Unlock: its pieces can move again (pieces locked on their own stay locked)' : 'Lock: hold all its pieces in place')}>{locked ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{locked ? 'Unlock' : 'Lock'}</span></button>
-      <button {...available(readOnly, () => onOrderLock(!orderLocked), orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in the Pieces panel')}><ListOrdered size={17} /><span>{orderLocked ? 'Unlock order' : 'Lock order'}</span></button>
-      <button {...available(readOnly, () => onHide(!hidden), hidden ? 'Unhide: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide from everyone (choose seats below): hide all its pieces')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}</span></button>
+      <button {...available(readOnly || masterOnly('lock'), () => onLock(!locked), locked ? 'Unlock: its pieces can move again (pieces locked on their own stay locked)' : 'Lock: hold all its pieces in place')}>{locked ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{locked ? 'Unlock' : 'Lock'}</span></button>
+      <button {...available(readOnly || masterOnly('orderLock'), () => onOrderLock(!orderLocked), orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in the Pieces panel')}><ListOrdered size={17} /><span>{orderLocked ? 'Unlock order' : 'Lock order'}</span></button>
+      <button {...available(readOnly || masterOnly('hide'), () => onHide(!hidden), hidden ? 'Unhide: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide from everyone (choose seats below): hide all its pieces')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}</span></button>
       <button {...available(readOnly || kept, onUngroup, 'Remove the group; its pieces stay where they are')}><Ungroup size={17} /><span>Ungroup<kbd>Shift G</kbd></span></button>
     </div>
     {/* Hiding, locks and order locks of the group, for everyone or some seats; they cover its subgroups and pieces. */}
     {p.players.length > 0 && <AccessControls name="group" kinds={['hide', 'lock', 'orderLock']} players={p.players} seat={seat} scopes={scopes}
-      disabled={readOnly} onChange={onScope} />}
+      disabled={readOnly || masterOnly} onChange={onScope} />}
   </div>;
 }

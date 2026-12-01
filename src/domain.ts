@@ -353,6 +353,11 @@ export const projectSchema = z.object({
     scriptEditing: z.boolean().optional(),
     /** Seconds between calls of the scripts' update(dt) (1 when absent). */
     updateInterval: num.min(0.1).max(3600).optional(),
+    /**
+     * Whether players may lock, order lock and hide pieces and groups outside game master mode (they may when absent);
+     * see src/tableRules.ts.
+     */
+    playersLock: z.boolean().optional(), playersOrderLock: z.boolean().optional(), playersHide: z.boolean().optional(),
   }),
 });
 export type Project = z.infer<typeof projectSchema>;

@@ -382,7 +382,7 @@ test('named saves restore hands and seats; ZIP exports can be imported', async (
   await page.locator('input[accept=".zip,application/zip"]').setInputFiles({
     name: 'playground.zip', mimeType: 'application/zip', buffer: Buffer.from(createPortableZip(data)),
   });
-  await expect(page.getByRole('status')).toContainText('Imported 1 project with 1 snapshot. Load them from Home.');
+  await expect(page.locator('.toast')).toContainText('Imported 1 project with 1 snapshot. Load them from Home.');
 });
 
 test('two real SpaceTimeDB clients share pieces, live designs, hands and returning seats', async ({ browser, storageState }) => {

@@ -2,6 +2,7 @@ import { schema, table, t, Router, SenderError, ScheduleAt, SyncResponse, type I
 import { AGENT_TOOLS, AgentError, agentToolNeedsRoom, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState, type HttpReply } from '../../src/agent';
 import { applyCommand, commandSchema, nextSeatPlacement, projectSchema, validateProject, type Player, type Project } from '../../src/domain';
 import { scriptsMention } from '../../src/scripting';
+import { gameMasterOnly } from '../../src/tableRules';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, playgroundHistorySchema, redoPlayground, undoPlayground } from '../../src/playgroundHistory';
 import { upgradeLegacyArtworkProject } from '../../src/templates';
 
@@ -202,11 +203,13 @@ export const dispatch = db.reducer({ command: t.string(), actor: t.string() }, (
       throw new Error('Take a seat to play. Viewers can only inspect the table.');
     }
     // The host, and seats the host marks as game masters, may do what a seat normally can't: change scripts when players
-    // can't, and change or remove other players' seats (the UI's game master mode).
+    // can't, change or remove other players' seats, change the table settings, reorder the players, and lock or hide
+    // pieces when the table keeps that from players (the UI's game master mode).
     const gameMaster = host || !!actor?.gameMaster;
     // Scripts change for everyone, so the host decides who may edit them; updates come only from the server's timer.
     if (scriptCommands.has(command.type) && !gameMaster && !project.settings.scriptEditing) throw new Error('Only the host or a game master can change scripts in this room.');
-    if (command.type === 'settings' && command.patch.scriptEditing !== undefined && !gameMaster) throw new Error('Only the host or a game master can choose who may edit scripts.');
+    const masterOnly = !gameMaster && gameMasterOnly(project, command);
+    if (masterOnly) throw new Error(`Only the host or a game master can ${masterOnly} in this room.`);
     if (command.type === 'tick') throw new Error('In a live room, the server runs update(dt) by itself.');
     // Seats belong to their occupant; empty seats are shared, and the room host and game masters may change or remove any
     // seat but never reassign one. Only the host marks game masters.

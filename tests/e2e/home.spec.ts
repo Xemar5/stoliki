@@ -186,6 +186,8 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
 test('a finished project starts new games from its base and saves to its sessions, which go out of date with the base', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
+  // A draft opens in game master mode.
+  await expect(page.locator('.gm-pill')).toBeVisible();
   await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
   await chooseHeader(page, 'Save');
   await page.getByLabel('Snapshot name').fill('Version two');
@@ -210,6 +212,8 @@ test('a finished project starts new games from its base and saves to its session
   await chooser.getByRole('textbox', { name: 'Session name' }).fill('Friday');
   await chooser.getByRole('button', { name: 'Start a new game', exact: true }).click();
   await expect(page.locator('.project-heading')).toContainText('Session · Friday');
+  // A game of a finished project starts without game master mode.
+  await expect(page.locator('.gm-pill')).toHaveCount(0);
   const tokens = page.locator('.table-viewport').getByRole('button', { name: 'Amber token', exact: true });
   const count = await tokens.count();
   await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();

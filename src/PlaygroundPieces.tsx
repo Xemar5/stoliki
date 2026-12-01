@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Folder, FolderOpen, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
-import { covers, groupCovers, scopeActive, scopeOf } from './access';
+import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
 import { scopeSummary } from './AccessControls';
 import { variantLabels } from './csv';
 import { groupSelection, nudgeCommand, pieceTree, type PieceTreeRow } from './pieceGroups';
@@ -26,12 +26,14 @@ type DropMode = 'above' | 'below' | 'inside';
  * with what's in it, stays, faded, so hiding it doesn't take it away while it's being set up. Rows hidden from anyone
  * show an eye icon (groups: their Hide button stays shown).
  */
-export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false }: {
+export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false }: {
   project: Project; selected: string[];
   /** The seat looking: locks, order locks and hiding for it (its own or its groups') show and hold rows here. */
   seat?: string;
   /** Game master mode: rows hidden from the seat show (in red) instead of being left out. */
   gameMaster?: boolean;
+  /** Why only game master mode may switch groups' lock, order lock or hiding at this table, if only it may. */
+  masterOnly?: (kind: AccessKind) => string | false;
   /** The selected groups, as groups (not their pieces). */
   groups?: string[];
   onSelect: (ids: string[], groups: string[]) => void;
@@ -175,23 +177,23 @@ export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, 
           </button>}
           {/* Hiding the group hides all its pieces without changing each piece's own hiding. */}
           <button className={`group-lock group-hide${scopeActive(scopeOf(row.group, 'hide')) ? ' is-locked' : ''}${row.group.hidden ? '' : ' partly'}`} aria-pressed={!!row.group.hidden} disabled={readOnly}
-            aria-label={`${row.group.hidden ? 'Unhide' : 'Hide'} group ${name}`}
-            title={`${row.group.hidden ? 'Unhide group: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide group: hide all its pieces from everyone'} · Hidden from: ${scopeSummary(scopeOf(row.group, 'hide'), p.players)}`}
+            aria-label={`${row.group.hidden ? 'Unhide' : 'Hide'} group ${name}`} aria-disabled={!!masterOnly('hide') || undefined}
+            title={`${masterOnly('hide') || (row.group.hidden ? 'Unhide group: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide group: hide all its pieces from everyone')} · Hidden from: ${scopeSummary(scopeOf(row.group, 'hide'), p.players)}`}
             onClick={() => hideGroup(row.group.id, !row.group.hidden)}>
             {scopeActive(scopeOf(row.group, 'hide')) ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
           {/* The group's own lock holds all its pieces in place without changing each piece's lock. */}
           {/* Each button switches its lock for everyone (choose seats in the Selection tab); one set for some seats only stays shown. */}
           <button className={`group-lock${scopeActive(scopeOf(row.group, 'lock')) ? ' is-locked' : ''}${row.group.locked ? '' : ' partly'}`} aria-pressed={!!row.group.locked} disabled={readOnly}
-            aria-label={`${row.group.locked ? 'Unlock' : 'Lock'} group ${name}`}
-            title={`${row.group.locked ? 'Unlock group: its pieces can move again (pieces locked on their own stay locked)' : 'Lock group: hold all its pieces in place'} · Locked for: ${scopeSummary(scopeOf(row.group, 'lock'), p.players)}`}
+            aria-label={`${row.group.locked ? 'Unlock' : 'Lock'} group ${name}`} aria-disabled={!!masterOnly('lock') || undefined}
+            title={`${masterOnly('lock') || (row.group.locked ? 'Unlock group: its pieces can move again (pieces locked on their own stay locked)' : 'Lock group: hold all its pieces in place')} · Locked for: ${scopeSummary(scopeOf(row.group, 'lock'), p.players)}`}
             onClick={() => void dispatch({ type: 'lockGroups', ids: [row.group.id], locked: !row.group.locked })}>
             {scopeActive(scopeOf(row.group, 'lock')) ? <LockKeyhole size={13} /> : <UnlockKeyhole size={13} />}
           </button>
           {/* Its order lock keeps it, its subgroups and its pieces in their places in this list (and the table order). */}
           <button className={`group-lock group-order-lock${scopeActive(scopeOf(row.group, 'orderLock')) ? ' is-locked' : ''}${row.group.orderLocked ? '' : ' partly'}`} aria-pressed={!!row.group.orderLocked} disabled={readOnly}
-            aria-label={`${row.group.orderLocked ? 'Unlock order of' : 'Lock order of'} group ${name}`}
-            title={`${row.group.orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in this list'} · Order locked for: ${scopeSummary(scopeOf(row.group, 'orderLock'), p.players)}`}
+            aria-label={`${row.group.orderLocked ? 'Unlock order of' : 'Lock order of'} group ${name}`} aria-disabled={!!masterOnly('orderLock') || undefined}
+            title={`${masterOnly('orderLock') || (row.group.orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in this list')} · Order locked for: ${scopeSummary(scopeOf(row.group, 'orderLock'), p.players)}`}
             onClick={() => void dispatch({ type: 'lockGroups', ids: [row.group.id], locked: !row.group.orderLocked, order: true })}>
             <ListOrdered size={13} />
           </button>
