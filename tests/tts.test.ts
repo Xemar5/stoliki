@@ -118,6 +118,25 @@ describe('Tabletop Simulator saves', () => {
     expect(board.grids?.[0].points).toHaveLength(2);
   });
 
+  it('read the grid as saves keep it: snapping flags, line colour and opacity', () => {
+    const gridOf = (grid: TtsJson) => importTts({ ...sample(), Grid: { Type: 0, xSize: 2, ySize: 2, PosOffset: { x: 0, y: 1, z: 0 }, ...grid } });
+    const flags = { Snapping: false, Offset: false, BothSnapping: false };
+    // Offset: snap to the cells' centres, a half cell from the lines; the lines black at 75% unless saved otherwise.
+    const centres = gridOf({ ...flags, Lines: true, Offset: true, Color: { r: 1, g: 0, b: 0 }, Opacity: 0.5, ThickLines: true });
+    const square = centres.project.grids!.find(grid => grid.id === 'tts-grid')!;
+    expect(square).toMatchObject({ visible: true, snap: true, color: '#ff000080' });
+    const plain = gridOf({ ...flags, Lines: true, Color: { r: 0, g: 0, b: 0 }, Opacity: 0.75 }).project.grids!.find(grid => grid.id === 'tts-grid')!;
+    expect(plain).toMatchObject({ visible: true, snap: false, color: '#000000bf' });
+    expect((square.offsetX - plain.offsetX + 100) % 100).toBe(50);
+    expect(centres.report.notes.map(note => note.topic)).toContain('Thick grid lines');
+    // Snapping to the lines (or both) snaps to their crossings here; snapping alone keeps an invisible grid.
+    const toLines = gridOf({ ...flags, Lines: false, Snapping: true });
+    expect(toLines.project.grids!.find(grid => grid.id === 'tts-grid')).toMatchObject({ visible: false, snap: true });
+    expect(toLines.report.notes.map(note => note.topic)).toContain('Grid snapping');
+    expect(gridOf({ ...flags, Lines: false, BothSnapping: true }).project.grids!.find(grid => grid.id === 'tts-grid')).toMatchObject({ snap: true });
+    expect(gridOf({ ...flags, Lines: false }).project.grids!.some(grid => grid.id === 'tts-grid')).toBe(false);
+  });
+
   it('place a board\'s snap points on its picture, which spans ±8.35 units both ways before WidthScale stretches it', () => {
     const save = sample();
     const board = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'b00001')!;

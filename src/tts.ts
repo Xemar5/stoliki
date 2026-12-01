@@ -838,7 +838,14 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   // ---- Grids: the TTS grid and snap points ----
   const grids: Grid[] = [];
   const grid = objectOf(save.Grid);
-  const lines = grid.Lines === true, snapping = Math.round(numberOf(grid.Snapping));
+  // Snapping: 0 off, 1 to lines, 2 to cell centres, 3 both. Saves keep it as three flags (Snapping: lines, Offset:
+  // centres, BothSnapping), older ones as that number.
+  const flagged = [grid.Snapping, grid.Offset, grid.BothSnapping].some(value => typeof value === 'boolean');
+  const snapping = flagged ? grid.BothSnapping === true ? 3 : grid.Offset === true ? 2 : grid.Snapping === true ? 1 : 0 : clamp(Math.round(numberOf(grid.Snapping)), 0, 3);
+  const lines = grid.Lines === true;
+  // The lines' colour and opacity (TTS draws them black at 75% by default).
+  const lineColor = isObject(grid.Color) && 'r' in grid.Color
+    ? `${colorOf({ ColorDiffuse: grid.Color })}${Math.round(clamp(numberOf(grid.Opacity, 0.75), 0, 1) * 255).toString(16).padStart(2, '0')}` : undefined;
   if (lines || snapping > 0) {
     const type = Math.round(numberOf(grid.Type));
     const sizeX = clamp(round(numberOf(grid.xSize, 2) * frame.px), 5, 2000), sizeY = clamp(round(numberOf(grid.ySize, numberOf(grid.xSize, 2)) * frame.px), 5, 2000);
@@ -846,8 +853,9 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const ox = toX(numberOf(offset.x)) + (centred ? sizeX / 2 : 0), oy = toY(numberOf(offset.z)) + (centred ? sizeY / 2 : 0);
     const mod = (value: number, size: number) => round(((value % size) + size) % size);
     grids.push(type === 0
-      ? { id: 'tts-grid', name: 'TTS grid', shape: 'square', visible: lines, snap: snapping > 0, size: sizeX, ...(sizeY !== sizeX ? { sizeY } : {}), offsetX: mod(ox, sizeX), offsetY: mod(oy, sizeY) }
-      : { id: 'tts-grid', name: 'TTS grid', shape: 'hex', visible: lines, snap: snapping > 0, size: sizeX, offsetX: round(ox), offsetY: round(oy), orientation: type === 1 ? 'pointy' : 'flat' });
+      ? { id: 'tts-grid', name: 'TTS grid', shape: 'square', visible: lines, snap: snapping > 0, size: sizeX, ...(sizeY !== sizeX ? { sizeY } : {}), offsetX: mod(ox, sizeX), offsetY: mod(oy, sizeY), ...(lineColor ? { color: lineColor } : {}) }
+      : { id: 'tts-grid', name: 'TTS grid', shape: 'hex', visible: lines, snap: snapping > 0, size: sizeX, offsetX: round(ox), offsetY: round(oy), orientation: type === 1 ? 'pointy' : 'flat', ...(lineColor ? { color: lineColor } : {}) });
+    if (lines && grid.ThickLines === true) notes.add('approximated', 'table', 'Thick grid lines', 'Thick grid lines are drawn at the usual width.', undefined);
     if (snapping === 3 || snapping === 1) notes.add('approximated', 'table', 'Grid snapping', 'Pieces snap to the grid\'s points (line crossings or cell centres), not along its lines.', undefined);
   }
   const snapPoints = objectsOf(save.SnapPoints);
