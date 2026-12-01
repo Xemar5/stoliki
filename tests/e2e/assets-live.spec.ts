@@ -9,7 +9,7 @@ test('imported assets and their references synchronize through authoritative liv
     const code = `ASSET-${Date.now()}`;
     for (const [page, hosting] of [[host, true], [guest, false]] as const) {
       await page.goto('/');
-      await page.getByRole('button', { name: /Invite players/ }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await fillServer(page);
       await page.getByLabel('Room code', { exact: true }).fill(code);
       await page.getByRole('button', { name: hosting ? 'Host this table' : 'Join room', exact: true }).click();

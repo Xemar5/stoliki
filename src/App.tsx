@@ -504,6 +504,9 @@ export default function App() {
   const tableSettingsLocked = gameMaster ? undefined : gameMasterAllowed ? 'Turn on game master mode (Actions menu, at the table) to change the table settings.'
     : 'Only the host, and players the host marks as game masters, change the table settings, in game master mode.';
   const scriptEditor = hosting || gameMaster || (!!project.settings.scriptEditing && !viewer);
+  // The Scripting menu (scripts, memory, data sources, building with an AI) is game master mode's, and every seated
+  // player's when the table lets players edit scripts.
+  const scriptingMenu = gameMaster || (!!project.settings.scriptEditing && !viewer);
   const seenLog = useRef<{ project: string; seq: number }>(undefined);
   useEffect(() => {
     const log = project.scriptLog ?? [], latest = log.at(-1)?.seq ?? 0, seen = seenLog.current;
@@ -1111,7 +1114,8 @@ export default function App() {
       {!home && <>
       <div className="project-heading compact-project"><h1>{project.name}</h1>{open && <span className="history-badge loaded project-context" title="Saving a snapshot adds it here">{contextLabel(open, histories[open.projectId])}</span>}</div>
 
-      {/* One menu: saving, loading and printing first, then undo, then the panels and scripting windows as submenus. */}
+      {/* One menu: saving, loading and printing first, then undo, then the panels and (in game master mode) the scripting
+          windows as submenus. */}
       <div className="header-actions"><HeaderMenu label="Actions" title="Save, load, print, undo, panels and scripting" icon={<Menu size={17} />} items={[
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
         { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
@@ -1127,7 +1131,7 @@ export default function App() {
             hint: gameMasterAllowed ? 'Show hidden pieces, change the table settings and the order of players, and change what your seat normally can’t: other players’ seats and hand settings, and in a live room scripts. Those changes are marked red. Drafts start with it on.'
               : 'Only the host, and players the host marks as game masters in Players, can use game master mode' },
         ] : [],
-        { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels', items: [
+        { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels', divider: !scriptingMenu, items: [
           { label: 'Component library', icon: <LibraryBig size={16} />, checked: libraryVisible, onToggle: () => setLibraryVisible(!libraryVisible), shortcut: 'Shift 1' },
           { label: mode === 'playground' ? 'Pieces panel' : 'Layers panel', icon: <PanelLeft size={16} />, checked: layersVisible, onToggle: () => setLayersVisible(!layersVisible), shortcut: 'Shift 2' },
           ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible), shortcut: 'Shift 3' },
@@ -1136,16 +1140,20 @@ export default function App() {
           { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0',
             hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
         ] },
-        { label: 'Scripting', icon: <FileCode2 size={16} />, hint: 'Scripts and memory', divider: true, items: [
+        // The scripting windows are game master mode's, or everyone's when players can edit scripts (a script in the
+        // library still opens the Scripts window).
+        ...scriptingMenu ? [{ label: 'Scripting', icon: <FileCode2 size={16} />, hint: gameMaster ? 'Scripts, memory, data sources and building with an AI (game master mode)'
+          : 'Scripts, memory, data sources and building with an AI (players can edit scripts at this table)', divider: true, items: [
           { label: 'Scripts', icon: <FileCode2 size={16} />, checked: scriptWindow, onToggle: () => setScriptWindow(!scriptWindow), hint: 'Lua that buttons and events run for everyone' },
           { label: 'Memory', icon: <Database size={16} />, checked: memoryWindow, onToggle: () => setMemoryWindow(!memoryWindow), hint: 'Values shared by scripts and players' },
-        ] },
-        { label: 'Data sources', icon: <Sheet size={16} />, checked: dataWindow, onToggle: () => setDataWindow(!dataWindow),
-          hint: 'Every component’s data rows as sheets to edit, and the spreadsheets (Google Sheets, Excel, CSV links) they refresh from' },
-        { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow), divider: true,
-          hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
+          { label: 'Data sources', icon: <Sheet size={16} />, checked: dataWindow, onToggle: () => setDataWindow(!dataWindow),
+            hint: 'Every component’s data rows as sheets to edit, and the spreadsheets (Google Sheets, Excel, CSV links) they refresh from' },
+          { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow),
+            hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
+        ] }] : [],
         { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: 'Close it and go Home (asks to save unsaved changes first)' },
-      ]} /><button className="button primary compact-invite" onClick={() => setModal('session')}><Users size={15} />{session ? session.code : 'Invite players'}</button><button className="help-button icon-button" title="How to use Tablecraft" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
+      ]} />{/* Live, it doesn't show the room code (it may be on a stream or a shared screen); the dialog does. */}<button className="button primary compact-invite" onClick={() => setModal('session')}
+        title={session ? 'The live room: its code, the server, and leaving or closing it' : 'Host this table online, or join a room'}>{session ? <><Wifi size={15} />Online settings</> : <><Users size={15} />Host online</>}</button><button className="help-button icon-button" title="How to use Tablecraft" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
       </>}
             {home && <div className="header-actions">{settingsButton}</div>}
     </header>

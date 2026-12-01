@@ -41,7 +41,7 @@ test('profile and server defaults prefill the session form and the first hotseat
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveText('A');
 
   await page.reload();
-  await page.getByRole('button', { name: 'Invite players' }).click();
+  await page.getByRole('button', { name: 'Host online', exact: true }).click();
   await expect(page.locator('.session-identity')).toContainText('Ada');
   await expect(page.getByLabel('Your name', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('SpaceTimeDB server', { exact: true })).toHaveValue('https://maincloud.spacetimedb.com');

@@ -33,7 +33,7 @@ test('scripts run on the server for everyone: button presses, update ticks and t
     const code = `LUA-${Date.now()}`;
     for (const [page, hosting] of [[host, true], [guest, false]] as [Page, boolean][]) {
       await page.goto('/');
-      await page.getByRole('button', { name: /Invite players/ }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await fillServer(page);
       await page.getByLabel('Room code', { exact: true }).fill(code);
       await page.getByRole('button', { name: hosting ? 'Host this table' : 'Join room', exact: true }).click();
@@ -47,19 +47,31 @@ test('scripts run on the server for everyone: button presses, update ticks and t
     await expect(button(guest)).toHaveText('Round 2');
     await expect(button(host)).toHaveText('Round 2');
 
-    // update(dt) runs on the server's timer while players are connected.
-    await toggleHeader(guest, 'Memory');
-    const ticks = guest.getByRole('region', { name: 'Memory', exact: true }).getByRole('textbox', { name: 'Value of ticks', exact: true });
+    // update(dt) runs on the server's timer while players are connected (the host, in game master mode, watches memory).
+    await toggleHeader(host, 'Memory');
+    const ticks = host.getByRole('region', { name: 'Memory', exact: true }).getByRole('textbox', { name: 'Value of ticks', exact: true });
     await expect.poll(async () => Number(await ticks.inputValue().catch(() => '0')), { timeout: 15000 }).toBeGreaterThan(1);
+    await toggleHeader(host, 'Memory');
 
-    // Only the host edits scripts until the host lets players do it.
-    await toggleHeader(guest, 'Scripts');
+    // The Scripting menu is game master mode's, so the guest opens a script from the library. Only the host edits
+    // scripts until the host lets players do it.
+    await guest.getByRole('button', { name: 'Actions', exact: true }).click();
+    await expect(guest.getByRole('menuitem', { name: 'Scripting', exact: true })).toHaveCount(0);
+    await guest.keyboard.press('Escape');
+    await guest.getByRole('button', { name: /^Open script / }).first().click();
     const guestScripts = guest.getByRole('region', { name: 'Scripts', exact: true });
     await expect(guestScripts.getByText('Only the host can edit scripts in this room.', { exact: false })).toBeVisible();
     await expect(guestScripts.getByRole('button', { name: 'New script', exact: true })).toHaveCount(0);
     await host.getByRole('button', { name: /^Table/ }).click();
     await host.getByRole('checkbox', { name: /^Players can edit scripts/ }).check();
     await expect(guestScripts.getByRole('button', { name: 'New script', exact: true })).toBeVisible();
+    // Letting players edit scripts gives every player the whole Scripting menu.
+    await guest.getByRole('button', { name: 'Actions', exact: true }).click();
+    await guest.getByRole('menuitem', { name: 'Scripting', exact: true }).click();
+    await expect(guest.getByRole('menu', { name: 'Scripting' }).getByRole('menuitemcheckbox').locator('.header-menu-label'))
+      .toHaveText(['Scripts', 'Memory', 'Data sources', 'Build with any AI']);
+    await guest.keyboard.press('Escape');
+    await guest.keyboard.press('Escape');
     await guestScripts.getByRole('button', { name: 'New script', exact: true }).click();
     await toggleHeader(host, 'Scripts');
     await expect(host.getByRole('region', { name: 'Scripts', exact: true }).locator('.script-list li')).toHaveCount(2);

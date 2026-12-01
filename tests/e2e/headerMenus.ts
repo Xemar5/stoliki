@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 const SUBMENU: Record<string, 'Visibility' | 'Scripting'> = {
   'Component library': 'Visibility', 'Pieces panel': 'Visibility', 'Layers panel': 'Visibility', 'Hand panel': 'Visibility',
   'Table inspector': 'Visibility', 'Designer inspector': 'Visibility', Scripts: 'Scripting', Memory: 'Scripting',
+  'Data sources': 'Scripting', 'Build with any AI': 'Scripting',
 };
 
 /** The header's menu button (every item is in its Actions menu, some in a submenu). */

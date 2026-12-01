@@ -18,7 +18,7 @@ test('live project links share readonly snapshots without requiring the source w
     const code = `LINKS-${Date.now()}`;
     for (const [page, host] of [[a, true], [b, false]] as const) {
       if (!host) await page.goto('/');
-      await page.getByRole('button', { name: /Invite players/ }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await fillServer(page);
       await page.getByLabel('Room code', { exact: true }).fill(code);
       await page.getByRole('button', { name: host ? 'Host this table' : 'Join room', exact: true }).click();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseHeader, expectHeaderChecked, expectHeaderEnabled, headerItem, toggleHeader } from './headerMenus';
+import { chooseHeader, expectHeaderChecked, expectHeaderEnabled, headerItem, setHeader, toggleHeader } from './headerMenus';
 
 test('the header has one menu, with the panel and scripting toggles in its Visibility and Scripting submenus', async ({ page }) => {
   await page.goto('/');
@@ -29,14 +29,13 @@ test('the header has one menu, with the panel and scripting toggles in its Visib
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Close project', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(headerItem(page, 'Build with any AI')).toBeFocused();
-  await page.keyboard.press('ArrowUp');
-  await expect(headerItem(page, 'Data sources')).toBeFocused();
-  await page.keyboard.press('ArrowUp');
   const scripting = page.getByRole('menuitem', { name: 'Scripting', exact: true });
   await expect(scripting).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(headerItem(page, 'Scripts')).toBeFocused();
+  // The scripting windows are all in Scripting.
+  await expect(page.getByRole('menu', { name: 'Scripting' }).getByRole('menuitemcheckbox').locator('.header-menu-label'))
+    .toHaveText(['Scripts', 'Memory', 'Data sources', 'Build with any AI']);
   await page.keyboard.press('ArrowDown');
   await expect(headerItem(page, 'Memory')).toBeFocused();
   await page.keyboard.press('Space');
@@ -47,6 +46,13 @@ test('the header has one menu, with the panel and scripting toggles in its Visib
   await page.keyboard.press('Escape');
   await expect(actions).toHaveAttribute('aria-expanded', 'false');
   await expect(actions).toBeFocused();
+
+  // Scripting is game master mode's: without it, the menu goes from Visibility to Close project.
+  await setHeader(page, 'Game master mode', false);
+  await actions.click();
+  await expect(scripting).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Visibility', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('the designer inspector can be hidden from the Visibility menu, separately from the table inspector', async ({ page }) => {

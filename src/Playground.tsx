@@ -1708,8 +1708,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {/* Off, only game master mode locks, order locks or hides pieces and groups. */}
           <PlayerPermissions lock={playersMay(p.settings, 'lock')} orderLock={playersMay(p.settings, 'orderLock')} hide={playersMay(p.settings, 'hide')}
             onChange={(kind, on) => dispatch({ type: 'settings', patch: { [PLAYERS_MAY[kind]]: on } })} />
-          {online && <Toggle label="Players can edit scripts" description="Otherwise only the host and game masters can change scripts"
-            checked={!!p.settings.scriptEditing} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} />}
+          <Toggle label="Players can edit scripts" description="Every player gets the Scripting menu (scripts, memory, data sources, AI); otherwise only game master mode does"
+            checked={!!p.settings.scriptEditing} onChange={scriptEditing => dispatch({ type: 'settings', patch: { scriptEditing } })} />
           {scriptsMention(p.scripts, 'update') && <NumberField deferred label="Script update every (s)" hint="How often the scripts' update(dt) runs while players are at the table." value={p.settings.updateInterval ?? 1} min={.1} max={3600} step={.1}
             onChange={updateInterval => dispatch({ type: 'settings', patch: { updateInterval } })} />}
           {p.settings.turns && <div className="turn-tracker"><span>UP NEXT</span><strong>{turnPlayer?.name ?? 'Add a player'}</strong><button className="button full primary" {...available(turnLock, endTurn)}>End turn <ChevronRight size={15} /></button></div>}

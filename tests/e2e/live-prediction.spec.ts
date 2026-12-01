@@ -24,7 +24,7 @@ test('live actions respond before the server confirms them', async ({ browser, s
     const slowA = await laggy(a), slowB = await laggy(b);
     for (const [page, host] of [[a, true], [b, false]] as const) {
       await page.goto('/');
-      await page.getByRole('button', { name: /Invite players/ }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await fillServer(page);
       await page.getByLabel('Room code', { exact: true }).fill(code);
       await page.getByRole('button', { name: host ? 'Host this table' : 'Join room', exact: true }).click();

@@ -9,7 +9,7 @@ test('in game master mode the room host can change other seats, marked as overri
     const code = `HOST-${Date.now()}`;
     for (const [page, hosting] of [[host, true], [guest, false]] as const) {
       await page.goto('/');
-      await page.getByRole('button', { name: /Invite players/ }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await page.getByLabel('SpaceTimeDB server', { exact: true }).fill(process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000');
       await page.getByLabel('Database name', { exact: true }).fill(process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio');
       await page.getByLabel('Room code', { exact: true }).fill(code);

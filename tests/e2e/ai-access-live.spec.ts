@@ -3,7 +3,7 @@ import { fillServer, pickSeat, setProfileName } from './liveSeat';
 
 const open = async (page: Page, code: string, host: boolean) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await page.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(page);
   await page.getByLabel('Room code', { exact: true }).fill(code);
   await page.getByRole('button', { name: host ? 'Host this table' : 'Join room', exact: true }).click();

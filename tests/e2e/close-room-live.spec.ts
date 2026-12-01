@@ -13,7 +13,7 @@ const setUp = async (page: Page, name: string) => {
 };
 const host = async (page: Page, code: string, closeOnLeave: boolean) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await page.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(page);
   await page.getByLabel('Room code', { exact: true }).fill(code);
   const toggle = page.getByRole('checkbox', { name: /Close the room when I leave/ });
@@ -25,7 +25,7 @@ const host = async (page: Page, code: string, closeOnLeave: boolean) => {
 };
 const join = async (page: Page, code: string) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await page.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(page);
   await page.getByLabel('Room code', { exact: true }).fill(code);
   await page.getByRole('button', { name: 'Join room', exact: true }).click();
@@ -61,6 +61,16 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await host(a, code, true);
     await join(b, code);
 
+    // Live, the header button keeps the room code private: it opens the live dialog, which shows it.
+    for (const page of [a, b]) {
+      const online = page.getByRole('button', { name: 'Online settings', exact: true });
+      await expect(online).toBeVisible();
+      await expect(page.locator('.header-actions')).not.toContainText(code);
+    }
+    await a.getByRole('button', { name: 'Online settings', exact: true }).click();
+    await expect(a.getByRole('dialog')).toContainText(code);
+    await a.getByRole('button', { name: 'Close dialog', exact: true }).click();
+
     // The live dialog: the room closes when Alice leaves; turning that off offers closing it now instead.
     await a.locator('.connection-badge').click();
     const dialog = a.getByRole('dialog');
@@ -79,7 +89,7 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await expect(a.locator('.connection-badge')).toHaveText('Local workspace');
     await expect(b.locator('.connection-badge')).toHaveText('Local workspace');
     // Joining it again finds nothing.
-    await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+    await b.getByRole('button', { name: 'Host online', exact: true }).click();
     await fillServer(b);
     await b.getByLabel('Room code', { exact: true }).fill(code);
     await b.getByRole('button', { name: 'Join room', exact: true }).click();
@@ -88,12 +98,12 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
 
     // A room that stays open when Alice leaves: going Home leaves it, and Home lists it with Bob still in it.
     const kept = `KEEP-${Date.now()}`;
-    await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+    await a.getByRole('button', { name: 'Host online', exact: true }).click();
     await a.getByLabel('Room code', { exact: true }).fill(kept);
     await a.getByRole('checkbox', { name: /Close the room when I leave/ }).uncheck({ force: true });
     await a.getByRole('button', { name: 'Host this table', exact: true }).click();
     await expect(a.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
-    await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+    await b.getByRole('button', { name: 'Host online', exact: true }).click();
     await b.getByLabel('Room code', { exact: true }).fill(kept);
     await b.getByRole('button', { name: 'Join room', exact: true }).click();
     await pickSeat(b);

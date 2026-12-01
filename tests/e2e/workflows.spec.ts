@@ -399,14 +399,14 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   const code = `TEST-${Date.now()}`;
   await setProfileName(a, 'Alice');
   await a.goto('/');
-  await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await a.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(a);
   await a.getByLabel('Room code', { exact: true }).fill(code);
   await a.getByRole('button', { name: 'Host this table' }).click();
   await expect(a.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
   await setProfileName(b, 'Bob');
   await b.goto('/');
-  await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await b.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(b);
   await b.getByLabel('Room code', { exact: true }).fill(code);
   await b.getByRole('button', { name: 'Join room', exact: true }).click();
@@ -436,7 +436,7 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   await expect(a.locator('.hand-card')).toHaveCount(0);
   await expect(a.getByLabel("Bob's hand", { exact: true })).toContainText('W I L D W O O D');
   await b.reload();
-  await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await b.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(b);
   await b.getByLabel('Room code', { exact: true }).fill(code);
   await b.getByRole('button', { name: 'Join room', exact: true }).click();
@@ -457,12 +457,12 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   // The snapshot brings the table back as saved, Bob's seat included (the project keeps its name).
   await expect(a.getByRole('dialog', { name: 'Load' })).toHaveCount(0);
   await expect(a.locator('.seat-marker')).toHaveCount(3);
-  await a.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await a.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(a);
   await a.getByLabel('Room code', { exact: true }).fill(`${code}-RESTORE`);
   await a.getByRole('button', { name: 'Host this table' }).click();
   await expect(a.locator('.connection-badge')).toHaveText('Live session');
-  await b.getByRole('button', { name: 'Invite players', exact: false }).click();
+  await b.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(b);
   await b.getByLabel('Room code', { exact: true }).fill(`${code}-RESTORE`);
   await b.getByRole('button', { name: 'Join room', exact: true }).click();
@@ -631,14 +631,14 @@ test('multiplayer synchronizes atomic hand and stack interactions', async ({ bro
   const code = `INTERACT-${Date.now()}`;
   await setProfileName(a, 'Alice');
   await a.goto('/');
-  await a.getByRole('button', { name: /Invite players/ }).click();
+  await a.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(a);
   await a.getByLabel('Room code', { exact: true }).fill(code);
   await a.getByRole('button', { name: 'Host this table' }).click();
   await expect(a.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
   await setProfileName(b, 'Bob');
   await b.goto('/');
-  await b.getByRole('button', { name: /Invite players/ }).click();
+  await b.getByRole('button', { name: 'Host online', exact: true }).click();
   await fillServer(b);
   await b.getByLabel('Room code', { exact: true }).fill(code);
   await b.getByRole('button', { name: 'Join room', exact: true }).click();

@@ -7,7 +7,7 @@ test('a moved piece stays at its drop position while the live room confirms the 
   const database = process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio';
   try {
     await page.goto('/');
-    await page.getByRole('button', { name: /Invite players/ }).click();
+    await page.getByRole('button', { name: 'Host online', exact: true }).click();
     await page.getByLabel('SpaceTimeDB server', { exact: true }).fill(server);
     await page.getByLabel('Database name', { exact: true }).fill(database);
     await page.getByLabel('Room code', { exact: true }).fill(`SETTLE-${Date.now()}`);

@@ -75,7 +75,7 @@ export function ProjectSettings({ project, history, locked, onSave, onStatus, on
       </section>
       <section aria-label="Scripts">
         <h3>Scripts</h3>
-        <Toggle label="Players can edit scripts" description="In a live room; otherwise only the host and game masters change scripts" checked={editing} onChange={setEditing} />
+        <Toggle label="Players can edit scripts" description="Every player gets the Scripting menu (scripts, memory, data sources, AI); otherwise only game master mode does" checked={editing} onChange={setEditing} />
         <NumberField label="Script update every (s)" hint="How often the scripts' update(dt) runs while players are at the table." value={interval} min={0.1} max={3600} step={0.1} onChange={setUpdateInterval} />
       </section>
       </fieldset>

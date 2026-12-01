@@ -10,7 +10,7 @@ test('a table can be joined from the home screen as a viewer who then takes and 
   try {
     const code = `HOME-${Date.now()}`;
     await host.goto('/');
-    await host.getByRole('button', { name: /Invite players/ }).click();
+    await host.getByRole('button', { name: 'Host online', exact: true }).click();
     await host.getByLabel('SpaceTimeDB server', { exact: true }).fill(server);
     await host.getByLabel('Database name', { exact: true }).fill(database);
     await host.getByLabel('Room code', { exact: true }).fill(code);
