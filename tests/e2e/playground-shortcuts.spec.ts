@@ -3,7 +3,7 @@ import type { Archive } from '../../src/domain';
 
 test('Q and E rotate in opposite directions, R shuffles and rolls, and preview hints stack vertically', async ({ page }) => {
   await page.goto('/');
-  const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+  const project = async () => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const initial = await project();
   const card = initial.instances.find(i => !i.stack && initial.components.find(c => c.id === i.componentId)?.kind === 'card')!;
   const piece = page.locator(`[data-piece-id="${card.id}"]`);

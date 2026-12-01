@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Archive } from '../../src/domain';
 import { setHeader } from './headerMenus';
 
-const project = async (page: Page) => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+const project = async (page: Page) => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
 
 test('removing a seat spreads its hand where the seat was', async ({ page }) => {
   await page.goto('/');

@@ -23,7 +23,7 @@ async function seedHand(page: Page, rotation = 0) {
 
 async function handOrder(page: Page) {
   return page.evaluate(() => {
-    const archive: Archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive: Archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     return archive.projects[0].instances.filter(i => i.holder === 'player-1').sort((a, b) => a.order - b.order).map(i => i.id);
   });
 }

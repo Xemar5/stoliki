@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { applyCommand, componentSchema, validateComponentEdit, type Archive, type Component, type Project } from './domain';
+import { appStorage } from './appStorage';
 
 /**
  * Designer edits are held in a draft and reach the project (and a live room) only when the playground is shown
@@ -59,19 +60,19 @@ export function addDraftEdit(components: Component[], edits: DraftEdit[], compon
 
 export function loadDesignDraft(): DesignDraft | undefined {
   try {
-    const raw = localStorage.getItem(DESIGN_DRAFT_KEY);
+    const raw = appStorage.getItem(DESIGN_DRAFT_KEY);
     return raw ? draftSchema.parse(JSON.parse(raw)) : undefined;
   } catch { return undefined; }
 }
 
 /** Returns false when the browser refuses to store the draft. */
 export function saveDesignDraft(draft: DesignDraft): boolean {
-  try { localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify(draft)); return true; }
+  try { appStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify(draft)); return true; }
   catch { return false; }
 }
 
 export function clearDesignDraft() {
-  try { localStorage.removeItem(DESIGN_DRAFT_KEY); } catch { /* Nothing to clear without storage. */ }
+  try { appStorage.removeItem(DESIGN_DRAFT_KEY); } catch { /* Nothing to clear without storage. */ }
 }
 
 /**

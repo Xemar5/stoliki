@@ -15,7 +15,7 @@ async function open(page: Page, edit: (project: Project) => void) {
   await page.goto('/');
   return project;
 }
-const saved = async (page: Page) => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+const saved = async (page: Page) => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
 /** The two topmost table pieces on their own (not stacked, held or locked), so nothing covers them. */
 const loose = (project: Project) => project.instances.filter(item => !item.holder && !item.stack && !item.locked && !item.group).slice(-2).reverse();
 

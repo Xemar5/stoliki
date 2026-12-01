@@ -3,7 +3,7 @@ import type { Archive } from '../../src/domain';
 
 test('a selected stack offers draw one and draw all, and its preview shows the stack size', async ({ page }) => {
   await page.goto('/');
-  const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+  const project = async () => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const initial = await project();
   const size = initial.instances.filter(i => i.stack).length;
   const deck = page.locator('.table-piece').filter({ has: page.locator('.stack-count') });

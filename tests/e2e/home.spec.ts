@@ -66,7 +66,7 @@ test('the Wildwood sample shows its showcase: shared art, a scripted button with
   await expect(page.locator('[data-testid="table-piece"][aria-label="Amber token, stack of 7"]')).toBeVisible();
   // A wanderer dropped near a stone of the path snaps onto it and the script announces it. The stones are a grid the
   // path board carries, so they sit where the board is.
-  const project = async () => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+  const project = async () => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
   const { components, instances } = await project();
   const pathComponent = components.find((item: { name: string }) => item.name === 'Wanderer’s path');
   const board = instances.find((item: { componentId: string }) => item.componentId === pathComponent.id);
@@ -275,7 +275,7 @@ test('importing a workspace remaps internal project links to the imported source
     buffer: Buffer.from(createPortableZip({ format: 'tablecraft', version: 1, projects: [source, linked] })),
   });
   await expect(page.getByRole('button', { name: 'Load project Exported target', exact: true })).toBeVisible();
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!));
+  const stored = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!));
   const importedSource = stored.projects.find((p: { name: string }) => p.name === 'Exported source');
   const importedTarget = stored.projects.find((p: { name: string }) => p.name === 'Exported target');
   expect(importedSource.id).not.toBe(source.id);
@@ -371,9 +371,10 @@ test('Home shows what each project takes in browser storage, and how full the st
   const project = page.locator('.home-project').first();
   await expect(project.locator('.home-project-size')).toHaveText(/^\d+(\.\d)? (B|KB|MB)$/);
   await expect(project.locator('.home-project-size')).toHaveAttribute('title', /for the project and .* for its snapshots/);
-  // The browser's cap is probed once (Chromium keeps about 5 MB for a site), and the probe leaves nothing behind.
+  // Projects live in IndexedDB: the browser estimates what the site uses and may use (a share of the disk). Nothing
+  // probes localStorage then.
   const storage = page.getByRole('group', { name: 'Browser storage', exact: true });
-  await expect(storage).toContainText(/\d+(\.\d)? (B|KB|MB) of \d\.\d MB \(\d+%\)/);
+  await expect(storage).toContainText(/\d+(\.\d)? (B|KB|MB|GB) of \d+(\.\d)? (MB|GB) \(\d+%\)/);
   await expect(storage.getByRole('meter', { name: 'Browser storage used', exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('tablecraft.storage-probe'))).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Project } from '../../src/domain';
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0] as Project);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0] as Project);
 
 test('several selected pieces share rotation and scale fields, showing “–” while they differ', async ({ page }) => {
   await page.goto('/');
@@ -69,7 +69,7 @@ test('pieces move to the back or front and step past overlapping pieces with Ctr
   const [a, b] = project.instances.filter(i => !i.holder && !i.stack && kind(i.componentId) === 'token').slice(0, 2);
   // Put the second token over the right part of the first, so the first's left edge stays clickable.
   await page.evaluate(([id, x, y]) => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     Object.assign(archive.projects[0].instances.find((i: { id: string }) => i.id === id), { x, y });
     localStorage.setItem('tablecraft.workspace.v1', JSON.stringify(archive));
   }, [b.id, a.x + 30, a.y] as const);

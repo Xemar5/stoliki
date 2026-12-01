@@ -6,7 +6,7 @@ test('locked pieces let box selections start over them, and only game master mod
   await page.goto('/');
   // Drafts start in game master mode; this is standard play.
   await setHeader(page, 'Game master mode', false);
-  const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+  const project = async () => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const tokenId = (await page.locator('.table-piece').filter({ has: page.locator('.component-token') }).first().getAttribute('data-piece-id'))!;
   const token = page.locator(`[data-piece-id="${tokenId}"]`);
   await token.click();

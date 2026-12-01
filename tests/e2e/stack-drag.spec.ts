@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 type Saved = { instances: { id: string; stack: string | null; x: number; y: number; rotation: number; componentId: string; shuffles?: number }[] };
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
 // The deck is the table's biggest stack (its id changes when pieces join it).
 const deckSize = async (page: Page) => {
   const counts = new Map<string, number>();

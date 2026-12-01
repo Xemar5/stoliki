@@ -6,7 +6,7 @@ import { spawnFromLibrary } from './librarySpawn';
 
 async function state(page: Page): Promise<Project> {
   // Joining appends the remote project alongside this browser's original local workspace.
-  return page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects.at(-1));
+  return page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects.at(-1));
 }
 
 const server = process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000';

@@ -35,6 +35,7 @@ import { FloatingWindow } from './FloatingWindow';
 import { HeaderMenu } from './HeaderMenu';
 import { createMemoryStore, MemoryBindings } from './memoryBindings';
 import { scriptFunctions, scriptsMention } from './scripting';
+import { appStorage, onAppStorageFailure } from './appStorage';
 import { cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, saveSettings, validName, watchTheme, type UserSettings } from './settings';
 import './library.css';
 
@@ -135,7 +136,7 @@ function migrateLegacySnapshots(archive: Archive, histories: Record<string, Hist
     if (added.length) saveWorkspace(next);
     localStorage.removeItem(LEGACY_SNAPSHOTS_KEY);
   } catch (error) {
-    for (const [id, value] of previous) if (value === null) removeHistory(id); else localStorage.setItem(`tablecraft.history.${id}`, value);
+    for (const [id, value] of previous) if (value === null) removeHistory(id); else appStorage.setItem(`tablecraft.history.${id}`, value);
     throw error;
   }
   for (const [id, history] of writes) histories[id] = history;
@@ -169,6 +170,9 @@ export default function App() {
     setWorkspace(current => ({ archive: typeof update === 'function' ? update(current.archive) : update, histories: {} }));
   }, []);
   const [storageError, setStorageError] = useState(initial.error);
+  // Writes reach IndexedDB after the change, so a refused one (a full disk) is reported when it happens.
+  useEffect(() => onAppStorageFailure(error => setStorageError(current => current
+    ?? `Unable to save in this browser: ${message(error)}. Export your projects to keep your work, then free some disk space.`)), []);
   const [fallbackProject] = useState(starterProject);
   const initialProject = initial.archive.projects.find(p => p.id === initial.open?.projectId) ?? initial.archive.projects[0] ?? fallbackProject;
   const [home, setHome] = useState(!initial.open);
@@ -1213,7 +1217,7 @@ export default function App() {
             {home && <div className="header-actions">{settingsButton}</div>}
     </header>
     <Notice message={storageError ?? ''}><button onClick={() => {
-      const raw = localStorage.getItem('tablecraft.workspace.v1'); if (raw) download('tablecraft-recovery.json', raw);
+      const raw = appStorage.getItem('tablecraft.workspace.v1'); if (raw) download('tablecraft-recovery.json', raw);
       setStorageError(null);
     }}>Download recovery & continue</button><button onClick={() => exportProject(project)}>Export current work</button></Notice>
     <Notice message={historyError ?? ''}>{brokenHistories.length > 0 && <button onClick={() => {

@@ -14,7 +14,7 @@ test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:51
 ] }] } });
 
 const openMenu = (page: Page) => page.getByRole('button', { name: 'Actions', exact: true }).click();
-const saved = async (page: Page) => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+const saved = async (page: Page) => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
 const tabs = (page: Page) => page.getByLabel('Table inspector tabs', { exact: true });
 
 test('a draft starts in game master mode, which shows hidden pieces and is marked on the table; offline it is always available', async ({ page }) => {

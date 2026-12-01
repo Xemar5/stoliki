@@ -25,7 +25,7 @@ const storage = (p: Project) => ({ cookies: [], origins: [{ origin: 'http://127.
 const project = setupRounds();
 
 test.use({ storageState: storage(project) });
-const step = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].memory?.step);
+const step = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].memory?.step);
 
 test("Tidewater's End turn in the banner asks to pass the screen, as the turn tracker's does", async ({ page }) => {
   expect(project.memory).toMatchObject({ phase: 'placing', step: 1 });

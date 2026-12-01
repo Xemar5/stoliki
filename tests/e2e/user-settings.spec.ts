@@ -60,7 +60,7 @@ test('profile and server defaults prefill the session form and the first hotseat
   await page.keyboard.press('Escape');
   await expect(page.locator('.seat-marker.active')).toContainText('Ada');
   const seats = await page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     const projectId = localStorage.getItem('tablecraft.last-project');
     return archive.projects.find((project: { id: string }) => project.id === projectId).players;
   });

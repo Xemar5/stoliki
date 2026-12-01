@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openBlock } from './blocks';
 import { setHeader } from './headerMenus';
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
 
 /** Groups the first two Amber tokens in the Pieces panel; returns the panel, the group row and the tokens' ids. */
 async function groupTwoTokens(page: Page) {

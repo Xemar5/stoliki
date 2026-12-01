@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
 const piece = async (page: Page, id: string | null) => (await saved(page)).instances.find((item: { id: string }) => item.id === id);
 
 test('a piece deleted while it is dragged comes back where it was last placed on undo, not under the pointer', async ({ page }) => {

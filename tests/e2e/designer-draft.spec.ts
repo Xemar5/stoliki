@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const DRAFT_KEY = 'tablecraft.design-draft.v1';
-const savedColor = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].components
+const savedColor = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].components
   .find((component: { name: string }) => component.name === 'Spirit cards').color as string);
-const draft = (page: Page) => page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
+const draft = (page: Page) => page.evaluate(key => tablecraftStorage!.getItem(key), DRAFT_KEY);
 
 async function setBackground(page: Page, color: string) {
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();

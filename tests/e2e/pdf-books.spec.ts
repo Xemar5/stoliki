@@ -10,7 +10,7 @@ test('a PDF imports as a book that shows its pages, and image layers pick a PDF 
   // The designer opens the book; its page layer draws the PDF's page into a picture.
   const picture = page.locator('.designer-canvas, .canvas-area').locator('.node-image img').first();
   await expect(picture).toHaveAttribute('src', /^blob:/, { timeout: 15000 });
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].components
+  const stored = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].components
     .filter((component: { name: string }) => component.name.startsWith('Rules')));
   expect(stored.map((component: { kind: string }) => component.kind).sort()).toEqual(['book', 'texture']);
   // The page layer's inspector offers the PDF page, bound to the row.

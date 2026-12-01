@@ -9,7 +9,7 @@ test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:51
   { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
 ] }] } });
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
 
 test('scripts show popups on screen: laid out over the table, blurred behind, dragged, clicked and closed', async ({ page }) => {
   await page.goto('/');
@@ -75,7 +75,7 @@ test('the Quick rules button opens a fixed, draggable rules panel with a live am
 test('a popup scripts show only to some seats stays off other screens until it is theirs', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     const project = archive.projects[0];
     const milestone = project.components.find((component: { name: string }) => component.name === 'Amber milestone');
     project.popups = [{ id: 'popup-test', componentId: milestone.id, row: 0, to: [project.players[0].id], data: { name: 'Only you', count: '9' } }];

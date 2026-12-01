@@ -16,7 +16,7 @@ test('new projects start with one active seat and added seats spread around the 
     await expect(page.locator('.seat-marker')).toHaveCount(n + 2);
   }
   const stored = await page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     return archive.projects.find((project: { name: string }) => project.name === 'Seat layout').players
       .map((player: { x: number; y: number; rotation: number }) => [player.x, player.y, player.rotation]);
   });

@@ -52,7 +52,7 @@ test('dismissing a storage warning does not permit overwriting the unreadable sa
   const pieces = await page.locator('.table-piece').count();
   await spawnFromLibrary(page, 'Amber token');
   await expect(page.locator('.table-piece')).toHaveCount(pieces + 1);
-  expect(await page.evaluate(() => localStorage.getItem('tablecraft.workspace.v1'))).toBe(raw);
+  expect(await page.evaluate(() => tablecraftStorage!.getItem('tablecraft.workspace.v1'))).toBe(raw);
   await page.reload();
   await expect(warning).toBeVisible();
 });

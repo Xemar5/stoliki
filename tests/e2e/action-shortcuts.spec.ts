@@ -4,7 +4,7 @@ import { setHeader } from './headerMenus';
 
 test('selection actions show their shortcuts and L toggles the lock', async ({ page }) => {
   await page.goto('/');
-  const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+  const project = async () => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const initial = await project();
   const single = initial.instances.find(i => !i.holder && !i.stack && initial.components.find(c => c.id === i.componentId)?.hand)!;
   const piece = page.locator(`[data-piece-id="${single.id}"]`);
@@ -29,7 +29,7 @@ test('Shift+L switches the order lock and H hides, for the hovered piece or the 
   await page.goto('/');
   // Drafts start in game master mode; this is standard play, where a piece you hide stays selected.
   await setHeader(page, 'Game master mode', false);
-  const project = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+  const project = async () => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
   const initial = await project();
   const single = initial.instances.find(i => !i.holder && !i.stack && !i.locked && !i.group && initial.components.find(c => c.id === i.componentId)?.hand)!;
   const saved = async () => (await project()).instances.find(i => i.id === single.id)!;

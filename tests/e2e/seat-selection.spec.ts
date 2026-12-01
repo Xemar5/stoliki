@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Player } from '../../src/domain';
 import { chooseHeader, setHeader } from './headerMenus';
 
-const seat = (page: Page, id: string) => page.evaluate(id => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].players.find((p: Player) => p.id === id) as Player, id);
+const seat = (page: Page, id: string) => page.evaluate(id => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].players.find((p: Player) => p.id === id) as Player, id);
 
 test('clicking a seat selects it and edits its settings in the inspector as single undo steps', async ({ page }) => {
   await page.goto('/');

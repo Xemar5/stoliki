@@ -35,7 +35,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
   await choose(page, page, 'Imported font', 'Custom font');
   await expect(page.getByLabel('Google font / binding', { exact: true })).toBeDisabled();
-  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!));
+  const before = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!));
   const current = before.projects[0], importedFont = current.components.find((component: { kind: string }) => component.kind === 'font');
   await expect(page.locator('.designer-canvas .node-text').last()).toHaveCSS('font-family', new RegExp(importedFont.id));
 
@@ -62,7 +62,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await page.getByRole('button', { name: 'Delete asset', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete asset', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit Custom font', exact: true })).toHaveCount(0);
-  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!));
+  const after = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!));
   expect(after.projects[0].components.some((component: { asset?: unknown }) => component.asset)).toBe(false);
   const layers = after.projects[0].components.flatMap((component: { front: unknown[]; back: unknown[] }) => [...component.front, ...component.back]);
   expect(layers.some((node: { fontId?: string; textureId?: string }) => node.fontId || node.textureId)).toBe(false);

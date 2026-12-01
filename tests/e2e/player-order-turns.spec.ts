@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Archive } from '../../src/domain';
 
-const project = async (page: Page) => (await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
+const project = async (page: Page) => (await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!)) as Archive).projects[0];
 const order = async (page: Page) => (await project(page)).players.map(p => p.name);
 
 test('players can be reordered and End turn passes the turn down the list', async ({ page }) => {

@@ -62,7 +62,7 @@ test.describe('a script ending the turn', () => {
     { name: 'tablecraft.last-project', value: project.id },
     { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
   ] }] } });
-  const memory = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].memory);
+  const memory = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].memory);
 
   test('works like End turn: the turn passes once the next player takes the screen, and Back keeps it', async ({ page }) => {
     await page.goto('/');

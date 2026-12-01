@@ -116,7 +116,7 @@ test('shuffling a stack plays the shuffle animation once', async ({ page }) => {
   await page.locator('.action-grid').getByRole('button', { name: /^Shuffle/ }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { shuffled: number }).shuffled)).toBeGreaterThan(0);
   await expect(page.locator('.table-piece.shuffling')).toHaveCount(0, { timeout: 3000 });
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].instances);
+  const saved = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].instances);
   expect(saved.filter((item: { stack: string | null; shuffles?: number }) => item.stack === 'starter-deck').every((item: { shuffles?: number }) => item.shuffles === 1)).toBe(true);
   void id;
 });

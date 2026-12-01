@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { projectSchema, uid, validateProject, type Project } from './domain';
 import { upgradeLegacyArtworkProject } from './templates';
+import { appStorage } from './appStorage';
 
 /**
  * A project's saved history (browser-local, beside the workspace): its draft snapshots and its play sessions.
@@ -250,7 +251,7 @@ export const LEGACY_SNAPSHOTS_KEY = 'tablecraft.snapshots';
 export function loadHistories(projectIds: string[]): { histories: Record<string, History>; errors: string[] } {
   const histories: Record<string, History> = {}, errors: string[] = [];
   for (const projectId of projectIds) {
-    const raw = localStorage.getItem(HISTORY_PREFIX + projectId);
+    const raw = appStorage.getItem(HISTORY_PREFIX + projectId);
     if (!raw) continue;
     try { histories[projectId] = historySchema.parse(JSON.parse(raw)); }
     catch (error) { errors.push(`${projectId}: ${error instanceof Error ? error.message : String(error)}`); }
@@ -258,13 +259,13 @@ export function loadHistories(projectIds: string[]): { histories: Record<string,
   return { histories, errors };
 }
 export function saveHistory(projectId: string, history: History) {
-  localStorage.setItem(HISTORY_PREFIX + projectId, JSON.stringify(history));
+  appStorage.setItem(HISTORY_PREFIX + projectId, JSON.stringify(history));
 }
 export function removeHistory(projectId: string) {
-  localStorage.removeItem(HISTORY_PREFIX + projectId);
+  appStorage.removeItem(HISTORY_PREFIX + projectId);
 }
 export function readHistory(projectId: string): string | null {
-  return localStorage.getItem(HISTORY_PREFIX + projectId);
+  return appStorage.getItem(HISTORY_PREFIX + projectId);
 }
 /** The loaded project, remembered across reloads. Before projects were loaded and closed, the last opened one was. */
 export function loadOpenProject(): OpenProject | undefined {

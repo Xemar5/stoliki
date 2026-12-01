@@ -7,8 +7,8 @@ import type { Archive } from '../../src/domain';
  */
 export function savedWorkspace(page: Page): Promise<Archive> {
   return page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!) as Archive;
-    const draft = JSON.parse(localStorage.getItem('tablecraft.design-draft.v1') ?? 'null') as
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!) as Archive;
+    const draft = JSON.parse(tablecraftStorage!.getItem('tablecraft.design-draft.v1') ?? 'null') as
       { projectId: string; edits: { component: Archive['projects'][number]['components'][number] }[] } | null;
     const project = draft && archive.projects.find(item => item.id === draft.projectId);
     if (draft && project) for (const { component } of draft.edits) {

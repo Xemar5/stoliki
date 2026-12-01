@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { block, openBlock } from './blocks';
 
 type Saved = { instances: { id: string; stack: string | null; holder: string | null }[]; stacks?: { id: string; tag: string; filter?: unknown }[] };
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
 const grid = (page: Page) => page.locator('.action-grid');
 
 test('a persistent stack stays as an empty slot that takes pieces back', async ({ page }) => {

@@ -53,7 +53,7 @@ test('dragging rows or Alt+Up/Down rearranges render order, moving a group as on
   await page.goto('/');
   const panel = page.locator('#playground-pieces-panel');
   type Saved = { instances: { id: string; holder: string | null; stack: string | null; group?: string; componentId: string }[]; components: { id: string; kind: string }[] };
-  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
+  const saved = () => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
   // Bottom-to-top table units (stacks once; boards always render underneath).
   const units = async () => {
     const p = await saved();

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { toggleHeader } from './headerMenus';
 
 type Saved = { name: string; csv: string; rows: Record<string, string>[]; sheet?: { url: string; tab?: string; rules?: unknown[]; refreshedAt?: number; skipped?: number } };
-const saved = (page: Page, name: string) => page.evaluate(component => (JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0].components as Saved[])
+const saved = (page: Page, name: string) => page.evaluate(component => (JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].components as Saved[])
   .find(item => item.name === component)!, name);
 const cell = (grid: Locator, r: number, c: number) => grid.locator(`[data-r="${r}"][data-c="${c}"]`);
 /** Copies or pastes as the browser does on Ctrl+C / Ctrl+V, through the grid's clipboard events. */

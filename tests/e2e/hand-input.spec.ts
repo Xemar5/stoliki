@@ -8,7 +8,7 @@ test('hand-entry face toggle controls repeated keyboard draws', async ({ page })
   await stack.hover();
   await page.keyboard.press('1');
   const faces = () => page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     return archive.projects[0].instances.filter((i: { holder: string | null }) => i.holder === 'player-1')
       .sort((a: { order: number }, b: { order: number }) => a.order - b.order).map((i: { flipped: boolean }) => i.flipped);
   });

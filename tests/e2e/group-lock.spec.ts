@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { setHeader } from './headerMenus';
 
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
 // Bottom-to-top table order of the pieces (boards excluded, stacks once).
 const order = async (page: Page) => {
   const p = await saved(page);

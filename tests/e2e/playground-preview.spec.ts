@@ -10,7 +10,7 @@ async function seed(page: Page, project: Project) {
   }, { archive, id: project.id });
   await page.goto('/');
 }
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0] as Project);
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0] as Project);
 
 test('fullscreen preview is local, starts at 100%, zooms, rotates, flips and closes without leaking shortcuts', async ({ page }) => {
   await page.goto('/');

@@ -1,9 +1,10 @@
 import { archiveSchema, componentSchema, namedAssetReferences, uid, validateProject, type Archive, type Component } from './domain';
 import { starterProject, upgradeLegacyArtwork, upgradeLegacyArtworkProject } from './templates';
+import { appStorage } from './appStorage';
 
 const KEY = 'tablecraft.workspace.v1';
 export function loadWorkspace(): Archive {
-  const raw = localStorage.getItem(KEY);
+  const raw = appStorage.getItem(KEY);
   if (!raw) return { format: 'tablecraft', version: 1, projects: [starterProject()] };
   return parseArchive(raw);
 }
@@ -15,7 +16,7 @@ export function parseArchive(raw: string): Archive {
   return archive;
 }
 export function saveWorkspace(archive: Archive) {
-  localStorage.setItem(KEY, JSON.stringify(archive));
+  appStorage.setItem(KEY, JSON.stringify(archive));
 }
 export function download(name: string, content: string, type = 'application/json') {
   const url = URL.createObjectURL(new Blob([content], { type }));

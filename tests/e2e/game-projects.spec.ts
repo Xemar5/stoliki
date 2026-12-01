@@ -66,7 +66,7 @@ test('chess snaps pieces to square centres on a grid lined up with the board', a
   await expect(pattern).toHaveAttribute('y', '40');
   await expect(pattern).toHaveAttribute('width', '60');
   const pieces = page.locator('.table-viewport').getByRole('button', { name: /^Chess pieces/ });
-  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects.find((project: { name: string }) => project.name === 'Chess'));
+  const saved = () => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects.find((project: { name: string }) => project.name === 'Chess'));
   const before = await saved();
   // A white pawn (row 5) on e2.
   const pawn = before.instances.find((item: { row: number; x: number }) => item.row === 5 && item.x === 1010);

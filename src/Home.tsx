@@ -10,7 +10,7 @@ import { Field, Modal } from './ui';
 import { DescriptionField, ProjectPreview } from './projectLook';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { RoomList } from './RoomList';
-import { formatSize, projectStorageSize, storageQuota, storageUsed } from './storageUsage';
+import { browserStorage, formatSize, projectStorageSize } from './storageUsage';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -67,16 +67,17 @@ function StorageMeter({ projects, histories }: { projects: Project[]; histories:
   const [usage, setUsage] = useState<{ used: number; quota?: number }>();
   useEffect(() => {
     // After the app has saved what changed.
+    let live = true;
     const timer = window.setTimeout(() => {
-      try { setUsage({ used: storageUsed(), quota: storageQuota() }); } catch { setUsage(undefined); }
+      browserStorage().then(usage => { if (live) setUsage(usage); }, () => { if (live) setUsage(undefined); });
     }, 50);
-    return () => window.clearTimeout(timer);
+    return () => { live = false; window.clearTimeout(timer); };
   }, [projects, histories]);
   if (!usage) return null;
   const share = usage.quota ? Math.min(1, usage.used / usage.quota) : undefined;
   const level = share === undefined ? '' : share >= 0.9 ? ' full' : share >= 0.75 ? ' filling' : '';
   return <div className={`home-storage${level}`} role="group" aria-label="Browser storage"
-    title="Projects, their snapshots and settings are kept in this browser's storage, which has a size limit for this site. Export projects to keep backups; deleting projects or snapshots makes room.">
+    title="Projects, their snapshots and settings are kept in this browser's storage, which the browser limits for each site (a share of the disk). Export projects to keep backups; deleting projects or snapshots makes room.">
     <HardDrive size={14} aria-hidden="true" /><span>Browser storage</span>
     {share !== undefined && <span className="home-storage-bar" role="meter" aria-label="Browser storage used" aria-valuemin={0} aria-valuemax={usage.quota} aria-valuenow={usage.used}
       aria-valuetext={`${formatSize(usage.used)} of ${formatSize(usage.quota!)}`}><span style={{ width: `${share * 100}%` }} /></span>}

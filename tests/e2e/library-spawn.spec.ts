@@ -3,7 +3,7 @@ import type { Project } from '../../src/domain';
 import { chooseHeader } from './headerMenus';
 
 async function state(page: Page): Promise<Project> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
+  return page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
 }
 
 test('preview drag uses the rotated and zoomed table coordinates and undoes, while a click places nothing', async ({ page }) => {

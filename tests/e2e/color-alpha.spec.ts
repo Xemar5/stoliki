@@ -45,7 +45,7 @@ test('player colors support alpha and persist on save', async ({ page }) => {
   await expect(page.getByLabel('Player color alpha', { exact: true })).toHaveValue('128');
   await page.getByRole('button', { name: 'Save seat', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
-    const archive = JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!);
+    const archive = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!);
     return archive.projects[0].players.at(-1).color;
   })).toBe('#12345680');
 });

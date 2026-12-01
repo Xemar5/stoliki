@@ -27,7 +27,7 @@ test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:51
 ] }] } });
 
 type Saved = Pick<Project, 'instances' | 'stacks'>;
-const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
+const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
 const inBag = async (page: Page, id: string) => (await saved(page)).instances.filter(item => item.stack === id);
 const dragFrom = async (page: Page, name: string, by: { x: number; y: number }) => {
   // The hover preview of the piece just dropped can open over the bag; move away until it closes.

@@ -1,11 +1,22 @@
 /**
- * How much of this browser's storage the app uses. Projects, their snapshots and settings live in localStorage, which
- * browsers cap per site (about 5 MB, counted in characters) without saying where the cap is, so it's measured once by
- * probing: the largest value that still fits, added to what's stored. Sizes are characters, shown as bytes (projects are
- * almost all plain ASCII JSON), so a size and the cap compare directly.
+ * How much of this browser's storage the app uses. Projects and their snapshots live in IndexedDB (src/appStorage.ts),
+ * for which the browser estimates the site's usage and quota (navigator.storage.estimate). Where IndexedDB can't be
+ * used they stay in localStorage, which browsers cap per site (about 5 MB, counted in characters) without saying where
+ * the cap is, so it's measured once by probing: the largest value that still fits, added to what's stored. Sizes are
+ * characters, shown as bytes (projects are almost all plain ASCII JSON).
  */
 import type { Project } from './domain';
 import type { History } from './projectHistory';
+import { usesIndexedDb } from './appStorage';
+
+/** What the site keeps and the most it may: from the browser's estimate with IndexedDB, from localStorage otherwise. */
+export async function browserStorage(): Promise<{ used: number; quota?: number }> {
+  if (usesIndexedDb() && typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+    const estimate = await navigator.storage.estimate();
+    return { used: estimate.usage ?? 0, quota: estimate.quota || undefined };
+  }
+  return { used: storageUsed(), quota: storageQuota() };
+}
 
 /** The characters every stored key and value take. */
 export function storageUsed(storage: Pick<Storage, 'length' | 'key' | 'getItem'> = localStorage): number {
@@ -59,9 +70,10 @@ export function storageQuota(storage: Storage = localStorage): number | undefine
 /** Forgets the measured cap (tests). */
 export function forgetStorageQuota() { measured = undefined; }
 
-/** A size for people: bytes, kilobytes or megabytes (binary, as browsers count their caps). */
+/** A size for people: bytes, kilobytes, megabytes or gigabytes (binary, as browsers count their caps). */
 export function formatSize(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 ** 3) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(size / 1024 ** 3).toFixed(1)} GB`;
 }

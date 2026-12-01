@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('flow-layout rotated paths retain layout while overflow and transformed pointer edits work', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    const key = 'tablecraft.workspace.v1', archive = JSON.parse(localStorage.getItem(key)!);
+    const key = 'tablecraft.workspace.v1', archive = JSON.parse(tablecraftStorage!.getItem(key)!);
     const card = archive.projects[0].components.find((item: { name: string }) => item.name === 'Spirit cards');
     const path = structuredClone(card.front.find((item: { type: string }) => item.type === 'shape'));
     const frame = structuredClone(path);
