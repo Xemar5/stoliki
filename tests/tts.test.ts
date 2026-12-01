@@ -114,6 +114,20 @@ describe('Tabletop Simulator saves', () => {
     expect(board.grids?.[0].points).toHaveLength(2);
   });
 
+  it('place a board\'s snap points on its picture, which spans ±8.35 units both ways before WidthScale stretches it', () => {
+    const save = sample();
+    const board = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'b00001')!;
+    Object.assign(board, { Transform: { ...(board.Transform as TtsJson), scaleX: 1.3, scaleZ: 1.3 }, CustomImage: { ImageURL: 'https://example.com/board.png', ImageScalar: 1, WidthScale: 2 },
+      // A corner, the centre, and a point a quarter of the way in from the right edge and up from the bottom (seen from the bottom seat).
+      AttachedSnapPoints: [{ Position: { x: 8.35, y: 0.6, z: -8.35 } }, { Position: { x: 0, y: 0.6, z: 0 } }, { Position: { x: -4.175, y: 0.6, z: 4.175 } }] });
+    const { project } = importTts(save, { imageSizes: new Map([['https://example.com/board.png', { width: 2288, height: 1144 }]]) });
+    const piece = byId(project, 'tts-b00001'), component = componentOf(project, piece);
+    expect(component).toMatchObject({ width: 2288, height: 1144 });
+    expect(component.grids![0].points!.map(point => [point.x, point.y])).toEqual([[0, 0], [1144, 572], [1716, 858]]);
+    // TTS makes it 16.7 units deep and twice that across (WidthScale), at scale 1.3: 43.42 units, 50 px a unit here.
+    expect(piece.scale * component.width).toBeCloseTo(16.7 * 2 * 1.3 * 50, 0);
+  });
+
   it('report what the save has that Tablecraft can\'t keep', () => {
     const { report, project } = imported();
     const topics = report.notes.map(note => `${note.level}: ${note.topic}`);

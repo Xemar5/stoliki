@@ -255,7 +255,13 @@ const TEXT_EM = 1;
 
 /** Base sizes of TTS objects at scale 1, in TTS units (about an inch). Approximations: TTS measures meshes, not images. */
 const CARD = { width: 2.2, height: 3.08 };
-const LONG_SIDE = { tile: 2, token: 3, board: 18, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 2.4 } as const;
+const LONG_SIDE = { tile: 2, token: 3, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 2.4 } as const;
+/**
+ * A custom board's depth (z) at scale 1, in TTS units; it's WidthScale times that across (TTS stretches the board, and
+ * the snap points on it, by its picture's width over height). Measured from a save whose tokens sit on a 2:1 board's
+ * snap points, which line up with its picture's art within a few pixels at this size.
+ */
+const BOARD = 16.7;
 /** Custom tables: the rectangle's long side and the square's side. */
 const TABLE = { long: 70, square: 50 };
 /** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
@@ -440,7 +446,11 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const tile = objectOf(image.CustomTile), token = objectOf(image.CustomToken);
     const tileType = Math.round(numberOf(tile.Type));
     // The component is the size of its image; its pieces are scaled to TTS's size for it.
-    const { size, scale } = sizeFor(measured(front), shapeOf(front, LONG_SIDE[kind] * scalar, kind === 'figurine' ? 0.6 : 1), object);
+    // A custom board is BOARD deep and WidthScale (its picture's width over height, which TTS saves) times that across.
+    const natural = measured(front), widthScale = numberOf(image.WidthScale) > 0 ? numberOf(image.WidthScale) : natural ? natural.width / natural.height : 1;
+    const desired = kind === 'board' ? { width: BOARD * widthScale * scalar * frame.px, height: BOARD * scalar * frame.px }
+      : shapeOf(front, LONG_SIDE[kind] * scalar, kind === 'figurine' ? 0.6 : 1);
+    const { size, scale } = sizeFor(natural, desired, object);
     const stackable = kind === 'tile' ? tile.Stackable === true || /_Stack$/.test(textOf(object.Name)) : kind === 'token' ? token.Stackable === true || /_Stack$/.test(textOf(object.Name)) : false;
     const radius = kind === 'tile' && tileType === 2 ? Math.min(size.width, size.height) / 2 : kind === 'tile' && tileType === 3 ? Math.min(size.width, size.height) * 0.1 : 0;
     if (kind === 'tile' && tileType === 1) notes.add('approximated', 'objects', 'Hex tiles', 'Hex tiles show their whole image as a rectangle.', label(object));
@@ -840,12 +850,15 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const piece = pieceOf.get(object);
     const look = piece && components.find(item => item.id === piece.componentId);
     if (!attached.length || !piece || !look || look.grids?.length) continue;
-    notes.add('approximated', 'table', 'Snap points on objects', 'Snap points on objects (boards, mostly) are points grids their components carry; their places are worked out from TTS\'s object sizes, which the import can only estimate, so check them in the designer.', label(object));
-    // Local positions grow with the object's scale; the component is the object at scale 1, turned to face the bottom seat.
+    notes.add('approximated', 'table', 'Snap points on objects', 'Snap points on objects (boards, mostly) are points grids their components carry. On custom boards they line up with the picture; on other objects their places are worked out from TTS\'s object sizes, which the import can only estimate, so check them in the designer.', label(object));
+    // A custom board's points lie in its own space, where its picture spans ±BOARD/2 both ways (WidthScale stretches it
+    // across afterwards). Other objects' grow with the object's scale: the component is the object at scale 1. Either
+    // way the component is turned to face the bottom seat, so local x runs right to left and z top to bottom.
+    const board = textOf(object.Name) === 'Custom_Board';
     const points = attached.slice(0, 2000).map((point, index) => {
       const p = objectOf(point.Position);
-      const k = frame.px / (scales.get(look) ?? 1);
-      return { id: `p${index + 1}`, x: round(look.width / 2 - numberOf(p.x) * k), y: round(look.height / 2 + numberOf(p.z) * k) };
+      const kx = board ? look.width / BOARD : frame.px / (scales.get(look) ?? 1), kz = board ? look.height / BOARD : kx;
+      return { id: `p${index + 1}`, x: round(look.width / 2 - numberOf(p.x) * kx), y: round(look.height / 2 + numberOf(p.z) * kz) };
     });
     const carried: ComponentGrid = { id: 'tts-snap-points', name: 'TTS snap points', shape: 'points', visible: true, snap: true, size: 25, offsetX: 0, offsetY: 0, points,
       radius: round(frame.px * 0.75 / piece.scale), bounds: { x: 0, y: 0, width: look.width, height: look.height } };
