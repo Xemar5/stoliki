@@ -16,7 +16,7 @@ import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids'
 import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor } from './GridLayers';
 import { GridEditor } from './GridEditor';
 import { PointsPanel } from './GridPoints';
-import { PopupLayer, type LocalPopup } from './PopupLayer';
+import { BLOCKING_DIALOG, PopupLayer, type LocalPopup } from './PopupLayer';
 import { AccessControls, PlayerPermissions } from './AccessControls';
 import { accessKindsOf, DOING, gameMasterOnly, playersMay, PLAYERS_MAY } from './tableRules';
 import { appliesTo, covers, scopeOf, type AccessKind, type Scope } from './access';
@@ -65,6 +65,8 @@ const ROLL_MS = 650;
 const SHUFFLE_MS = 700;
 const DRAW_MS = 480;
 const MAX_ZOOM = 3;
+/** Each project's camera when its table was last shown, for this session only (never saved with the project). */
+const cameras = new Map<string, { zoom: number; pan: { x: number; y: number }; camera: number; view: { width: number; height: number } }>();
 /** How much one wheel step zooms the table in (out divides by it). */
 const WHEEL_ZOOM = 1.08;
 /** The table world's box in table pixels (see .table-world in styles.css). The table itself is endless. */
@@ -553,14 +555,33 @@ export function Playground({ project: source, actor, owner, host = false, viewer
 
   // Whether the camera has been fitted to a viewport with a real size yet (it can mount hidden, with no size).
   const fitted = useRef(false);
+  // Whether the camera shown is a fitted or restored one (not the first render's placeholder), so it may be remembered.
+  const [cameraReady, setCameraReady] = useState(false);
   const fit = useCallback(() => {
     if (!viewport.current) return;
     const width = viewport.current.clientWidth, height = viewport.current.clientHeight;
     if (!width || !height) return;
     fitted.current = true;
     const z = Math.max(.15, Math.min(width / 1680, height / 1030, 1));
-    setCamera(0); setZoom(z); setPan({ x: width / 2 - 950 * z, y: height / 2 - 500 * z });
+    setCamera(0); setZoom(z); setPan({ x: width / 2 - 950 * z, y: height / 2 - 500 * z }); setCameraReady(true);
   }, []);
+  // Coming back to a project's table shows it as it was left (this session only): the camera it had, centred the same
+  // in a view that may have changed size since. A table seen for the first time is fitted.
+  const projectId = source.id;
+  // The project whose camera the view shows, so another project's camera is never saved under this one's id.
+  const shownProject = useRef<string>(undefined);
+  const begin = useCallback(() => {
+    shownProject.current = projectId;
+    const saved = cameras.get(projectId), element = viewport.current;
+    if (!saved || !element || !element.clientWidth || !element.clientHeight) { fit(); return; }
+    fitted.current = true;
+    setCamera(saved.camera); setZoom(saved.zoom);
+    setPan({ x: saved.pan.x + (element.clientWidth - saved.view.width) / 2, y: saved.pan.y + (element.clientHeight - saved.view.height) / 2 }); setCameraReady(true);
+  }, [fit, projectId]);
+  useEffect(() => {
+    const element = viewport.current;
+    if (cameraReady && shownProject.current === projectId && element?.clientWidth && element.clientHeight) cameras.set(projectId, { zoom, pan, camera, view: { width: element.clientWidth, height: element.clientHeight } });
+  }, [cameraReady, projectId, zoom, pan, camera]);
   // When the view changes size, the camera shifts by half the change so the table's centre stays put. The shift must
   // land before the browser paints the resized view, or one frame shows the table jumping aside.
   const viewSize = useRef<{ width: number; height: number }>(undefined);
@@ -571,24 +592,24 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (!element) return;
     const next = { width: element.clientWidth, height: element.clientHeight };
     if (next.width && next.height) setViewArea(value => value.width === next.width && value.height === next.height ? value : next);
-    if (!fitted.current) { fit(); viewSize.current = next; return; }
+    if (!fitted.current) { begin(); viewSize.current = next; return; }
     const previous = viewSize.current;
     viewSize.current = next;
     if (!previous || (previous.width === next.width && previous.height === next.height)) return;
     const shift = () => setPan(value => ({ x: value.x + (next.width - previous.width) / 2, y: value.y + (next.height - previous.height) / 2 }));
     if (now) flushSync(shift); else shift();
-  }, [fit]);
+  }, [begin]);
   // Grids are drawn across the area around the view; it is a new object only when that area moves (see gridArea).
   const { x: areaX, y: areaY, width: areaWidth, height: areaHeight } = gridArea(viewArea, pan, zoom, camera);
   const shownGridArea = useMemo(() => ({ x: areaX, y: areaY, width: areaWidth, height: areaHeight }), [areaX, areaY, areaWidth, areaHeight]);
   useEffect(() => {
-    fit();
+    begin();
     viewSize.current = viewport.current ? { width: viewport.current.clientWidth, height: viewport.current.clientHeight } : undefined;
     // Window resizes: a resize observer runs before paint, and flushSync renders the shift right there.
     const observer = new ResizeObserver(() => followView(true));
     if (viewport.current) observer.observe(viewport.current);
     return () => observer.disconnect();
-  }, [fit, followView]);
+  }, [begin, followView]);
   // Panels opening, closing or resizing change the view in the same commit, so shift the camera in that commit too.
   const panelLayout = `${libraryVisible}|${inspectorVisible}|${layersVisible}|${handVisible}|${JSON.stringify(panels.sizes)}`;
   useLayoutEffect(() => followView(false), [panelLayout, followView]);
@@ -877,7 +898,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || fullscreenItem) return;
       // Keys typed in the script and memory windows stay there.
-      if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="dialog"],.floating-window') || document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+      if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="dialog"]:not(.table-popup),.floating-window') || document.querySelector(BLOCKING_DIALOG)) return;
       if (tool === 'grid') {
         if (e.key === 'Escape') { if (gridPoint || pointGroup) { setGridPoint(undefined); setPointGroup(undefined); } else setTool('select'); }
         if ((e.key === 'Delete' || e.key === 'Backspace') && editedGrid?.shape === 'points' && gridPoint && !viewer) {
@@ -894,8 +915,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       }
       if (e.key === 'Escape') { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
       const hoveredPiece = p.instances.find(i => i.id === hovered && (!i.holder || i.holder === actor));
-      const shortcutIds = hoveredPiece && !selected.includes(hoveredPiece.id) ? stackMembers(p, hoveredPiece).map(i => i.id) : selected;
-      const shortcutPiece = hoveredPiece ?? piece;
+      // Shortcuts act on the selection when there is one, and on the piece (with its stack) under the pointer otherwise.
+      const shortcutIds = piece ? selected : hoveredPiece ? stackMembers(p, hoveredPiece).map(i => i.id) : [];
+      const shortcutPiece = piece ?? hoveredPiece;
       const draggedHandPiece = handDrag && p.instances.find(i => i.id === handDrag.id && i.holder === actor);
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') { if (focusSelection()) e.preventDefault(); return; }
       if (viewer) return;

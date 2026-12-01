@@ -7,6 +7,11 @@ import { cssPx } from './uiScale';
 
 /** A popup shown only on this screen (the library's preview of a popup component), closed without a command. */
 export type LocalPopup = Popup & { local: true };
+/**
+ * Dialogs that take the keyboard from the table: modals, but not the popups scripts show over it (unless they blur the
+ * table behind them, which makes them modal), so shortcuts keep working while a popup stays open.
+ */
+export const BLOCKING_DIALOG = '[role="dialog"]:not(.table-popup), [aria-modal="true"]';
 
 type Gesture = { pointer: number; popup: string; x: number; y: number; from: { x: number; y: number }; node?: string; moved: boolean };
 

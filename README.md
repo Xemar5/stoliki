@@ -325,6 +325,8 @@ Cards turn to their front face when entering a hand by default, including number
 
 The preview's image is centred over the piece name and the shortcut list, and fills the preview's width with the same 8px margin as above it. Ctrl/Cmd+wheel over the preview resizes it. The preview never scrolls: its image shrinks, keeping its shape, so the whole preview fits within the table (at most half its width, so it can switch sides). Locked pieces do not show previews, unless their component turns on **Preview when locked**. Pressing on a piece with the hand (pan) tool keeps its preview steady. Previews switch to the left when hovering in the right third of the playground, or earlier on narrow tables (from the middle onward) wherever the right-side preview would cover the pointer, and disappear when the pointer leaves a piece or its preview. Holding Alt temporarily hides the currently hovered piece's preview; releasing Alt restores it while that piece is still hovered.
 
+Shortcuts act on the selection when there is one, and otherwise on the piece (with its stack) under the pointer or focused: with a piece selected, pressing `L` over another still locks the selected one. They keep working while a script's popup is on screen, unless the popup blurs the table behind it. Coming back to the table (from the designer or Home) shows it where you left it: the camera's zoom, position and turn are remembered for each project until the page is reloaded (they aren't saved with the project).
+
 | Action | Shortcut / control |
 |---|---|
 | Flip | Hover/focus a piece and press `F`; double-click a flippable hand card |
