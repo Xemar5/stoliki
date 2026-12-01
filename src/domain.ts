@@ -275,7 +275,7 @@ export const instanceSchema = z.object({
 export const persistentStackSchema = z.object({
   id, tag: z.string().max(100), x: num, y: num, rotation: num, scale: num.min(MIN_PIECE_SCALE).max(5).optional(), componentId: id.optional(),
   /**
-   * A bag: the bag component it shows, whatever it holds. Bags take any piece their filter allows (stackable or not),
+   * A bag: the bag component it shows, whatever it holds. Bags take the stackable pieces their filter allows, as stacks do,
    * shuffle what goes in, and keep their own turn and size (see normalizeBags).
    */
   bag: id.optional(),
@@ -558,6 +558,7 @@ function validateComponents(components: Component[]) {
     if (c.bag?.infinite) {
       const template = components.find(item => item.id === c.bag!.infinite!.componentId);
       if (!template || !isPlaceable(template)) throw new Error(`${c.name} hands out a piece of a component that can't be on the table.`);
+      if (!template.stackable) throw new Error(`${c.name} hands out ${template.name}, which can't be stacked: make it stackable first.`);
       if (c.bag.infinite.row >= Math.max(1, template.rows.length)) throw new Error(`${c.name} hands out a variant ${template.name} doesn't have.`);
     }
     validateGrids(c.grids);
@@ -655,8 +656,7 @@ export function validateProject(project: Project): Project {
   for (const record of persistent.values()) if (record.bag && componentIds.get(record.bag)?.kind !== 'bag') throw new Error('A bag on the table shows a component that is not a bag.');
   for (const [stack, group] of groups) {
     const record = persistent.get(stack);
-    // Bags take any piece; other stacks only stackable ones.
-    if (!record?.bag && group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
+    if (group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
     if (record ? group.some(i => i.stackFilter) : group.some(i => !sameFilter(i.stackFilter, group[0].stackFilter))) throw new Error('Every piece in a stack must share its stack filter.');
     if (group.some(i => !!i.stackReversed !== !!group[0].stackReversed)) throw new Error('Inconsistent stack orientation.');
   }
@@ -782,8 +782,7 @@ export function stackJoinError(project: Pick<Project, 'instances' | 'components'
   const comp = (item: Instance) => project.components.find(c => c.id === item.componentId)!;
   const members = target.stack ? project.instances.filter(i => i.stack === target.stack) : [target];
   const bag = target.stack ? project.stacks?.find(record => record.id === target.stack && record.bag) : undefined;
-  // Bags take any piece their filter allows.
-  const blocked = bag ? undefined : [...members, ...moving].map(comp).find(c => !c.stackable);
+  const blocked = [...members, ...moving].map(comp).find(c => !c.stackable);
   if (blocked) return `${blocked.name} can't be stacked.`;
   const refused = bag && infiniteRefusal(project, bag, moving);
   if (refused) return refused;
@@ -1426,8 +1425,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (members.some(i => isLocked(i))) throw new Error('Unlock the stack first.');
       const refused = record.bag && infiniteRefusal(p, record, items);
       if (refused) throw new Error(refused);
-      const filter = stackFilterOf(p, record.id), outsider = items.map(component).find(c => (!c.stackable && !record.bag) || !matchesTags(filter, componentTags(c)));
-      if (outsider) throw new Error(outsider.stackable || record.bag ? `${outsider.name} doesn't fit this stack (it takes ${describeFilter(filter)}).` : `${outsider.name} can't be stacked.`);
+      const filter = stackFilterOf(p, record.id), outsider = items.map(component).find(c => !c.stackable || !matchesTags(filter, componentTags(c)));
+      if (outsider) throw new Error(outsider.stackable ? `${outsider.name} doesn't fit this stack (it takes ${describeFilter(filter)}).` : `${outsider.name} can't be stacked.`);
       materialize(members);
       new Set(items.flatMap(i => i.stack ? [i.stack] : [])).forEach(stack => materialize(stackMembers(p, items.find(i => i.stack === stack)!)));
       const seen = new Set<string>();

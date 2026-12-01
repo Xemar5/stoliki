@@ -2,21 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Component, Project } from '../../src/domain';
 import { starterTable } from '../fixtures';
 
-// The starter table with two bags: "Pouch" holding three amber tokens and the die (which isn't stackable; bags take any
-// piece), and "Spring", an infinite bag that hands out amber. Dragging a bag takes a piece out (the default setting).
+// The starter table with two bags: "Pouch" holding four amber tokens (bags, like stacks, hold stackable pieces only), and
+// "Spring", an infinite bag that hands out amber. Dragging a bag takes a piece out (the default setting).
 const project = starterTable();
-const [card, token, , die] = project.components;
+const [card, token] = project.components;
 const bag = (id: string, name: string, extra: Partial<Component> = {}): Component => ({ ...card, id, name, kind: 'bag', width: 120, height: 140, color: '#7b5a3a',
   csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, front: [], back: [], ...extra });
-const tokens = project.instances.filter(item => item.componentId === token.id).slice(0, 3);
-const dieId = project.instances.find(item => item.componentId === die.id)!.id;
+const tokens = project.instances.filter(item => item.componentId === token.id).slice(0, 4);
 const pouchAt = { x: 300, y: 300 }, springAt = { x: 300, y: 620 };
 const withBags: Project = {
   ...project,
   components: [...project.components, bag('pouch', 'Pouch'), bag('spring', 'Spring', { bag: { infinite: { componentId: token.id, row: 0 } } })],
   instances: [
-    ...project.instances.map(item => [...tokens.map(t => t.id), dieId].includes(item.id)
-      ? { ...item, ...pouchAt, stack: 'pouch-1', order: [...tokens.map(t => t.id), dieId].indexOf(item.id), rotation: 0 } : item),
+    ...project.instances.map(item => tokens.some(t => t.id === item.id)
+      ? { ...item, ...pouchAt, stack: 'pouch-1', order: tokens.findIndex(t => t.id === item.id), rotation: 0 } : item),
     { ...tokens[0], id: 'spring-1-1', ...springAt, stack: 'spring-1', order: 0 },
   ],
   stacks: [{ id: 'pouch-1', tag: '', ...pouchAt, rotation: 0, scale: 1, bag: 'pouch' }, { id: 'spring-1', tag: '', ...springAt, rotation: 0, scale: 1, bag: 'spring' }],

@@ -25,11 +25,14 @@ describe('bags', () => {
       .toThrow(/Bags go on the table as bags/);
   });
 
-  it('take any piece, shuffled in the same way on every device', () => {
+  it('take stackable pieces, shuffled in the same way on every device', () => {
     const { project, pouch } = withBags();
     let p = applyCommand(project, { type: 'addBag', stackId: 'bag-1', componentId: pouch.id, x: 300, y: 200 }, 'player-1');
-    // The die isn't stackable, but a bag takes it.
-    const loose = p.instances.filter(i => !i.stack).slice(1).map(i => i.id);
+    const stackable = (id: string) => project.components.find(c => c.id === p.instances.find(i => i.id === id)!.componentId)!.stackable;
+    const loose = p.instances.filter(i => !i.stack).map(i => i.id).filter(stackable);
+    // Like any stack, a bag refuses what can't be stacked (the die).
+    const die = p.instances.find(i => i.componentId === project.components[3].id)!;
+    expect(() => applyCommand(p, { type: 'dropIntoStack', ids: [die.id], stackId: 'bag-1' }, 'player-1')).toThrow(/can't be stacked/);
     p = applyCommand(p, { type: 'dropIntoStack', ids: loose, stackId: 'bag-1' }, 'player-1');
     const order = members(p, 'bag-1').map(i => i.id);
     expect(order).toHaveLength(loose.length);
@@ -60,10 +63,10 @@ describe('bags', () => {
   it('empty out where they stood when their component is deleted', () => {
     const { project, pouch } = withBags();
     let p = applyCommand(project, { type: 'addBag', stackId: 'bag-1', componentId: pouch.id, x: 300, y: 200 }, 'player-1');
-    const die = p.instances.find(i => i.componentId === project.components[3].id)!;
-    p = applyCommand(p, { type: 'dropIntoStack', ids: [die.id], stackId: 'bag-1' }, 'player-1');
+    const token = p.instances.find(i => i.componentId === project.components[1].id && !i.stack)!;
+    p = applyCommand(p, { type: 'dropIntoStack', ids: [token.id], stackId: 'bag-1' }, 'player-1');
     p = applyCommand(p, { type: 'removeComponent', id: pouch.id });
     expect(p.stacks ?? []).toEqual([]);
-    expect(p.instances.find(i => i.id === die.id)).toMatchObject({ stack: null, x: 300, y: 200 });
+    expect(p.instances.find(i => i.id === token.id)).toMatchObject({ stack: null, x: 300, y: 200 });
   });
 });

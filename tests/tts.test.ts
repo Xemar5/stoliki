@@ -286,6 +286,17 @@ describe('Tabletop Simulator saves', () => {
     expect(taken.instances.filter(item => item.stack === mine.id && item.componentId === gold.componentId)).toHaveLength(1);
   });
 
+  it('make what a bag holds stackable, since bags (like stacks) hold stackable pieces only', () => {
+    const save = sample();
+    const wonder = (GUID: string, url: string) => ({ GUID, Name: 'Custom_Tile', Nickname: GUID, CustomImage: { ImageURL: url, CustomTile: { Type: 0, Stackable: false, Stretch: true } } });
+    (save.ObjectStates as unknown[]).push({ GUID: 'g00004', Name: 'Bag', Nickname: 'Wonders', Transform: { posX: 6, posZ: -6, rotY: 180, scaleX: 1, scaleZ: 1 },
+      ContainedObjects: [wonder('w00001', 'https://example.com/gizah.png'), wonder('w00002', 'https://example.com/rhodos.png')] });
+    const { project } = importTts(save);
+    const inBag = project.instances.filter(item => item.stack === 'tts-g00004');
+    expect(inBag).toHaveLength(2);
+    expect(inBag.every(item => componentOf(project, item).stackable)).toBe(true);
+  });
+
   it('import an empty save as a table with one seat', () => {
     const { project, report } = importTts({ SaveName: 'Empty', ObjectStates: [] }, { profile: { name: 'Ada', color: '#123456' } });
     expect(project).toMatchObject({ name: 'Empty', components: [], instances: [], players: [expect.objectContaining({ name: 'Ada', color: '#123456' })] });

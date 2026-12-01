@@ -755,8 +755,8 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const look = visual(object, kind);
     if (!look) { collect(object, freshId(textOf(object.GUID))); return; }
     if (stack) {
-      // Bags take any piece; decks and stacks of tiles need stackable ones.
-      if (!look.target.stackable && !stacks.some(record => record.id === stack.id && record.bag)) Object.assign(look.target, { stackable: true });
+      // Stacks and bags hold stackable pieces only: what TTS keeps in a deck or bag (tiles, tokens, boards…) stacks here.
+      if (!look.target.stackable) Object.assign(look.target, { stackable: true });
       const piece = addPiece(look, object, { ...at, faceDown: stack.faceDown }, { stack: stack.id, ...(stack.group ? { group: stack.group } : {}) });
       collect(object, piece?.id ?? freshId(textOf(object.GUID)));
       return;
