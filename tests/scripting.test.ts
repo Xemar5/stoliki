@@ -100,6 +100,43 @@ describe('table scripts', () => {
     expect(p.memory).toMatchObject({ score: { red: 4 }, changed: 'score.red' });
   });
 
+  it('raise events for leaving stacks, locks, hiding, sizes and variants, and for clicks, pick-ups, hovers and seats', () => {
+    let p = withScript(`
+      local function names(pieces) local out = {} for i, piece in ipairs(pieces) do out[i] = piece.component end return table.concat(out, ",") end
+      function onUnstack(stack, pieces, player) memory.unstack = stack.id .. ":" .. #pieces end
+      function onLock(pieces) memory.lock = tostring(pieces[1].locked) end
+      function onHide(pieces) memory.hide = #pieces end
+      function onScale(pieces) memory.scale = pieces[1].scale end
+      function onRowChange(pieces) memory.row = pieces[1].row end
+      function onClick(piece, player) memory.click = piece.id .. " by " .. player.name end
+      function onPickUp(pieces, player) memory.pickUp = names(pieces) end
+      function onHover(piece, player) memory.hover = piece.id end
+      function onSeat(player, previous) memory.seat = player.name .. " from " .. (previous and previous.name or "nowhere") end`);
+    const token = tokens(p)[0];
+    const deck = p.instances.filter(i => i.stack === 'starter-deck').sort((a, b) => b.order - a.order);
+    p = applyCommand(p, { type: 'extractMove', id: deck[0].id, x: 0, y: 0 }, 'player-1');
+    expect(p.memory?.unstack).toBe('starter-deck:1');
+    p = applyCommand(p, { type: 'move', ids: [token.id], patch: { scale: 1.5 } }, 'player-1');
+    expect(p.memory?.scale).toBe(1.5);
+    p = applyCommand(p, { type: 'move', ids: [token.id], patch: { locked: true, lockPlayers: [] } }, 'player-1');
+    expect(p.memory?.lock).toBe('true');
+    const card = deck[0];
+    p = applyCommand(p, { type: 'setRow', ids: [card.id], row: 1 }, 'player-1');
+    expect(p.memory?.row).toBe(2);
+    // What players do that changes nothing by itself reaches the scripts through interact commands.
+    const history = applyPlaygroundCommand(p, emptyPlaygroundHistory(), { type: 'interact', event: 'click', ids: [token.id], seed: 1 }, 'player-1');
+    expect(history.project.memory?.click).toBe(`${token.id} by Player 1`);
+    expect(history.history.entries).toHaveLength(1);
+    p = applyCommand(history.project, { type: 'interact', event: 'pickUp', ids: [card.id, token.id], seed: 2 }, 'player-1');
+    expect(p.memory?.pickUp).toMatch(/,/);
+    p = applyCommand(p, { type: 'interact', event: 'hover', ids: [card.id], seed: 3 }, 'player-2');
+    expect(p.memory?.hover).toBe(card.id);
+    p = applyCommand(p, { type: 'interact', event: 'seat', ids: [], previous: 'player-1', seed: 4 }, 'player-2');
+    expect(p.memory?.seat).toBe('Player 2 from Player 1');
+    // A piece that's gone raises nothing.
+    expect(applyCommand(p, { type: 'interact', event: 'click', ids: ['gone'], seed: 5 }, 'player-1')).toBe(p);
+  });
+
   it('keep a handler’s mistakes from blocking the player’s action', () => {
     const p = withScript('function onMove() error("boom") end');
     const token = tokens(p)[0];

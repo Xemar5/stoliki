@@ -385,8 +385,13 @@ Projects can carry **Lua scripts** that buttons and events run for everyone at t
 | `onMove`, `onRotate`, `onFlip`, `onRoll` `(pieces, player)` | Table pieces moved, turned, were turned over, or (dice) rolled. |
 | `onTurnEnd(previous, next)` / `onTurnStart(player)` | The turn passed to another seat: End turn or `game.endTurn` (once the next player takes the screen), or a seat picked in **Players**; not `game.setTurn`, and not reordering the seats. |
 | `onSnap(pieces, player)` | Table pieces came to rest on grid points (each piece's `snap` says which). |
+| `onUnstack(stack, pieces, player)` | Pieces left a stack (taken off, drawn or spread out); `stack` as it is now, or as it was when it's gone. |
+| `onLock`, `onHide`, `onScale`, `onRowChange` `(pieces, player)` | Table pieces were locked or unlocked, hidden or shown, resized, or show another variant, page or face (not by rolling). |
+| `onClick(piece, player)` / `onHover(piece, player)` | A player clicked a table piece without dragging it (locked pieces too; button pieces run their action instead) / rested the pointer on a piece. |
+| `onPickUp(pieces, player)` | A player started dragging table pieces. |
+| `onSeat(player, previous)` | A player sat down at a seat (`previous` is the seat they left, or nil): taking a seat in a live room, or switching seats at a shared screen. |
 
-Event handlers run inside the player's action. If a handler fails, its error is logged and the player's action still happens. Actions that scripts perform don't trigger events.
+Event handlers run inside the player's action. If a handler fails, its error is logged and the player's action still happens. Actions that scripts perform don't trigger events. Clicks, hovers, pick-ups and seat changes change nothing by themselves, so the app sends them (as `interact` commands) only when a script mentions their handler; a run that changes nothing adds no undo step.
 
 **The `game` API.** Pieces, stacks and seats can be passed as ids or as the tables the API returns, and most actions take one or a list. Pieces are snapshots `{ id, componentId, component, kind, row, data, x, y, rotation, scale, faceUp, locked, holder, stack, group }` (`row` counts from 1; `data` is its CSV row); read them again after changing them. Grids and points are named by id or name; points are `"col,row"` on square grids, axial `"q,r"` on hex grids and their own ids on points grids, and a piece's `snap` is `{ grid, point }` when its centre sits on one (nil otherwise), with the point's `label` on a points grid and the carrying `piece` on a grid a piece carries. Seats are `{ id, name, color, seat, isTurn }` and stacks `{ id, pieces, top, count, x, y, persistent, filter }` (`filter.anyOf` lists its rules); components include their stack `tags`.
 

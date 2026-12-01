@@ -353,11 +353,12 @@ export const take_seat = db.reducer({ playerId: t.string(), name: t.string(), co
     if (!member) throw new Error('Join a room first.');
     const current = ctx.db.room.code.find(member.code);
     if (!current) throw new Error('Room no longer exists.');
-    const project = validateProject(upgradeLegacyArtworkProject(projectSchema.parse(JSON.parse(current.state))));
+    let project = validateProject(upgradeLegacyArtworkProject(projectSchema.parse(JSON.parse(current.state))));
     const identity = ctx.sender.toHexString();
     const seat = project.players.find(p => p.id === args.playerId);
     if (seat?.owner === identity) return;
     if (seat && seat.owner) throw new Error(`${seat.name}'s seat is taken by another player.`);
+    const previous = project.players.find(p => p.owner === identity)?.id;
     releaseSeats(project, identity);
     if (seat) claimSeat(seat, identity, args.name);
     else if (args.playerId) {
@@ -367,6 +368,10 @@ export const take_seat = db.reducer({ playerId: t.string(), name: t.string(), co
       });
     }
     validateProject(project);
+    // The scripts' onSeat runs for the seat taken (what it changes stays out of undo, like the seat itself).
+    if (args.playerId && scriptsMention(project.scripts, 'onSeat')) {
+      project = applyCommand(project, { type: 'interact', event: 'seat', ids: [], ...(previous ? { previous } : {}), seed: Number(ctx.timestamp.microsSinceUnixEpoch % 2147483647n) }, args.playerId);
+    }
     ctx.db.room.code.update({ ...current, state: JSON.stringify(project), revision: current.revision + 1 });
   } catch (error) {
     throw new SenderError(error instanceof Error ? error.message : 'Unable to take that seat.');

@@ -41,6 +41,29 @@ test('shortcuts work while a popup stays open, and act on the selection before t
   await expect.poll(async () => (await saved(page)).instances.find(item => item.id === b.id)?.locked).toBe(true);
 });
 
+test('clicks, pick-ups and hovers reach the scripts, locked pieces included', async ({ page }) => {
+  const project = await open(page, p => {
+    p.scripts = [{ id: 'events', name: 'Events', source: [
+      'function onClick(piece, player) memory.clicked = piece.id end',
+      'function onPickUp(pieces, player) memory.picked = pieces[1].id end',
+      'function onHover(piece, player) memory.hovered = piece.id end',
+    ].join('\n') }];
+    loose(p)[0].locked = true;
+  });
+  const [locked, free] = loose({ ...project, instances: project.instances.map(item => ({ ...item, locked: false })) });
+  await page.locator(`[data-piece-id="${locked.id}"]`).click();
+  await expect.poll(async () => (await saved(page)).memory?.clicked).toBe(locked.id);
+  const piece = page.locator(`[data-piece-id="${free.id}"]`);
+  await piece.hover();
+  await expect.poll(async () => (await saved(page)).memory?.hovered).toBe(free.id);
+  const box = (await piece.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await saved(page)).memory?.picked).toBe(free.id);
+});
+
 test('the table keeps its camera when you come back to it, and the script list reads from the left', async ({ page }) => {
   await open(page, () => undefined);
   const world = page.locator('.table-world');

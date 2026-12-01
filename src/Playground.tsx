@@ -350,7 +350,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // `extract`: the top piece to take off its stack once the pointer starts moving (a plain click still selects the stack).
   const gesture = useRef<{ pointer: number; x: number; y: number; startWorld?: { x: number; y: number }; positions: Record<string, { x: number; y: number }>; front?: string[]; pan?: { x: number; y: number }; extract?: string;
     /** A button piece being pressed: releasing without moving calls its script function. */
-    press?: string }>(null);
+    press?: string;
+    /** Whether the scripts were told the pieces were picked up (onPickUp, once per drag). */
+    pickedUp?: boolean }>(null);
+  /** The piece a press began on, for the scripts' onClick when it's released without moving (locked pieces too). */
+  const clickCandidate = useRef<{ id: string; pointer: number; x: number; y: number } | null>(null);
   const [pressed, setPressed] = useState<string>();
   // A piece deleted while it's held (dragged on the table, out of a hand or a table hand) ends that drag, whoever deleted
   // it. Otherwise undoing the delete would bring it back still under the pointer, to be dropped wherever it's let go,
@@ -991,6 +995,22 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   });
+  /**
+   * Tells the scripts what a player did that changes nothing by itself (onClick, onPickUp, onHover), when they listen
+   * for it: seated players only, and only when a script mentions the event, so tables without such scripts send nothing.
+   */
+  const interact = (event: 'click' | 'pickUp' | 'hover', ids: string[]) => {
+    const handler = event === 'click' ? 'onClick' : event === 'pickUp' ? 'onPickUp' : 'onHover';
+    if (viewer || !currentPlayer || !ids.length || !scriptsMention(source.scripts, handler)) return;
+    void dispatch({ type: 'interact', event, ids, seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
+  };
+  // onHover: once the pointer has rested on a piece for a moment (again when it comes back after leaving).
+  useEffect(() => {
+    if (!hovered || gesture.current) return;
+    const timer = window.setTimeout(() => { if (!gesture.current) interact('hover', [hovered]); }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hovered]);
   /** Calls a piece's script function (its component's action) for everyone. */
   const runAction = (item: Instance) => {
     const comp = table.components.get(item.componentId);
@@ -1000,6 +1020,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const startPiece = (e: React.PointerEvent, item: Instance) => {
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
     if (e.button !== 0) return;
+    // A plain click (released without moving) is the scripts' onClick; button pieces run their own action instead.
+    clickCandidate.current = !e.ctrlKey && !e.metaKey && !e.shiftKey && !item.holder && table.components.get(item.componentId)?.kind !== 'button'
+      ? { id: item.id, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
     // A plain click on a button piece presses it (when released without moving). Locked buttons only press;
     // unlocked ones can still be dragged, and Ctrl/Cmd or Shift-click selects them (locked ones only as below).
     const press = !viewer && !item.holder && !e.ctrlKey && !e.metaKey && !e.shiftKey && table.components.get(item.componentId)?.kind === 'button' ? item.id : undefined;
@@ -1052,6 +1075,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     draw: (item, comp) => { if (item.locked || viewer || !currentPlayer) return false; if (p.settings.hands && comp.hand) void dispatch({ type: 'draw', id: item.id, playerId: actor }); return true; },
   };
   const endGesture = (e: React.PointerEvent) => {
+    const candidate = clickCandidate.current;
+    clickCandidate.current = null;
+    if (candidate && candidate.pointer === e.pointerId && Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) <= 3) interact('click', [candidate.id]);
     const edit = gridGesture.current;
     if (edit && edit.pointer === e.pointerId) {
       gridGesture.current = null;
@@ -1233,6 +1259,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 });
               }
             }
+            if (!g.pickedUp && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3 && Object.keys(g.positions).length) { g.pickedUp = true; interact('pickUp', Object.keys(g.positions)); }
             const delta = dragDelta(g, e.clientX, e.clientY);
             setPreview(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
             showDropHint(e.clientX, e.clientY, p.instances.filter(i => i.id in g.positions), e.altKey);

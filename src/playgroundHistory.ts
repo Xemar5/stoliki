@@ -38,7 +38,7 @@ export const emptyPlaygroundHistory = (): PlaygroundHistory => ({ entries: [], n
 
 // Designs are the bulk of a project; skip serializing them when a command kept the same component objects.
 // Script runs that only logged (or kept every change out of undo) leave nothing to undo.
-const scriptCommands = new Set<Command['type']>(['call', 'tick', 'script', 'removeScript', 'reorderScripts', 'reloadScripts', 'clearScriptLog']);
+const scriptCommands = new Set<Command['type']>(['call', 'tick', 'interact', 'script', 'removeScript', 'reorderScripts', 'reloadScripts', 'clearScriptLog']);
 const sameTable = (a: Project, b: Project) => a.instances === b.instances && a.settings === b.settings && a.groups === b.groups && a.memory === b.memory && a.grids === b.grids ||
   JSON.stringify([a.instances, a.settings, a.groups, a.memory, a.grids]) === JSON.stringify([b.instances, b.settings, b.groups, b.memory, b.grids]);
 // Seat order is outside undo when the Players list rearranges it, but a script's game.setTurnOrder is part of its action.

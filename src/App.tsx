@@ -675,6 +675,15 @@ export default function App() {
     if (project.settings.turns && project.settings.turnLock) { notify(project.settings.turnLock, true); return; }
     setCurtain(project.settings.turns ? { ...player, pass: 'give' } : player); setSelected([]);
   };
+  // At a shared screen, taking another seat is the scripts' onSeat (live rooms run it on the server when a seat is taken).
+  const seated = useRef<{ project: string; actor?: string }>(undefined);
+  useEffect(() => {
+    const last = seated.current;
+    seated.current = { project: project.id, actor };
+    if (session || !actor || !last || last.project !== project.id || last.actor === actor || !scriptsMention(project.scripts, 'onSeat')) return;
+    void dispatch({ type: 'interact', event: 'seat', ids: [], ...(last.actor ? { previous: last.actor } : {}), seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actor, project.id, session]);
   // Ending a turn at a shared screen asks for the pass, as game.endTurn does: the curtain then asks the next player to
   // take the screen, and the turn passes when they confirm. Live rooms (and a next player who is already here) just end it.
   const endTurn = (next: Player | undefined) => {

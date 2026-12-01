@@ -94,6 +94,15 @@ Define any of these global functions and the app calls them. `player` is the sea
 | `onTurnEnd(previous, next)` | The turn passed from one seat to the next. |
 | `onTurnStart(player)` | A seat’s turn began. |
 | `onSnap(pieces, player)` | Table pieces snapped to grid points; piece.snap is { grid, point } for each. |
+| `onUnstack(stack, pieces, player)` | Pieces left a stack (taken off, drawn, or the stack spread out); stack is as it is now, or as it was when it’s gone. |
+| `onLock(pieces, player)` | Table pieces were locked or unlocked; piece.locked tells which. |
+| `onHide(pieces, player)` | Table pieces were hidden or shown again; piece.hidden and piece.hiddenFrom tell from whom. |
+| `onScale(pieces, player)` | Table pieces were resized. |
+| `onRowChange(pieces, player)` | Pieces show another variant, page or face (not by rolling, which is onRoll). |
+| `onClick(piece, player)` | A player clicked a piece without dragging it (locked pieces too). |
+| `onPickUp(pieces, player)` | A player started dragging table pieces (whole stacks, or a piece taken off one). |
+| `onHover(piece, player)` | A player’s pointer came to rest on a piece (once, until it moves to another). |
+| `onSeat(player, previous)` | A player sat down at a seat: player is the seat they took, previous the one they left (nil when they had none). At a shared screen, switching to another seat counts. |
 
 ## Values scripts see
 

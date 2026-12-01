@@ -487,6 +487,12 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('call'), name: scriptName, piece: id.optional(), popup: id.optional(), args: z.array(memoryValueSchema).max(20).default([]), seed: z.number().int() }),
   /** Runs the scripts' update(dt). Live rooms get these from the server's timer, offline tables from the app's. */
   z.object({ type: z.literal('tick'), dt: num.min(0).max(3600), seed: z.number().int() }),
+  /**
+   * Something a player did that changes nothing by itself, for the scripts' events: clicked a piece (onClick), picked
+   * pieces up (onPickUp), rested the pointer on a piece (onHover), or sat down at a seat (onSeat, the actor's seat, with
+   * `previous` the seat they left). Players send these only when the scripts mention the event.
+   */
+  z.object({ type: z.literal('interact'), event: z.enum(['click', 'pickUp', 'hover', 'seat']), ids: z.array(id).max(1000).default([]), previous: id.optional(), seed: z.number().int() }),
   z.object({ type: z.literal('clearScriptLog') }),
   /** Highlights pieces for every player (not an undo step). */
   /** Pulses pieces for every player, or for `players` only. */
@@ -1926,7 +1932,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     }
     // Script runs are handled around the table engine (runCommand); on their own they change nothing.
-    case 'reloadScripts': case 'call': case 'tick': break;
+    case 'reloadScripts': case 'call': case 'tick': case 'interact': break;
   }
   keepPersistentStacks(source, p);
   normalizeBags(source, p, command);

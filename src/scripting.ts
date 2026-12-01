@@ -48,6 +48,15 @@ export const SCRIPT_HANDLERS = [
   { name: 'onTurnEnd', args: '(previous, next)', doc: 'The turn passed from one seat to the next.' },
   { name: 'onTurnStart', args: '(player)', doc: 'A seat’s turn began.' },
   { name: 'onSnap', args: '(pieces, player)', doc: 'Table pieces snapped to grid points; piece.snap is { grid, point } for each.' },
+  { name: 'onUnstack', args: '(stack, pieces, player)', doc: 'Pieces left a stack (taken off, drawn, or the stack spread out); stack is as it is now, or as it was when it’s gone.' },
+  { name: 'onLock', args: '(pieces, player)', doc: 'Table pieces were locked or unlocked; piece.locked tells which.' },
+  { name: 'onHide', args: '(pieces, player)', doc: 'Table pieces were hidden or shown again; piece.hidden and piece.hiddenFrom tell from whom.' },
+  { name: 'onScale', args: '(pieces, player)', doc: 'Table pieces were resized.' },
+  { name: 'onRowChange', args: '(pieces, player)', doc: 'Pieces show another variant, page or face (not by rolling, which is onRoll).' },
+  { name: 'onClick', args: '(piece, player)', doc: 'A player clicked a piece without dragging it (locked pieces too).' },
+  { name: 'onPickUp', args: '(pieces, player)', doc: 'A player started dragging table pieces (whole stacks, or a piece taken off one).' },
+  { name: 'onHover', args: '(piece, player)', doc: 'A player’s pointer came to rest on a piece (once, until it moves to another).' },
+  { name: 'onSeat', args: '(player, previous)', doc: 'A player sat down at a seat: player is the seat they took, previous the one they left (nil when they had none). At a shared screen, switching to another seat counts.' },
 ] as const;
 const HANDLER_NAMES = new Set<string>(SCRIPT_HANDLERS.map(handler => handler.name));
 type HandlerName = typeof SCRIPT_HANDLERS[number]['name'];
@@ -172,6 +181,10 @@ export function runCommand(source: Project, command: Command, actor: string | un
     case 'tick':
       if (!scriptsMention(source.scripts, 'update')) return source;
       return run(source, source, undefined, apply, command.seed, { kind: 'hooks', events: [{ handler: 'update', args: [command.dt] }], keep: true });
+    case 'interact': {
+      const event = interactionEvent(source, command, actor);
+      return event && scriptsMention(source.scripts, event.handler) ? run(source, source, actor, apply, command.seed, { kind: 'hooks', events: [event] }) : source;
+    }
     case 'script': case 'removeScript': case 'reorderScripts': case 'reloadScripts': {
       const seed = commandSeed(source, command);
       // The old scripts unload, then the new ones load; neither can stop the scripts from being saved.
@@ -215,6 +228,20 @@ function commandSeed(project: Project, command: Command): number {
   const text = `${JSON.stringify(command)}|${project.instances.length}|${project.scriptLog?.at(-1)?.seq ?? 0}|${project.settings.turn}`;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
   return hash >>> 0;
+}
+
+/** The event a player's interaction raises (nothing when its pieces or seats are gone). */
+function interactionEvent(project: Project, command: Extract<Command, { type: 'interact' }>, actor?: string): Event | undefined {
+  const player = actor ? playerInfo(project, actor) : undefined;
+  if (command.event === 'seat') {
+    if (!player) return undefined;
+    const previous = command.previous && command.previous !== actor ? playerInfo(project, command.previous) : undefined;
+    return { handler: 'onSeat', args: [player, previous] };
+  }
+  const items = command.ids.map(id => project.instances.find(item => item.id === id)).filter((item): item is Instance => !!item && (!item.holder || item.holder === actor));
+  if (!items.length) return undefined;
+  if (command.event === 'pickUp') return { handler: 'onPickUp', args: [items.map(item => pieceInfo(project, item)), player] };
+  return { handler: command.event === 'click' ? 'onClick' : 'onHover', args: [pieceInfo(project, items[0]), player] };
 }
 
 /** The events a command caused, for the handlers the scripts mention. */
@@ -273,6 +300,19 @@ function detectEvents(before: Project, after: Project, command: Command, actor?:
   }
   const shuffled = new Set(kept.filter(({ item, was }) => item.stack && (item.shuffles ?? 0) > (was.shuffles ?? 0)).map(entry => entry.item.stack!));
   for (const stack of shuffled) add('onShuffle', stackInfo(after, stack), player);
+  // Pieces that left a stack, by the stack they left.
+  const left = new Map<string, Instance[]>();
+  for (const { item, was } of kept) if (was.stack && item.stack !== was.stack) left.set(was.stack, [...left.get(was.stack) ?? [], item]);
+  for (const [stack, items] of left) add('onUnstack', stackInfo(after, stack) ?? stackInfo(before, stack), pieces(items), player);
+  const changedOnTable = (differs: (item: Instance, was: Instance) => boolean) => onTable.filter(({ item, was }) => differs(item, was)).map(entry => entry.item);
+  const locked = changedOnTable((item, was) => !!item.locked !== !!was.locked);
+  if (locked.length) add('onLock', pieces(locked), player);
+  const hidden = changedOnTable((item, was) => !!item.hidden !== !!was.hidden || JSON.stringify(item.hiddenFrom ?? []) !== JSON.stringify(was.hiddenFrom ?? []) || JSON.stringify(item.hidePlayers ?? []) !== JSON.stringify(was.hidePlayers ?? []));
+  if (hidden.length) add('onHide', pieces(hidden), player);
+  const scaled = changedOnTable((item, was) => item.scale !== was.scale);
+  if (scaled.length) add('onScale', pieces(scaled), player);
+  const paged = kept.filter(({ item, was }) => item.row !== was.row && (item.rolls ?? 0) === (was.rolls ?? 0)).map(entry => entry.item);
+  if (paged.length) add('onRowChange', pieces(paged), player);
   if (command.type === 'memory') {
     add('onMemoryChanged', command.changes.map(change => ({
       path: memoryPathText(change.path), keys: change.path, value: change.value, old: memoryAt(before.memory, change.path),
