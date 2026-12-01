@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fillServer } from './liveSeat';
+import { spawnFromLibrary } from './librarySpawn';
 
 const LAG_MS = 2500;
 
@@ -44,7 +45,7 @@ test('live actions respond before the server confirms them', async ({ browser, s
     await a.locator('.table-piece').filter({ has: a.locator('.stack-count') }).dblclick();
     await expect(a.locator('.hand-card')).toHaveCount(1, quick);
     const before = await a.locator('.table-piece').count();
-    await a.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+    await spawnFromLibrary(a, 'Amber token');
     await expect(a.locator('.table-piece')).toHaveCount(before + 1, quick);
 
     // The other player sees the confirmed result once the server replies, and the prediction does not double-apply.

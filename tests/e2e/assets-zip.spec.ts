@@ -25,7 +25,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await expect(page.getByRole('heading', { name: 'Imported font', exact: true })).toBeVisible();
   await expect(page.locator('.library-item').filter({ hasText: 'Custom texture' })).toContainText('texture');
   await expect(page.locator('.library-item').filter({ hasText: 'Custom font' })).toContainText('font');
-  await expect(page.getByRole('button', { name: 'Spawn Custom texture', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Drag Custom texture onto the table', exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => [...document.fonts].filter(font => font.family.startsWith('tablecraft-')).every(font => font.status === 'loaded'))).toBe(true);
 
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();

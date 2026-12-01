@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { starterTable } from '../fixtures';
 import { fillServer, pickSeat } from './liveSeat';
 import { chooseHeader } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 test('live project links share readonly snapshots without requiring the source workspace', async ({ browser, storageState }) => {
   const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
@@ -32,13 +33,13 @@ test('live project links share readonly snapshots without requiring the source w
     await expect(b.locator('.linked-component-view')).toContainText('Source unavailable locally');
     await expect(b.getByRole('button', { name: 'Add text', exact: true })).toHaveCount(0);
     await b.getByRole('button', { name: 'Playground', exact: true }).click();
-    await b.getByRole('button', { name: 'Spawn Spirit cards', exact: true }).click();
+    await spawnFromLibrary(b, 'Spirit cards');
     await a.getByRole('button', { name: 'Playground', exact: true }).click();
     await expect(a.locator('.table-piece')).toHaveCount(1);
     await chooseHeader(a, 'Undo');
     await expect(b.locator('.table-piece')).toHaveCount(0);
     await b.getByRole('button', { name: 'Make local copy of Spirit cards', exact: true }).click();
     await expect(b.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
-    await expect(a.getByRole('button', { name: 'Spawn Spirit cards (copy)', exact: true })).toBeVisible();
+    await expect(a.getByRole('button', { name: 'Drag Spirit cards (copy) onto the table', exact: true })).toBeVisible();
   } finally { await first.close(); await second.close(); }
 });

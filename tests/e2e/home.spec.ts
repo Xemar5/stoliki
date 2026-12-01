@@ -5,6 +5,7 @@ import { linkComponent } from '../../src/projectLinks';
 import { createPortableZip } from '../../src/portable';
 import type { Archive } from '../../src/domain';
 import { chooseHeader, expectHeaderEnabled } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 // No saved projects, but a completed profile so the first-launch settings stay closed.
 test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [{ name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Tester', onboarded: true }) }] }] } });
@@ -51,7 +52,7 @@ test('the Wildwood sample shows its showcase: shared art, a scripted button with
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
   const pieces = page.locator('[data-testid="table-piece"]');
   // One botanical artwork serves every card, token and board.
-  await expect(page.getByRole('button', { name: /^Spawn Botanical artwork/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Drag Botanical artwork/ })).toHaveCount(1);
   const tally = pieces.filter({ hasText: 'AMBER GATHERED' });
   await expect(tally).toContainText('0');
   await pieces.filter({ hasText: 'Gather amber' }).click();
@@ -161,7 +162,7 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   await open.locator('.home-project summary').click();
   await expect(page.locator('.home-components')).toContainText('Spirit cards');
   await page.getByRole('button', { name: 'Continue project Wildwood', exact: true }).click();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   await expect(open).toContainText('Unsaved changes');
   await page.getByRole('button', { name: 'Continue project Wildwood', exact: true }).click();
@@ -188,7 +189,7 @@ test('a finished project starts new games from its base and saves to its session
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
   // A draft opens in game master mode.
   await expect(page.locator('.gm-pill')).toBeVisible();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await chooseHeader(page, 'Save');
   await page.getByLabel('Snapshot name').fill('Version two');
   await page.getByRole('button', { name: 'Save snapshot', exact: true }).click();
@@ -216,7 +217,7 @@ test('a finished project starts new games from its base and saves to its session
   await expect(page.locator('.gm-pill')).toHaveCount(0);
   const tokens = page.locator('.table-viewport').getByRole('button', { name: 'Amber token', exact: true });
   const count = await tokens.count();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await chooseHeader(page, 'Save');
   await expect(page.getByText('Saves to the session Friday.')).toBeVisible();
   await page.getByLabel('Snapshot name').fill('Turn one');
@@ -332,7 +333,7 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await expect(page.locator('.linked-component-view')).toContainText('Read-only link from Source');
   await expect(page.getByRole('button', { name: 'Add text', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
-  await page.getByRole('button', { name: 'Spawn Spirit cards', exact: true }).click();
+  await spawnFromLibrary(page, 'Spirit cards');
   await expect(page.locator('.table-piece')).toHaveCount(1);
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   // Loading another project closes Target, saving its changes first.
@@ -344,7 +345,7 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   await page.getByRole('button', { name: 'Load project Target', exact: true }).click();
   await unsaved.getByRole('button', { name: 'Save snapshot', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Spawn Updated cards', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toBeVisible();
   await expect(page.locator('.table-piece')).toHaveCount(1);
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   await page.getByRole('button', { name: 'Delete project Source', exact: true }).click();
@@ -356,6 +357,6 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await expect(page.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
   await page.getByLabel('Name', { exact: true }).fill('My local artwork');
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Spawn My local artwork', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Spawn Updated cards', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drag My local artwork onto the table', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toBeVisible();
 });

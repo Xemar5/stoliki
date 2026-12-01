@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { spawnFromLibrary } from './librarySpawn';
 
 test('table-hand cards join table selection, and the hand tray has its own box selection', async ({ page }) => {
   await page.goto('/');
@@ -11,7 +12,7 @@ test('table-hand cards join table selection, and the hand tray has its own box s
 
   // Ctrl/Cmd-click adds a table-hand card to a table selection.
   const token = page.locator('.table-piece[aria-label="Amber token"]').last();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await token.click();
   await minis.first().click({ modifiers: ['Control'] });
   await expect(token).toHaveClass(/selected/);

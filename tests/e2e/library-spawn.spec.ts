@@ -6,10 +6,10 @@ async function state(page: Page): Promise<Project> {
   return page.evaluate(() => JSON.parse(localStorage.getItem('tablecraft.workspace.v1')!).projects[0]);
 }
 
-test('preview drag uses the rotated and zoomed table coordinates, while click and undo still work', async ({ page }) => {
+test('preview drag uses the rotated and zoomed table coordinates and undoes, while a click places nothing', async ({ page }) => {
   await page.goto('/');
   const before = await state(page);
-  const preview = page.getByRole('button', { name: 'Spawn Amber token', exact: true });
+  const preview = page.getByRole('button', { name: 'Drag Amber token onto the table', exact: true });
   await expect(page.getByLabel('Spawn quantity')).toHaveCount(0);
   await page.getByRole('button', { name: 'Rotate camera right' }).click();
   await page.getByRole('button', { name: 'Zoom in' }).click();
@@ -32,14 +32,18 @@ test('preview drag uses the rotated and zoomed table coordinates, while click an
   expect(Math.abs(spawned.y - expected.y)).toBeLessThan(3);
   await chooseHeader(page, 'Undo');
   await expect.poll(async () => (await state(page)).instances).toEqual(before.instances);
+  // Clicking a card doesn't spawn a piece: pieces are dragged onto the table.
+  await expect(preview).toHaveAttribute('title', 'Drag Amber token onto the table to place it');
+  await expect(preview).toHaveCSS('cursor', 'grab');
   await preview.click();
-  await expect.poll(async () => (await state(page)).instances.length).toBe(before.instances.length + 1);
+  await page.waitForTimeout(300);
+  expect((await state(page)).instances).toEqual(before.instances);
 });
 
 test('variant selection, ranges, and drag spawn an atomic set without reordering the library', async ({ page }) => {
   await page.goto('/');
   const before = await state(page);
-  const card = page.locator('.library-item').filter({ has: page.getByRole('button', { name: 'Spawn Spirit cards', exact: true }) });
+  const card = page.locator('.library-item').filter({ has: page.getByRole('button', { name: 'Drag Spirit cards onto the table', exact: true }) });
   await card.getByRole('button', { name: 'Show Spirit cards variants (6)', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Hide Spirit cards variants (6)', exact: true })).toHaveAttribute('aria-expanded', 'true');
   const variants = card.getByRole('group', { name: 'Spirit cards variants' }).getByRole('button');
@@ -74,8 +78,8 @@ test('variant selection, ranges, and drag spawn an atomic set without reordering
 test('cancelled and invalid drags do not spawn, and all variants can still be clicked into play', async ({ page }) => {
   await page.goto('/');
   const before = await state(page);
-  const card = page.locator('.library-item').filter({ has: page.getByRole('button', { name: 'Spawn Spirit cards', exact: true }) });
-  await card.getByRole('button', { name: 'Spawn Spirit cards', exact: true }).dragTo(page.locator('.library-heading'));
+  const card = page.locator('.library-item').filter({ has: page.getByRole('button', { name: 'Drag Spirit cards onto the table', exact: true }) });
+  await card.getByRole('button', { name: 'Drag Spirit cards onto the table', exact: true }).dragTo(page.locator('.library-heading'));
   expect((await state(page)).instances).toEqual(before.instances);
   const viewport = page.locator('.table-viewport');
   await viewport.evaluate(el => {
@@ -104,10 +108,10 @@ test('dragging a component or using its spawn-all button spawns every variant, s
   await page.goto('/');
   const before = await state(page);
   const viewport = page.locator('.table-viewport');
-  const item = (name: string) => page.locator('.library-item').filter({ has: page.getByRole('button', { name: `Spawn ${name}`, exact: true }) }).first();
+  const item = (name: string) => page.locator('.library-item').filter({ has: page.getByRole('button', { name: `Drag ${name} onto the table`, exact: true }) }).first();
   const cards = before.components.find(c => c.name === 'Spirit cards')!;
 
-  await item('Spirit cards').getByRole('button', { name: 'Spawn Spirit cards', exact: true }).dragTo(viewport);
+  await item('Spirit cards').getByRole('button', { name: 'Drag Spirit cards onto the table', exact: true }).dragTo(viewport);
   await expect.poll(async () => (await state(page)).instances.length).toBe(before.instances.length + 6);
   let added = (await state(page)).instances.slice(-6);
   expect(added.map(i => i.row)).toEqual([0, 1, 2, 3, 4, 5]);
@@ -140,7 +144,7 @@ test('dragging a component or using its spawn-all button spawns every variant, s
   await expect(die.locator('.library-variants-toggle')).toHaveCount(0);
   await expect(die.getByRole('button', { name: /^Spawn all/ })).toHaveCount(0);
   await expect(die.locator('.preview-variants, .preview-ghost')).toHaveCount(0);
-  await die.getByRole('button', { name: 'Spawn Spirit die', exact: true }).dragTo(viewport);
+  await die.getByRole('button', { name: 'Drag Spirit die onto the table', exact: true }).dragTo(viewport);
   await expect.poll(async () => (await state(page)).instances.length).toBe(before.instances.length + 1);
   added = (await state(page)).instances.slice(-1);
   expect(added[0]).toMatchObject({ row: 0, stack: null });

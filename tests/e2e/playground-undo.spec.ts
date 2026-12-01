@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Project } from '../../src/domain';
 import { setProfileName, settleJoin } from './liveSeat';
 import { chooseHeader, expectHeaderEnabled } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 async function state(page: Page): Promise<Project> {
   // Joining appends the remote project alongside this browser's original local workspace.
@@ -28,13 +29,13 @@ test('offline toolbar and Ctrl/Cmd+Z undo while typing, dialogs and Designer kee
   await page.goto('/');
   const before = await state(page);
   await expectHeaderEnabled(page, 'Undo', false);
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await expect.poll(async () => (await state(page)).instances.length).toBe(before.instances.length + 1);
   await chooseHeader(page, 'Undo');
   await expect.poll(async () => (await state(page)).instances).toEqual(before.instances);
   await expectHeaderEnabled(page, 'Undo', false);
 
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await page.getByLabel('Search components', { exact: true }).fill('Amber');
   await page.keyboard.press('Control+z');
   expect((await state(page)).instances).toHaveLength(before.instances.length + 1);
@@ -52,7 +53,7 @@ test('offline toolbar and Ctrl/Cmd+Z undo while typing, dialogs and Designer kee
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await state(page)).instances).toEqual(before.instances);
 
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await page.keyboard.press('Meta+z');
   await expect.poll(async () => (await state(page)).instances).toEqual(before.instances);
   await page.locator('.table-piece').filter({ has: page.locator('.stack-count') }).dblclick();
@@ -74,7 +75,7 @@ test('live undo is global, serialized, preserves joins, and rejects spoofed acto
     await expect.poll(async () => (await state(a)).players.some(player => player.name === 'Bob')).toBe(true);
     await expect.poll(async () => (await state(a)).players.length).toBe((await state(b)).players.length);
     const before = await state(a);
-    await a.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+    await spawnFromLibrary(a, 'Amber token');
     await expectHeaderEnabled(b, 'Undo', true);
     await b.reload();
     await connect(b, code, false, 'Bob', { seat: 'Bob' });
@@ -98,7 +99,8 @@ test('live undo is global, serialized, preserves joins, and rejects spoofed acto
     await expect(b.locator('.hand-card')).toHaveCount(0);
     await expect.poll(async () => (await state(a)).instances).toEqual((await state(b)).instances);
 
-    await Promise.all([a, b].map(page => page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click()));
+    // Each player places a piece (one drag at a time: the browser runs one drag and drop at once).
+    for (const page of [a, b]) await spawnFromLibrary(page, 'Amber token');
     await expect.poll(async () => (await state(c)).instances.length).toBe(before.instances.length + 2);
     await chooseHeader(c, 'Undo');
     await expect.poll(async () => (await state(a)).instances.length).toBe(before.instances.length + 1);
@@ -106,12 +108,13 @@ test('live undo is global, serialized, preserves joins, and rejects spoofed acto
     await expect.poll(async () => (await state(b)).instances.length).toBe(before.instances.length);
     expect((await state(c)).players).toEqual(joined.players);
 
-    await Promise.all([a, b].map(page => page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click()));
+    // Each player places a piece (one drag at a time: the browser runs one drag and drop at once).
+    for (const page of [a, b]) await spawnFromLibrary(page, 'Amber token');
     await expect.poll(async () => (await state(c)).instances.length).toBe(before.instances.length + 2);
     await Promise.all([a, b].map(page => chooseHeader(page, 'Undo')));
     await expect.poll(async () => (await state(c)).instances.length).toBe(before.instances.length);
 
-    await a.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+    await spawnFromLibrary(a, 'Amber token');
     await expectHeaderEnabled(b, 'Undo', true);
     const rejection = await b.evaluate(async ({ code, project, server, database }) => {
       // Use Bob's stored authenticated token, but claim Alice's actor ID.

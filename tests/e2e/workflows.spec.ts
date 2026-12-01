@@ -5,6 +5,7 @@ import { createPortableZip, readPortableZip } from '../../src/portable';
 import { readFileSync } from 'node:fs';
 import { savedWorkspace } from './savedWorkspace';
 import { chooseHeader, expectHeaderChecked, toggleHeader } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 const workspace = (page: Page): Promise<Archive> => savedWorkspace(page);
 async function openDesigner(page: Page) {
@@ -412,12 +413,10 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   await b.getByRole('button', { name: 'Join room', exact: true }).click();
   await pickSeat(b);
   await expect(a.locator('.seat-marker')).toHaveCount(3);
-  await b.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(b, 'Amber token');
   await expect(a.getByText('23 pieces on the table', { exact: true })).toBeVisible();
-  await Promise.all([
-    a.getByRole('button', { name: 'Spawn Amber token', exact: true }).click(),
-    b.getByRole('button', { name: 'Spawn Amber token', exact: true }).click(),
-  ]);
+  // One drag at a time: the browser runs one drag and drop at once.
+  for (const page of [a, b]) await spawnFromLibrary(page, 'Amber token');
   await expect(a.getByText('25 pieces on the table', { exact: true })).toBeVisible();
   await expect(b.getByText('25 pieces on the table', { exact: true })).toBeVisible();
   await openDesigner(a);

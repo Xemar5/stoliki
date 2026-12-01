@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { savedWorkspace } from './savedWorkspace';
 import { choose } from './searchSelect';
 import { chooseHeader, expectHeaderEnabled, toggleHeader } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 const RULES = `function onLoad()
   memory.round = memory.round or 1
@@ -56,7 +57,7 @@ test('scripts run from the editor and from button pieces, with memory shown on c
   await page.locator('.inspector-tabs').getByRole('button', { name: 'Behavior', exact: true }).click();
   await choose(page, page, 'When pressed, run', 'nextRound');
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
-  await page.getByRole('button', { name: 'Spawn Button', exact: true }).click();
+  await spawnFromLibrary(page, 'Button');
   const button = page.locator('.table-viewport .table-piece.button-piece');
   await expect(button).toHaveText('Round 2');
   // A new piece starts selected; pressing a button doesn't select it.

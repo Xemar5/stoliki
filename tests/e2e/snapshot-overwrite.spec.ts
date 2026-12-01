@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chooseHeader } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 // No saved projects (so Wildwood is the workspace), but a completed profile so the first-launch settings stay closed.
 test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [{ name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Tester', onboarded: true }) }] }] } });
@@ -10,7 +11,7 @@ test('Save overwrites a snapshot of the drafts or of the session being played, a
   await page.goto('/');
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
   const count = await tokens(page).count();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
 
   // Overwriting a draft starts at the snapshot the table was loaded from, under its own name.
   await chooseHeader(page, 'Save');
@@ -55,11 +56,11 @@ test('Save overwrites a snapshot of the drafts or of the session being played, a
   await chooser.getByRole('textbox', { name: 'Session name' }).fill('Friday');
   await chooser.getByRole('button', { name: 'Start a new game', exact: true }).click();
   await expect(tokens(page)).toHaveCount(count + 1);
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await chooseHeader(page, 'Save');
   await save.getByLabel('Snapshot name').fill('Turn one');
   await save.getByRole('button', { name: 'Save snapshot', exact: true }).click();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await chooseHeader(page, 'Save');
   await mode.getByRole('button', { name: 'Overwrite' }).click();
   await expect(save.getByRole('radio')).toHaveCount(2);

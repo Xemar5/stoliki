@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { spawnFromLibrary } from './librarySpawn';
 
 test('pieces can be grouped, nested, renamed, selected and ungrouped while pointing at the Pieces panel', async ({ page }) => {
   await page.goto('/');
@@ -78,7 +79,7 @@ test('books turn pages and dice step faces with Shift+Q and Shift+E', async ({ p
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Books Rules, journals/ }).click();
   await page.getByRole('button', { name: /Playground/ }).click();
-  await page.getByRole('button', { name: 'Spawn Field guide', exact: true }).click();
+  await spawnFromLibrary(page, 'Field guide');
   await expect(page.getByRole('button', { name: 'Field guide, page 1 of 3', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Field guide, page 1 of 3', exact: true }).hover();
   await page.keyboard.press('Shift+E');
@@ -105,7 +106,7 @@ test('a book’s fullscreen preview turns its own pages with Shift+Q/E and butto
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Books Rules, journals/ }).click();
   await page.getByRole('button', { name: /Playground/ }).click();
-  await page.getByRole('button', { name: 'Spawn Field guide', exact: true }).click();
+  await spawnFromLibrary(page, 'Field guide');
   const book = page.getByRole('button', { name: 'Field guide, page 1 of 3', exact: true });
   await book.hover();
   await page.keyboard.press('z');

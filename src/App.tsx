@@ -1204,7 +1204,10 @@ export default function App() {
     <main className="main-layout" ref={panels.container} style={home ? { display: 'none' } : undefined}>
       <aside id="component-library-panel" className="library-panel" style={{ width: panels.sizes.library, minWidth: 0, flex: `0 0 ${panels.sizes.library}px` }} hidden={!libraryVisible}>
         <div className="library-heading"><h2>Components <span>{project.components.length}</span></h2><span className="library-heading-actions"><button className="icon-button" aria-label="Import component ZIP" title="Import component ZIP" onClick={() => fileInput.current?.click()}><Upload size={16} /></button><button className="icon-button" aria-label="Link from another project" title="Link from another project" onClick={() => setModal('link')}><Link size={16} /></button><button className="icon-button" aria-label="Add component" title="Add component" onClick={() => setModal('templates')}><Plus size={18} /></button></span></div>
-        <div className="library-search search-input"><Search size={14} /><input placeholder="Find a component..." value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" /><kbd>⌕</kbd></div>
+        <div className="library-search search-input"><Search size={14} /><input placeholder="Find a component..." value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
+          {/* Clears the search (and keeps typing in the field); there only while there's something to clear. */}
+          {search && <button type="button" className="search-clear" aria-label="Clear search" title="Clear search"
+            onClick={e => { setSearch(''); e.currentTarget.parentElement?.querySelector('input')?.focus(); }}><X size={13} /></button>}</div>
         <div className={`library-filter-scroll${filterEdges.left ? ' overflow-left' : ''}${filterEdges.right ? ' overflow-right' : ''}`}>
           <ScrollArrows target={filterStrip} {...filterEdges} label="library filters" />
           <div ref={filterStrip} className="library-filters">{[{ id: 'all', label: 'All' }, { id: 'card', label: 'Cards' }, { id: 'token', label: 'Tokens' }, { id: 'board', label: 'Boards' }, { id: 'dice', label: 'Dice' }, { id: 'book', label: 'Books' }, { id: 'artwork', label: 'Artwork' }, { id: 'texture', label: 'Textures' }, { id: 'font', label: 'Fonts' }, { id: 'script', label: 'Scripts' }].map(f => <button key={f.id} className={filter === f.id ? 'active' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
@@ -1216,11 +1219,13 @@ export default function App() {
           className={`library-item ${selectedComponent?.id === comp.id ? 'active' : ''}${libraryDrag === comp.id ? ' library-dragging' : ''}${libraryDrop?.id === comp.id ? ` library-drop-${libraryDrop.position}` : ''}${openVariants.includes(comp.id) ? ' library-item-open' : ''}`}
           {...reorderTarget(comp.id, false, (id, position) => dispatch({ type: 'reorderComponent', id, targetId: comp.id, position }))}>
           <div className="library-preview-wrap">
-          <button className={`library-preview library-preview-${comp.kind}`} draggable={mode === 'designer' || isPlaceable(comp)}
+          {/* In the playground a piece is placed by dragging it onto the table (clicking doesn't spawn one); in the designer,
+              and for assets, a click designs it, and a popup previews. */}
+          <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && isPlaceable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || isPlaceable(comp)}
             onDragStart={e => startLibraryDrag(e.dataTransfer, project.id, comp.id, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], hasVariants(comp))}
-            onClick={() => mode === 'designer' || isAsset(comp) ? edit(comp.id) : comp.kind === 'popup' ? setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }) : spawn(comp)}
-            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Spawn ${comp.name}`}
-            title={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name} on your screen (scripts show it with game.popup)` : `Spawn ${comp.name}`}>
+            onClick={() => { if (mode === 'designer' || isAsset(comp)) edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }); }}
+            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Drag ${comp.name} onto the table`}
+            title={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name} on your screen (scripts show it with game.popup)` : `Drag ${comp.name} onto the table to place it`}>
             <div className="preview-texture" />
             {libraryView === 'large' && hasVariants(comp) && <><div className="preview-ghost ghost-left"><ComponentThumbnail component={comp} components={project.components} row={1} width={66} /></div>{comp.rows.length > 2 && <div className="preview-ghost ghost-right"><ComponentThumbnail component={comp} components={project.components} row={2} width={66} /></div>}</>}
             <div className="preview-main">{libraryView === 'large'
@@ -1230,7 +1235,6 @@ export default function App() {
             <span className="preview-kind">{kindIcon(comp.kind, 10)}{comp.kind}</span>
             {hasVariants(comp) && <span className="preview-variants" aria-label={`${comp.rows.length} variants`}><Layers size={10} />{comp.rows.length}</span>}
             {mode === 'playground' && isPlaceable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
-            {mode === 'playground' && isPlaceable(comp) && <span className="preview-add"><Plus size={17} /></span>}
             {mode === 'playground' && comp.kind === 'popup' && <span className="preview-hint" aria-hidden="true"><Eye size={10} /> Click to preview</span>}
           </button>
           {mode === 'playground' && hasVariants(comp) && libraryView !== 'small' && <button className="preview-add preview-spawn-all" aria-label={`Spawn all ${comp.name} variants`}

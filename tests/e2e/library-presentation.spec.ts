@@ -199,3 +199,21 @@ test('hovering a library name or preview explains editing and dragging', async (
   await name.click();
   await expect(page.getByRole('button', { name: 'Component designer', exact: true })).toHaveClass(/active/);
 });
+
+test('the library search has one magnifier, and an x that clears it while there is text', async ({ page }) => {
+  await page.goto('/');
+  const box = page.locator('.library-search');
+  const search = page.getByRole('textbox', { name: 'Search components', exact: true });
+  const clear = box.getByRole('button', { name: 'Clear search', exact: true });
+  await expect(box.locator('svg')).toHaveCount(1);
+  await expect(clear).toHaveCount(0);
+  await search.fill('Spirit');
+  await expect(clear).toBeVisible();
+  // It sits at the right end of the field.
+  const [field, x] = [(await box.boundingBox())!, (await clear.boundingBox())!];
+  expect(field.x + field.width - (x.x + x.width)).toBeLessThan(12);
+  await clear.click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(clear).toHaveCount(0);
+});

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { expectHeaderEnabled } from './headerMenus';
+import { spawnFromLibrary } from './librarySpawn';
 
 test('undo notices pop up as dismissible toasts and new notices still appear', async ({ page }) => {
   await page.goto('/');
@@ -14,7 +15,7 @@ test('undo notices pop up as dismissible toasts and new notices still appear', a
   await page.getByRole('button', { name: 'Component designer', exact: true }).click();
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
   await expect(notice).toHaveCount(0);
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await expectHeaderEnabled(page, 'Undo', true);
   await page.getByRole('button', { name: 'Component designer', exact: true }).click();
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
@@ -49,7 +50,7 @@ test('dismissing a storage warning does not permit overwriting the unreadable sa
   await expect(warning).toHaveCount(0);
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
   const pieces = await page.locator('.table-piece').count();
-  await page.getByRole('button', { name: 'Spawn Amber token', exact: true }).click();
+  await spawnFromLibrary(page, 'Amber token');
   await expect(page.locator('.table-piece')).toHaveCount(pieces + 1);
   expect(await page.evaluate(() => localStorage.getItem('tablecraft.workspace.v1'))).toBe(raw);
   await page.reload();
