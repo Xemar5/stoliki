@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, type Command, type Instance, type Project } from '../src/domain';
 import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsKind, ttsUrl, type TtsJson } from '../src/tts';
-import { analyzeTtsLua, convertTtsScripts, luaLiteral } from '../src/ttsScripts';
+import { analyzeTtsLua, convertTtsScripts, luaLiteral, moonSharpToLua } from '../src/ttsScripts';
 import { SCRIPT_HANDLERS, scriptsMention } from '../src/scripting';
 
 const sample = () => parseTtsSave(readFileSync(new URL('./tts/sample-save.json', import.meta.url), 'utf8'));
@@ -76,7 +76,13 @@ describe('Tabletop Simulator saves', () => {
     expect(byId(project, 'tts-b00001')).toMatchObject({ locked: true, rotation: 0 });
     expect(project.instances[0].id).toBe('tts-b00001');
     const die = byId(project, 'tts-e00001');
-    expect(componentOf(project, die).rows[die.row]).toEqual({ value: '3' });
+    expect(componentOf(project, die).rows[die.row]).toEqual({ value: '3', face: '3' });
+    // A standard d6 shows pips: three on its 3 face, in a colour that reads on the die's.
+    const pips = componentOf(project, die).front.filter(node => node.name.startsWith('Pip ') && node.visibilityValue === '3');
+    expect(pips).toHaveLength(3);
+    expect(pips[0]).toMatchObject({ type: 'shape', shapeKind: 'ellipse', visibilityField: 'face', fill: '#fbf8ef' });
+    // Notecards read upright for the bottom seat at TTS's rotY 0 (other objects at 180).
+    expect(byId(project, 'tts-n00001').rotation).toBe(0);
     expect(project.stacks).toEqual([expect.objectContaining({ id: 'tts-g00001', tag: '' })]);
     expect(project.instances.filter(item => item.stack === 'tts-g00001').map(item => item.flipped)).toEqual([true, true]);
     const food = project.instances.filter(item => item.stack === 'tts-k00001');
@@ -112,9 +118,11 @@ describe('Tabletop Simulator saves', () => {
     const { report, project } = imported();
     const topics = report.notes.map(note => `${note.level}: ${note.topic}`);
     expect(topics).toEqual(expect.arrayContaining(['unsupported: 3D models', 'approximated: Built-in pieces', 'unsupported: XML UI',
-      'unsupported: XML UI calls', 'unsupported: Object buttons', 'approximated: Timers', 'approximated: Scripting zones']));
+      'unsupported: XML UI calls', 'approximated: Object buttons', 'approximated: Timers', 'approximated: Scripting zones']));
     expect(report.notes.find(note => note.topic === 'Object buttons')!.examples[0]).toMatch(/^TTS objects 1 line \d+ \(createButton\)$/);
-    expect(report.imported).toEqual({ components: project.components.length, pieces: project.instances.length, seats: 2, scripts: 5 });
+    // The red die and the dark knight take their colour, so neither is a coloured object the import couldn't follow.
+    expect(report.notes.map(note => note.topic)).not.toContain('Coloured objects');
+    expect(report.imported).toEqual({ components: project.components.length, pieces: project.instances.length, seats: 2, scripts: 4 });
     const markdown = reportMarkdown(report, project.name);
     expect(markdown).toContain('## Not supported (left out)');
     expect(markdown).toContain('**3D models**');
@@ -140,7 +148,53 @@ describe('Tabletop Simulator saves', () => {
     expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 2000, height: 1250 });
     expect(component.front[0].text).toBe('https://i.imgur.com/table.jpg');
     expect(table.scale).toBeCloseTo(70 * 50 / 2000, 3);
-    expect(report.notes.map(note => note.topic)).toContain('Custom table');
+    // No note about the table itself; only that its picture is larger than a component can be.
+    expect(report.notes.map(note => note.topic)).not.toContain('Custom table');
+    expect(report.notes.find(note => note.topic === 'Large pictures')).toMatchObject({ level: 'approximated' });
+  });
+
+  it('keep components at their pictures\' pixel size, however small their pieces are on the table', () => {
+    const save = sample();
+    const tile = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 't00001')!;
+    (tile.Transform as TtsJson).scaleX = (tile.Transform as TtsJson).scaleZ = 0.2;
+    const { project } = importTts(save, { imageSizes: new Map([['https://example.com/camp.png', { width: 1800, height: 1200 }]]) });
+    expect(componentOf(project, byId(project, 'tts-t00001'))).toMatchObject({ width: 1800, height: 1200 });
+    // 2 units long at 50 px a unit, at TTS's scale 0.2: 20 px of 1800.
+    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(20 / 1800, 4);
+  });
+
+  it('note objects tinted with a colour of their own, which their art doesn\'t take on', () => {
+    const save = sample();
+    (save.ObjectStates as TtsJson[]).find(object => object.GUID === 't00001')!.ColorDiffuse = { r: 1, g: 0, b: 0 };
+    // Cards come tinted grey by default: that's no colour of their own.
+    for (const card of (save.ObjectStates as TtsJson[]).filter(object => object.Name === 'Card')) card.ColorDiffuse = { r: 0.713, g: 0.713, b: 0.713 };
+    const { report } = importTts(save);
+    expect(report.notes.find(note => note.topic === 'Coloured objects')).toMatchObject({ level: 'approximated', count: 1, examples: ['Camp (t00001): #ff0000'] });
+  });
+
+  it('make 3D text one component with a variant per text, in its colour and at its size', () => {
+    const save = sample();
+    const text = (GUID: string, Text: string, color: number, fontSize: number) => ({ GUID, Name: '3DText', Transform: { posX: 0, posZ: 0, rotX: 90, rotY: 0, rotZ: 0, scaleX: 1, scaleZ: 1 },
+      Text: { Text, colorstate: { r: color, g: color, b: color }, fontSize } });
+    (save.ObjectStates as unknown[]).push(text('x00001', 'Market', 1, 64), text('x00002', 'Mission 10', 0, 128), text('x00003', 'Market', 1, 64));
+    const { project } = importTts(save);
+    const components = project.components.filter(item => item.name === '3D text');
+    expect(components).toHaveLength(1);
+    const [component] = components;
+    expect(component.rows).toEqual([{ text: 'Market', color: '#ffffff' }, { text: 'Mission 10', color: '#000000' }]);
+    expect(component.front.map(node => [node.color, node.visibilityValue])).toEqual([['#ffffff', '#ffffff'], ['#000000', '#000000']]);
+    expect(byId(project, 'tts-x00002')).toMatchObject({ row: 1, rotation: 0, scale: 2 });
+    expect(byId(project, 'tts-x00003').row).toBe(0);
+  });
+
+  it('keep a deck in an unnamed bag in the bag\'s group (none), as every piece in a stack shares its group', () => {
+    const save = sample();
+    const deck = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'd00001')!;
+    (save.ObjectStates as unknown[]).push({ GUID: 'g00003', Name: 'Bag', Transform: { posX: 4, posZ: 4, rotY: 180, scaleX: 1, scaleZ: 1 },
+      ContainedObjects: [{ ...deck, GUID: 'd00002', ContainedObjects: (deck.ContainedObjects as TtsJson[]).map(card => ({ ...card, GUID: `${card.GUID}b` })) },
+        { GUID: 'k00030', Name: 'Custom_Token', CustomImage: { ImageURL: 'https://example.com/gold.png' } }] });
+    const { project } = importTts(save);
+    expect(project.instances.filter(item => item.stack === 'tts-g00003').map(item => item.group ?? null)).toEqual([null, null, null, null]);
   });
 
   it('make the save\'s cover the project\'s icon', () => {
@@ -153,21 +207,19 @@ describe('Tabletop Simulator saves', () => {
     expect(project.instances.some(piece => piece.componentId === icon.id)).toBe(false);
   });
 
-  it('show the notebook through a Notes button at the top right, with a tab per page', () => {
-    const save = { ...sample(), TabStates: { 0: { title: 'Rules', body: 'Take turns.' }, 1: { title: 'Setup', body: 'Shuffle the deck.' } } };
-    let { project } = importTts(save);
-    const button = project.components.find(item => item.name === 'TTS notes button')!;
-    expect(button).toMatchObject({ kind: 'popup', action: 'ttsShowNotes', popup: { anchor: 'top-right', closable: false } });
-    expect(project.popups).toEqual([{ id: 'tts-notes-button', componentId: button.id, row: 0 }]);
-    const notes = project.components.find(item => item.name === 'TTS notes')!;
-    expect(notes.rows.map(row => row.title)).toEqual(['Notes', 'Rules', 'Setup']);
-    expect(notes.front.filter(node => node.name === 'Tab 3')).toHaveLength(3);
-    project = applyCommand(project, call('ttsShowNotes', { popup: 'tts-notes-button' }), 'tts-seat-white');
-    expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
-    const opened = project.popups!.find(popup => popup.componentId === notes.id)!;
-    expect(opened).toMatchObject({ row: 0, to: ['tts-seat-white'] });
-    project = applyCommand(project, call('ttsShowNotes', { popup: opened.id, args: ['Tab 3'] }), 'tts-seat-white');
-    expect(project.popups!.filter(popup => popup.componentId === notes.id && !popup.closed?.length).map(popup => popup.row)).toEqual([2]);
+  it('make the notebook a Notes book in the library, a page per note, long notes over several pages', () => {
+    const long = Array.from({ length: 40 }, (_, n) => `[b]Step ${n + 1}[/b]: [FF0000]take[-] a card and pass it on to the player on your left.`).join('\n');
+    const save = { ...sample(), TabStates: { 0: { title: 'Rules', body: 'Take turns.' }, 1: { title: 'Setup', body: long } } };
+    const { project, report } = importTts(save);
+    const book = project.components.find(item => item.name === 'Notes')!;
+    expect(book).toMatchObject({ kind: 'book' });
+    expect(book.rows.map(row => [row.page, row.title])).toEqual([['1', 'Notes'], ['2', 'Rules'], ['3', 'Setup (1/2)'], ['4', 'Setup (2/2)']]);
+    expect(book.rows[2].text).toMatch(/^Step 1: take a card/);
+    // It stays in the library: no piece, popup or script.
+    expect(project.instances.some(piece => piece.componentId === book.id)).toBe(false);
+    expect(project.popups).toBeUndefined();
+    expect(project.scripts!.map(script => script.name)).not.toContain('TTS notes');
+    expect(report.notes.find(note => note.topic === 'Notes')).toMatchObject({ level: 'approximated', area: 'table' });
   });
 
   it('crop custom dice faces out of their texture', () => {
@@ -216,11 +268,14 @@ describe('Tabletop Simulator saves', () => {
 describe('Tabletop Simulator scripts', () => {
   it('wrap the global and object scripts in the compatibility layer, with events only for what they use', () => {
     const { project } = imported();
-    expect(project.scripts!.map(script => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events', 'TTS notes']);
+    expect(project.scripts!.map(script => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events']);
     const events = project.scripts!.find(script => script.name === 'TTS events')!.source;
     expect(events).toContain('function onMove(pieces, player)');
     expect(events).toContain('function onLoad()');
+    // The camp's button runs when it's clicked.
+    expect(events).toContain('function onClick(piece, player)');
     expect(events).not.toContain('function update(');
+    expect(events).not.toContain('function onHover(');
     // Tablecraft starts Lua for an event only when a script names its handler: the layer itself names none.
     const layer = project.scripts![0].source;
     expect(SCRIPT_HANDLERS.filter(handler => handler.name !== 'onLoad' && scriptsMention([{ source: layer }], handler.name))).toEqual([]);
@@ -252,6 +307,45 @@ describe('Tabletop Simulator scripts', () => {
     // An object script's own function runs from Tablecraft with the piece and the player's colour, as a TTS button would.
     project = applyCommand(project, call('rest', { piece: tile.id }), 'tts-seat-white');
     expect(log(project).at(-1)).toBe('announce: White rests at Camp');
+  });
+
+  it('run an object\'s button when the object is clicked, and TTS events for picking up, hovering and changing colour', () => {
+    const save = sample();
+    save.LuaScript = `${save.LuaScript}
+function onObjectPickUp(color, obj) print("picked " .. obj.getGUID() .. " by " .. color) end
+function onObjectHover(color, obj) if obj then print("hover " .. obj.getGUID()) end end
+function onPlayerChangeColor(color) print("seated " .. color) end
+function onObjectLeaveContainer(container, obj) print("left " .. container.getGUID()) end`;
+    let { project } = imported(save);
+    const events = project.scripts!.find(script => script.name === 'TTS events')!.source;
+    for (const name of ['onClick', 'onPickUp', 'onHover', 'onSeat', 'onUnstack']) expect(events).toContain(`function ${name}(`);
+    const tile = byId(project, 'tts-t00001');
+    project = applyCommand(project, { type: 'interact', event: 'click', ids: [tile.id], seed: 3 }, 'tts-seat-white');
+    expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
+    expect(log(project).at(-1)).toBe('announce: White rests at Camp');
+    // The buttons the scripts made when they loaded are kept, so the next click finds them too.
+    expect(project.memory?.tts).toMatchObject({ buttons: { [tile.id]: [{ fn: 'rest', owner: tile.id, label: 'Rest' }] } });
+    project = applyCommand(project, { type: 'interact', event: 'click', ids: [tile.id], seed: 4 }, 'tts-seat-red');
+    expect(log(project).at(-1)).toBe('announce: Red rests at Camp');
+    project = applyCommand(project, { type: 'interact', event: 'pickUp', ids: [tile.id], seed: 5 }, 'tts-seat-red');
+    expect(log(project).at(-1)).toBe('info: picked t00001 by Red');
+    project = applyCommand(project, { type: 'interact', event: 'hover', ids: ['tts-b00001'], seed: 6 }, 'tts-seat-red');
+    expect(log(project).at(-1)).toBe('info: hover b00001');
+    project = applyCommand(project, { type: 'interact', event: 'seat', ids: [], previous: 'tts-seat-red', seed: 7 }, 'tts-seat-white');
+    expect(log(project).at(-1)).toBe('info: seated White');
+    const top = project.instances.filter(item => item.stack === 'tts-d00001').sort((a, b) => b.order - a.order)[0];
+    project = applyCommand(project, { type: 'extractMove', id: top.id, x: 0, y: 0 }, 'tts-seat-white');
+    expect(log(project).at(-1)).toBe('info: left d00001');
+  });
+
+  it('read MoonSharp\'s != as ~=, outside strings and comments', () => {
+    expect(moonSharpToLua('if a != b then print("a != b") end -- != here\nlocal s = [[!=]]')).toBe('if a ~= b then print("a != b") end -- != here\nlocal s = [[!=]]');
+    const result = convertTtsScripts({
+      global: { id: 'Global', guid: '', name: 'Global', kind: 'Global', lua: 'function f(a) if a != 1 then return 2 end end', state: '', xml: '' },
+      objects: [], zones: [], tags: {}, frame: { px: 50, cx: 0, cy: 0 }, facing: 180, seats: {}, components: {}, pieces: [], notebook: [],
+    });
+    expect(result.scripts[1].source).toContain('if a ~= 1 then');
+    expect(result.notes).toEqual([]);
   });
 
   it('read zones, positions and tags through the TTS API', () => {

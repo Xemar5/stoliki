@@ -68,12 +68,13 @@ test('Home lists TTS saves and workshop mods, imports one with a report, and mar
 
   await saveRow.getByRole('button', { name: 'Import TS_Save_1', exact: true }).click();
   const report = page.getByRole('dialog', { name: 'Imported Sample Treasure Hunt', exact: true });
-  // The cards, tile, tokens, board, die, bag, placeholders and notecard, the rulebook (a book and its PDF), the notes popups and the cover.
-  await expect(report).toContainText('16 components · 17 pieces · 2 seats · 5 scripts');
+  // The cards, tile, tokens, board, die, bag, placeholders and notecard, the rulebook (a book and its PDF), the Notes book and the cover.
+  await expect(report).toContainText('15 components · 17 pieces · 2 seats · 4 scripts');
   const unsupported = report.getByRole('region', { name: 'Not supported (left out)', exact: true });
   await expect(unsupported).toContainText('3D models');
-  await expect(unsupported).toContainText('Object buttons');
-  await expect(report.getByRole('region', { name: 'Approximated', exact: true })).toContainText('Built-in pieces');
+  const approximated = report.getByRole('region', { name: 'Approximated', exact: true });
+  await expect(approximated).toContainText('Built-in pieces');
+  await expect(approximated).toContainText('Object buttons');
   const download = page.waitForEvent('download');
   await report.getByRole('button', { name: 'Download report', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('Sample Treasure Hunt - TTS import report.md');
@@ -99,13 +100,17 @@ test('Home lists TTS saves and workshop mods, imports one with a report, and mar
     .find((project: { name: string }) => project.name === 'Sample Treasure Hunt'));
   expect(stored.players.map((player: { name: string }) => player.name)).toEqual(['White', 'Red']);
   expect(stored.instances.filter((piece: { stack: string }) => piece.stack === 'tts-d00001')).toHaveLength(3);
-  expect(stored.scripts.map((script: { name: string }) => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events', 'TTS notes']);
+  expect(stored.scripts.map((script: { name: string }) => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events']);
   // The rulebook came from TTS's PDF cache, so it travels with the project; the cover is the project's icon.
   const rulebook = stored.components.find((component: { name: string; kind: string }) => component.name === 'Rulebook' && component.kind === 'book');
   expect(rulebook.rows).toHaveLength(2);
   expect(stored.components.find((component: { id: string }) => component.id === rulebook.front[0].textureId).asset.mime).toBe('application/pdf');
   expect(stored.components.find((component: { id: string }) => component.id === stored.icon).name).toBe('Cover');
-  await expect(page.getByRole('button', { name: 'Notes', exact: true }).or(page.locator('.popup-layer').getByText('Notes', { exact: true })).first()).toBeVisible();
+  // The notes are a book in the library, not on the table or over it.
+  const notes = stored.components.find((component: { name: string }) => component.name === 'Notes');
+  expect(notes.kind).toBe('book');
+  expect(stored.instances.some((piece: { componentId: string }) => piece.componentId === notes.id)).toBe(false);
+  expect(stored.popups).toBeUndefined();
   expect(stored.components.find((component: { kind: string }) => component.kind === 'card').rows[0].face).toBe('https://steamusercontent-a.akamaihd.net/ugc/111/FACES/');
   await expect(page.getByRole('tree', { name: 'Table pieces', exact: true })).toContainText('Deck: Treasure');
 });

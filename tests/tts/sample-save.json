@@ -101,7 +101,7 @@
     },
     {
       "GUID": "n00001", "Name": "Notecard", "Nickname": "Rules", "Description": "Draw one card each turn.",
-      "Transform": { "posX": -10.0, "posY": 1.0, "posZ": 8.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 }
+      "Transform": { "posX": -10.0, "posY": 1.0, "posZ": 8.0, "rotX": 0.0, "rotY": 0.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 }
     },
     {
       "GUID": "z00001", "Name": "ScriptingTrigger", "Nickname": "Market",

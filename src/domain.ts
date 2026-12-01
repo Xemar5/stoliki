@@ -9,6 +9,8 @@ import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSche
 
 const id = z.string().min(1).max(100);
 const num = z.number().finite();
+/** The smallest a piece can be scaled (imported pictures are often far larger than their pieces). */
+export const MIN_PIECE_SCALE = 0.01;
 const color = z.string().max(80);
 const MAX_NESTED_RENDER_NODES = 10_000;
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
@@ -229,7 +231,7 @@ function bindingKeyAsset(text: string, data: Record<string, string>, catalog: Ma
 }
 export const instanceSchema = z.object({
   id, componentId: id, row: z.number().int().min(0), x: num, y: num,
-  rotation: num, scale: num.min(0.1).max(5), flipped: z.boolean(),
+  rotation: num, scale: num.min(MIN_PIECE_SCALE).max(5), flipped: z.boolean(),
   holder: id.nullable(), stack: id.nullable(), order: num, locked: z.boolean(),
   /**
    * Locks, order locks and hiding (see src/access.ts): each is a switch for everyone (`locked`, `orderLocked`, `hidden`)
@@ -267,7 +269,7 @@ export const instanceSchema = z.object({
  * the same component as its pieces, or any stackable piece while it's empty), and the component it last held.
  */
 export const persistentStackSchema = z.object({
-  id, tag: z.string().max(100), x: num, y: num, rotation: num, scale: num.min(0.1).max(5).optional(), componentId: id.optional(),
+  id, tag: z.string().max(100), x: num, y: num, rotation: num, scale: num.min(MIN_PIECE_SCALE).max(5).optional(), componentId: id.optional(),
   /**
    * A bag: the bag component it shows, whatever it holds. Bags take any piece their filter allows (stackable or not),
    * shuffle what goes in, and keep their own turn and size (see normalizeBags).

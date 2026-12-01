@@ -203,7 +203,7 @@ Shows the front (true) or the back (false).
 
 #### `game.setScale(pieces, scale)`
 
-Sizes pieces (0.1 to 5).
+Sizes pieces (0.01 to 5).
 
 #### `game.setRow(pieces, row)`
 

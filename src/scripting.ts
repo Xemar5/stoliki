@@ -81,7 +81,7 @@ export const SCRIPT_API = [
   { name: 'game.setRotation', args: '(pieces, degrees)', doc: 'Turns pieces to an angle.' },
   { name: 'game.flip', args: '(pieces)', doc: 'Turns pieces (or whole stacks) over.' },
   { name: 'game.setFaceUp', args: '(pieces, faceUp)', doc: 'Shows the front (true) or the back (false).' },
-  { name: 'game.setScale', args: '(pieces, scale)', doc: 'Sizes pieces (0.1 to 5).' },
+  { name: 'game.setScale', args: '(pieces, scale)', doc: 'Sizes pieces (0.01 to 5).' },
   { name: 'game.lock', args: '(pieces, locked?, players?)', doc: 'Locks pieces in place for everyone (or with false for no one), and players are the exceptions: with locked, seats that may still move them (seats that join later are locked out); with false, the only seats they’re locked for. Scripts follow locks for everyone: unlock pieces to move them.' },
   { name: 'game.unlock', args: '(pieces)', doc: 'Unlocks pieces for everyone.' },
   { name: 'game.lockOrder', args: '(pieces, locked?, players?)', doc: 'Keeps pieces in their places in the table order and their groups (or lets them go with false), with players as for game.lock; they can still move on the table.' },

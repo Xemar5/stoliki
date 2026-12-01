@@ -45,7 +45,8 @@ type Finding = { level: TtsNote['level']; topic: string; detail: string };
 /** TTS API the layer can't follow (or follows only roughly), found by reading the code. */
 const FEATURES: (Finding & { pattern: RegExp })[] = [
   { pattern: /\bUI\s*\.\s*[A-Za-z_]\w*/g, level: 'unsupported', topic: 'XML UI calls', detail: 'UI.* calls (the XML user interface) do nothing: panels, buttons and inputs drawn over the screen aren\'t shown.' },
-  { pattern: /\.\s*(?:createButton|editButton|removeButton|clearButtons|createInput|editInput|removeInput|clearInputs)\s*\(/g, level: 'unsupported', topic: 'Object buttons', detail: 'Buttons and inputs on objects (createButton, createInput…) aren\'t shown. Their click functions can still run from a Tablecraft button piece or Run in the script editor: functions of the global script (and object-script functions with a unique name) are callable by name.' },
+  { pattern: /\.\s*createButton\s*\(/g, level: 'approximated', topic: 'Object buttons', detail: 'Buttons on objects aren\'t drawn: clicking the object runs its button\'s click function instead (its first button\'s, when it has several; the others run by name from Run in the script editor or a Tablecraft button piece).' },
+  { pattern: /\.\s*(?:createInput|editInput|removeInput|clearInputs)\s*\(/g, level: 'unsupported', topic: 'Object inputs', detail: 'Text inputs on objects (createInput…) aren\'t shown and never call their functions.' },
   { pattern: /\bspawnObject(?:JSON|Data)?\s*\(/g, level: 'unsupported', topic: 'Spawning objects', detail: 'spawnObject, spawnObjectJSON and spawnObjectData make nothing; clone() and takeObject() work, and game.spawn adds pieces of existing components.' },
   { pattern: /\bPhysics\s*\.\s*\w+|\.\s*(?:addForce|addTorque|setVelocity|setAngularVelocity|getVelocity|getAngularVelocity|jointTo|drop)\s*\(/g, level: 'unsupported', topic: 'Physics', detail: 'Physics casts find nothing and forces, velocities and joints do nothing.' },
   { pattern: /\bWait\s*\.\s*(?:time|frames|condition)\b/g, level: 'approximated', topic: 'Timers', detail: 'Wait.time, Wait.frames and Wait.condition run their function right after the code that started them (Tablecraft scripts have no clock); a repeating timer runs a few times at most, and a condition that isn\'t met yet is dropped.' },
@@ -57,7 +58,7 @@ const FEATURES: (Finding & { pattern: RegExp })[] = [
   { pattern: /\b(?:Lighting|MusicPlayer|Backgrounds|Tables|Hands|Grid|Info)\s*\.\s*\w+/g, level: 'unsupported', topic: 'Table environment', detail: 'Lighting, music, backgrounds, tables, hand and grid settings and game info can\'t be read or changed from scripts.' },
   { pattern: /\bWebRequest\s*\.\s*\w+/g, level: 'unsupported', topic: 'Web requests', detail: 'WebRequest does nothing: Tablecraft scripts have no network access.' },
   { pattern: /\b(?:addContextMenuItem|clearContextMenu)\s*\(/g, level: 'unsupported', topic: 'Context menus', detail: 'Items added to the right-click menu aren\'t shown.' },
-  { pattern: /\b(?:onCollisionEnter|onCollisionExit|onCollisionStay|onObjectPickUp|onPickUp|onObjectHover|onHover|onChat|onScriptingButtonDown|onScriptingButtonUp|onPlayerChangeColor|onPlayerChangeTeam|onPlayerConnect|onPlayerDisconnect|onObjectLeaveContainer|onObjectPeek|onPeek|onObjectSearchStart|onObjectSearchEnd|onSearchStart|onSearchEnd|onObjectNumberTyped|onNumberTyped|onExternalMessage|onPlayerAction|onPlayerPing|onBlindfold|onObjectFlick|onFlick|onObjectPageChange|onPageChange|onObjectStateChange|onStateChange|onObjectTriggerEffect|onObjectLoopingEffect|filterObjectEnter\w*|tryObject\w+|tryRandomize)\b/g, level: 'unsupported', topic: 'Events Tablecraft doesn\'t have', detail: 'These events never run: Tablecraft has nothing that matches them (picking up, hovering, chat, collisions, scripting buttons, players changing colour…).' },
+  { pattern: /\b(?:onCollisionEnter|onCollisionExit|onCollisionStay|onChat|onScriptingButtonDown|onScriptingButtonUp|onPlayerChangeTeam|onPlayerConnect|onPlayerDisconnect|onObjectPeek|onPeek|onObjectSearchStart|onObjectSearchEnd|onSearchStart|onSearchEnd|onObjectNumberTyped|onNumberTyped|onExternalMessage|onPlayerAction|onPlayerPing|onBlindfold|onObjectFlick|onFlick|onObjectPageChange|onPageChange|onObjectStateChange|onStateChange|onObjectTriggerEffect|onObjectLoopingEffect|filterObjectEnter\w*|tryObject\w+|tryRandomize)\b/g, level: 'unsupported', topic: 'Events Tablecraft doesn\'t have', detail: 'These events never run: Tablecraft has nothing that matches them (chat, collisions, scripting buttons, peeking, searching…).' },
   { pattern: /\.\s*(?:setVectorLines|getVectorLines|setDecals|addDecal|getDecals)\s*\(|\b(?:setVectorLines|getVectorLines)\s*\(/g, level: 'unsupported', topic: 'Drawings and decals', detail: 'Lines drawn on the table and decals do nothing.' },
   { pattern: /\b(?:setSnapPoints|getSnapPoints)\s*\(/g, level: 'unsupported', topic: 'Snap points from scripts', detail: 'Snap points can\'t be read or changed from scripts (edit the grids instead).' },
   { pattern: /\.\s*(?:setCustomObject|getCustomObject|setState|getStates|getStateId|setColorTint|getColorTint|getComponent|getComponents|getComponentInChildren|getChildren|reload|AssetBundle|getMaterials|setRotationValues)\s*\(/g, level: 'unsupported', topic: 'Object appearance', detail: 'Object states, colour tints, custom meshes and Unity components can\'t be read or changed (make another component variant instead).' },
@@ -79,6 +80,12 @@ const EVENTS: { handler: string; tts: string[] }[] = [
   { handler: 'onRoll', tts: ['onObjectRandomize', 'onRandomize'] },
   { handler: 'onShuffle', tts: ['onObjectRandomize', 'onRandomize'] },
   { handler: 'onStack', tts: ['onObjectEnterContainer'] },
+  { handler: 'onUnstack', tts: ['onObjectLeaveContainer'] },
+  { handler: 'onPickUp', tts: ['onObjectPickUp', 'onPickUp'] },
+  { handler: 'onHover', tts: ['onObjectHover'] },
+  { handler: 'onSeat', tts: ['onPlayerChangeColor'] },
+  // Buttons on objects (createButton) run when their object is clicked.
+  { handler: 'onClick', tts: ['createButton'] },
   { handler: 'onTurnEnd', tts: ['onPlayerTurn'] },
   { handler: 'update', tts: ['onUpdate'] },
   { handler: 'onLoad', tts: ['onLoad'] },
@@ -86,6 +93,35 @@ const EVENTS: { handler: string; tts: string[] }[] = [
 const TAG_FUNCTIONS = /\b(?:getTags|hasTag|hasAnyTag|hasMatchingTag|addTag|removeTag|setTags|getObjectsWithTag|getObjectsWithAnyTags|getObjectsWithAllTags)\b/;
 /** Room for a script beside the 200,000 characters a script may have. */
 const SCRIPT_BUDGET = 195_000;
+
+/**
+ * TTS runs Lua with MoonSharp, which also reads `!=` as `~=`: those become `~=` (outside strings and comments), so the
+ * scripts load as Lua 5.3.
+ */
+export function moonSharpToLua(source: string): string {
+  if (!source.includes('!=')) return source;
+  let out = '', i = 0;
+  const closing = (from: number, level: string) => { const close = source.indexOf(`]${level}]`, from); return close < 0 ? source.length : close + level.length + 2; };
+  while (i < source.length) {
+    const pair = source.slice(i, i + 2);
+    let end = i + 1;
+    if (pair === '--') {
+      // A comment: a long one to its closing bracket, the others to the end of the line.
+      const long = /^\[(=*)\[/.exec(source.slice(i + 2, i + 200));
+      const line = source.indexOf('\n', i);
+      end = long ? closing(i + 2 + long[0].length, long[1]) : line < 0 ? source.length : line;
+    } else if (source[i] === '[' && /^\[(=*)\[/.test(source.slice(i, i + 200))) {
+      const long = /^\[(=*)\[/.exec(source.slice(i, i + 200))!;
+      end = closing(i + long[0].length, long[1]);
+    } else if (source[i] === '"' || source[i] === "'") {
+      while (end < source.length && source[end] !== source[i] && source[end] !== '\n') end += source[end] === '\\' ? 2 : 1;
+      end = Math.min(source.length, end + 1);
+    } else if (pair === '!=') { out += '~='; i += 2; continue; }
+    out += source.slice(i, end);
+    i = end;
+  }
+  return out;
+}
 
 /** Removes comments, keeping line breaks, so the reading below doesn't find words in them. */
 export function stripLuaComments(source: string): string {
@@ -148,12 +184,14 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
   const used = (name: string) => defines(code, name);
 
   type Chunk = { text: string; label: string; findings: ReturnType<typeof analyzeTtsLua> };
+  /** A chunk's size in its script: its text and (at most) the line listing what Tablecraft lacks, written after it. */
+  const sizeOf = (chunk: Chunk) => chunk.text.length + 80 + [...new Set(chunk.findings.map(finding => finding.text))].slice(0, 40).reduce((size, text) => size + text.length + 20, 0);
   const chunks: Chunk[] = [];
   for (const [lua, owners] of groups) {
     const first = owners[0];
     const label = first.id === 'Global' ? 'Global' : owners.length > 1 ? `${first.name} (${first.guid}) and ${owners.length - 1} more` : `${first.name} (${first.guid || first.id})`;
     const list = luaLiteral(owners.map(owner => [owner.id, owner.id === 'Global' ? 'Global' : `${owner.name} (${owner.guid || owner.id})`]));
-    const body = lua.replace(/\r\n?/g, '\n');
+    const body = moonSharpToLua(lua.replace(/\r\n?/g, '\n'));
     const head = `-- ${first.id === 'Global' ? 'The global script' : owners.length > 1 ? `The script of ${owners.length} objects` : 'The script'} of ${label.replace(/\n/g, ' ')}, as TTS had it (see "TTS compatibility").\nTTS.script(${list}, function(_ENV)\n`;
     let text = `${head}${body}\nend)\n`;
     const syntax = checkScriptSyntax(`local TTS = {}\n${text}`, label);
@@ -161,11 +199,13 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
       const reason = /^\s*#include\b/m.test(body) ? 'it has #include lines (unbundled Atom/VS Code includes)' : `line ${Math.max(1, syntax.line - 3)} doesn't read as Lua 5.3: ${syntax.message}`;
       note('unsupported', 'Scripts that don\'t load', 'Scripts that aren\'t valid Lua 5.3 (or still have #include lines) are kept as a comment and don\'t run.', `${label}: ${reason}`);
       text = `-- ${label}: kept as a comment because ${reason}.\n${longComment(body)}\n`;
+      if (text.length > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', `A Tablecraft script holds at most 200,000 characters; longer TTS scripts were left out.`, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
       chunks.push({ text, label, findings: [] });
       continue;
     }
-    if (text.length > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', `A Tablecraft script holds at most 200,000 characters; longer TTS scripts were left out.`, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
-    chunks.push({ text, label, findings: analyzeTtsLua(body) });
+    const findings = analyzeTtsLua(body);
+    if (sizeOf({ text, label, findings }) > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', `A Tablecraft script holds at most 200,000 characters; longer TTS scripts were left out.`, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
+    chunks.push({ text, label, findings });
   }
 
   // Scripts in order: the layer, the global script, the objects' scripts (packed together), the events.
@@ -175,7 +215,7 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
   for (const chunk of chunks) {
     const global = chunk.label === 'Global';
     const last = packed.at(-1);
-    if (!global && last && last.name !== 'TTS Global' && last.parts.reduce((size, part) => size + part.text.length, 0) + chunk.text.length < SCRIPT_BUDGET) last.parts.push(chunk);
+    if (!global && last && last.name !== 'TTS Global' && last.parts.reduce((size, part) => size + sizeOf(part), 0) + sizeOf(chunk) < SCRIPT_BUDGET) last.parts.push(chunk);
     else packed.push({ name: global ? 'TTS Global' : `TTS objects ${packed.filter(item => item.name !== 'TTS Global').length + 1}`, parts: [chunk] });
   }
   if (packed.length > 47) {
@@ -198,7 +238,8 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
     }).join('');
     add(script.name.slice(0, 100), text);
   }
-  const handlers = EVENTS.filter(event => event.tts.some(name => name === 'onLoad' ? used('onLoad') : used(name) && (!name.includes('Zone') || zoneEvents)));
+  const buttons = /\.\s*createButton\s*\(/.test(code);
+  const handlers = EVENTS.filter(event => event.tts.some(name => name === 'onLoad' ? used('onLoad') : name === 'createButton' ? buttons : used(name) && (!name.includes('Zone') || zoneEvents)));
   add('TTS events', eventsScript(handlers.map(event => event.handler), zoneEvents));
 
   // Memory: saved script states, tags, which zones pieces start in, the notebook.
@@ -246,6 +287,11 @@ function eventsScript(handlers: string[], zones: boolean): string {
   if (has('onRoll')) lines.push(`function onRoll(pieces, player)\n  TTS.enter()\n  local color = TTS.colorOf(player)\n  for _, o in ipairs(TTS.objectsOf(pieces)) do\n    TTS.each("onObjectRandomize", o, color)\n    TTS.own(o, "onRandomize", color)\n  end\n  TTS.leave()\nend`);
   if (has('onShuffle')) lines.push(`function onShuffle(stack, player)\n  TTS.enter()\n  local color, o = TTS.colorOf(player), TTS.wrap(stack.id)\n  TTS.each("onObjectRandomize", o, color)\n  TTS.own(o, "onRandomize", color)\n  TTS.leave()\nend`);
   if (has('onStack')) lines.push(`function onStack(stack, pieces, player)\n  TTS.enter()\n  local container = TTS.wrap(stack.id)\n  for _, piece in ipairs(pieces) do TTS.each("onObjectEnterContainer", container, TTS.wrap(piece.id)) end\n  TTS.leave()\nend`);
+  if (has('onUnstack')) lines.push(`function onUnstack(stack, pieces, player)\n  TTS.enter()\n  local container = TTS.wrap(stack and stack.id)\n  for _, piece in ipairs(pieces) do TTS.each("onObjectLeaveContainer", container, TTS.wrap(piece.id)) end\n  TTS.leave()\nend`);
+  if (has('onPickUp')) lines.push(`function onPickUp(pieces, player)\n  TTS.enter()\n  local color = TTS.colorOf(player)\n  for _, o in ipairs(TTS.objectsOf(pieces)) do\n    TTS.each("onObjectPickUp", color, o)\n    TTS.own(o, "onPickUp", color)\n  end\n  TTS.leave()\nend`);
+  if (has('onHover')) lines.push(`function onHover(piece, player)\n  TTS.enter()\n  TTS.each("onObjectHover", TTS.colorOf(player), TTS.wrap(piece.stack or piece.id))\n  TTS.leave()\nend`);
+  if (has('onSeat')) lines.push(`function onSeat(player, previous)\n  TTS.enter()\n  TTS.each("onPlayerChangeColor", TTS.colorOf(player) or "White")\n  TTS.leave()\nend`);
+  if (has('onClick')) lines.push(`-- Buttons on objects aren't drawn: clicking the object runs its button.\nfunction onClick(piece, player)\n  TTS.enter()\n  TTS.click(piece, TTS.colorOf(player))\n  TTS.leave()\nend`);
   if (has('onTurnEnd')) lines.push(`function onTurnEnd(previous, next)\n  TTS.enter()\n  TTS.each("onPlayerTurn", Player[TTS.colorOf(next) or "White"], previous and Player[TTS.colorOf(previous) or "White"] or nil)\n  TTS.leave()\nend`);
   if (has('update')) lines.push(`function update(dt)\n  TTS.enter()\n  TTS.each("onUpdate")\n  TTS.leave()\nend`);
   if (has('onLoad')) lines.push('-- When the scripts are saved or reloaded, the TTS scripts load again (onSave, then onLoad), as in TTS.\nfunction onLoad()\n  TTS.enter(true)\n  TTS.reload()\n  TTS.leave()\nend');
@@ -802,12 +848,60 @@ function Obj.spread(o) local kind = need(o) if kind == "stack" then game.unstack
 local function nothing() return nil end
 local function yes() return true end
 local function none() return {} end
-for _, name in ipairs({ "createButton", "editButton", "removeButton", "clearButtons", "createInput", "editInput", "removeInput", "clearInputs",
+-- ---- Buttons: not drawn; clicking their object runs its first button's click function (see TTS.click) ----
+local function buttonsOf(o, make)
+  local t, id = tts(), idOf(o)
+  if make then t.buttons = t.buttons or {} t.buttons[id] = t.buttons[id] or {} end
+  return t.buttons and t.buttons[id]
+end
+function Obj.createButton(o, p)
+  p = type(p) == "table" and p or {}
+  local list = buttonsOf(o, true)
+  list[#list + 1] = { fn = tostring(p.click_function or ""), owner = p.function_owner and idOf(p.function_owner) or nil, label = tostring(p.label or "") }
+  return true
+end
+function Obj.editButton(o, p)
+  p = type(p) == "table" and p or {}
+  local list = buttonsOf(o)
+  local button = list and list[(tonumber(p.index) or 0) + 1]
+  if not button then return false end
+  if p.click_function ~= nil then button.fn = tostring(p.click_function) end
+  if p.function_owner ~= nil then button.owner = idOf(p.function_owner) end
+  if p.label ~= nil then button.label = tostring(p.label) end
+  return true
+end
+function Obj.removeButton(o, index)
+  local list, i = buttonsOf(o), (tonumber(index) or 0) + 1
+  if not list or not list[i] then return false end
+  table.remove(list, i)
+  if #list == 0 then tts().buttons[idOf(o)] = nil end
+  return true
+end
+function Obj.clearButtons(o) local t = tts() if t.buttons then t.buttons[idOf(o)] = nil end return true end
+function Obj.getButtons(o)
+  local out = {}
+  for i, b in ipairs(buttonsOf(o) or {}) do out[i] = { index = i - 1, click_function = b.fn, function_owner = TTS.wrap(b.owner or "Global"), label = b.label } end
+  return out
+end
+-- A click on a piece runs its object's first button (the piece's own, or its stack's), as TTS calls a button's click
+-- function: (object, player_color, alt_click), from its function_owner's script (the global one by default).
+function TTS.click(piece, color)
+  local t = tts()
+  local id = t.buttons and (t.buttons[piece.id] and piece.id or piece.stack and t.buttons[piece.stack] and piece.stack)
+  local button = id and t.buttons[id][1]
+  if not button or button.fn == "" then return end
+  for _, owner in ipairs({ button.owner or "Global", id, "Global" }) do
+    local fn = TTS.envs[owner] and rawget(TTS.envs[owner], button.fn)
+    if type(fn) == "function" then TTS.try(owner, button.fn, fn, TTS.wrap(id), color or "White", false) return end
+  end
+  TTS.warnOnce("the button on " .. tostring(TTS.wrap(id)) .. " calls " .. button.fn .. ", which no script defines.")
+end
+for _, name in ipairs({ "createInput", "editInput", "removeInput", "clearInputs",
   "setColorTint", "setCustomObject", "reload", "addForce", "addTorque", "setVelocity", "setAngularVelocity", "jointTo", "drop", "cut", "split", "reset",
   "setSnapPoints", "setVectorLines", "setDecals", "addDecal", "addContextMenuItem", "clearContextMenu", "attachHider", "attachInvisibleHider",
   "setState", "setRotationValues", "addAttachment", "removeAttachment", "removeAttachments", "destroyAttachment", "destroyAttachments", "mute", "setFogOfWarReveal",
   "registerCollisions", "unregisterCollisions", "setLuaScript", "setDescriptionSmooth", "setFlippable" }) do Obj[name] = yes end
-for _, name in ipairs({ "getButtons", "getInputs", "getSnapPoints", "getVectorLines", "getDecals", "getStates", "getAttachments", "getCustomObject", "getComponents", "getChildren", "getJoints", "getFogOfWarReveal", "getZones", "getMaterials" }) do Obj[name] = none end
+for _, name in ipairs({ "getInputs", "getSnapPoints", "getVectorLines", "getDecals", "getStates", "getAttachments", "getCustomObject", "getComponents", "getChildren", "getJoints", "getFogOfWarReveal", "getZones", "getMaterials" }) do Obj[name] = none end
 for _, name in ipairs({ "getComponent", "getComponentInChildren", "getVelocity", "getAngularVelocity" }) do Obj[name] = nothing end
 function Obj.getColorTint() return Color(1, 1, 1) end
 function Obj.getStateId() return -1 end
@@ -1074,6 +1168,8 @@ function TTS.own(o, name, ...)
 end
 local function loadAll(saved)
   tts().loaded = true
+  -- Buttons come from the scripts' onLoad, so loading again makes them afresh.
+  tts().buttons = nil
   for _, id in ipairs(TTS.order) do
     local fn = rawget(TTS.envs[id], "onLoad")
     if type(fn) == "function" then TTS.try(id, "onLoad", fn, saved and saved[id] or (tts().state or {})[id] or "") end
