@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
+import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
 import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
@@ -10,6 +10,7 @@ import { Field, Modal } from './ui';
 import { DescriptionField, ProjectPreview } from './projectLook';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { RoomList } from './RoomList';
+import { formatSize, projectStorageSize, storageQuota, storageUsed } from './storageUsage';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -55,6 +56,32 @@ function ImportButton({ onImport, onImportTts }: { onImport: () => void; onImpor
       <button type="button" role="menuitem" onClick={() => choose(onImport)}><span className="header-menu-icon" aria-hidden="true"><FileArchive size={15} /></span><span className="header-menu-label">Tablecraft projects (.zip)…</span><span /></button>
       <button type="button" role="menuitem" onClick={() => choose(onImportTts)}><span className="header-menu-icon" aria-hidden="true"><Dices size={15} /></span><span className="header-menu-label">Tabletop Simulator saves and mods…</span><span /></button>
     </div>}
+  </div>;
+}
+
+/**
+ * How much of this browser's storage the projects (with their snapshots) and settings take, against the most it keeps
+ * for this site: measured after each change (and the cap once per page load), so it never holds up the page.
+ */
+function StorageMeter({ projects, histories }: { projects: Project[]; histories: Record<string, History> }) {
+  const [usage, setUsage] = useState<{ used: number; quota?: number }>();
+  useEffect(() => {
+    // After the app has saved what changed.
+    const timer = window.setTimeout(() => {
+      try { setUsage({ used: storageUsed(), quota: storageQuota() }); } catch { setUsage(undefined); }
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [projects, histories]);
+  if (!usage) return null;
+  const share = usage.quota ? Math.min(1, usage.used / usage.quota) : undefined;
+  const level = share === undefined ? '' : share >= 0.9 ? ' full' : share >= 0.75 ? ' filling' : '';
+  return <div className={`home-storage${level}`} role="group" aria-label="Browser storage"
+    title="Projects, their snapshots and settings are kept in this browser's storage, which has a size limit for this site. Export projects to keep backups; deleting projects or snapshots makes room.">
+    <HardDrive size={14} aria-hidden="true" /><span>Browser storage</span>
+    {share !== undefined && <span className="home-storage-bar" role="meter" aria-label="Browser storage used" aria-valuemin={0} aria-valuemax={usage.quota} aria-valuenow={usage.used}
+      aria-valuetext={`${formatSize(usage.used)} of ${formatSize(usage.quota!)}`}><span style={{ width: `${share * 100}%` }} /></span>}
+    <span className="home-storage-text">{usage.quota ? `${formatSize(usage.used)} of ${formatSize(usage.quota)} (${Math.round(share! * 100)}%)` : `${formatSize(usage.used)} used`}</span>
+    {share !== undefined && share >= 0.9 && <strong>Almost full: export, then delete projects or snapshots to make room.</strong>}
   </div>;
 }
 
@@ -145,7 +172,10 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
         {!grid && <ProjectPreview project={project} grid={false} />}
         <div className="home-project-text"><h2>{project.name}</h2>{project.description && <p className="home-project-description">{project.description}</p>}
           <p className="home-project-status">{status(project.id)}{isOpen && open!.context !== 'Draft' && <span className="history-badge loaded">{open!.context}</span>}{isOpen && open!.dirty && <span className="home-unsaved">Unsaved changes</span>}</p>
-          <p>{project.components.length} components · {project.instances.length} pieces · {project.players.length} players</p></div>
+          <p>{project.components.length} components · {project.instances.length} pieces · {project.players.length} players · {(() => {
+            const size = projectStorageSize(project, histories[project.id]);
+            return <span className="home-project-size" title={`Kept in this browser: ${formatSize(size.project)} for the project and ${formatSize(size.snapshots)} for its snapshots and sessions`}>{formatSize(size.total)}</span>;
+          })()}</p></div>
         <div className="home-project-actions">{isOpen
           ? <><button className="button primary" aria-label={`Continue project ${project.name}`} onClick={onContinue}><Play size={15} /> Continue</button>
             <button className="button" aria-label={`Close project ${project.name}`} title={open!.dirty ? 'Close it (asks to save the unsaved changes first)' : 'Close it'} onClick={onCloseProject}><X size={15} /> Close</button></>
@@ -164,6 +194,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
   const listClass = `home-projects${grid ? ' home-grid' : ''}`;
   return <section className="home-screen" aria-label="Project home">
     {heading}
+    <StorageMeter projects={projects} histories={histories} />
     {projects.length > 0 && <div className="home-toolbar">
       <label className="home-search"><Search size={15} aria-hidden="true" />
         <input type="search" aria-label="Search projects" placeholder="Search projects by name, description or component" value={query}

@@ -364,3 +364,16 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await expect(page.getByRole('button', { name: 'Drag My local artwork onto the table', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toBeVisible();
 });
+
+test('Home shows what each project takes in browser storage, and how full the storage is', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  const project = page.locator('.home-project').first();
+  await expect(project.locator('.home-project-size')).toHaveText(/^\d+(\.\d)? (B|KB|MB)$/);
+  await expect(project.locator('.home-project-size')).toHaveAttribute('title', /for the project and .* for its snapshots/);
+  // The browser's cap is probed once (Chromium keeps about 5 MB for a site), and the probe leaves nothing behind.
+  const storage = page.getByRole('group', { name: 'Browser storage', exact: true });
+  await expect(storage).toContainText(/\d+(\.\d)? (B|KB|MB) of \d\.\d MB \(\d+%\)/);
+  await expect(storage.getByRole('meter', { name: 'Browser storage used', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('tablecraft.storage-probe'))).toBeNull();
+});

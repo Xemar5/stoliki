@@ -53,3 +53,12 @@
 .home-import-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* As wide as its longest item: the button it opens from is narrower than the items. */
 .home-import-menu { left: 0; right: auto; width: max-content; min-width: 100%; }
+
+/* How much of the browser's storage the app uses, against the most it keeps for this site (Home's StorageMeter). */
+.home-storage { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 1200px; margin: -14px auto 18px; font-size: 12px; color: #7e8d70; }
+.home-storage-bar { width: 160px; height: 6px; border-radius: 999px; background: #e3e9dc; overflow: hidden; }
+.home-storage-bar > span { display: block; height: 100%; border-radius: inherit; background: #8eae65; }
+.home-storage.filling .home-storage-bar > span { background: #d1a23f; }
+.home-storage.full .home-storage-bar > span { background: #c4574b; }
+.home-storage strong { color: #b0483d; font-weight: 600; }
+.home-project-size { white-space: nowrap; }
