@@ -10,7 +10,15 @@ export const GOOGLE_FONTS = [
 ];
 export const TEXTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif';
 export const FONT_ACCEPT = '.ttf,.otf,.woff,.woff2';
+export const MODEL_ACCEPT = '.obj';
 export const ASSET_ACCEPT = `${TEXTURE_ACCEPT},${FONT_ACCEPT}`;
+/** Whether bytes read as a Wavefront OBJ mesh: text (no NUL bytes) with vertex lines (`v x y z`). */
+export function isObjMesh(bytes: Uint8Array): boolean {
+  const head = bytes.subarray(0, 256 * 1024);
+  if (head.includes(0)) return false;
+  const text = new TextDecoder('latin1').decode(head);
+  return /^[ \t]*v[ \t]+[-+\d.eE]+[ \t]+[-+\d.eE]+[ \t]+[-+\d.eE]+/m.test(text);
+}
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -31,16 +39,17 @@ export function assetMime(bytes: Uint8Array): NonNullable<Component['asset']>['m
   if (text(0, 4) === 'wOFF') return 'font/woff';
   if (text(0, 4) === 'wOF2') return 'font/woff2';
   if (text(0, 5) === '%PDF-') return 'application/pdf';
-  throw new Error('Unsupported asset. Choose a PNG, JPEG, WebP, GIF, PDF, TTF, OTF, WOFF or WOFF2 file.');
+  if (isObjMesh(bytes)) return 'model/obj';
+  throw new Error('Unsupported asset. Choose a PNG, JPEG, WebP, GIF, PDF, TTF, OTF, WOFF, WOFF2 or OBJ (3D model) file.');
 }
-/** Imports a texture or font file; pass the expected kind to reject the other kind of file. */
-export async function importAsset(file: File, expected?: 'texture' | 'font'): Promise<Component> {
+/** Imports a texture, font or 3D model (OBJ) file; pass the expected kind to reject other kinds of file. */
+export async function importAsset(file: File, expected?: 'texture' | 'font' | 'model'): Promise<Component> {
   if (file.size > MAX_ASSET_BYTES) throw new Error('Each imported asset must be at most 5 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = assetMime(bytes);
   if (mime === 'application/pdf') throw new Error(`"${file.name}" is a PDF. Import it with PDF books in Add component.`);
-  const kind = mime.startsWith('image/') ? 'texture' : 'font';
-  if (expected && kind !== expected) throw new Error(`"${file.name}" is a ${kind}. Choose ${expected === 'texture' ? 'a PNG, JPEG, WebP or GIF image' : 'a TTF, OTF, WOFF or WOFF2 font'}.`);
+  const kind = mime.startsWith('image/') ? 'texture' : mime === 'model/obj' ? 'model' : 'font';
+  if (expected && kind !== expected) throw new Error(`"${file.name}" is a ${kind === 'model' ? '3D model' : kind}. Choose ${expected === 'texture' ? 'a PNG, JPEG, WebP or GIF image' : expected === 'model' ? 'an OBJ 3D model' : 'a TTF, OTF, WOFF or WOFF2 font'}.`);
   const data = bytesToBase64(bytes);
   if (kind === 'texture' && typeof createImageBitmap === 'function') {
     try { (await createImageBitmap(file)).close(); }
@@ -54,6 +63,6 @@ export async function importAsset(file: File, expected?: 'texture' | 'font'): Pr
     id: uid('asset'), name: file.name.replace(/\.[^.]+$/, '').slice(0, 100) || 'Imported asset', kind,
     width: 200, height: 200, color: 'transparent', front: [], back: [], csv: '', rows: [],
     flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
-    asset: assetSchema.parse({ name: file.name, mime, data }),
+    asset: assetSchema.parse({ name: file.name, mime, data }), ...(kind === 'model' ? { model: { materials: [], snapshots: [] } } : {}),
   };
 }

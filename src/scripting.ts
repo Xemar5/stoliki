@@ -15,7 +15,7 @@ import {
   type LuaCFunction, type LuaState,
 } from './vendor/fengari.js';
 import {
-  appendScriptLog, componentTags, memoryAt, memoryPathText, nextSeatPlacement, playerSchema, setMemory, stackFilterOf, stackMembers, visibleBack, visibleStackMembers,
+  appendScriptLog, componentTags, isAsset, memoryAt, memoryPathText, nextSeatPlacement, playerSchema, setMemory, stackFilterOf, stackMembers, visibleBack, visibleStackMembers,
   type Command, type Component, type Instance, type Memory, type MemoryPath, type MemoryValue, type Player, type Project, type Script, type ScriptLogEntry,
 } from './domain';
 import { nearestPlacedPoint, placedGrids, placedPointPosition, snapOf, type PlacedGrid } from './grids';
@@ -769,7 +769,7 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       pushValue(L, [...ids].map(id => stackInfo(state.live, id)));
       return 1;
     },
-    components: L => { pushValue(L, state.live.components.filter(c => c.kind !== 'texture' && c.kind !== 'font').map(componentInfo)); return 1; },
+    components: L => { pushValue(L, state.live.components.filter(c => !isAsset(c)).map(componentInfo)); return 1; },
     component: L => {
       const key = text(arg(L, 1, 'component'), 'component');
       const found = state.live.components.find(c => c.id === key) ?? state.live.components.find(c => c.name === key);

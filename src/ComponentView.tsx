@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { pivotOf } from './layerGeometry';
 import { sizingOf } from './layoutRules';
-import { MAX_SIZE, assetFontFamily, assetUrl, bind, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
 import { useMemoryFields } from './memoryBindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { isPdf, pdfPagePicture } from './pdfPages';
@@ -161,6 +161,12 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
   }}>{c.kind === 'texture' ? c.asset?.mime === 'application/pdf' ? <PdfCover src={assetUrl(c)!} name={c.name} />
       : <img src={assetUrl(c)} alt={c.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       : c.kind === 'font' ? <div style={{ fontFamily: `"${assetFontFamily(c)}"`, fontSize: 64, textAlign: 'center', paddingTop: 50 }}>Aa</div>
+      // A model shows its first snapshot (a 3D model has nothing flat to show before one is taken).
+      : c.kind === 'model' ? (() => {
+        const shot = modelSnapshot(c);
+        return shot ? <img src={snapshotUrl(shot)} alt={c.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          : <div className="model-placeholder"><svg viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z" /><path d="m3 7 9 5 9-5M12 12v10" /></svg><span>3D model</span></div>;
+      })()
       : hidden && !nodes.length ? <div className="hidden-face" /> : nodes.filter(n => !n.parent).map(n => render(n))}</div>;
 });
 

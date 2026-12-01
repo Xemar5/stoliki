@@ -20,7 +20,7 @@ export function Fitted({ component, components, size }: { component: Component; 
  */
 export function ProjectPreview({ project, grid }: { project: Project; grid: boolean }) {
   const icon = projectIcon(project);
-  const shown = project.components.filter(component => component.kind !== 'texture' && component.kind !== 'font').slice(0, 4);
+  const shown = project.components.filter(component => component.kind !== 'texture' && component.kind !== 'font' && component.kind !== 'model').slice(0, 4);
   if (grid) return <div className="home-project-previews" aria-hidden="true">
     {icon ? <Fitted component={icon} components={project.components} size={72} />
       : shown.map(component => <div key={component.id} className="home-component-image"><ComponentThumbnail component={component} components={project.components} width={56} /></div>)}

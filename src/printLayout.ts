@@ -47,7 +47,7 @@ export type Oversized = { name: string; parts?: number; shrunkTo?: number };
 export type PrintPage = { side: 'front' | 'back'; items: PrintItem[] };
 
 /** Components that are printed as physical pieces (not artwork, textures, fonts or on-screen script buttons). */
-const printable = (component: Component) => !['artwork', 'texture', 'font', 'button', 'popup', 'bag'].includes(component.kind);
+const printable = (component: Component) => !['artwork', 'texture', 'font', 'model', 'button', 'popup', 'bag'].includes(component.kind);
 /**
  * Every printed piece gets a back on the reverse of the sheet: its back design, or just its background colour when it
  * has none. Book pages and die faces are printed as separate pieces and have no backs.

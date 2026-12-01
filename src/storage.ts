@@ -45,6 +45,8 @@ export function remapComponentBundle(bundle: ComponentBundle, createId: (compone
         textureId: node.textureId ? ids.get(node.textureId) ?? node.textureId : undefined,
         fontId: node.fontId ? ids.get(node.fontId) ?? node.fontId : undefined,
       })),
+      ...(component.model ? { model: { ...component.model,
+        materials: component.model.materials.map(material => material.texture ? { ...material, texture: ids.get(material.texture) ?? material.texture } : material) } } : {}),
     })),
   };
 }
@@ -52,7 +54,9 @@ function linkedIds(component: Component) {
   return [...component.front, ...component.back].flatMap(node => [
     ...(node.type === 'component' && node.componentId ? [node.componentId] : []),
     ...(node.textureId ? [node.textureId] : []), ...(node.fontId ? [node.fontId] : []),
-  ]);
+  ]).concat(
+    // A model's materials use textures by id (or a web address).
+    (component.model?.materials ?? []).flatMap(material => material.texture && !/^https?:\/\//i.test(material.texture) ? [material.texture] : []));
 }
 export function exportComponentBundle(component: Component, catalog: Component[]): { format: 'tablecraft-component'; version: 1 } & ComponentBundle {
   const byId = new Map(catalog.map(item => [item.id, item]));

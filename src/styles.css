@@ -372,3 +372,6 @@
 .stack-slot.bag-slot.drop-target { outline: 4px solid #7d9b60; outline-offset: 9px; }
 .bag-face { position: absolute; inset: 0; pointer-events: none; }
 .stack-slot.bag-slot .bag-count { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 50%); }
+
+/* A model with no snapshot yet, in the library and previews (ComponentView). */
+.model-placeholder{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#8a9a7c;font-size:14px}

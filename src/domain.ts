@@ -20,10 +20,33 @@ const MAX_NESTED_RENDER_NODES = 10_000;
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 export const assetSchema = z.object({
   name: z.string().min(1).max(200),
-  /** Pictures and PDFs (texture components; image layers show a PDF's pages, see pdfPage) and fonts. */
-  mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2']),
+  /** Pictures and PDFs (texture components; image layers show a PDF's pages, see pdfPage), fonts and 3D meshes (models). */
+  mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2', 'model/obj']),
   data: z.string().min(4).max(Math.ceil(MAX_ASSET_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/).refine(value => value.length % 4 === 0, 'Invalid base64 asset.'),
 });
+/** How a model's mesh looks: one of its materials (by the mesh's name for it; '' for those without settings of their own). */
+export const modelMaterialSchema = z.object({
+  name: z.string().max(100),
+  color: color.optional(),
+  /** A texture component's id, or a picture's web address. */
+  texture: z.string().max(2000).optional(),
+  roughness: num.min(0).max(1).optional(),
+  metalness: num.min(0).max(1).optional(),
+  opacity: num.min(0).max(1).optional(),
+});
+export type ModelMaterial = z.infer<typeof modelMaterialSchema>;
+/** A picture of a model as it was turned when taken, with a transparent background, for image layers to show. */
+export const modelSnapshotSchema = z.object({
+  id, name: z.string().trim().min(1).max(100),
+  width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192),
+  /** The picture (PNG, or WebP to keep imports small; both keep transparency), base64. */
+  mime: z.enum(['image/png', 'image/webp']).default('image/png'),
+  data: z.string().min(4).max(Math.ceil(MAX_ASSET_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  /** The model's turn: a quaternion (x, y, z, w), and how close the view was. */
+  rotation: z.tuple([num, num, num, num]),
+  zoom: num.min(0.05).max(20).optional(),
+});
+export type ModelSnapshot = z.infer<typeof modelSnapshotSchema>;
 export const vectorPointSchema = z.object({
   x: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE), y: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE),
   inX: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0), inY: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0),
@@ -68,6 +91,8 @@ const nodeFields = z.object({
   imageRotation: num.min(-360).max(360).optional(),
   /** When an image layer's picture is a PDF: the page it shows, from 1 (a number or a binding such as {{page}}). */
   pdfPage: z.string().max(100).optional(),
+  /** When an image layer's picture is a model: the snapshot it shows, by name (or a binding such as {{pose}}); the first by default. */
+  snapshot: z.string().max(100).optional(),
   /** Typography for text layers; all optional so older saves stay valid. */
   fontWeight: z.number().int().min(100).max(900).optional(),
   italic: z.boolean().optional(),
@@ -122,7 +147,7 @@ export const sheetLinkSchema = z.object({
 });
 export type SheetLink = z.infer<typeof sheetLinkSchema>;
 export const componentSchema = z.object({
-  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup', 'bag']),
+  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup', 'bag', 'model']),
   width: num.min(20).max(MAX_SIZE), height: num.min(20).max(MAX_SIZE), color,
   front: z.array(nodeSchema).max(300), back: z.array(nodeSchema).max(300),
   csv: z.string().max(1_000_000),
@@ -155,13 +180,20 @@ export const componentSchema = z.object({
    * leaves another (see normalizeBags).
    */
   bag: z.object({ infinite: z.object({ componentId: id, row: z.number().int().min(0).max(9999) }).optional() }).optional(),
+  /** A model's settings (its mesh is its asset): how its materials look, and the snapshots image layers show. */
+  model: z.object({
+    /** Where the mesh (OBJ) is read from when it isn't imported: a web address that lets other sites read it. */
+    url: z.string().max(2000).regex(/^https:\/\/\S+$/i, 'A model\'s web address must start with https://.').optional(),
+    materials: z.array(modelMaterialSchema).max(50).default([]), snapshots: z.array(modelSnapshotSchema).max(50).default([]),
+  }).optional(),
   /** A popup's placement and behaviour on screen (see src/popups.ts); defaults where absent. */
   popup: popupSettingsSchema.optional(),
   source: z.object({ projectId: id, componentId: id, projectName: z.string().min(1).max(100) }).optional(),
   asset: assetSchema.optional(),
 });
 export type Component = z.infer<typeof componentSchema>;
-export const isAsset = (component: Pick<Component, 'kind'>) => component.kind === 'texture' || component.kind === 'font';
+/** Components used through layers rather than on the table: textures, fonts and models (whose snapshots image layers show). */
+export const isAsset = (component: Pick<Component, 'kind'>) => component.kind === 'texture' || component.kind === 'font' || component.kind === 'model';
 /**
  * Whether its pieces can be on the table: not textures and fonts (used through layers), popups (shown by scripts) or
  * bags (on the table as bags, persistent stacks that show the bag; see addBag).
@@ -170,6 +202,12 @@ export const isPlaceable = (component: Pick<Component, 'kind'>) => !isAsset(comp
 /** Dice faces and book pages are rows of one piece, not separately spawnable variants. */
 export const hasPages = (component: Pick<Component, 'kind'>) => component.kind === 'dice' || component.kind === 'book';
 export const assetUrl = (component: Component) => component.asset ? `data:${component.asset.mime};base64,${component.asset.data}` : undefined;
+/** A model's snapshot by name (trimmed, any case), or its first. */
+export function modelSnapshot(model: Pick<Component, 'model'>, name = ''): ModelSnapshot | undefined {
+  const snapshots = model.model?.snapshots ?? [], key = name.trim().toLowerCase();
+  return (key && snapshots.find(snapshot => snapshot.name.trim().toLowerCase() === key)) || snapshots[0];
+}
+export const snapshotUrl = (snapshot: Pick<ModelSnapshot, 'data'> & { mime?: ModelSnapshot['mime'] }) => `data:${snapshot.mime ?? 'image/png'};base64,${snapshot.data}`;
 export const assetFontFamily = (component: Component) => `tablecraft-${encodeURIComponent(component.id)}`;
 const assetKey = (name: string) => name.trim().toLowerCase();
 /** The first asset of a kind with this name (names are compared trimmed and case-insensitively). */
@@ -193,8 +231,9 @@ export function uniqueAssetName(name: string, components: Pick<Component, 'kind'
  * Resolves an image layer's source: an imported texture chosen in the layer, a texture whose name matches the bound text
  * (or the binding key itself, as in `{{texture-name}}`), or a safe image URL.
  */
-export function resolveImage(node: Pick<DesignNode, 'textureId' | 'text'>, data: Record<string, string>, catalog: Map<string, Component>): string | undefined {
+export function resolveImage(node: Pick<DesignNode, 'textureId' | 'text' | 'snapshot'>, data: Record<string, string>, catalog: Map<string, Component>): string | undefined {
   const texture = node.textureId ? catalog.get(node.textureId) : undefined;
+  if (texture?.kind === 'model') { const shot = modelSnapshot(texture, bind(node.snapshot ?? '', data)); return shot && snapshotUrl(shot); }
   if (texture) return assetUrl(texture);
   const bound = bind(node.text, data).trim();
   const url = safeImage(bound);
@@ -546,13 +585,29 @@ function validateComponents(components: Component[]) {
   let assetBytes = 0;
   for (const c of components) {
     if (isAsset(c)) {
-      if (!c.asset || (c.kind === 'texture' ? !c.asset.mime.startsWith('image/') && c.asset.mime !== 'application/pdf' : !c.asset.mime.startsWith('font/'))) throw new Error('Asset component needs a matching texture or font file.');
+      // A model's mesh is imported, or read from its web address (model.url).
+      const linked = c.kind === 'model' && !c.asset && !!c.model?.url;
+      const matches = c.kind === 'texture' ? c.asset?.mime.startsWith('image/') || c.asset?.mime === 'application/pdf'
+        : c.kind === 'model' ? c.asset?.mime === 'model/obj' || linked : c.asset?.mime.startsWith('font/');
+      if ((!c.asset && !linked) || !matches) throw new Error('Asset component needs a matching texture, font or 3D model file.');
       if (c.front.length || c.back.length || c.rows.length || c.hand || c.flippable || c.stackable || c.shufflable) throw new Error('Assets cannot contain layers, variants or piece behaviors.');
-      const bytes = c.asset.data.length * 3 / 4 - (c.asset.data.endsWith('==') ? 2 : c.asset.data.endsWith('=') ? 1 : 0);
-      if (bytes > MAX_ASSET_BYTES) throw new Error('Each imported asset must be at most 5 MiB.');
-      assetBytes += bytes;
+      // A model's snapshots are pictures it carries, so they count as imported files too.
+      for (const data of [...(c.asset ? [c.asset.data] : []), ...(c.model?.snapshots ?? []).map(snapshot => snapshot.data)]) {
+        const bytes = data.length * 3 / 4 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+        if (bytes > MAX_ASSET_BYTES) throw new Error('Each imported asset must be at most 5 MiB.');
+        assetBytes += bytes;
+      }
       if (assetBytes > 20 * 1024 * 1024) throw new Error('Imported assets in one project must total at most 20 MiB.');
-    } else if (c.asset) throw new Error('Only texture and font components can own imported assets.');
+    } else if (c.asset) throw new Error('Only texture, font and model components can own imported assets.');
+    if (c.model) {
+      if (c.kind !== 'model') throw new Error('Only models have model settings.');
+      if (new Set(c.model.snapshots.map(snapshot => snapshot.name.trim().toLowerCase())).size !== c.model.snapshots.length) throw new Error(`${c.name} has two snapshots with the same name.`);
+      for (const material of c.model.materials) {
+        if (!material.texture) continue;
+        const texture = components.find(item => item.id === material.texture);
+        if (texture ? texture.kind !== 'texture' : !safeImage(material.texture)) throw new Error(`${c.name}'s material uses a missing texture.`);
+      }
+    }
     if (c.grids?.length && isAsset(c)) throw new Error('Assets cannot carry grids.');
     if (c.bag && c.kind !== 'bag') throw new Error('Only bags have bag settings.');
     if (c.bag?.infinite) {
@@ -566,7 +621,7 @@ function validateComponents(components: Component[]) {
       const nodes = new Map(face.map(n => [n.id, n]));
       if (nodes.size !== face.length) throw new Error('Duplicate layer identifiers.');
       for (const node of face) {
-        if (node.textureId && (node.type !== 'image' || components.find(item => item.id === node.textureId)?.kind !== 'texture')) throw new Error('Image layer references a missing texture.');
+        if (node.textureId && (node.type !== 'image' || !['texture', 'model'].includes(components.find(item => item.id === node.textureId)?.kind ?? ''))) throw new Error('Image layer references a missing texture.');
         if (node.fontId && (node.type !== 'text' || components.find(item => item.id === node.fontId)?.kind !== 'font')) throw new Error('Text layer references a missing font.');
         if (node.type === 'shape' && node.shapeKind === 'path' && node.points.length < (node.pathClosed ? 3 : 2)) {
           throw new Error(`Path “${node.name}” needs at least ${node.pathClosed ? 3 : 2} points.`);
@@ -1256,6 +1311,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         if (node.textureId === command.id) { delete node.textureId; node.text = ''; }
         if (node.fontId === command.id) { delete node.fontId; node.font = 'DM Sans'; }
       }
+      // Models' materials lose the texture (they keep their colour).
+      for (const component of p.components) for (const material of component.model?.materials ?? []) if (material.texture === command.id) delete material.texture;
       p.components = p.components.filter(c => c.id !== command.id);
       if (p.icon === command.id) delete p.icon;
       p.instances = p.instances.filter(i => i.componentId !== command.id);

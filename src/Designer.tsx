@@ -1040,9 +1040,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
     const x = cssPx(clientX - board.left) / zoom, y = cssPx(clientY - board.top) / zoom;
     const fit = (width: number, height: number) => { const scale = Math.min(1, component.width * .8 / width, component.height * .8 / height); return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }; };
     let next: DesignNode;
-    if (source.kind === 'texture') {
-      const size = fit(source.width, source.height);
-      next = makeNode('image', { name: source.name, textureId: source.id, text: '', fill: 'transparent', ...size, x: Math.round(x - size.width / 2), y: Math.round(y - size.height / 2) });
+    if (source.kind === 'texture' || source.kind === 'model') {
+      // A model shows its first snapshot, at that snapshot's shape.
+      const shot = source.kind === 'model' ? source.model?.snapshots[0] : undefined;
+      const size = fit(shot?.width ?? source.width, shot?.height ?? source.height);
+      next = makeNode('image', { name: source.name, textureId: source.id, text: '', fill: 'transparent', imageFit: 'contain', ...size, x: Math.round(x - size.width / 2), y: Math.round(y - size.height / 2) });
     } else if (source.kind === 'font') {
       next = makeNode('text', { name: source.name, fontId: source.id, text: 'Your text', x: Math.round(x - 75), y: Math.round(y - 20) });
     } else {
@@ -1539,8 +1541,18 @@ export function Designer({ component: incoming, components, functions = [], onCh
           </>}
           {selected.length === 1 && node.type === 'image' && <div className="inspector-section design-section">
             <SectionTitle title="Image" hint="Use an HTTPS URL, an imported texture's name, or a CSV binding such as {{art}}. Bound values that match a texture's name use that texture, and {{texture-name}} picks it directly." />
-            <SearchSelect label="Imported texture" value={node.textureId ?? ''} onChange={value => updateNode({ textureId: value || undefined })}
-              options={[{ value: '', label: 'Use image URL / binding' }, ...components.filter(item => item.kind === 'texture').map(item => ({ value: item.id, label: item.name }))]} />
+            <SearchSelect label="Imported texture or model" value={node.textureId ?? ''} onChange={value => updateNode({ textureId: value || undefined, ...(components.find(item => item.id === value)?.kind !== 'model' ? { snapshot: undefined } : {}) })}
+              options={[{ value: '', label: 'Use image URL / binding' }, ...components.filter(item => item.kind === 'texture' || item.kind === 'model').map(item => ({ value: item.id, label: item.name, ...(item.kind === 'model' ? { detail: '3D model' } : {}) }))]} />
+            {/* A model shows one of its snapshots: by name, or a binding such as {{pose}}; its first when left empty. */}
+            {(() => {
+              const model = node.textureId ? components.find(item => item.id === node.textureId && item.kind === 'model') : undefined;
+              if (!model) return null;
+              const names = (model.model?.snapshots ?? []).map(snapshot => snapshot.name);
+              return <Field label="Snapshot" hint={names.length ? `A snapshot's name (${names.join(', ')}) or a binding such as {{pose}}; the first when empty. Take snapshots in ${model.name}.` : `${model.name} has no snapshots yet: open it in the designer, turn it and save one.`}>
+                <input value={node.snapshot ?? ''} placeholder={names[0] ?? 'No snapshots yet'} maxLength={100} list={`snapshots-${model.id}`} onChange={event => updateNode({ snapshot: event.target.value || undefined })} />
+                <datalist id={`snapshots-${model.id}`}>{names.map(name => <option key={name} value={name} />)}</datalist>
+              </Field>;
+            })()}
             <Field label="Image URL / binding"><textarea rows={2} disabled={!!node.textureId} value={node.text} onChange={event => updateNode({ text: event.target.value })} placeholder="https://..., a texture name or {{image}}" /></Field>
             {/* A PDF (an imported PDF, or a link to one) shows one page; the page can be bound, as books do with {{page}}. */}
             {(() => {

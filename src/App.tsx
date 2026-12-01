@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+import { Armchair, Box, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -12,7 +12,7 @@ import { addSnapshot, assignLegacySnapshots, baseSnapshot, cloneSession, deleteS
 import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog } from './SnapshotManager';
 import { addDraftEdit, clearDesignDraft, loadDesignDraft, recoverDesignDraft, saveDesignDraft, withDraft, type DesignDraft } from './designDraft';
 import { createPortableZip, downloadZip, projectZip, readPortableZip } from './portable';
-import { FONT_ACCEPT, importAsset, TEXTURE_ACCEPT } from './assets';
+import { FONT_ACCEPT, importAsset, MODEL_ACCEPT, TEXTURE_ACCEPT } from './assets';
 import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
@@ -46,6 +46,7 @@ const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
 const DataSources = lazy(() => import('./DataSources').then(module => ({ default: module.DataSources })));
 const TtsImport = lazy(() => import('./TtsImport').then(module => ({ default: module.TtsImport })));
+const ModelDesigner = lazy(() => import('./ModelDesigner').then(module => ({ default: module.ModelDesigner })));
 const loadingWindow = <div className="script-empty" role="status">Loading…</div>;
 
 type LibraryView = 'large' | 'small' | 'list';
@@ -53,7 +54,7 @@ const LIBRARY_VIEW_KEY = 'tablecraft.libraryView';
 /** The seat a table starts at on this screen: whoever's turn it is, so the screen follows the turn, or else the first seat. */
 const startingSeat = (project: Project) => (turnSeat(project) ?? project.players[0])?.id ?? '';
 const kindIcon = (kind: Component['kind'], size: number) => kind === 'card' ? <Layers size={size} /> : kind === 'token' ? <Circle size={size} /> : kind === 'artwork' ? <Palette size={size} />
-  : kind === 'book' ? <BookOpen size={size} /> : kind === 'texture' ? <ImageIcon size={size} /> : kind === 'font' ? <Type size={size} />
+  : kind === 'book' ? <BookOpen size={size} /> : kind === 'texture' ? <ImageIcon size={size} /> : kind === 'font' ? <Type size={size} /> : kind === 'model' ? <Box size={size} />
   : kind === 'board' ? <LayoutGrid size={size} /> : kind === 'dice' ? <Dices size={size} /> : kind === 'button' ? <MousePointerClick size={size} />
   : kind === 'popup' ? <MessageSquare size={size} /> : kind === 'bag' ? <ShoppingBag size={size} /> : <Square size={size} />;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -273,6 +274,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const textureInput = useRef<HTMLInputElement>(null);
   const fontInput = useRef<HTMLInputElement>(null);
+  const modelInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
   const confirmed = archive.projects.find(p => p.id === projectId) ?? archive.projects[0] ?? fallbackProject;
   // Live actions are predicted locally until their reducer replies, so the table responds without waiting for the server.
@@ -853,7 +855,7 @@ export default function App() {
       return false;
     }
   };
-  const importAssets = async (files: FileList | null, kind: 'texture' | 'font') => {
+  const importAssets = async (files: FileList | null, kind: 'texture' | 'font' | 'model') => {
     if (!files?.length) return;
     try {
       const components = withUniqueAssetNames(await Promise.all(Array.from(files, file => importAsset(file, kind))), project.components);
@@ -1273,7 +1275,7 @@ export default function App() {
             onClick={e => { setSearch(''); e.currentTarget.parentElement?.querySelector('input')?.focus(); }}><X size={13} /></button>}</div>
         <div className={`library-filter-scroll${filterEdges.left ? ' overflow-left' : ''}${filterEdges.right ? ' overflow-right' : ''}`}>
           <ScrollArrows target={filterStrip} {...filterEdges} label="library filters" />
-          <div ref={filterStrip} className="library-filters">{[{ id: 'all', label: 'All' }, { id: 'card', label: 'Cards' }, { id: 'token', label: 'Tokens' }, { id: 'board', label: 'Boards' }, { id: 'dice', label: 'Dice' }, { id: 'book', label: 'Books' }, { id: 'artwork', label: 'Artwork' }, { id: 'texture', label: 'Textures' }, { id: 'font', label: 'Fonts' }, { id: 'script', label: 'Scripts' }].map(f => <button key={f.id} className={filter === f.id ? 'active' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
+          <div ref={filterStrip} className="library-filters">{[{ id: 'all', label: 'All' }, { id: 'card', label: 'Cards' }, { id: 'token', label: 'Tokens' }, { id: 'board', label: 'Boards' }, { id: 'dice', label: 'Dice' }, { id: 'book', label: 'Books' }, { id: 'artwork', label: 'Artwork' }, { id: 'texture', label: 'Textures' }, { id: 'font', label: 'Fonts' }, { id: 'model', label: 'Models' }, { id: 'script', label: 'Scripts' }].map(f => <button key={f.id} className={filter === f.id ? 'active' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
         </div>
         <div className="library-section-label"><span>PROJECT LIBRARY <span className="library-count">{visible.length + visibleScripts.length}</span></span>
           <span className="library-views" role="radiogroup" aria-label="Library view">{([['large', 'Large grid', LayoutGrid], ['small', 'Small grid', Grid3x3], ['list', 'List', LayoutList]] as const).map(([view, label, Icon]) =>
@@ -1348,6 +1350,10 @@ export default function App() {
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
+        activeComponent?.kind === 'model' ? <Suspense fallback={<div className="no-component"><p>Loading the 3D view…</p></div>}><ModelDesigner key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
+          onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {
+            if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
+          }} /></Suspense> :
         activeComponent && isAsset(activeComponent) ? <AssetInspector key={activeComponent.id} component={activeComponent} components={project.components} notify={notify} onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} /> :
@@ -1358,6 +1364,7 @@ export default function App() {
     <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
     <input ref={textureInput} type="file" accept={TEXTURE_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'texture'); e.target.value = ''; }} />
     <input ref={fontInput} type="file" accept={FONT_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'font'); e.target.value = ''; }} />
+    <input ref={modelInput} type="file" accept={MODEL_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'model'); e.target.value = ''; }} />
     <input ref={pdfInput} type="file" accept=".pdf,application/pdf" hidden onChange={e => { void importPdf(e.target.files?.[0]); e.target.value = ''; }} />
     {!home && scriptWindow && <FloatingWindow id="scripts" title="Scripts" icon={<FileCode2 size={15} />} onClose={() => setScriptWindow(false)} minWidth={480} minHeight={300}
       initial={page => ({ width: Math.min(820, page.width - 80), height: Math.min(560, page.height - 140), x: Math.max(16, page.width - Math.min(820, page.width - 80) - 300), y: 90 })}>
@@ -1432,6 +1439,7 @@ export default function App() {
       ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
         <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
         <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
+        <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh, turn it in 3D and take snapshots for image layers to show.</small></button>
         <button className="template-card template-pdf" onClick={() => pdfInput.current?.click()}><div className="template-art"><BookOpen size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF books<ArrowRight size={15} /></strong><small>Import a PDF as a book, a page per row. Its pages can show on any image layer too.</small></button>
         <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
       </div>

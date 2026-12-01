@@ -7,7 +7,7 @@ const bookRows = [
   { page: '3', title: 'Taking a turn', text: 'Play a card, gather amber, then pass the turn.\nTurn pages with Shift+Q and Shift+E.' },
 ];
 
-export type TemplateKind = Exclude<Component['kind'], 'texture' | 'font'> | 'blank';
+export type TemplateKind = Exclude<Component['kind'], 'texture' | 'font' | 'model'> | 'blank';
 /**
  * A new component of a kind, as **Add component** makes it: the card, token, board and dice templates are Wildwood's
  * own components (see src/wildwood.ts), with their botanical art drawn in (the same for every variant) rather than
