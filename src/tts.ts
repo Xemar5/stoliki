@@ -699,8 +699,13 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     return group.id;
   };
 
-  /** Adds an object (and what it holds) to the table, a stack or a hand. */
-  const addObject = (object: TtsJson, at: Place, stack?: { id: string; group?: string; faceDown: boolean }) => {
+  /** Where a bag's object goes: the bag's place, with the object's own turn, size and side as TTS saved them. */
+  const within = (item: TtsJson, at: Place): Place => isObject(item.Transform) ? { ...place(item), x: at.x, y: at.y, height: at.height, locked: at.locked } : at;
+  /**
+   * Adds an object (and what it holds) to the table, a stack or a hand. In a stack, `faceDown` turns every piece one way
+   * (a deck's cards); without it each keeps its own side.
+   */
+  const addObject = (object: TtsJson, at: Place, stack?: { id: string; group?: string; faceDown?: boolean }) => {
     const kind = ttsKind(textOf(object.Name));
     if (kind === 'deck') {
       const cards = cardsOf(object);
@@ -722,7 +727,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       if (stack) {
         notes.add('approximated', 'objects', 'Bags in bags', 'A bag inside a bag is emptied into the outer bag.', label(object));
         collect(object, freshId(textOf(object.GUID)));
-        inside.forEach(item => addObject(item, at, stack));
+        inside.forEach(item => addObject(item, within(item, at), stack));
         return;
       }
       const id = freshId(textOf(object.GUID));
@@ -737,7 +742,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       if (!bag) return;
       stacks.push({ id, tag: '', x: at.x, y: at.y, rotation: at.rotation, scale: clamp(round(at.scale, 0.001), 0.1, 5), bag: bag.id });
       const group = groupFor(object, 'Bag');
-      for (const item of template ? inside.slice(0, 1) : inside) addObject(item, at, { id, group, faceDown: !template });
+      for (const item of template ? inside.slice(0, 1) : inside) addObject(item, within(item, at), { id, group });
       return;
     }
     if (kind === 'hand') { collect(object, freshId(textOf(object.GUID))); return; }
@@ -757,7 +762,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (stack) {
       // Stacks and bags hold stackable pieces only: what TTS keeps in a deck or bag (tiles, tokens, boards…) stacks here.
       if (!look.target.stackable) Object.assign(look.target, { stackable: true });
-      const piece = addPiece(look, object, { ...at, faceDown: stack.faceDown }, { stack: stack.id, ...(stack.group ? { group: stack.group } : {}) });
+      const piece = addPiece(look, object, { ...at, faceDown: stack.faceDown ?? at.faceDown }, { stack: stack.id, ...(stack.group ? { group: stack.group } : {}) });
       collect(object, piece?.id ?? freshId(textOf(object.GUID)));
       return;
     }

@@ -84,7 +84,11 @@ describe('Tabletop Simulator saves', () => {
     // Notecards read upright for the bottom seat at TTS's rotY 0 (other objects at 180).
     expect(byId(project, 'tts-n00001').rotation).toBe(0);
     expect(project.stacks).toEqual([expect.objectContaining({ id: 'tts-g00001', tag: '' })]);
-    expect(project.instances.filter(item => item.stack === 'tts-g00001').map(item => item.flipped)).toEqual([true, true]);
+    // A bag's objects lie where the bag is, but keep their own turn, size and side as TTS saved them (the coins: rotY 0,
+    // scale 0.3, face up), not the bag's (rotY 180, scale 1).
+    const bagged = project.instances.filter(item => item.stack === 'tts-g00001'), bagRecord = project.stacks!.find(record => record.id === 'tts-g00001')!;
+    expect(bagged.map(item => [item.flipped, item.rotation, item.x, item.y])).toEqual([[false, 180, bagRecord.x, bagRecord.y], [false, 180, bagRecord.x, bagRecord.y]]);
+    expect(bagged.map(item => item.scale)).toEqual([0.3, 0.3]);
     const food = project.instances.filter(item => item.stack === 'tts-k00001');
     expect(food).toHaveLength(3);
     expect(food[0].scale).toBeCloseTo(0.3);
