@@ -65,6 +65,8 @@ const ROLL_MS = 650;
 const SHUFFLE_MS = 700;
 const DRAW_MS = 480;
 const MAX_ZOOM = 3;
+/** How much one wheel step zooms the table in (out divides by it). */
+const WHEEL_ZOOM = 1.08;
 /** The table world's box in table pixels (see .table-world in styles.css). The table itself is endless. */
 const TABLE_WIDTH = 4000, TABLE_HEIGHT = 2600;
 const VIEWER_NOTICE = 'You are watching as a viewer. Take a seat in Players to play.';
@@ -584,6 +586,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Panels opening, closing or resizing change the view in the same commit, so shift the camera in that commit too.
   const panelLayout = `${libraryVisible}|${inspectorVisible}|${layersVisible}|${handVisible}|${JSON.stringify(panels.sizes)}`;
   useLayoutEffect(() => followView(false), [panelLayout, followView]);
+  /**
+   * Zooms the camera about the cursor (the wheel, in and out alike) or the view's centre (the buttons and presets): that
+   * point of the table stays where it is on screen. Pieces or a seat being dragged stay under the pointer.
+   */
   const changeZoom = (next: number, cursor?: { x: number; y: number }) => {
     const z = Math.max(.15, Math.min(MAX_ZOOM, next));
     const rect = viewport.current?.getBoundingClientRect();
@@ -1119,7 +1125,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           else if (e.shiftKey && item && p.components.find(c => c.id === item.componentId)?.kind === 'card') {
             e.preventDefault();
             void dispatch({ type: 'transform', ids: stackMembers(p, item).map(i => i.id), rotation: e.deltaY > 0 ? 15 : -15 });
-          } else { if (e.ctrlKey) e.preventDefault(); changeZoom(zoom * (e.deltaY > 0 ? .92 : 1.08), e.deltaY > 0 ? undefined : { x: e.clientX, y: e.clientY }); }
+          } else {
+            // Out is the exact inverse of in, both about the cursor, so scrolling back returns to the same view.
+            if (e.ctrlKey) e.preventDefault();
+            changeZoom(zoom * (e.deltaY > 0 ? 1 / WHEEL_ZOOM : WHEEL_ZOOM), { x: e.clientX, y: e.clientY });
+          }
         }}
         onPointerDown={e => {
           if (e.button === 1 || tool === 'pan') {
