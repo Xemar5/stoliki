@@ -1,0 +1,296 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { applyCommand, type Command, type Instance, type Project } from '../src/domain';
+import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsKind, ttsUrl, type TtsJson } from '../src/tts';
+import { analyzeTtsLua, convertTtsScripts, luaLiteral } from '../src/ttsScripts';
+import { SCRIPT_HANDLERS, scriptsMention } from '../src/scripting';
+
+const sample = () => parseTtsSave(readFileSync(new URL('./tts/sample-save.json', import.meta.url), 'utf8'));
+const imported = (save: TtsJson = sample()) => importTts(save, { now: 0 });
+const byId = (p: Project, id: string) => p.instances.find(item => item.id === id)!;
+const componentOf = (p: Project, piece: Instance) => p.components.find(item => item.id === piece.componentId)!;
+const call = (name: string, extra: Partial<Extract<Command, { type: 'call' }>> = {}): Command => ({ type: 'call', name, args: [], seed: 7, ...extra });
+const log = (p: Project) => (p.scriptLog ?? []).map(line => `${line.level}: ${line.text}`);
+
+describe('Tabletop Simulator saves', () => {
+  it('move retired Steam addresses to the current backend and drop cache hints', () => {
+    expect(ttsUrl('http://cloud-3.steamusercontent.com/ugc/123/ABC/')).toBe('https://steamusercontent-a.akamaihd.net/ugc/123/ABC/');
+    expect(ttsUrl('https://cloud-3.steamusercontent.com/ugc/1/2/')).toBe('https://steamusercontent-a.akamaihd.net/ugc/1/2/');
+    expect(ttsUrl('{verifycache}http://cloud-3.steampowered.com/ugc/9/X/')).toBe('https://steamusercontent-a.akamaihd.net/ugc/9/X/');
+    expect(ttsUrl(' https://i.imgur.com/abc.png ')).toBe('https://i.imgur.com/abc.png');
+  });
+
+  it('read only TTS saves', () => {
+    expect(() => parseTtsSave('not json')).toThrow(/valid JSON/);
+    expect(() => parseTtsSave('{"name":"x"}')).toThrow(/ObjectStates/);
+    expect(parseTtsSave('﻿{"SaveName":"A","ObjectStates":[]}').SaveName).toBe('A');
+    expect(['Card', 'DeckCustom', 'Custom_Tile_Stack', 'Custom_Model_Bag', 'Infinite_Bag', 'Die_20', 'HandTrigger', 'ScriptingTrigger', 'Chess_Pawn', '3DText'].map(ttsKind))
+      .toEqual(['card', 'deck', 'tile', 'bag', 'bag', 'dice', 'hand', 'zone', 'piece', 'text']);
+  });
+
+  it('summarize a save for the list: name, date, mode and what it holds', () => {
+    expect(summarizeTts(sample())).toEqual({
+      name: 'Sample Treasure Hunt', date: '10/27/2024 3:33:20 AM', epochTime: 1730000000, gameMode: 'Treasure Hunt', gameType: 'Card Game', version: 'v13.2.2',
+      tags: ['Cards', 'Family'], players: '2–4', objects: 11,
+      counts: { cards: 5, decks: 1, tiles: 1, tokens: 5, boards: 1, dice: 1, bags: 1, models: 1, other: 2 },
+      scripts: 2, xmlUi: true,
+    });
+  });
+
+  it('fit the table into the view Tablecraft opens on', () => {
+    expect(tableFrame([])).toEqual({ px: 100, cx: 950, cy: 500 });
+    const frame = tableFrame([{ x: -30, z: -20 }, { x: 30, z: 20 }]);
+    expect(frame.px).toBe(50);
+    expect(frame.cx + -30 * frame.px).toBeGreaterThanOrEqual(-600);
+  });
+
+  it('turn card sheets into one component per layout and back, with a row and a cropping layer per card', () => {
+    const { project } = imported();
+    const cards = project.components.filter(item => item.kind === 'card');
+    expect(cards).toHaveLength(1);
+    const [card] = cards;
+    expect(card.name).toBe('Treasure');
+    expect(card.rows.map(row => [row.name, row.cell])).toEqual([['Gold', '0'], ['Silver', '1'], ['Bronze', '2'], ['Map piece', '3']]);
+    expect(card.rows[0].face).toBe('https://steamusercontent-a.akamaihd.net/ugc/111/FACES/');
+    expect(card.back[0].text).toBe('https://steamusercontent-a.akamaihd.net/ugc/222/BACK/');
+    expect(card.csv.split('\n')[0]).toBe('name,description,face,cell,card_id');
+    // Each cell's layer shows the sheet at twice the card's size, moved so that cell fills the card.
+    const cell3 = card.front.find(node => node.visibilityValue === '3')!;
+    expect(cell3).toMatchObject({ type: 'image', text: '{{face}}', visibilityField: 'cell', imageScaleX: 2, imageScaleY: 2, imageFit: 'stretch' });
+    expect(cell3.imageOffsetX).toBeCloseTo(-card.width / 2);
+    expect(cell3.imageOffsetY).toBeCloseTo(-card.height / 2);
+    expect(card.front).toHaveLength(4);
+  });
+
+  it('lay out the table: decks as stacks, held cards, locks, rotation, dice faces, bags and placeholders', () => {
+    const { project } = imported();
+    const deck = project.instances.filter(item => item.stack === 'tts-d00001');
+    // TTS lists a deck from the top; the first card listed ends up on top, face down.
+    expect(deck.sort((a, b) => a.order - b.order).map(item => item.id)).toEqual(['tts-c00003', 'tts-c00002', 'tts-c00001']);
+    expect(deck.every(item => item.flipped && item.x === deck[0].x)).toBe(true);
+    expect(project.groups).toEqual([{ id: 'tts-group-1', name: 'Deck: Treasure', parent: null }, { id: 'tts-group-2', name: 'Bag: Coins', parent: null }]);
+    const held = byId(project, 'tts-c00010');
+    expect(held).toMatchObject({ holder: 'tts-seat-white', stack: null });
+    const faceUp = byId(project, 'tts-c00011');
+    expect(faceUp).toMatchObject({ flipped: false, rotation: -90 });
+    expect(byId(project, 'tts-b00001')).toMatchObject({ locked: true, rotation: 0 });
+    expect(project.instances[0].id).toBe('tts-b00001');
+    const die = byId(project, 'tts-e00001');
+    expect(componentOf(project, die).rows[die.row]).toEqual({ value: '3' });
+    expect(project.stacks).toEqual([expect.objectContaining({ id: 'tts-g00001', tag: '' })]);
+    expect(project.instances.filter(item => item.stack === 'tts-g00001').map(item => item.flipped)).toEqual([true, true]);
+    const food = project.instances.filter(item => item.stack === 'tts-k00001');
+    expect(food).toHaveLength(3);
+    expect(food[0].scale).toBeCloseTo(0.3);
+    expect(componentOf(project, byId(project, 'tts-m00001'))).toMatchObject({ kind: 'token', name: '3D model' });
+    expect(componentOf(project, byId(project, 'tts-p00001')).name).toBe('Knight');
+    // Tile shape (circle) and its art.
+    const tile = componentOf(project, byId(project, 'tts-t00001'));
+    expect(tile.front[0]).toMatchObject({ type: 'image', text: 'https://example.com/camp.png' });
+    expect(tile.front[0].radius).toBeCloseTo(Math.min(tile.width, tile.height) / 2);
+  });
+
+  it('make seats from hand zones, in turn order, with the turn and hands from the save', () => {
+    const { project } = imported();
+    expect(project.players.map(player => [player.id, player.name, player.color, player.rotation])).toEqual([
+      ['tts-seat-white', 'White', '#ffffff', 0], ['tts-seat-red', 'Red', '#da1917', 180]]);
+    expect(project.players[0].y).toBeGreaterThan(project.players[1].y);
+    expect(project.settings).toMatchObject({ hands: true, turns: true, turn: 1, grid: true, snap: true });
+  });
+
+  it('keep the grid, the snap points and the snap points a board carries', () => {
+    const { project } = imported();
+    expect(project.grids?.map(grid => [grid.id, grid.shape, grid.visible, grid.snap])).toEqual([['tts-grid', 'square', true, true], ['tts-snap-points', 'points', true, true]]);
+    const points = project.grids![1].points!;
+    expect(points[0].rotation).toBeUndefined();
+    expect(points[1].rotation).toBe(90);
+    const board = componentOf(project, byId(project, 'tts-b00001'));
+    expect(board.grids?.[0].points).toHaveLength(2);
+  });
+
+  it('report what the save has that Tablecraft can\'t keep', () => {
+    const { report, project } = imported();
+    const topics = report.notes.map(note => `${note.level}: ${note.topic}`);
+    expect(topics).toEqual(expect.arrayContaining(['unsupported: 3D models', 'approximated: Built-in pieces', 'unsupported: XML UI',
+      'unsupported: XML UI calls', 'unsupported: Object buttons', 'approximated: Timers', 'approximated: Scripting zones']));
+    expect(report.notes.find(note => note.topic === 'Object buttons')!.examples[0]).toMatch(/^TTS objects 1 line \d+ \(createButton\)$/);
+    expect(report.imported).toEqual({ components: project.components.length, pieces: project.instances.length, seats: 2, scripts: 5 });
+    const markdown = reportMarkdown(report, project.name);
+    expect(markdown).toContain('## Not supported (left out)');
+    expect(markdown).toContain('**3D models**');
+  });
+
+  it('size cards and tiles by their (cropped) images, scaling their pieces to TTS\'s sizes', () => {
+    const imageSizes = new Map([['https://steamusercontent-a.akamaihd.net/ugc/111/FACES/', { width: 1000, height: 1400 }], ['https://example.com/camp.png', { width: 300, height: 200 }]]);
+    const { project } = importTts(sample(), { imageSizes });
+    const card = project.components.find(item => item.kind === 'card')!;
+    expect([card.width, card.height]).toEqual([500, 700]);
+    // A TTS card is about 3.08 units long, 154 px at this table's 50 px per unit.
+    expect(byId(project, 'tts-c00011').scale).toBeCloseTo(154 / 700, 3);
+    const tile = componentOf(project, byId(project, 'tts-t00001'));
+    expect([tile.width, tile.height]).toEqual([300, 200]);
+    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(100 / 300, 3);
+  });
+
+  it('put a custom table under everything, locked in place and in the order', () => {
+    const { project, report } = importTts({ ...sample(), Table: 'Table_Custom', TableURL: 'http://i.imgur.com/table.jpg' }, { imageSizes: new Map([['https://i.imgur.com/table.jpg', { width: 4000, height: 2500 }]]) });
+    const table = project.instances[0];
+    expect(table).toMatchObject({ locked: true, orderLocked: true, rotation: 0 });
+    const component = componentOf(project, table);
+    expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 2000, height: 1250 });
+    expect(component.front[0].text).toBe('https://i.imgur.com/table.jpg');
+    expect(table.scale).toBeCloseTo(70 * 50 / 2000, 3);
+    expect(report.notes.map(note => note.topic)).toContain('Custom table');
+  });
+
+  it('make the save\'s cover the project\'s icon', () => {
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhAH/1RTV0wAAAABJRU5ErkJggg==';
+    const { project } = importTts(sample(), { cover: { mime: 'image/png', data, width: 256, height: 128 } });
+    const icon = project.components.find(item => item.id === project.icon)!;
+    expect(icon).toMatchObject({ name: 'Cover', kind: 'artwork', width: 256, height: 128 });
+    const texture = project.components.find(item => item.id === icon.front[0].textureId)!;
+    expect(texture).toMatchObject({ kind: 'texture', asset: { mime: 'image/png', data } });
+    expect(project.instances.some(piece => piece.componentId === icon.id)).toBe(false);
+  });
+
+  it('show the notebook through a Notes button at the top right, with a tab per page', () => {
+    const save = { ...sample(), TabStates: { 0: { title: 'Rules', body: 'Take turns.' }, 1: { title: 'Setup', body: 'Shuffle the deck.' } } };
+    let { project } = importTts(save);
+    const button = project.components.find(item => item.name === 'TTS notes button')!;
+    expect(button).toMatchObject({ kind: 'popup', action: 'ttsShowNotes', popup: { anchor: 'top-right', closable: false } });
+    expect(project.popups).toEqual([{ id: 'tts-notes-button', componentId: button.id, row: 0 }]);
+    const notes = project.components.find(item => item.name === 'TTS notes')!;
+    expect(notes.rows.map(row => row.title)).toEqual(['Notes', 'Rules', 'Setup']);
+    expect(notes.front.filter(node => node.name === 'Tab 3')).toHaveLength(3);
+    project = applyCommand(project, call('ttsShowNotes', { popup: 'tts-notes-button' }), 'tts-seat-white');
+    expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
+    const opened = project.popups!.find(popup => popup.componentId === notes.id)!;
+    expect(opened).toMatchObject({ row: 0, to: ['tts-seat-white'] });
+    project = applyCommand(project, call('ttsShowNotes', { popup: opened.id, args: ['Tab 3'] }), 'tts-seat-white');
+    expect(project.popups!.filter(popup => popup.componentId === notes.id && !popup.closed?.length).map(popup => popup.row)).toEqual([2]);
+  });
+
+  it('crop custom dice faces out of their texture', () => {
+    const save = sample();
+    const die = { GUID: 'e00002', Name: 'Custom_Dice', Transform: { posX: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scaleX: 1, scaleZ: 1 },
+      CustomImage: { ImageURL: 'https://example.com/d6.png', CustomDice: { Type: 1 } }, RotationValues: ['1', '2', '3', '4', '5', '6'].map(Value => ({ Value, Rotation: { x: 0, y: 0, z: 0 } })) };
+    (save.ObjectStates as unknown[]).push(die);
+    const { project } = importTts(save);
+    const component = componentOf(project, byId(project, 'tts-e00002'));
+    expect(component.rows).toEqual(['1', '2', '3', '4', '5', '6'].map((value, index) => ({ value, face: String(index + 1) })));
+    expect(component.front).toHaveLength(6);
+    // Face 1 sits upside down in the template's bottom-left cell.
+    const one = component.front[0];
+    expect(one).toMatchObject({ type: 'image', text: 'https://example.com/d6.png', visibilityField: 'face', visibilityValue: '1', imageRotation: 180 });
+    expect(one.imageScaleX).toBeCloseTo(1 / 0.32, 2);
+    expect(one.imageOffsetX).toBeCloseTo((1 / 6 - 0.5) * component.width / 0.32, 0);
+    expect(one.imageOffsetY).toBeCloseTo((5 / 6 - 0.5) * component.height / 0.32, 0);
+  });
+
+  it('turn bags into bags, and infinite bags into bags handing out their object', () => {
+    const save = sample();
+    (save.ObjectStates as unknown[]).push({ GUID: 'g00002', Name: 'Infinite_Bag', Nickname: 'Gold mine', Transform: { posX: 2, posZ: 6, rotY: 180, scaleX: 1, scaleZ: 1 },
+      ContainedObjects: [{ GUID: 'k00020', Name: 'Custom_Token', Nickname: 'Gold', CustomImage: { ImageURL: 'https://example.com/gold.png' } }] });
+    const { project } = importTts(save);
+    const coins = project.stacks!.find(record => record.id === 'tts-g00001')!;
+    expect(project.components.find(item => item.id === coins.bag)).toMatchObject({ kind: 'bag', name: 'Coins' });
+    expect(project.instances.filter(item => item.stack === coins.id)).toHaveLength(2);
+    const mine = project.stacks!.find(record => record.id === 'tts-g00002')!;
+    const bag = project.components.find(item => item.id === mine.bag)!;
+    const gold = project.instances.find(item => item.id === 'tts-k00020')!;
+    expect(gold.stack).toBe(mine.id);
+    expect(bag).toMatchObject({ kind: 'bag', name: 'Gold mine', bag: { infinite: { componentId: gold.componentId, row: gold.row } } });
+    // Taking the gold leaves another.
+    const taken = applyCommand(project, { type: 'extractMove', id: gold.id, x: 0, y: 0 }, 'tts-seat-white');
+    expect(taken.instances.filter(item => item.stack === mine.id && item.componentId === gold.componentId)).toHaveLength(1);
+  });
+
+  it('import an empty save as a table with one seat', () => {
+    const { project, report } = importTts({ SaveName: 'Empty', ObjectStates: [] }, { profile: { name: 'Ada', color: '#123456' } });
+    expect(project).toMatchObject({ name: 'Empty', components: [], instances: [], players: [expect.objectContaining({ name: 'Ada', color: '#123456' })] });
+    expect(report.notes).toEqual([]);
+    expect(project.scripts).toBeUndefined();
+  });
+});
+
+describe('Tabletop Simulator scripts', () => {
+  it('wrap the global and object scripts in the compatibility layer, with events only for what they use', () => {
+    const { project } = imported();
+    expect(project.scripts!.map(script => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events', 'TTS notes']);
+    const events = project.scripts!.find(script => script.name === 'TTS events')!.source;
+    expect(events).toContain('function onMove(pieces, player)');
+    expect(events).toContain('function onLoad()');
+    expect(events).not.toContain('function update(');
+    // Tablecraft starts Lua for an event only when a script names its handler: the layer itself names none.
+    const layer = project.scripts![0].source;
+    expect(SCRIPT_HANDLERS.filter(handler => handler.name !== 'onLoad' && scriptsMention([{ source: layer }], handler.name))).toEqual([]);
+    // Tags go to memory only when the scripts read tags (see the next tests).
+    expect(project.memory).toEqual({ tts: { notes: ['Notes\nFind the gold before the others do.'], state: { Global: '{"round":2}' } } });
+  });
+
+  it('run TTS functions from Tablecraft: objects by GUID, dealing, broadcasts, saved state and globals kept between runs', () => {
+    let { project } = imported();
+    project = applyCommand(project, call('dealTreasure'), 'tts-seat-red');
+    expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
+    expect(project.instances.filter(item => item.holder === 'tts-seat-red').map(item => item.id)).toEqual(['tts-c00001']);
+    // onLoad ran first, with the saved state (round 2); the UI call did nothing.
+    expect(log(project)).toContain('announce: Dealt 1 in round 2');
+    expect(project.memory?.tts).toMatchObject({ loaded: true, vars: { Global: { dealt: 1, round: 2 } } });
+    project = applyCommand(project, call('dealTreasure'), 'tts-seat-red');
+    expect(log(project)).toContain('announce: Dealt 2 in round 2');
+    project = applyCommand(project, call('nextRound'), 'tts-seat-red');
+    expect(log(project).at(-1)).toBe('info: Round 3');
+  });
+
+  it('turn Tablecraft events into TTS events, in the global script and the moved object\'s own script', () => {
+    let { project } = imported();
+    const tile = byId(project, 'tts-t00001');
+    project = applyCommand(project, { type: 'transform', ids: [tile.id], dx: 100, dy: 0 }, 'tts-seat-white');
+    expect(log(project)).toContain('announce: Camp moved by White');
+    // The table fits at 50 px per TTS unit here, so 100 px is 2 units.
+    expect(project.memory?.tts).toMatchObject({ vars: { Global: { lastDrop: 'White 4.0 -3.0', round: 2 } } });
+    // An object script's own function runs from Tablecraft with the piece and the player's colour, as a TTS button would.
+    project = applyCommand(project, call('rest', { piece: tile.id }), 'tts-seat-white');
+    expect(log(project).at(-1)).toBe('announce: White rests at Camp');
+  });
+
+  it('read zones, positions and tags through the TTS API', () => {
+    const save = sample();
+    save.LuaScript = `function check()
+  local zone = getObjectFromGUID("z00001")
+  local names = {}
+  for _, o in ipairs(zone.getObjects()) do names[#names + 1] = o.getGUID() end
+  local board = getObjectFromGUID("b00001")
+  local p = board.getPosition()
+  local camp = getObjectFromGUID("t00001")
+  local deck = getObjectFromGUID("d00001")
+  print(table.concat(names, ","), p.x, p.z, camp.hasTag("camp"), deck.getQuantity(), deck.is_face_down, deck.type, Turns.turn_color, Player.Red.steam_name)
+  camp.setPosition({ 0, 1, 0 })
+  local moved = camp.getPosition()
+  print(moved.x, moved.z, camp.getRotation().y)
+end`;
+    let { project } = imported(save);
+    project = applyCommand(project, call('check'), 'tts-seat-white');
+    expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
+    const lines = log(project).filter(line => line.startsWith('info'));
+    expect(lines.at(-2)).toBe('info: m00001\t0.0\t0.0\ttrue\t3\ttrue\tDeck\tRed\tRed');
+    expect(lines.at(-1)).toBe('info: 0.0\t0.0\t180');
+  });
+
+  it('find what a script uses that Tablecraft can\'t follow, ignoring comments', () => {
+    const found = analyzeTtsLua('-- UI.setAttribute in a comment\nfunction onLoad()\n  self.createButton({})\n  UI.setXml("")\n  Physics.cast({})\nend\nfunction onChat() end');
+    expect(found.map(item => [item.line, item.topic, item.text])).toEqual([
+      [3, 'Object buttons', 'createButton'], [4, 'XML UI calls', 'UI.setXml'], [5, 'Physics', 'Physics.cast'], [7, 'Events Tablecraft doesn\'t have', 'onChat']]);
+  });
+
+  it('keep scripts that aren\'t Lua 5.3 as comments, and write data as Lua', () => {
+    const result = convertTtsScripts({
+      global: { id: 'Global', guid: '', name: 'Global', kind: 'Global', lua: '#include rules\nfunction x() end', state: '', xml: '' },
+      objects: [], zones: [], tags: {}, frame: { px: 50, cx: 0, cy: 0 }, facing: 180, seats: {}, components: {}, pieces: [], notebook: [],
+    });
+    expect(result.scripts.map(script => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS events']);
+    expect(result.scripts[1].source).toMatch(/kept as a comment because it has #include lines/);
+    expect(result.notes[0]).toMatchObject({ level: 'unsupported', topic: 'Scripts that don\'t load' });
+    expect(luaLiteral({ a: [1, 'x"\n'], 'b c': true, end: false })).toBe('{ a = { 1, "x\\"\\n" }, ["b c"] = true, ["end"] = false }');
+  });
+});

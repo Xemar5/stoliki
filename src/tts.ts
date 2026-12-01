@@ -1,0 +1,987 @@
+/**
+ * Tabletop Simulator (TTS) saves and workshop mods as Tablecraft projects. Pure: the caller reads the save's JSON (see
+ * src/ttsFolder.ts) and, optionally, the sizes of its images; this module turns it into a project and a report of what
+ * couldn't come along.
+ *
+ * TTS is a 3D physics sandbox and Tablecraft a 2D table, so the import keeps what a 2D table can show: positions (posX
+ * and posZ, seen from above), the turn about the vertical axis (rotY), the scale, which side is up, locks, decks and
+ * bags (stacks), hands and seats, grids and snap points. Art keeps its web addresses (old Steam addresses move to the
+ * current Steam backend, see ttsUrl). Cards come from the CustomDeck sheets: one component per sheet layout and back,
+ * one row per card, each card's cell cropped out of the sheet by an image layer. Objects with no 2D counterpart (3D
+ * models, built-in pieces, PDFs, tools) become labelled placeholder tokens, and every such approximation is listed
+ * in the report. Scripts are adapted by src/ttsScripts.ts.
+ *
+ * Sizes are approximate: a TTS card is about 2.2 × 3.1 units, and one unit becomes `px` pixels, chosen so the table
+ * fits Tablecraft's view (see tableFrame).
+ */
+import Papa from 'papaparse';
+import { makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import type { ComponentGrid, Grid } from './grids';
+import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
+import { pdfAsset, pdfBookComponent } from './pdfBook';
+
+export type TtsJson = Record<string, unknown>;
+const isObject = (value: unknown): value is TtsJson => !!value && typeof value === 'object' && !Array.isArray(value);
+const objectOf = (value: unknown): TtsJson => isObject(value) ? value : {};
+const objectsOf = (value: unknown): TtsJson[] => Array.isArray(value) ? value.filter(isObject) : [];
+const textOf = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+const numberOf = (value: unknown, fallback = 0): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return fallback;
+};
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const round = (value: number, step = 0.01) => Math.round(value / step) * step;
+/** An angle in degrees, from -180 (exclusive) to 180. */
+const angle = (degrees: number) => { const turned = ((degrees % 360) + 540) % 360 - 180; return round(turned === -180 ? 180 : turned, 0.1) || 0; };
+
+/** Reads a TTS save or mod file. TTS writes plain JSON (sometimes with a byte-order mark). */
+export function parseTtsSave(text: string): TtsJson {
+  let json: unknown;
+  try { json = JSON.parse(text.replace(/^﻿/, '')); } catch (error) { throw new Error(`This file isn't valid JSON: ${error instanceof Error ? error.message : String(error)}`); }
+  if (!isObject(json) || !(Array.isArray(json.ObjectStates) || typeof json.SaveName === 'string')) throw new Error("This isn't a Tabletop Simulator save or mod (it has no ObjectStates).");
+  return json;
+}
+
+const OLD_STEAM = /^https?:\/\/cloud-3\.(?:steamusercontent\.com|steampowered\.com)\/ugc\//i;
+/**
+ * A TTS asset address as Tablecraft uses it: TTS's cache hints such as `{verifycache}` dropped, and Steam's retired
+ * `http://cloud-3.steamusercontent.com/ugc/` (and the older cloud-3.steampowered.com) moved to the current backend,
+ * `https://steamusercontent-a.akamaihd.net/ugc/`, and other `http://` addresses asked for over https.
+ */
+export function ttsUrl(url: string): string {
+  const trimmed = url.trim().replace(/^(?:\{[a-z]+\})+/i, '').trim();
+  // Tablecraft runs on https, where browsers ask for http pictures over https anyway (or block them).
+  return trimmed.replace(OLD_STEAM, 'https://steamusercontent-a.akamaihd.net/ugc/').replace(/^http:\/\//i, 'https://');
+}
+
+export type TtsKind = 'card' | 'deck' | 'tile' | 'token' | 'board' | 'dice' | 'bag' | 'model' | 'figurine' | 'hand' | 'zone' | 'note' | 'text' | 'pdf' | 'tool' | 'piece';
+/** What kind of TTS object an ObjectStates entry is, by its `Name` (its type). */
+export function ttsKind(name: string): TtsKind {
+  if (/^(?:Card|CardCustom)$/.test(name)) return 'card';
+  if (/^(?:Deck|DeckCustom)$/.test(name)) return 'deck';
+  if (/^Custom_Tile(?:_Stack)?$/.test(name)) return 'tile';
+  if (/^Custom_Token(?:_Stack)?$/.test(name)) return 'token';
+  if (name === 'Custom_Board') return 'board';
+  if (/^(?:Custom_Dice|Die_\w+)$/.test(name)) return 'dice';
+  if (/Bag$/.test(name)) return 'bag';
+  if (/^Custom_(?:Model|Assetbundle|AssetBundle)(?:_Stack)?$/.test(name)) return 'model';
+  if (/^Figurine/.test(name)) return 'figurine';
+  if (name === 'HandTrigger') return 'hand';
+  if (/Trigger$|Zone$/.test(name)) return 'zone';
+  if (name === 'Notecard') return 'note';
+  if (name === '3DText') return 'text';
+  if (name === 'Custom_PDF') return 'pdf';
+  if (/^(?:Counter|Calculator|Digital_Clock|Clock|Tablet|Tileset_\w*|Chess_Board|Checker_Board|Go_Board|Backgammon_Board)$/.test(name)) return 'tool';
+  return 'piece';
+}
+
+/** What Home's TTS window shows about a save or mod before it is imported. */
+export interface TtsSummary {
+  name: string;
+  /** The save's own date text and its EpochTime (seconds since 1970), when it has them. */
+  date?: string; epochTime?: number;
+  gameMode?: string; gameType?: string; version?: string; tags: string[];
+  /** Player counts the mod declares, such as "2–4". */
+  players?: string;
+  /** Objects on the table (top level) and, counting the contents of decks and bags, by kind. */
+  objects: number;
+  counts: { cards: number; decks: number; tiles: number; tokens: number; boards: number; dice: number; bags: number; models: number; other: number };
+  /** Lua scripts with code (the global script and objects'), and whether it has XML UI. */
+  scripts: number; xmlUi: boolean;
+}
+
+/** Reads what the TTS window lists about a save, without importing it. */
+export function summarizeTts(save: TtsJson): TtsSummary {
+  const counts = { cards: 0, decks: 0, tiles: 0, tokens: 0, boards: 0, dice: 0, bags: 0, models: 0, other: 0 };
+  let scripts = textOf(save.LuaScript).trim() ? 1 : 0, xmlUi = !!textOf(save.XmlUI).trim();
+  const visit = (object: TtsJson) => {
+    const kind = ttsKind(textOf(object.Name));
+    if (kind === 'card') counts.cards++;
+    else if (kind === 'deck') { counts.decks++; if (!objectsOf(object.ContainedObjects).length) counts.cards += Array.isArray(object.DeckIDs) ? object.DeckIDs.length : 0; }
+    else if (kind === 'tile') counts.tiles += stackCount(object);
+    else if (kind === 'token') counts.tokens += stackCount(object);
+    else if (kind === 'board') counts.boards++;
+    else if (kind === 'dice') counts.dice++;
+    else if (kind === 'bag') counts.bags++;
+    else if (kind === 'model' || kind === 'figurine') counts.models++;
+    else if (kind !== 'hand' && kind !== 'zone') counts.other++;
+    if (textOf(object.LuaScript).trim()) scripts++;
+    if (textOf(object.XmlUI).trim()) xmlUi = true;
+    objectsOf(object.ContainedObjects).forEach(visit);
+  };
+  const top = objectsOf(save.ObjectStates);
+  top.forEach(visit);
+  const playerCounts = Array.isArray(save.PlayerCounts) ? save.PlayerCounts.map(value => numberOf(value)).filter(Boolean) : [];
+  const epoch = numberOf(save.EpochTime, NaN);
+  return {
+    name: textOf(save.SaveName).trim() || 'Untitled TTS game',
+    ...(textOf(save.Date).trim() ? { date: textOf(save.Date).trim() } : {}), ...(Number.isFinite(epoch) && epoch > 0 ? { epochTime: epoch } : {}),
+    ...(textOf(save.GameMode).trim() ? { gameMode: textOf(save.GameMode).trim() } : {}),
+    ...(textOf(save.GameType).trim() ? { gameType: textOf(save.GameType).trim() } : {}),
+    ...(textOf(save.VersionNumber).trim() ? { version: textOf(save.VersionNumber).trim() } : {}),
+    tags: Array.isArray(save.Tags) ? save.Tags.map(textOf).filter(Boolean).slice(0, 20) : [],
+    ...(playerCounts.length ? { players: playerCounts.length > 1 && playerCounts[0] !== playerCounts.at(-1) ? `${Math.min(...playerCounts)}–${Math.max(...playerCounts)}` : String(playerCounts[0]) } : {}),
+    objects: top.filter(object => !['hand', 'zone'].includes(ttsKind(textOf(object.Name)))).length, counts, scripts, xmlUi,
+  };
+}
+const stackCount = (object: TtsJson) => /_Stack$/.test(textOf(object.Name)) ? clamp(Math.round(numberOf(object.Number, 1)), 1, 1000) : 1;
+
+/** The images that size their components (card sheets, tiles, tokens, boards, figurines, the table), to measure before importing. */
+export function ttsImageUrls(save: TtsJson): string[] {
+  const urls = new Set<string>();
+  const visit = (object: TtsJson) => {
+    const kind = ttsKind(textOf(object.Name));
+    if (kind === 'tile' || kind === 'token' || kind === 'board' || kind === 'figurine') {
+      const url = ttsUrl(textOf(objectOf(object.CustomImage).ImageURL));
+      if (safeImage(url)) urls.add(url);
+    }
+    // Card sheets: their cells size the cards.
+    for (const sheet of objectsOf(Object.values(objectOf(object.CustomDeck)))) {
+      const url = ttsUrl(textOf(sheet.FaceURL));
+      if (safeImage(url)) urls.add(url);
+    }
+    objectsOf(object.ContainedObjects).forEach(visit);
+  };
+  objectsOf(save.ObjectStates).forEach(visit);
+  const table = ttsUrl(textOf(save.TableURL));
+  if (safeImage(table)) urls.add(table);
+  return [...urls];
+}
+
+/** The name TTS gives a downloaded file in its cache (Mods\PDF, Mods\Images…): the address as the save has it, letters and digits only. */
+export const ttsCacheName = (url: string) => url.replace(/[^A-Za-z0-9]/g, '');
+
+/** The PDFs a save shows (Custom_PDF objects): each one's address as the save has it and as Tablecraft uses it. */
+export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
+  const found = new Map<string, { original: string; url: string }>();
+  const visit = (object: TtsJson) => {
+    if (ttsKind(textOf(object.Name)) === 'pdf') {
+      const original = textOf(objectOf(object.CustomPDF).PDFUrl).trim();
+      if (original) found.set(ttsUrl(original), { original, url: ttsUrl(original) });
+    }
+    objectsOf(object.ContainedObjects).forEach(visit);
+  };
+  objectsOf(save.ObjectStates).forEach(visit);
+  return [...found.values()];
+}
+
+/** One line of the import report: something TTS has that the project leaves out or only approximates. */
+export interface TtsNote {
+  /** unsupported: left out; approximated: imported, but not as TTS has it. */
+  level: 'unsupported' | 'approximated';
+  area: 'objects' | 'table' | 'scripts' | 'limits';
+  topic: string; detail: string;
+  count: number;
+  /** A few of the objects or script lines it concerns. */
+  examples: string[];
+}
+export interface TtsReport {
+  /** The save's name and when it was imported (ms since 1970). */
+  source: string; importedAt: number;
+  imported: { components: number; pieces: number; seats: number; scripts: number };
+  notes: TtsNote[];
+}
+const EXAMPLES = 8;
+export class TtsNotes {
+  readonly notes: TtsNote[] = [];
+  add(level: TtsNote['level'], area: TtsNote['area'], topic: string, detail: string, example?: string, count = 1) {
+    let note = this.notes.find(item => item.topic === topic && item.level === level && item.area === area);
+    if (!note) this.notes.push(note = { level, area, topic, detail, count: 0, examples: [] });
+    note.count += count;
+    if (example && note.examples.length < EXAMPLES && !note.examples.includes(example)) note.examples.push(example);
+  }
+}
+
+/** The TTS seat colours, in TTS's own seating order, with their colours on the table. */
+export const TTS_COLORS: Record<string, string> = {
+  White: '#ffffff', Brown: '#713b17', Red: '#da1917', Orange: '#f3631c', Yellow: '#e6e42b', Green: '#30b22a',
+  Teal: '#20b09a', Blue: '#1e87ff', Purple: '#9f1fef', Pink: '#f46fcd', Grey: '#7f7f7f', Black: '#3f3f3f',
+};
+
+export interface TtsImportOptions {
+  /** The project's name (the workshop mod's title, say); the save's SaveName otherwise. */
+  name?: string;
+  description?: string;
+  /** Pixel sizes of images by address (after ttsUrl), measured by the caller, so tiles, tokens and boards keep their shape. */
+  imageSizes?: ReadonlyMap<string, { width: number; height: number }>;
+  /** The seat to add when the save has no hands. */
+  profile?: { name: string; color: string };
+  /**
+   * The PDFs the caller could read, by address (after ttsUrl): their page count and first page's size, and their bytes
+   * when read from TTS's cache (then the PDF is imported with the project; otherwise the book reads it from the web).
+   */
+  pdfs?: ReadonlyMap<string, { pages: number; width: number; height: number; bytes?: Uint8Array }>;
+  /** The thumbnail TTS keeps beside the save (base64), to stand for the project on Home. */
+  cover?: { mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; width?: number; height?: number };
+  now?: number;
+}
+export interface TtsImport { project: Project; report: TtsReport }
+
+/**
+ * Where each face sits on TTS's custom dice textures (the templates in TTS's Modding\Dice Templates folder): the face's
+ * centre as fractions of the texture, the turn that shows its number upright (d4s: with the value along the bottom
+ * edge), and the share of the texture a face takes. d6 faces are exact squares; the others are crops around triangles,
+ * kites and pentagons, so bits of the neighbouring faces show at the corners. A 6 is the barred digit; upside-down
+ * faces read as 9 with a bar above.
+ */
+const DICE_TEXTURES: Record<number, { size: number; faces: Record<number, [x: number, y: number, rotation: number]> }> = {
+  4: { size: 0.47, faces: { 1: [0.245, 0.371, 120], 2: [0.245, 0.371, 0], 3: [0.245, 0.371, 240], 4: [0.755, 0.245, 60] } },
+  6: { size: 0.32, faces: { 1: [1 / 6, 5 / 6, 180], 2: [1 / 6, 0.5, 0], 3: [0.5, 5 / 6, 0], 4: [0.5, 0.5, 0], 5: [5 / 6, 0.5, 0], 6: [5 / 6, 5 / 6, 180] } },
+  8: { size: 0.36, faces: { 1: [0.183, 0.89, 0], 2: [0.569, 0.526, 0], 3: [0.381, 0.395, 180], 4: [0.807, 0.767, 180], 5: [0.757, 0.39, 180],
+    6: [0.39, 0.767, 180], 7: [0.186, 0.526, 0], 8: [0.595, 0.89, 0] } },
+  10: { size: 0.35, faces: { 1: [0.136, 0.39, 0], 2: [0.579, 0.25, 180], 3: [0.429, 0.41, 0], 4: [0.871, 0.66, 180], 5: [0.429, 0.83, 0],
+    6: [0.293, 0.25, 180], 7: [0.143, 0.82, 0], 8: [0.286, 0.66, 0], 9: [0.729, 0.83, 180], 10: [0.571, 0.66, 0] } },
+  12: { size: 0.28, faces: { 1: [0.85, 0.879, 0], 2: [0.279, 0.414, 0], 3: [0.279, 0.879, 0], 4: [0.564, 0.879, 0], 5: [0.429, 0.229, 180],
+    6: [0.136, 0.229, 180], 7: [0.707, 0.229, 180], 8: [0.707, 0.664, 180], 9: [0.136, 0.664, 180], 10: [0.421, 0.664, 180], 11: [0.564, 0.414, 0], 12: [0.85, 0.414, 0] } },
+  20: { size: 0.25, faces: { 1: [0.507, 0.643, 180], 2: [0.871, 0.086, 180], 3: [0.507, 0.357, 180], 4: [0.257, 0.643, 180], 5: [0.764, 0.357, 180],
+    6: [0.257, 0.357, 180], 7: [0.143, 0.079, 180], 8: [0.629, 0.086, 180], 9: [0.379, 0.086, 180], 10: [0.757, 0.629, 180], 11: [0.879, 0.757, 0],
+    12: [0.636, 0.75, 0], 13: [0.757, 0.186, 0], 14: [0.514, 0.186, 0], 15: [0.129, 0.771, 0], 16: [0.129, 0.471, 0], 17: [0.379, 0.471, 0],
+    18: [0.636, 0.457, 0], 19: [0.271, 0.186, 0], 20: [0.386, 0.771, 0] } },
+};
+
+/** Base sizes of TTS objects at scale 1, in TTS units (about an inch). Approximations: TTS measures meshes, not images. */
+const CARD = { width: 2.2, height: 3.08 };
+const LONG_SIDE = { tile: 2, token: 3, board: 18, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 2.4 } as const;
+/** Custom tables: the rectangle's long side and the square's side. */
+const TABLE = { long: 70, square: 50 };
+/** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
+export const TTS_FACING = 180;
+const MAX_COMPONENTS = 500, MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
+
+/** Where TTS units land on the table: x = cx + posX × px, y = cy − posZ × px. */
+export interface TableFrame { px: number; cx: number; cy: number }
+/** The frame that fits the objects' spread into the view Tablecraft fits on load (about 1600 × 900 around 950, 500). */
+export function tableFrame(points: { x: number; z: number }[]): TableFrame {
+  if (!points.length) return { px: 100, cx: 950, cy: 500 };
+  const xs = points.map(point => point.x), zs = points.map(point => point.z);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const width = Math.max(maxX - minX + 6, 10), height = Math.max(maxZ - minZ + 6, 6);
+  const px = Math.round(clamp(Math.min(1600 / width, 900 / height), 50, 100));
+  return { px, cx: round(950 - (minX + maxX) / 2 * px), cy: round(500 + (minZ + maxZ) / 2 * px) };
+}
+
+type Size = { width: number; height: number };
+type Place = { x: number; y: number; rotation: number; scale: number; faceDown: boolean; locked: boolean; height: number };
+type Row = Record<string, string>;
+type Card = { object: TtsJson; deck: TtsJson };
+
+/** Turns a TTS save into a project and a report of what it couldn't keep. Throws when the result isn't a valid project. */
+export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImport {
+  const now = options.now ?? Date.now();
+  const notes = new TtsNotes();
+  const summary = summarizeTts(save);
+  const top = objectsOf(save.ObjectStates);
+  const named = (object: TtsJson) => textOf(object.Nickname).trim() || textOf(object.Name) || 'Object';
+  const label = (object: TtsJson) => `${named(object)}${textOf(object.GUID) ? ` (${textOf(object.GUID)})` : ''}`;
+  const transform = (object: TtsJson) => objectOf(object.Transform);
+
+  // ---- The table frame, from where the objects are (zones can be huge and are left out) ----
+  const frame = tableFrame(top.filter(object => ttsKind(textOf(object.Name)) !== 'zone').map(object => ({ x: numberOf(transform(object).posX), z: numberOf(transform(object).posZ) })));
+  const toX = (x: number) => round(frame.cx + x * frame.px), toY = (z: number) => round(frame.cy - z * frame.px);
+  const place = (object: TtsJson): Place => {
+    const t = transform(object), rad = Math.PI / 180;
+    const up = Math.cos(numberOf(t.rotX) * rad) * Math.cos(numberOf(t.rotZ) * rad);
+    const scale = (Math.abs(numberOf(t.scaleX, 1)) + Math.abs(numberOf(t.scaleZ, 1))) / 2;
+    return { x: toX(numberOf(t.posX)), y: toY(numberOf(t.posZ)), rotation: angle(numberOf(t.rotY) - TTS_FACING), scale: Math.max(0.01, scale),
+      faceDown: up < 0, locked: object.Locked === true, height: numberOf(t.posY) };
+  };
+
+  // ---- Components, deduplicated by what they look like; rows by what tells their pieces apart ----
+  const components: Component[] = [];
+  const byKey = new Map<string, Component>();
+  const rowKeys = new Map<Component, Map<string, number>>();
+  const full = new Set<string>();
+  const component = (key: string, make: () => Component): Component | undefined => {
+    const known = byKey.get(key);
+    if (known) return known;
+    if (components.length >= MAX_COMPONENTS) {
+      if (!full.has(key)) { full.add(key); notes.add('unsupported', 'limits', 'Too many components', `A project holds at most ${MAX_COMPONENTS} components; the pieces of the others were left out.`, key.split('|')[0]); }
+      return undefined;
+    }
+    const made = make();
+    components.push(made); byKey.set(key, made);
+    return made;
+  };
+  const row = (target: Component, values: Row): number => {
+    let keys = rowKeys.get(target);
+    if (!keys) rowKeys.set(target, keys = new Map());
+    const key = JSON.stringify(values);
+    const known = keys.get(key);
+    if (known !== undefined) return known;
+    if (target.rows.length >= MAX_ROWS) return 0;
+    target.rows.push(values); keys.set(key, target.rows.length - 1);
+    return target.rows.length - 1;
+  };
+  const base = (name: string, kind: Component['kind'], size: Size, extra: Partial<Component> = {}): Component => ({
+    id: uid('component'), name: name.trim().slice(0, 100) || 'Imported object', kind,
+    width: clamp(round(size.width, 0.1), 20, 2000), height: clamp(round(size.height, 0.1), 20, 2000), color: 'transparent',
+    front: [], back: [], csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', ...extra,
+  });
+  const imageLayer = (name: string, text: string, size: Size, extra: Partial<DesignNode> = {}) =>
+    makeNode('image', { name, x: 0, y: 0, width: size.width, height: size.height, text, fill: 'transparent', imageFit: 'stretch', ...extra });
+  const textLayer = (name: string, text: string, box: Size & { x: number; y: number }, extra: Partial<DesignNode> = {}) =>
+    makeNode('text', { name, ...box, text, fill: 'transparent', color: '#253d37', fontSize: clamp(Math.round(box.height * 0.45), 8, 120), align: 'center', autoFontSize: true, minFontSize: 6, ...extra });
+  const art = (url: string, owner: TtsJson, what: string): string => {
+    const address = ttsUrl(url);
+    if (!address) return '';
+    if (!safeImage(address)) notes.add('unsupported', 'objects', 'Images on this computer', 'Images TTS loads from a file path (not a web address) can\'t be shown; their layers show a placeholder.', `${what} of ${label(owner)}`);
+    return address;
+  };
+  const measured = (url: string) => {
+    const size = url ? options.imageSizes?.get(url) : undefined;
+    return size && size.width > 0 && size.height > 0 ? size : undefined;
+  };
+  const shapeOf = (url: string, longSide: number, fallback = 1): Size => {
+    const natural = measured(url);
+    const ratio = natural ? natural.width / natural.height : fallback;
+    return ratio >= 1 ? { width: longSide * frame.px, height: longSide / ratio * frame.px } : { width: longSide * ratio * frame.px, height: longSide * frame.px };
+  };
+  /**
+   * A component the size of its (cropped) image, and the scale its pieces need to be `desired` on the table. Kept within
+   * the component limits, and small enough that the scale stays at least 0.1. Without a measured image: `desired`, at 1.
+   */
+  const scales = new Map<Component, number>();
+  const sizeFor = (natural: Size | undefined, desired: Size): { size: Size; scale: number } => {
+    if (!natural) return { size: desired, scale: 1 };
+    const longest = Math.max(natural.width, natural.height), wanted = Math.max(desired.width, desired.height);
+    const shrink = Math.min(1, 2000 / longest, wanted / 0.1 / longest);
+    const k = shrink < 1 ? shrink : Math.max(1, 20 / Math.min(natural.width, natural.height));
+    const size = { width: round(natural.width * k, 0.1), height: round(natural.height * k, 0.1) };
+    return { size, scale: round(wanted / Math.max(size.width, size.height), 0.0001) };
+  };
+  const describe = (object: TtsJson): Row => {
+    const values: Row = { name: textOf(object.Nickname).trim(), description: textOf(object.Description) };
+    if (textOf(object.GMNotes)) values.gm_notes = textOf(object.GMNotes);
+    return values;
+  };
+  const colorOf = (object: TtsJson, fallback = '#c9c3b2') => {
+    const c = objectOf(object.ColorDiffuse);
+    if (!('r' in c)) return fallback;
+    const hex = (value: unknown) => Math.round(clamp(numberOf(value), 0, 1) * 255).toString(16).padStart(2, '0');
+    return `#${hex(c.r)}${hex(c.g)}${hex(c.b)}`;
+  };
+
+  // Cards: one component per sheet layout and back; each row names its face sheet and cell.
+  const deckNames = new Map<Component, string>();
+  const cardPiece = ({ object, deck }: Card): { target: Component; row: number } | undefined => {
+    const id = Math.round(numberOf(object.CardID, -1));
+    const sheets = { ...objectOf(deck.CustomDeck), ...objectOf(object.CustomDeck) };
+    const sheet = objectOf(sheets[String(Math.floor(id / 100))]);
+    if (id < 0 || !textOf(sheet.FaceURL)) {
+      notes.add('approximated', 'objects', 'Built-in cards', 'Cards without a custom deck sheet (TTS\'s own playing cards) are blank cards named after the card.', label(object));
+      const target = component('card|builtin', () => base('Cards', 'card', { width: CARD.width * frame.px, height: CARD.height * frame.px }, { color: '#fbf8ef', flippable: true, hand: true, hideInHand: true, stackable: true, shufflable: true,
+        front: [textLayer('Name', '{{name}}', { x: 8, y: 8, width: CARD.width * frame.px - 16, height: CARD.height * frame.px - 16 })] }));
+      return target && { target, row: row(target, describe(object)) };
+    }
+    const wide = Math.max(1, Math.round(numberOf(sheet.NumWidth, 10))), high = Math.max(1, Math.round(numberOf(sheet.NumHeight, 7)));
+    const unique = sheet.UniqueBack === true, sideways = object.SidewaysCard === true;
+    const desired = sideways ? { width: CARD.height * frame.px, height: CARD.width * frame.px } : { width: CARD.width * frame.px, height: CARD.height * frame.px };
+    const face = art(textOf(sheet.FaceURL), object, 'Card face'), back = art(textOf(sheet.BackURL), object, 'Card back');
+    // The card is the size of one cell of its sheet (cards from sheets with other cell sizes get their own component).
+    const sheetSize = measured(face);
+    const cellSize = sheetSize && { width: Math.round(sheetSize.width / wide), height: Math.round(sheetSize.height / high) };
+    const { size, scale } = sizeFor(cellSize, desired);
+    const key = `card|${wide}x${high}|${unique ? 'unique' : back}|${sideways}|${cellSize ? `${cellSize.width}x${cellSize.height}` : ''}`;
+    const target = component(key, () => {
+      const made = base('Cards', 'card', size, { color: '#e9e5d7', flippable: true, hand: true, hideInHand: true, stackable: true, shufflable: true,
+        back: unique ? [] : [imageLayer('Back', back, size)] });
+      scales.set(made, scale);
+      return made;
+    });
+    if (!target) return undefined;
+    if (!deckNames.has(target)) deckNames.set(target, textOf(deck.Nickname).trim());
+    const cell = id % 100;
+    const values: Row = { ...describe(object), face, ...(unique ? { back } : {}), cell: String(cell), card_id: String(id) };
+    // A layer per cell of the sheet that some card uses: the sheet scaled up so that cell fills the card.
+    const cellLayer = (side: 'front' | 'back', field: 'face' | 'back') => {
+      const nodes = target[side];
+      if (wide * high === 1) { if (!nodes.length) nodes.push(imageLayer(side === 'front' ? 'Face' : 'Back', `{{${field}}}`, target)); return; }
+      if (nodes.some(node => node.visibilityValue === String(cell))) return;
+      if (nodes.length >= MAX_LAYERS) { notes.add('unsupported', 'limits', 'Card sheet cells', `A card face holds at most ${MAX_LAYERS} layers; cards in further sheet cells show blank.`, label(object)); return; }
+      const col = cell % wide, line = Math.floor(cell / wide);
+      nodes.push(imageLayer(`${side === 'front' ? 'Face' : 'Back'} cell ${cell}`, `{{${field}}}`, target, {
+        imageScaleX: wide, imageScaleY: high, imageOffsetX: round(target.width * (wide / 2 - col - 0.5)), imageOffsetY: round(target.height * (high / 2 - line - 0.5)),
+        visibilityField: 'cell', visibilityValue: String(cell),
+      }));
+    };
+    cellLayer('front', 'face');
+    if (unique) cellLayer('back', 'back');
+    return { target, row: row(target, values) };
+  };
+
+  const imageComponent = (object: TtsJson, kind: 'tile' | 'token' | 'board' | 'figurine') => {
+    const image = objectOf(object.CustomImage);
+    const front = art(textOf(image.ImageURL), object, 'Image');
+    const secondary = textOf(image.ImageSecondaryURL) ? art(textOf(image.ImageSecondaryURL), object, 'Back image') : '';
+    const scalar = kind === 'board' ? clamp(numberOf(image.ImageScalar, 1), 0.05, 10) : 1;
+    const tile = objectOf(image.CustomTile), token = objectOf(image.CustomToken);
+    const tileType = Math.round(numberOf(tile.Type));
+    // The component is the size of its image; its pieces are scaled to TTS's size for it.
+    const { size, scale } = sizeFor(measured(front), shapeOf(front, LONG_SIDE[kind] * scalar, kind === 'figurine' ? 0.6 : 1));
+    const stackable = kind === 'tile' ? tile.Stackable === true || /_Stack$/.test(textOf(object.Name)) : kind === 'token' ? token.Stackable === true || /_Stack$/.test(textOf(object.Name)) : false;
+    const radius = kind === 'tile' && tileType === 2 ? Math.min(size.width, size.height) / 2 : kind === 'tile' && tileType === 3 ? Math.min(size.width, size.height) * 0.1 : 0;
+    if (kind === 'tile' && tileType === 1) notes.add('approximated', 'objects', 'Hex tiles', 'Hex tiles show their whole image as a rectangle.', label(object));
+    if (kind === 'figurine') notes.add('approximated', 'objects', 'Figurines', 'Custom figurines (standees) lie flat on the table as tokens showing their image.', label(object));
+    if (kind === 'token' && token.StandUp === true) notes.add('approximated', 'objects', 'Standing tokens', 'Standing tokens lie flat on the table.', label(object));
+    const kindName = { tile: 'Tile', token: 'Token', board: 'Board', figurine: 'Figurine' }[kind];
+    const target = component(`${kind}|${front}|${secondary}|${scalar}|${tileType}|${stackable}`, () => {
+      const made = base(named(object) === textOf(object.Name) ? kindName : named(object), kind === 'board' ? 'board' : 'token', size, {
+        flippable: kind !== 'board' || !!secondary, stackable, shufflable: stackable,
+        front: [imageLayer('Image', front, size, { radius })],
+        back: [imageLayer(secondary ? 'Back image' : 'Image', secondary || front, size, { radius })],
+      });
+      scales.set(made, scale);
+      return made;
+    });
+    return target && { target, row: rowFor(target, object) };
+  };
+  // Rows only when pieces tell themselves apart (a name, description or GM notes); pieces placed before that use row 0.
+  const plain = new Set<Component>();
+  const rowFor = (target: Component, object: TtsJson) => {
+    const values = describe(object);
+    if (!values.name && !values.description && !values.gm_notes && !target.rows.length) { plain.add(target); return 0; }
+    if (!target.rows.length && plain.has(target)) row(target, { name: '', description: '' });
+    return row(target, values);
+  };
+
+  const DICE_SIDES: Record<string, number> = { Die_4: 4, Die_6: 6, Die_6_Rounded: 6, Die_8: 8, Die_10: 10, Die_12: 12, Die_20: 20, Die_Piecepack: 6 };
+  const CUSTOM_DICE_SIDES = [4, 6, 8, 10, 12, 20];
+  const diceComponent = (object: TtsJson) => {
+    const name = textOf(object.Name), custom = name === 'Custom_Dice';
+    const values = objectsOf(object.RotationValues);
+    const sides = custom ? CUSTOM_DICE_SIDES[clamp(Math.round(numberOf(objectOf(objectOf(object.CustomImage).CustomDice).Type, 1)), 0, 5)] : DICE_SIDES[name] ?? 6;
+    const faces = values.length ? values.map(value => textOf(value.Value)) : Array.from({ length: sides }, (_, n) => String(n + 1));
+    const size = { width: LONG_SIDE.dice * frame.px, height: LONG_SIDE.dice * frame.px };
+    const color = colorOf(object, '#f3efe2');
+    const texture = custom ? art(textOf(objectOf(object.CustomImage).ImageURL), object, 'Dice texture') : '';
+    const template = DICE_TEXTURES[sides];
+    if (custom && texture && template && sides !== 6) notes.add('approximated', 'objects', 'Custom dice', 'Custom dice show each face cropped out of their texture; on dice other than d6s the crop also shows bits of the neighbouring faces.', label(object));
+    // A face's art: the texture scaled up so the face fills the die, turned upright about the face's centre.
+    const faceLayer = (value: string, index: number) => {
+      const number = Number(value), labelled = Number.isInteger(number) ? (sides === 10 && number === 0 ? 10 : number) : NaN;
+      const [fx, fy, turn] = template.faces[labelled] ?? template.faces[index + 1] ?? [0.5, 0.5, 0];
+      const scale = 1 / template.size, rad = turn * Math.PI / 180;
+      const cx = (fx - 0.5) * size.width * scale, cy = (fy - 0.5) * size.height * scale;
+      return imageLayer(`Face ${index + 1}`, texture, size, { imageScaleX: round(scale, 0.001), imageScaleY: round(scale, 0.001), imageRotation: turn,
+        imageOffsetX: round(-(cx * Math.cos(rad) - cy * Math.sin(rad))), imageOffsetY: round(-(cx * Math.sin(rad) + cy * Math.cos(rad))),
+        visibilityField: 'face', visibilityValue: String(index + 1), radius: size.width * 0.14 });
+    };
+    const textured = !!(texture && template);
+    const target = component(`dice|${faces.join('\u0001')}|${color}|${texture}`, () => base(named(object) === name ? `d${faces.length}` : named(object), 'dice', size, { color: 'transparent',
+      front: textured ? faces.map(faceLayer) : [makeNode('shape', { name: 'Die', x: 0, y: 0, width: size.width, height: size.height, fill: color, stroke: '#00000040', strokeWidth: 1, radius: size.width * 0.18, shapeKind: 'rectangle' }),
+        textLayer('Value', '{{value}}', { x: size.width * 0.1, y: size.height * 0.1, width: size.width * 0.8, height: size.height * 0.8 }, { color: contrast(color), fontWeight: 700 })] }));
+    if (!target) return undefined;
+    if (!target.rows.length) faces.forEach((value, index) => target.rows.push(textured ? { value, face: String(index + 1) } : { value }));
+    // The face up is the rotation value whose up direction is nearest the die's.
+    const t = transform(object), upOf = (x: number, z: number) => { const r = Math.PI / 180; return [Math.sin(z * r) * Math.cos(x * r), Math.cos(z * r) * Math.cos(x * r), -Math.sin(x * r)]; };
+    const up = upOf(numberOf(t.rotX), numberOf(t.rotZ));
+    let best = 0, bestDot = -Infinity;
+    values.forEach((value, index) => {
+      const r = objectOf(value.Rotation), v = upOf(numberOf(r.x), numberOf(r.z));
+      const dot = v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+      if (dot > bestDot) { bestDot = dot; best = index; }
+    });
+    return { target, row: best };
+  };
+
+  const placeholder = (object: TtsJson, kind: TtsKind) => {
+    const name = textOf(object.Name);
+    const title = kind === 'model' ? '3D model' : kind === 'pdf' ? 'PDF' : kind === 'tool' ? name.replace(/_/g, ' ') : prettyPieceName(name);
+    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models (meshes and asset bundles) can\'t be shown; each is a round placeholder token with its name, in its place.', label(object));
+    else if (kind === 'pdf') notes.add('unsupported', 'objects', 'PDFs', 'PDFs can\'t be shown; each is a placeholder token with its name (its address is in its description).', label(object));
+    else if (kind === 'tool') notes.add('unsupported', 'objects', 'Tools', 'Counters, calculators, clocks, tablets and built-in game boards are placeholder tokens.', label(object));
+    else notes.add('approximated', 'objects', 'Built-in pieces', 'TTS\'s built-in 3D pieces (chess and checkers pieces, pawns, blocks, coins…) are flat round tokens in their colour, labelled with their type.', label(object));
+    const color = colorOf(object, kind === 'piece' ? '#c9c3b2' : '#dfe5da');
+    const size = kind === 'pdf' || kind === 'tool' ? { width: 2.4 * frame.px, height: 1.6 * frame.px } : { width: LONG_SIDE.piece * frame.px, height: LONG_SIDE.piece * frame.px };
+    const circular = kind === 'piece' || kind === 'model';
+    const target = component(`placeholder|${kind}|${name}|${color}`, () => base(title, 'token', size, {
+      front: [makeNode('shape', { name: 'Shape', x: 0, y: 0, width: size.width, height: size.height, fill: color, stroke: '#00000055', strokeWidth: 1.5, shapeKind: circular ? 'ellipse' : 'rectangle', radius: circular ? 0 : 6 }),
+        textLayer('Label', kind === 'piece' ? title : `${title}\n{{name}}`, { x: size.width * 0.08, y: size.height * 0.2, width: size.width * 0.84, height: size.height * 0.6 }, { color: contrast(color) })] }));
+    if (!target) return undefined;
+    if (kind === 'pdf') object = { ...object, Description: [textOf(object.Description), ttsUrl(textOf(objectOf(object.CustomPDF).PDFUrl))].filter(Boolean).join('\n') };
+    if (kind === 'tool' && name === 'Counter') object = { ...object, Nickname: `${named(object) === name ? '' : `${named(object)}: `}${numberOf(object.Number ?? objectOf(object.Counter).value)}` };
+    return { target, row: rowFor(target, object) };
+  };
+  // PDFs are books, a page per row: imported with the project when TTS's cache had them, read from the web otherwise.
+  const pdfAssets = new Map<string, Component>();
+  const pdfBook = (object: TtsJson) => {
+    const pdf = objectOf(object.CustomPDF);
+    const url = ttsUrl(textOf(pdf.PDFUrl));
+    const info = options.pdfs?.get(url);
+    const shownPage = Math.max(0, Math.round(numberOf(pdf.PDFPage)));
+    if (!url) return placeholder(object, 'pdf');
+    if (!info?.bytes) notes.add('approximated', 'objects', 'PDFs from the web', 'PDFs that weren\'t in TTS\'s cache (Mods\\PDF) are read from the web, which works only where their host lets other sites read them; import the PDF itself (Add component → PDF books) to keep it offline.', label(object));
+    const pages = info?.pages ?? shownPage + 1;
+    let asset: Component | undefined;
+    if (info?.bytes && components.length < MAX_COMPONENTS - 1) {
+      try { asset = pdfAssets.get(url) ?? pdfAsset(named(object), info.bytes, info); }
+      catch { notes.add('unsupported', 'limits', 'Large PDFs', 'PDFs over 5 MiB (the limit for an imported file) are read from the web instead of imported.', label(object)); }
+    }
+    const target = component(`pdf|${url}`, () => {
+      if (asset && !pdfAssets.has(url)) { pdfAssets.set(url, asset); components.push(asset); }
+      return pdfBookComponent(named(object) === textOf(object.Name) ? 'PDF' : named(object), asset ? { asset } : { url }, { pages, width: info?.width ?? 612, height: info?.height ?? 792 });
+    });
+    return target && { target, row: Math.min(shownPage, Math.max(0, target.rows.length - 1)) };
+  };
+  const noteComponent = (object: TtsJson, kind: 'note' | 'text') => {
+    const size = kind === 'note' ? { width: LONG_SIDE.note * frame.px, height: LONG_SIDE.note * 0.7 * frame.px } : { width: 4 * frame.px, height: 1 * frame.px };
+    const text = objectOf(object.Text);
+    if (kind === 'text') notes.add('approximated', 'objects', '3D text', '3D text is flat text in the table\'s ink colour.', label(object));
+    const target = component(kind, () => base(kind === 'note' ? 'Notecards' : '3D text', kind === 'note' ? 'token' : 'artwork', size, kind === 'note' ? {
+      front: [makeNode('shape', { name: 'Paper', x: 0, y: 0, width: size.width, height: size.height, fill: '#fbf3c8', stroke: '#c9bb7a', strokeWidth: 1, shapeKind: 'rectangle', radius: 4 }),
+        textLayer('Title', '{{name}}', { x: 8, y: 6, width: size.width - 16, height: size.height * 0.2 }, { fontWeight: 700 }),
+        textLayer('Text', '{{description}}', { x: 8, y: size.height * 0.26, width: size.width - 16, height: size.height * 0.68 }, { align: 'start', verticalAlign: 'start', fontSize: Math.max(8, Math.round(size.height * 0.09)) })],
+    } : { front: [textLayer('Text', '{{text}}', { x: 0, y: 0, width: size.width, height: size.height })] }));
+    if (!target) return undefined;
+    if (kind === 'note') return { target, row: row(target, { name: textOf(object.Nickname), description: textOf(object.Description) }) };
+    return { target, row: row(target, { text: textOf(text.Text) || named(object) }) };
+  };
+
+  /** The TTS type and object name of each component, for the scripts (obj.type, obj.name). */
+  const ttsTypes = new Map<Component, { type: string; name: string }>();
+  const TYPE_NAMES: Partial<Record<TtsKind, string>> = { card: 'Card', tile: 'Tile', token: 'Token', board: 'Board', dice: 'Dice', figurine: 'Figurine', note: 'Notecard', text: '3D Text' };
+  /** The component and row an object's pieces use (decks and bags have none: their contents do). */
+  const visual = (object: TtsJson, kind = ttsKind(textOf(object.Name))): { target: Component; row: number } | undefined => {
+    const look = kind === 'card' ? cardPiece({ object, deck: object })
+      : kind === 'tile' || kind === 'token' || kind === 'board' || kind === 'figurine' ? imageComponent(object, kind)
+      : kind === 'dice' ? diceComponent(object)
+      : kind === 'note' || kind === 'text' ? noteComponent(object, kind)
+      : kind === 'pdf' ? pdfBook(object)
+      : kind === 'model' || kind === 'tool' || kind === 'piece' ? placeholder(object, kind) : undefined;
+    if (look && !ttsTypes.has(look.target)) ttsTypes.set(look.target, { type: TYPE_NAMES[kind] ?? 'Generic', name: textOf(object.Name) || 'Custom_Model' });
+    return look;
+  };
+
+  // ---- Seats from the hand zones ----
+  const players: Player[] = [];
+  const hands: { player: Player; object: TtsJson }[] = [];
+  const handObjects = top.filter(object => ttsKind(textOf(object.Name)) === 'hand');
+  const turns = objectOf(save.Turns);
+  const order = (Array.isArray(turns.TurnOrder) ? turns.TurnOrder.map(textOf) : []).filter(color => handObjects.some(hand => textOf(hand.FogColor) === color));
+  const seatOrder = (color: string) => { const index = order.indexOf(color); return index >= 0 ? index : order.length + Object.keys(TTS_COLORS).indexOf(color) + (color in TTS_COLORS ? 0 : 100); };
+  for (const object of [...handObjects].sort((a, b) => seatOrder(textOf(a.FogColor)) - seatOrder(textOf(b.FogColor)))) {
+    const color = textOf(object.FogColor).trim() || 'White';
+    if (players.some(player => player.name === color)) { notes.add('approximated', 'table', 'Extra hand zones', 'Only the first hand zone of each colour is a seat; its other hands were left out.', color); continue; }
+    const at = place(object);
+    const player: Player = { id: `tts-seat-${color.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.slice(0, 100), owner: 'local', name: color.slice(0, 50), color: TTS_COLORS[color] ?? colorOf(object, '#b7cc91'),
+      x: at.x, y: at.y, rotation: angle(numberOf(transform(object).rotY)) };
+    players.push(player); hands.push({ player, object });
+  }
+  if (!players.length) players.push({ id: uid('player'), owner: 'local', name: options.profile?.name || 'Player 1', color: options.profile?.color || '#b7cc91', x: 980, y: 1000, rotation: 0 });
+  /** The seat whose hand zone an object lies in, with where along the hand (left to right, for the seat) it lies. */
+  const heldBy = (object: TtsJson): { player: Player; along: number } | undefined => {
+    const t = transform(object);
+    for (const { player, object: hand } of hands) {
+      const h = transform(hand), r = -numberOf(h.rotY) * Math.PI / 180;
+      const dx = numberOf(t.posX) - numberOf(h.posX), dz = numberOf(t.posZ) - numberOf(h.posZ);
+      const along = dx * Math.cos(r) - dz * Math.sin(r), across = dx * Math.sin(r) + dz * Math.cos(r);
+      if (Math.abs(along) <= Math.abs(numberOf(h.scaleX, 1)) / 2 && Math.abs(across) <= Math.abs(numberOf(h.scaleZ, 1)) / 2 + 1) return { player, along };
+    }
+    return undefined;
+  };
+
+  // ---- Pieces ----
+  const instances: (Instance & { height: number })[] = [];
+  const stacks: PersistentStack[] = [];
+  const groups: PieceGroup[] = [];
+  const ids = new Set<string>();
+  const freshId = (guid: string) => {
+    const stem = `tts-${guid.replace(/[^A-Za-z0-9_-]/g, '') || 'object'}`.slice(0, 90);
+    let id = stem;
+    for (let n = 2; ids.has(id); n++) id = `${stem}-${n}`;
+    ids.add(id);
+    return id;
+  };
+  let dropped = 0;
+  const addPiece = (look: { target: Component; row: number }, object: TtsJson, at: Place, extra: Partial<Instance> = {}): Instance | undefined => {
+    if (instances.length >= MAX_PIECES) { dropped++; return undefined; }
+    const piece = { id: freshId(textOf(object.GUID)), componentId: look.target.id, row: look.row, x: at.x, y: at.y, rotation: at.rotation,
+      scale: clamp(round(at.scale * (scales.get(look.target) ?? 1), 0.001), 0.1, 5), flipped: at.faceDown && look.target.flippable, holder: null, stack: null, order: 0, locked: at.locked, height: at.height, ...extra };
+    instances.push(piece);
+    return piece;
+  };
+  const scriptObjects: TtsScriptSource[] = [];
+  const zones: TtsZone[] = [];
+  const tags: Record<string, string[]> = {};
+  /** Notes what an object has that won't come along, and keeps its script (and tags) for the object's Tablecraft id. */
+  const collect = (object: TtsJson, id: string) => {
+    const guid = textOf(object.GUID);
+    const objectTags = Array.isArray(object.Tags) ? object.Tags.map(textOf).filter(Boolean) : [];
+    if (guid && objectTags.length) tags[guid] = objectTags.slice(0, 50);
+    if (textOf(object.LuaScript).trim() || textOf(object.XmlUI).trim()) scriptObjects.push({ id, guid, name: named(object), kind: textOf(object.Name), lua: textOf(object.LuaScript), state: textOf(object.LuaScriptState), xml: textOf(object.XmlUI) });
+    const states = Object.keys(objectOf(object.States)).length;
+    if (states) notes.add('approximated', 'objects', 'Object states', 'Objects with several states keep only the state they were saved in.', label(object), states);
+    if (objectsOf(object.ChildObjects).length) notes.add('unsupported', 'objects', 'Attached objects', 'Objects attached to other objects were left out.', label(object), objectsOf(object.ChildObjects).length);
+    if (objectsOf(object.AttachedDecals).length) notes.add('unsupported', 'objects', 'Decals', 'Decals on objects were left out.', label(object));
+  };
+  /** The piece each top-level object became, for the snap points objects carry. */
+  const pieceOf = new Map<TtsJson, Instance>();
+
+  const cardsOf = (deck: TtsJson): Card[] => {
+    const contained = objectsOf(deck.ContainedObjects);
+    if (contained.length) return contained.map(object => ({ object, deck }));
+    return (Array.isArray(deck.DeckIDs) ? deck.DeckIDs : []).map(id => ({ object: { Name: 'Card', CardID: id, GUID: '' }, deck }));
+  };
+  const groupFor = (object: TtsJson, kind: string) => {
+    const name = textOf(object.Nickname).trim();
+    if (!name) return undefined;
+    const group: PieceGroup = { id: `tts-group-${groups.length + 1}`, name: `${kind}: ${name}`.slice(0, 100), parent: null };
+    groups.push(group);
+    return group.id;
+  };
+
+  /** Adds an object (and what it holds) to the table, a stack or a hand. */
+  const addObject = (object: TtsJson, at: Place, stack?: { id: string; group?: string; faceDown: boolean }) => {
+    const kind = ttsKind(textOf(object.Name));
+    if (kind === 'deck') {
+      const cards = cardsOf(object);
+      // A deck in a bag joins the bag; its own scripts keep its GUID.
+      const id = stack?.id ?? freshId(textOf(object.GUID));
+      collect(object, stack ? freshId(textOf(object.GUID)) : id);
+      const group = stack?.group ?? groupFor(object, 'Deck');
+      // TTS lists a deck from the top card down; Tablecraft stacks from the bottom up.
+      for (const card of [...cards].reverse()) {
+        const look = cardPiece(card);
+        const piece = look && addPiece(look, card.object, { ...at, faceDown: stack?.faceDown ?? at.faceDown }, { stack: id, ...(group ? { group } : {}) });
+        if (card.object.GUID) collect(card.object, piece?.id ?? freshId(textOf(card.object.GUID)));
+      }
+      return;
+    }
+    if (kind === 'bag') {
+      const inside = objectsOf(object.ContainedObjects);
+      if (stack) {
+        notes.add('approximated', 'objects', 'Bags in bags', 'A bag inside a bag is emptied into the outer bag.', label(object));
+        collect(object, freshId(textOf(object.GUID)));
+        inside.forEach(item => addObject(item, at, stack));
+        return;
+      }
+      const id = freshId(textOf(object.GUID));
+      collect(object, id);
+      // An infinite bag hands out copies of the one object it holds.
+      const infinite = /Infinite/.test(textOf(object.Name));
+      const template = infinite && inside[0] ? visual(inside[0]) : undefined;
+      if (/Custom_(?:Model|AssetBundle|Assetbundle)/.test(textOf(object.Name))) notes.add('approximated', 'objects', 'Bag models', 'Bags with a 3D model show a drawn pouch instead.', label(object));
+      const name = named(object) === textOf(object.Name) ? infinite ? 'Infinite bag' : 'Bag' : named(object);
+      const bag = component(`bag|${name}|${template ? `${template.target.id}/${template.row}` : ''}`, () => bagComponent(name, LONG_SIDE.bag * frame.px, template && { componentId: template.target.id, row: template.row }));
+      if (!bag) return;
+      stacks.push({ id, tag: '', x: at.x, y: at.y, rotation: at.rotation, scale: clamp(round(at.scale, 0.001), 0.1, 5), bag: bag.id });
+      const group = groupFor(object, 'Bag');
+      for (const item of template ? inside.slice(0, 1) : inside) addObject(item, at, { id, group, faceDown: !template });
+      return;
+    }
+    if (kind === 'hand') { collect(object, freshId(textOf(object.GUID))); return; }
+    if (kind === 'zone') {
+      const id = freshId(textOf(object.GUID));
+      collect(object, id);
+      const t = transform(object);
+      zones.push({ id, guid: textOf(object.GUID), name: named(object), kind: textOf(object.Name), x: at.x, y: at.y, rotation: at.rotation,
+        width: round(Math.abs(numberOf(t.scaleX, 1)) * frame.px), height: round(Math.abs(numberOf(t.scaleZ, 1)) * frame.px) });
+      const zoneKind = textOf(object.Name), scripting = zoneKind === 'ScriptingTrigger';
+      notes.add(scripting ? 'approximated' : 'unsupported', 'table', scripting ? 'Scripting zones' : 'Zones',
+        scripting ? 'Scripting zones aren\'t drawn on the table; scripts can still read the objects inside them (getObjects) and their enter and leave events.' : 'Fog of war, hidden, randomize and layout zones have no counterpart and were left out (scripts can still read what lies inside them).', `${label(object)}: ${zoneKind}`);
+      return;
+    }
+    const look = visual(object, kind);
+    if (!look) { collect(object, freshId(textOf(object.GUID))); return; }
+    if (stack) {
+      // Bags take any piece; decks and stacks of tiles need stackable ones.
+      if (!look.target.stackable && !stacks.some(record => record.id === stack.id && record.bag)) Object.assign(look.target, { stackable: true });
+      const piece = addPiece(look, object, { ...at, faceDown: stack.faceDown }, { stack: stack.id, ...(stack.group ? { group: stack.group } : {}) });
+      collect(object, piece?.id ?? freshId(textOf(object.GUID)));
+      return;
+    }
+    const count = stackCount(object);
+    if (count > 1) {
+      const id = freshId(textOf(object.GUID));
+      collect(object, id);
+      Object.assign(look.target, { stackable: true });
+      for (let n = 0; n < count; n++) addPiece(look, { GUID: textOf(object.GUID) }, at, { stack: id });
+      return;
+    }
+    const held = look.target.kind !== 'board' ? heldBy(object) : undefined;
+    if (held) Object.assign(look.target, { hand: true });
+    const piece = held ? addPiece(look, object, at, { holder: held.player.id, order: held.along, locked: false }) : addPiece(look, object, at);
+    if (piece) pieceOf.set(object, piece);
+    collect(object, piece?.id ?? freshId(textOf(object.GUID)));
+  };
+
+  // A custom table is a board under everything else, locked in place and in the order.
+  const tableUrl = ttsUrl(textOf(save.TableURL));
+  if (tableUrl) {
+    const square = /square/i.test(textOf(save.Table));
+    const desired = shapeOf(tableUrl, square ? TABLE.square : TABLE.long, square ? 1 : 1.6);
+    const { size, scale } = sizeFor(measured(tableUrl) ?? desired, desired);
+    const target = component(`table|${tableUrl}`, () => {
+      const made = base('Table', 'board', size, { front: [imageLayer('Table', tableUrl, size)] });
+      scales.set(made, scale);
+      return made;
+    });
+    if (target) addPiece({ target, row: 0 }, { GUID: 'table' }, { x: toX(0), y: toY(0), rotation: 0, scale: 1, faceDown: false, locked: true, height: -1e9 }, { orderLocked: true });
+    notes.add('approximated', 'table', 'Custom table', 'The custom table is a locked board under everything else, about the size of TTS\'s table.', textOf(save.Table) || undefined);
+  }
+  for (const object of top) addObject(object, place(object));
+  if (dropped) notes.add('unsupported', 'limits', 'Too many pieces', `A project holds at most ${MAX_PIECES} pieces; the rest were left out.`, undefined, dropped);
+
+  // Decks and bags hold their pieces in order; hands by where they lay; the rest of the table bottom up, boards first.
+  const tableOrder = new Map<string, number>();
+  instances.forEach((piece, index) => { if (piece.stack && !tableOrder.has(piece.stack)) tableOrder.set(piece.stack, index); });
+  const stackCounters = new Map<string, number>();
+  for (const piece of instances) if (piece.stack) { const n = stackCounters.get(piece.stack) ?? 0; piece.order = n; stackCounters.set(piece.stack, n + 1); }
+  for (const player of players) instances.filter(piece => piece.holder === player.id).sort((a, b) => a.order - b.order).forEach((piece, index) => { piece.order = index; });
+  const boards = new Set(components.filter(item => item.kind === 'board').map(item => item.id));
+  const sorted = instances.map((piece, index) => ({ piece, index })).sort((a, b) =>
+    Number(!boards.has(a.piece.componentId)) - Number(!boards.has(b.piece.componentId)) || a.piece.height - b.piece.height || a.index - b.index);
+  const placed: Instance[] = sorted.map(({ piece: { height: _, ...piece } }) => piece);
+  for (const record of stacks) record.componentId = placed.find(piece => piece.stack === record.id)?.componentId;
+
+  // ---- Data rows as CSV ----
+  // Cards list in sheet order (sheet, then cell), whatever order the decks held them in.
+  for (const item of components) {
+    if (item.kind !== 'card' || !item.rows.some(values => values.cell !== undefined)) continue;
+    const order = item.rows.map((values, index) => ({ values, index }))
+      .sort((a, b) => (a.values.face ?? '').localeCompare(b.values.face ?? '') || Number(a.values.cell) - Number(b.values.cell) || a.index - b.index);
+    const moved = new Map(order.map(({ index }, position) => [index, position]));
+    item.rows = order.map(({ values }) => values);
+    for (const piece of placed) if (piece.componentId === item.id) piece.row = moved.get(piece.row) ?? piece.row;
+  }
+  for (const item of components) {
+    if (!item.rows.length) continue;
+    const fields = [...new Set(item.rows.flatMap(values => Object.keys(values)))];
+    item.rows = item.rows.map(values => Object.fromEntries(fields.map(field => [field, values[field] ?? ''])));
+    item.csv = Papa.unparse({ fields, data: item.rows.map(values => fields.map(field => values[field])) }, { newline: '\n' });
+    if (item.csv.length > MAX_CSV) throw new Error(`${item.name} has more card data than a component can hold.`);
+  }
+  // Card components take the name of the first deck they were in.
+  const names = new Map<string, number>();
+  for (const item of components) if (item.kind === 'card' && item.name === 'Cards') {
+    const deck = deckNames.get(item);
+    const name = deck || 'Cards';
+    const n = (names.get(name) ?? 0) + 1; names.set(name, n);
+    item.name = (n > 1 ? `${name} ${n}` : name).slice(0, 100);
+  }
+
+  // ---- Grids: the TTS grid and snap points ----
+  const grids: Grid[] = [];
+  const grid = objectOf(save.Grid);
+  const lines = grid.Lines === true, snapping = Math.round(numberOf(grid.Snapping));
+  if (lines || snapping > 0) {
+    const type = Math.round(numberOf(grid.Type));
+    const sizeX = clamp(round(numberOf(grid.xSize, 2) * frame.px), 5, 2000), sizeY = clamp(round(numberOf(grid.ySize, numberOf(grid.xSize, 2)) * frame.px), 5, 2000);
+    const offset = objectOf(grid.PosOffset), centred = snapping === 2;
+    const ox = toX(numberOf(offset.x)) + (centred ? sizeX / 2 : 0), oy = toY(numberOf(offset.z)) + (centred ? sizeY / 2 : 0);
+    const mod = (value: number, size: number) => round(((value % size) + size) % size);
+    grids.push(type === 0
+      ? { id: 'tts-grid', name: 'TTS grid', shape: 'square', visible: lines, snap: snapping > 0, size: sizeX, ...(sizeY !== sizeX ? { sizeY } : {}), offsetX: mod(ox, sizeX), offsetY: mod(oy, sizeY) }
+      : { id: 'tts-grid', name: 'TTS grid', shape: 'hex', visible: lines, snap: snapping > 0, size: sizeX, offsetX: round(ox), offsetY: round(oy), orientation: type === 1 ? 'pointy' : 'flat' });
+    if (snapping === 3 || snapping === 1) notes.add('approximated', 'table', 'Grid snapping', 'Pieces snap to the grid\'s points (line crossings or cell centres), not along its lines.', undefined);
+  }
+  const snapPoints = objectsOf(save.SnapPoints);
+  if (snapPoints.length) {
+    const points = snapPoints.slice(0, 2000).map((point, index) => {
+      const p = objectOf(point.Position), r = isObject(point.Rotation) ? objectOf(point.Rotation) : undefined;
+      return { id: `p${index + 1}`, x: toX(numberOf(p.x)), y: toY(numberOf(p.z)), ...(r ? { rotation: angle(numberOf(r.y) - TTS_FACING) } : {}) };
+    });
+    grids.push({ id: 'tts-snap-points', name: 'TTS snap points', shape: 'points', visible: true, snap: true, size: 25, offsetX: 0, offsetY: 0, points, radius: round(frame.px * 0.75) });
+    if (snapPoints.length > 2000) notes.add('unsupported', 'limits', 'Snap points', 'A points grid holds at most 2000 points; the others were left out.', undefined, snapPoints.length - 2000);
+    if (snapPoints.some(point => Array.isArray(point.Tags) && point.Tags.length)) notes.add('approximated', 'table', 'Snap point tags', 'Snap points take every piece, whatever its tags.', undefined);
+  }
+  // Snap points on objects (boards, mostly) become the grids their components carry.
+  for (const object of top) {
+    const attached = objectsOf(object.AttachedSnapPoints);
+    const piece = pieceOf.get(object);
+    const look = piece && components.find(item => item.id === piece.componentId);
+    if (!attached.length || !piece || !look || look.grids?.length) continue;
+    notes.add('approximated', 'table', 'Snap points on objects', 'Snap points on objects (boards, mostly) are points grids their components carry; their places are worked out from TTS\'s object sizes, which the import can only estimate, so check them in the designer.', label(object));
+    // Local positions grow with the object's scale; the component is the object at scale 1, turned to face the bottom seat.
+    const points = attached.slice(0, 2000).map((point, index) => {
+      const p = objectOf(point.Position);
+      const k = frame.px / (scales.get(look) ?? 1);
+      return { id: `p${index + 1}`, x: round(look.width / 2 - numberOf(p.x) * k), y: round(look.height / 2 + numberOf(p.z) * k) };
+    });
+    const carried: ComponentGrid = { id: 'tts-snap-points', name: 'TTS snap points', shape: 'points', visible: true, snap: true, size: 25, offsetX: 0, offsetY: 0, points,
+      radius: round(frame.px * 0.75 / piece.scale), bounds: { x: 0, y: 0, width: look.width, height: look.height } };
+    look.grids = [carried];
+  }
+
+  // ---- Table settings ----
+  const turnColor = textOf(turns.TurnColor);
+  const turnIndex = Math.max(0, players.findIndex(player => player.name === turnColor));
+  const settings: Project['settings'] = { grid: grids.some(item => item.visible), snap: grids.some(item => item.snap), gridSize: 25, hands: objectOf(save.Hands).Enable !== false, turns: turns.Enable === true, turn: turnIndex };
+  const present = (value: unknown) => Array.isArray(value) ? value.length > 0 : isObject(value) ? Object.keys(value).length > 0 : !!textOf(value).trim();
+  if (present(save.CustomUIAssets)) notes.add('unsupported', 'table', 'UI assets', 'Images and fonts for the XML UI were left out.', undefined);
+  if (present(save.VectorLines)) notes.add('unsupported', 'table', 'Drawings', 'Lines drawn on the table were left out.', undefined);
+  if (present(save.DecalPallet)) notes.add('unsupported', 'table', 'Decals', 'The decal palette was left out.', undefined);
+  if (present(objectOf(save.MusicPlayer).AudioLibrary)) notes.add('unsupported', 'table', 'Music', 'The music player and its playlist were left out.', undefined);
+  if (present(save.CameraStates)) notes.add('unsupported', 'table', 'Camera views', 'Saved camera views were left out.', undefined);
+  if (present(save.SkyURL)) notes.add('unsupported', 'table', 'Custom sky', 'The custom sky was left out.', undefined);
+
+  // ---- The notebook: a Notes button at the top right that opens its pages ----
+  const pages = [
+    ...(textOf(save.Note).trim() ? [{ title: 'Notes', text: textOf(save.Note) }] : []),
+    ...objectsOf(Object.values(objectOf(save.TabStates))).filter(tab => textOf(tab.body).trim()).map(tab => ({ title: textOf(tab.title).trim() || 'Notes', text: textOf(tab.body) })),
+  ].slice(0, MAX_NOTE_TABS);
+  const notebook = pages.length && components.length + 2 <= MAX_COMPONENTS ? notesPopups(pages) : undefined;
+  if (notebook) components.push(...notebook.components);
+
+  // ---- Scripts ----
+  const converted = convertTtsScripts({
+    global: { id: 'Global', guid: '', name: 'Global', kind: 'Global', lua: textOf(save.LuaScript), state: textOf(save.LuaScriptState), xml: textOf(save.XmlUI) },
+    objects: scriptObjects, zones, tags, frame, facing: TTS_FACING,
+    seats: Object.fromEntries(hands.map(({ player }) => [player.name, player.id])),
+    components: Object.fromEntries(components.map(item => [item.id, { width: item.width, height: item.height, ...ttsTypes.get(item) ?? { type: 'Generic', name: 'Custom_Model' } }])),
+    pieces: placed.filter(piece => !piece.holder).map(piece => ({ id: piece.id, x: piece.x, y: piece.y })),
+    notebook: pages.map(page => `${page.title}\n${page.text}`),
+  });
+  notes.notes.push(...converted.notes);
+  if (converted.quietUpdates) settings.updateInterval = 3600;
+
+  const description = (options.description ?? [`Imported from Tabletop Simulator: ${summary.name}.`, textOf(save.Note).trim()].filter(Boolean).join('\n\n')).slice(0, 1000);
+  const project: Project = {
+    id: uid('project'), name: (options.name?.trim() || summary.name).slice(0, 100), description,
+    components, instances: placed, players,
+    ...(groups.length ? { groups: groups.filter(group => placed.some(piece => piece.group === group.id)) } : {}),
+    ...(stacks.length ? { stacks } : {}),
+    ...(converted.scripts.length || notebook ? { scripts: [...converted.scripts, ...notebook ? [notebook.script] : []] } : {}),
+    ...(notebook ? { popups: [notebook.popup] } : {}),
+    ...(converted.memory ? { memory: converted.memory } : {}),
+    grids,
+    settings,
+  };
+  // The save's cover (its thumbnail) stands for the project on Home; without one, a board or the cards.
+  const cover = options.cover && components.length + 2 <= MAX_COMPONENTS ? coverComponents(options.cover) : undefined;
+  if (cover) components.push(...cover);
+  const icon = cover?.[1] ?? components.find(item => item.kind === 'board') ?? components.find(item => item.kind === 'card');
+  if (icon) project.icon = icon.id;
+  validateProject(project);
+  const levels = { unsupported: 0, approximated: 1 };
+  const areas = { objects: 0, table: 1, scripts: 2, limits: 3 };
+  return {
+    project,
+    report: {
+      source: summary.name, importedAt: now,
+      imported: { components: components.length, pieces: placed.length, seats: players.length, scripts: project.scripts?.length ?? 0 },
+      notes: [...notes.notes].sort((a, b) => levels[a.level] - levels[b.level] || areas[a.area] - areas[b.area]),
+    },
+  };
+}
+
+/** A bag: a drawn pouch with its name (TTS draws bags as 3D models), handing out `infinite`'s piece if it's infinite. */
+function bagComponent(name: string, size: number, infinite?: { componentId: string; row: number }): Component {
+  const w = Math.round(size), h = Math.round(size * 1.13), k = w / 150;
+  const at = (x: number, y: number, width: number, height: number) => ({ x: x * k, y: y * k, width: width * k, height: height * k });
+  return {
+    id: uid('component'), name: name.slice(0, 100), kind: 'bag', width: clamp(w, 20, 2000), height: clamp(h, 20, 2000), color: 'transparent', csv: '', rows: [], back: [],
+    flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', ...(infinite ? { bag: { infinite } } : {}),
+    front: [
+      makeNode('shape', { name: 'Pouch', shapeKind: 'ellipse', ...at(8, 48, 134, 118), fill: '#9b7650', stroke: '#5b4129', strokeWidth: 2 }),
+      makeNode('shape', { name: 'Neck', ...at(47, 30, 56, 34), fill: '#8a6743', stroke: '#5b4129', strokeWidth: 2, radius: 10 * k }),
+      makeNode('shape', { name: 'Frill', shapeKind: 'ellipse', ...at(34, 8, 82, 32), fill: '#a9845c', stroke: '#5b4129', strokeWidth: 2 }),
+      makeNode('shape', { name: 'Tie', ...at(40, 52, 70, 9), fill: '#e3c27d', radius: 4 * k }),
+      makeNode('text', { name: 'Name', ...at(22, 88, 106, 50), text: name.slice(0, 200), fill: 'transparent', color: '#fbf3df', fontSize: Math.max(8, Math.round(16 * k)),
+        fontWeight: 600, align: 'center', autoFontSize: true, minFontSize: 6 }),
+    ],
+  };
+}
+
+const MAX_NOTE_TABS = 8;
+/**
+ * The notebook as popups: a Notes button that stays at the top right of every player's screen for the whole game, and
+ * the notes it opens (for the player who pressed it), with a tab per page when there are several. A small script
+ * ("TTS notes") opens them and switches pages.
+ */
+function notesPopups(pages: { title: string; text: string }[]) {
+  const button: Component = {
+    id: uid('component'), name: 'TTS notes button', kind: 'popup', width: 120, height: 40, color: 'transparent', csv: '', rows: [],
+    flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', action: 'ttsShowNotes',
+    // Below the corner where game master mode shows its pill.
+    popup: { layout: 'layout', anchor: 'top-right', margin: 16, y: 36, fit: 'none', closable: false, draggable: false, dismiss: 'each' },
+    front: [makeNode('shape', { name: 'Button', x: 0, y: 0, width: 120, height: 40, fill: '#365d46', stroke: '#24413a', strokeWidth: 1, radius: 10 }),
+      makeNode('text', { name: 'Label', x: 0, y: 0, width: 120, height: 40, text: 'Notes', fill: 'transparent', color: '#eef6e2', fontSize: 16, fontWeight: 600, align: 'center' })],
+    back: [],
+  };
+  const width = 560, height = 440, tabs = pages.length > 1, top = tabs ? 64 : 20;
+  const tabWidth = Math.min(160, (width - 32) / pages.length);
+  const rows = pages.map((page, index) => ({ title: page.title.slice(0, 200), text: page.text, tab: String(index + 1) }));
+  const notes: Component = {
+    id: uid('component'), name: 'TTS notes', kind: 'popup', width, height, color: 'transparent', rows,
+    csv: Papa.unparse({ fields: ['title', 'text', 'tab'], data: rows.map(row => [row.title, row.text, row.tab]) }, { newline: '\n' }),
+    flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', action: 'ttsShowNotes',
+    popup: { layout: 'layout', anchor: 'center', fit: 'shrink', closable: true, draggable: true, dismiss: 'each' },
+    front: [
+      makeNode('shape', { name: 'Paper', x: 0, y: 0, width, height, fill: '#fbf8ef', stroke: '#d8d0b4', strokeWidth: 1, radius: 14 }),
+      ...(tabs ? pages.flatMap((page, index) => {
+        const x = 16 + index * tabWidth, name = `Tab ${index + 1}`;
+        return [
+          makeNode('shape', { name, x, y: 16, width: tabWidth - 6, height: 34, fill: '#ece6d2', radius: 8 }),
+          makeNode('shape', { name, x, y: 16, width: tabWidth - 6, height: 34, fill: '#c6dcae', stroke: '#6f8a5c', strokeWidth: 1.5, radius: 8, visibilityField: 'tab', visibilityValue: String(index + 1) }),
+          makeNode('text', { name, x: x + 6, y: 16, width: tabWidth - 18, height: 34, text: page.title.slice(0, 60), fill: 'transparent', color: '#4e5b4f', fontSize: 13, align: 'center', autoFontSize: true, minFontSize: 8 }),
+        ];
+      }) : []),
+      makeNode('text', { name: 'Title', x: 28, y: top + 4, width: width - 56, height: 34, text: '{{title}}', fill: 'transparent', color: '#24413a', fontSize: 22, font: 'Lora', align: 'start' }),
+      makeNode('text', { name: 'Text', x: 28, y: top + 46, width: width - 56, height: height - top - 70, text: '{{text}}', fill: 'transparent', color: '#4e5b4f', fontSize: 14,
+        align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 8 }),
+    ],
+    back: [],
+  };
+  const players = 'player and { player.id } or nil';
+  const script = { id: uid('script'), name: 'TTS notes', source: [
+    '-- The notebook imported from Tabletop Simulator: the Notes button (top right) opens it for whoever presses it,',
+    '-- and its tabs switch between its pages.',
+    'function ttsShowNotes(popup, player, layer)',
+    `  local page = 1`,
+    `  if popup and popup.component == ${JSON.stringify(notes.name)} then`,
+    '    page = layer and tonumber(string.match(layer, "^Tab (%d+)$"))',
+    '    if not page then return end',
+    '  end',
+    `  game.closePopup(${JSON.stringify(notes.id)}, ${players})`,
+    `  game.popup(${JSON.stringify(notes.id)}, { row = page, players = ${players} })`,
+    'end', '',
+  ].join('\n') };
+  return { components: [button, notes], script, popup: { id: 'tts-notes-button', componentId: button.id, row: 0 } };
+}
+
+/** The cover: its picture as a texture, and an artwork showing it, which stands for the project on Home. */
+function coverComponents(cover: NonNullable<TtsImportOptions['cover']>): [Component, Component] {
+  const longest = Math.max(cover.width ?? 256, cover.height ?? 256), k = clamp(512 / longest, 0.05, 1);
+  const size = { width: clamp(Math.round((cover.width ?? 256) * k), 20, 2000), height: clamp(Math.round((cover.height ?? 256) * k), 20, 2000) };
+  const plain = { csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', color: 'transparent', back: [] };
+  const extension = cover.mime.split('/')[1].replace('jpeg', 'jpg');
+  const texture: Component = { id: uid('component'), name: 'Cover image', kind: 'texture', ...size, ...plain, front: [], asset: { name: `cover.${extension}`, mime: cover.mime, data: cover.data } };
+  const artwork: Component = { id: uid('component'), name: 'Cover', kind: 'artwork', ...size, ...plain,
+    front: [makeNode('image', { name: 'Cover', x: 0, y: 0, ...size, text: '', fill: 'transparent', textureId: texture.id, imageFit: 'cover' })] };
+  return [texture, artwork];
+}
+
+/** Text that reads on a fill colour. */
+function contrast(color: string): string {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(color);
+  if (!match) return '#253d37';
+  const [r, g, b] = match.slice(1).map(part => parseInt(part, 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#253d37' : '#fbf8ef';
+}
+/** "Chess_Knight" → "Knight", "Checker_red" → "Checker". */
+function prettyPieceName(name: string): string {
+  const parts = name.split('_').filter(Boolean);
+  if (/^(?:Chess|go|Chinese)$/i.test(parts[0] ?? '') && parts.length > 1) return parts.slice(1).filter(part => !/^(?:white|black|game|piece|checkers)$/i.test(part)).join(' ') || parts[0];
+  return parts.filter(part => !/^(?:white|black|red|blue|green|yellow)$/i.test(part)).join(' ') || name;
+}
+
+/** The import report as Markdown, for downloading and for keeping beside the project. */
+export function reportMarkdown(report: TtsReport, projectName: string): string {
+  const lines = [`# Tabletop Simulator import: ${projectName}`, '',
+    `Imported from **${report.source}** on ${new Date(report.importedAt).toISOString().slice(0, 16).replace('T', ' ')} (UTC):`,
+    `${report.imported.components} components, ${report.imported.pieces} pieces, ${report.imported.seats} seats and ${report.imported.scripts} scripts.`, ''];
+  if (!report.notes.length) lines.push('Everything in the save has a counterpart in Tablecraft.');
+  for (const level of ['unsupported', 'approximated'] as const) {
+    const items = report.notes.filter(note => note.level === level);
+    if (!items.length) continue;
+    lines.push(level === 'unsupported' ? '## Not supported (left out)' : '## Approximated', '');
+    for (const note of items) {
+      lines.push(`- **${note.topic}**${note.count > 1 ? ` (${note.count})` : ''}: ${note.detail}`);
+      if (note.examples.length) lines.push(`  - ${note.examples.join('; ')}`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}

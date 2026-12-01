@@ -3,6 +3,7 @@ import { applyCommand, validateProject } from '../src/domain';
 import { assetMime, importAsset } from '../src/assets';
 import { bookSize, pdfAsset, pdfBookComponent } from '../src/pdfBook';
 import { isPdf } from '../src/pdfPages';
+import { importTts, ttsCacheName, ttsPdfUrls, type TtsJson } from '../src/tts';
 import { starterTable } from './fixtures';
 import { samplePdf } from './pdf-fixture';
 
@@ -32,4 +33,27 @@ describe('PDF books', () => {
     await expect(importAsset(new File([samplePdf().slice()], 'rules.pdf'))).rejects.toThrow(/PDF books/);
   });
 
+  it('import TTS PDFs as books: from the cache with the project, otherwise from the web', () => {
+    const save: TtsJson = { SaveName: 'Rules', ObjectStates: [
+      { GUID: 'f00001', Name: 'Custom_PDF', Nickname: 'Rulebook', Transform: { posX: 0, posZ: 0, rotY: 180 }, CustomPDF: { PDFUrl: 'http://cloud-3.steamusercontent.com/ugc/1/RULES/', PDFPage: 1 } },
+      { GUID: 'f00002', Name: 'Custom_PDF', Nickname: 'Map', Transform: { posX: 5, posZ: 0, rotY: 180 }, CustomPDF: { PDFUrl: 'https://example.com/map.pdf', PDFPage: 0 } },
+    ] };
+    expect(ttsPdfUrls(save)).toEqual([
+      { original: 'http://cloud-3.steamusercontent.com/ugc/1/RULES/', url: 'https://steamusercontent-a.akamaihd.net/ugc/1/RULES/' },
+      { original: 'https://example.com/map.pdf', url: 'https://example.com/map.pdf' },
+    ]);
+    expect(ttsCacheName('http://cloud-3.steamusercontent.com/ugc/1/RULES/')).toBe('httpcloud3steamusercontentcomugc1RULES');
+    const pdfs = new Map([['https://steamusercontent-a.akamaihd.net/ugc/1/RULES/', { pages: 3, width: 300, height: 400, bytes: samplePdf(3) }]]);
+    const { project, report } = importTts(save, { pdfs });
+    const rulebook = project.instances.find(item => item.id === 'tts-f00001')!;
+    const book = project.components.find(item => item.id === rulebook.componentId)!;
+    expect(book).toMatchObject({ kind: 'book', name: 'Rulebook' });
+    expect(book.rows).toHaveLength(3);
+    expect(rulebook.row).toBe(1);
+    expect(project.components.find(item => item.id === book.front[0].textureId)?.asset?.mime).toBe('application/pdf');
+    // Not in the cache: the book reads the PDF from its address, and the report says so.
+    const map = project.components.find(item => item.id === project.instances.find(piece => piece.id === 'tts-f00002')!.componentId)!;
+    expect(map.front[0]).toMatchObject({ text: 'https://example.com/map.pdf', pdfPage: '{{page}}' });
+    expect(report.notes.map(note => note.topic)).toContain('PDFs from the web');
+  });
 });

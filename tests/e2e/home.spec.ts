@@ -14,8 +14,12 @@ test('Home actions retain aligned spacing and icons, and New project has a padde
   await page.goto('/');
   for (const width of [1280, 800, 620]) {
     await page.setViewportSize({ width, height: 800 });
-    const buttons = page.locator('.home-actions > button');
+    // Import projects carries its dropdown arrow beside it (measured apart, below).
+    const buttons = page.locator('.home-actions > button, .home-actions .home-import-main');
     await expect(buttons).toHaveCount(4);
+    const [main, more] = await page.locator('.home-import > button').evaluateAll(elements => elements.map(element => element.getBoundingClientRect()));
+    expect(Math.abs(more.left - main.right)).toBeLessThan(1);
+    expect(more.height).toBe(main.height);
     const measurements = await buttons.evaluateAll(elements => elements.map(element => {
       const style = getComputedStyle(element);
       const bounds = element.getBoundingClientRect();

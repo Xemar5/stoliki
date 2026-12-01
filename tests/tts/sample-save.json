@@ -1,0 +1,111 @@
+{
+  "SaveName": "Sample Treasure Hunt",
+  "EpochTime": 1730000000,
+  "Date": "10/27/2024 3:33:20 AM",
+  "VersionNumber": "v13.2.2",
+  "GameMode": "Treasure Hunt",
+  "GameType": "Card Game",
+  "GameComplexity": "Light",
+  "Tags": ["Cards", "Family"],
+  "PlayerCounts": [2, 4],
+  "Table": "Table_RPG",
+  "Note": "Find the gold before the others do.",
+  "Hands": { "Enable": true, "DisableUnused": false, "Hiding": 0 },
+  "Turns": { "Enable": true, "Type": 0, "TurnOrder": ["White", "Red"], "TurnColor": "Red" },
+  "Grid": { "Type": 0, "Lines": true, "Snapping": 2, "xSize": 2.0, "ySize": 2.0, "PosOffset": { "x": 0.0, "y": 1.0, "z": 0.0 } },
+  "SnapPoints": [
+    { "Position": { "x": -8.0, "y": 1.0, "z": 4.0 } },
+    { "Position": { "x": 8.0, "y": 1.0, "z": 4.0 }, "Rotation": { "x": 0.0, "y": 270.0, "z": 0.0 } }
+  ],
+  "LuaScript": "-- Global script\nround = 0\ndealt = 0\n\nfunction onLoad(state)\n  local saved = JSON.decode(state ~= \"\" and state or \"{}\")\n  round = saved.round or 1\n  UI.setAttribute(\"panel\", \"active\", \"true\")\nend\n\nfunction onSave()\n  return JSON.encode({ round = round })\nend\n\nfunction dealTreasure(obj, color)\n  local deck = getObjectFromGUID(\"d00001\")\n  deck.deal(1, color)\n  dealt = dealt + 1\n  broadcastToAll(\"Dealt \" .. dealt .. \" in round \" .. round)\nend\n\nfunction nextRound()\n  round = round + 1\n  Wait.time(function() printToAll(\"Round \" .. round) end, 1)\nend\n\nfunction onObjectDrop(color, obj)\n  if obj.getGUID() == \"t00001\" then\n    local p = obj.getPosition()\n    lastDrop = string.format(\"%s %.1f %.1f\", color, p.x, p.z)\n  end\nend\n",
+  "LuaScriptState": "{\"round\":2}",
+  "XmlUI": "<Panel id=\"panel\" active=\"false\"><Text>Round</Text></Panel>",
+  "ObjectStates": [
+    {
+      "GUID": "h00001", "Name": "HandTrigger", "FogColor": "White",
+      "Transform": { "posX": 0.0, "posY": 4.0, "posZ": -15.0, "rotX": 0.0, "rotY": 0.0, "rotZ": 0.0, "scaleX": 12.0, "scaleY": 5.0, "scaleZ": 4.0 }
+    },
+    {
+      "GUID": "h00002", "Name": "HandTrigger", "FogColor": "Red",
+      "Transform": { "posX": 0.0, "posY": 4.0, "posZ": 15.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 12.0, "scaleY": 5.0, "scaleZ": 4.0 }
+    },
+    {
+      "GUID": "b00001", "Name": "Custom_Board", "Nickname": "Island", "Locked": true,
+      "Transform": { "posX": 0.0, "posY": 0.9, "posZ": 0.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "CustomImage": { "ImageURL": "http://cloud-3.steamusercontent.com/ugc/333/BOARD/", "ImageSecondaryURL": "", "ImageScalar": 0.5 },
+      "AttachedSnapPoints": [ { "Position": { "x": 1.0, "y": 0.1, "z": 2.0 } }, { "Position": { "x": -1.0, "y": 0.1, "z": -2.0 } } ]
+    },
+    {
+      "GUID": "d00001", "Name": "Deck", "Nickname": "Treasure",
+      "Transform": { "posX": -5.0, "posY": 1.2, "posZ": 0.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 180.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "DeckIDs": [100, 101, 102],
+      "CustomDeck": { "1": { "FaceURL": "http://cloud-3.steamusercontent.com/ugc/111/FACES/", "BackURL": "http://cloud-3.steamusercontent.com/ugc/222/BACK/", "NumWidth": 2, "NumHeight": 2, "BackIsHidden": true, "UniqueBack": false, "Type": 0 } },
+      "ContainedObjects": [
+        { "GUID": "c00001", "Name": "Card", "Nickname": "Gold", "Description": "Worth 3", "CardID": 100, "Transform": { "posX": 0, "posY": 0, "posZ": 0, "rotX": 0, "rotY": 180, "rotZ": 180, "scaleX": 1, "scaleY": 1, "scaleZ": 1 } },
+        { "GUID": "c00002", "Name": "Card", "Nickname": "Silver", "Description": "Worth 2", "CardID": 101, "Transform": { "posX": 0, "posY": 0, "posZ": 0, "rotX": 0, "rotY": 180, "rotZ": 180, "scaleX": 1, "scaleY": 1, "scaleZ": 1 } },
+        { "GUID": "c00003", "Name": "Card", "Nickname": "Bronze", "Description": "Worth 1", "CardID": 102, "Transform": { "posX": 0, "posY": 0, "posZ": 0, "rotX": 0, "rotY": 180, "rotZ": 180, "scaleX": 1, "scaleY": 1, "scaleZ": 1 } }
+      ]
+    },
+    {
+      "GUID": "c00010", "Name": "Card", "Nickname": "Map piece", "CardID": 103,
+      "Transform": { "posX": 1.0, "posY": 3.0, "posZ": -15.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "CustomDeck": { "1": { "FaceURL": "http://cloud-3.steamusercontent.com/ugc/111/FACES/", "BackURL": "http://cloud-3.steamusercontent.com/ugc/222/BACK/", "NumWidth": 2, "NumHeight": 2, "BackIsHidden": true, "UniqueBack": false, "Type": 0 } }
+    },
+    {
+      "GUID": "c00011", "Name": "Card", "Nickname": "Gold", "Description": "Worth 3", "CardID": 100,
+      "Transform": { "posX": 3.0, "posY": 1.0, "posZ": 2.0, "rotX": 0.0, "rotY": 90.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "CustomDeck": { "1": { "FaceURL": "http://cloud-3.steamusercontent.com/ugc/111/FACES/", "BackURL": "http://cloud-3.steamusercontent.com/ugc/222/BACK/", "NumWidth": 2, "NumHeight": 2, "BackIsHidden": true, "UniqueBack": false, "Type": 0 } }
+    },
+    {
+      "GUID": "t00001", "Name": "Custom_Tile", "Nickname": "Camp",
+      "Transform": { "posX": 2.0, "posY": 1.0, "posZ": -3.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "CustomImage": { "ImageURL": "https://example.com/camp.png", "ImageSecondaryURL": "", "ImageScalar": 1.0, "WidthScale": 0.0, "CustomTile": { "Type": 2, "Thickness": 0.2, "Stackable": false, "Stretch": true } },
+      "Tags": ["camp"],
+      "LuaScript": "function onLoad()\n  self.createButton({ click_function = \"rest\", function_owner = self, label = \"Rest\" })\nend\n\nfunction rest(obj, color)\n  broadcastToAll(color .. \" rests at \" .. self.getName())\nend\n\nfunction onDrop(color)\n  broadcastToAll(self.getName() .. \" moved by \" .. color)\nend\n"
+    },
+    {
+      "GUID": "k00001", "Name": "Custom_Token_Stack", "Nickname": "Food", "Number": 3,
+      "Transform": { "posX": 6.0, "posY": 1.0, "posZ": -4.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 0.3, "scaleY": 1.0, "scaleZ": 0.3 },
+      "CustomImage": { "ImageURL": "https://example.com/food.png", "ImageScalar": 1.0, "CustomToken": { "Thickness": 0.2, "MergeDistancePixels": 15.0, "StandUp": false, "Stackable": true } }
+    },
+    {
+      "GUID": "e00001", "Name": "Die_6",
+      "Transform": { "posX": 4.0, "posY": 1.0, "posZ": -2.0, "rotX": 0.0, "rotY": 30.0, "rotZ": 90.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "ColorDiffuse": { "r": 0.8, "g": 0.1, "b": 0.1 },
+      "RotationValues": [
+        { "Value": "1", "Rotation": { "x": -90.0, "y": 0.0, "z": 0.0 } },
+        { "Value": "2", "Rotation": { "x": 0.0, "y": 0.0, "z": 0.0 } },
+        { "Value": "3", "Rotation": { "x": 0.0, "y": 0.0, "z": 90.0 } },
+        { "Value": "4", "Rotation": { "x": 0.0, "y": 0.0, "z": -90.0 } },
+        { "Value": "5", "Rotation": { "x": 0.0, "y": 0.0, "z": -180.0 } },
+        { "Value": "6", "Rotation": { "x": 90.0, "y": 0.0, "z": 0.0 } }
+      ]
+    },
+    {
+      "GUID": "g00001", "Name": "Bag", "Nickname": "Coins",
+      "Transform": { "posX": -8.0, "posY": 1.0, "posZ": -6.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "ContainedObjects": [
+        { "GUID": "k00010", "Name": "Custom_Token", "Nickname": "Coin", "CustomImage": { "ImageURL": "https://example.com/coin.png", "CustomToken": { "Stackable": false } }, "Transform": { "posX": 0, "posY": 0, "posZ": 0, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 0.3, "scaleY": 1, "scaleZ": 0.3 } },
+        { "GUID": "k00011", "Name": "Custom_Token", "Nickname": "Coin", "CustomImage": { "ImageURL": "https://example.com/coin.png", "CustomToken": { "Stackable": false } }, "Transform": { "posX": 0, "posY": 0, "posZ": 0, "rotX": 0, "rotY": 0, "rotZ": 0, "scaleX": 0.3, "scaleY": 1, "scaleZ": 0.3 } }
+      ]
+    },
+    {
+      "GUID": "m00001", "Name": "Custom_Model", "Nickname": "Ship",
+      "Transform": { "posX": 8.0, "posY": 1.0, "posZ": 6.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "CustomMesh": { "MeshURL": "https://example.com/ship.obj", "DiffuseURL": "https://example.com/ship.png" }
+    },
+    {
+      "GUID": "p00001", "Name": "Chess_Knight",
+      "Transform": { "posX": -2.0, "posY": 1.0, "posZ": 6.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 },
+      "ColorDiffuse": { "r": 0.1, "g": 0.1, "b": 0.1 }
+    },
+    {
+      "GUID": "n00001", "Name": "Notecard", "Nickname": "Rules", "Description": "Draw one card each turn.",
+      "Transform": { "posX": -10.0, "posY": 1.0, "posZ": 8.0, "rotX": 0.0, "rotY": 180.0, "rotZ": 0.0, "scaleX": 1.0, "scaleY": 1.0, "scaleZ": 1.0 }
+    },
+    {
+      "GUID": "z00001", "Name": "ScriptingTrigger", "Nickname": "Market",
+      "Transform": { "posX": 6.0, "posY": 1.0, "posZ": 6.0, "rotX": 0.0, "rotY": 0.0, "rotZ": 0.0, "scaleX": 6.0, "scaleY": 2.0, "scaleZ": 4.0 }
+    }
+  ]
+}

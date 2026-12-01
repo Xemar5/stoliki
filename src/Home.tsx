@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download, FolderPlus, GripVertical, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
 import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
@@ -25,18 +25,52 @@ export function projectMatches(project: Pick<Project, 'name' | 'description' | '
 }
 
 /**
+ * Import projects, with a dropdown for the other sources: the button imports Tablecraft ZIPs as it always did, and its
+ * arrow also offers Tabletop Simulator saves and mods (the TTS window, src/TtsImport.tsx).
+ */
+function ImportButton({ onImport, onImportTts }: { onImport: () => void; onImportTts: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => { if (!(event.target instanceof Node && root.current?.contains(event.target))) setOpen(false); };
+    document.addEventListener('pointerdown', away, true);
+    requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [open]);
+  const choose = (action: () => void) => { setOpen(false); action(); };
+  return <div className="home-import" ref={root} onKeyDown={event => {
+    if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); root.current?.querySelector<HTMLButtonElement>('.home-import-more')?.focus(); }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && open) {
+      event.preventDefault();
+      const items = [...menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []];
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    }
+  }}>
+    <button className="button home-import-main" onClick={onImport} title="Import Tablecraft project ZIPs (.tablecraft.zip)"><Upload size={16} /> Import projects</button>
+    <button className="button home-import-more" aria-label="More ways to import" title="More ways to import" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><ChevronDown size={14} /></button>
+    {open && <div ref={menu} className="header-menu-list home-import-menu" role="menu" aria-label="Import projects from">
+      <button type="button" role="menuitem" onClick={() => choose(onImport)}><span className="header-menu-icon" aria-hidden="true"><FileArchive size={15} /></span><span className="header-menu-label">Tablecraft projects (.zip)…</span><span /></button>
+      <button type="button" role="menuitem" onClick={() => choose(onImportTts)}><span className="header-menu-icon" aria-hidden="true"><Dices size={15} /></span><span className="header-menu-label">Tabletop Simulator saves and mods…</span><span /></button>
+    </div>}
+  </div>;
+}
+
+/**
  * The workshop: the loaded project (continue or close it) apart from the projects that can be loaded. Loading another
  * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Below
  * them, the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
  */
-export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
+export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
   onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void; onDelete: (id: string) => void;
   onReorder: (id: string, targetId: string, after: boolean) => void; onCreate: (name: string, description: string, game?: GameProjectId) => void;
   /** Saves the project settings of a project (loaded or not): its name, description and icon, and changed settings. */
   onUpdate: (id: string, info: ProjectInfo, settings: Partial<Project['settings']>) => void;
   onStatus: (id: string, status: History['status'], baseId?: string) => void;
-  onImport: () => void; onExport: (project: Project) => void; onExportAll: () => void; onJoin: () => void;
+  onImport: () => void; onImportTts: () => void; onExport: (project: Project) => void; onExportAll: () => void; onJoin: () => void;
   rooms: { uri: string; database: string }; onRejoin: (code: string) => void; notify: (message: string, error?: boolean) => void;
 }) {
   const [dragged, setDragged] = useState<string>();
@@ -73,7 +107,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
       <small>{snapshots} snapshot{snapshots === 1 ? '' : 's'}{sessions ? ` · ${sessions} session${sessions === 1 ? '' : 's'}` : ''}</small></>;
   };
   const heading = <div className="home-heading"><div><p>YOUR WORKSHOP</p><h1>Projects</h1><p>Design, collect, and play.</p></div>
-      <div className="home-actions"><button className="button" onClick={onImport}><Upload size={16} /> Import projects</button>
+      <div className="home-actions"><ImportButton onImport={onImport} onImportTts={onImportTts} />
         <button className="button" onClick={onExportAll} disabled={!projects.length}><Download size={16} /> Export all projects</button>
         <button className="button" onClick={onJoin}><Users size={16} /> Join a table</button>
         <button className="button primary" onClick={() => { setName(blankName); setDescription(''); setStart(''); setTouched({ name: false, description: false }); setCreating(true); }}><Plus size={16} /> New project</button></div>

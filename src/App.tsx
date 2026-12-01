@@ -44,6 +44,7 @@ const ScriptEditor = lazy(() => import('./ScriptEditor').then(module => ({ defau
 const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiBridge })));
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
 const DataSources = lazy(() => import('./DataSources').then(module => ({ default: module.DataSources })));
+const TtsImport = lazy(() => import('./TtsImport').then(module => ({ default: module.TtsImport })));
 const loadingWindow = <div className="script-empty" role="status">Loading…</div>;
 
 type LibraryView = 'large' | 'small' | 'list';
@@ -239,6 +240,8 @@ export default function App() {
   // A popup component previewed over the table on this screen only (clicking it in the library while playing).
   const [popupPreview, setPopupPreview] = useState<LocalPopup>();
   const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print' | 'project'>();
+  // Home's Tabletop Simulator import window.
+  const [ttsImport, setTtsImport] = useState(false);
   // The script editor and memory windows float over the workspace and stay open while you play.
   const [scriptWindow, setScriptWindow] = useState(false);
   const [memoryWindow, setMemoryWindow] = useState(false);
@@ -815,6 +818,27 @@ export default function App() {
       }
     } catch (error) { notify(`PDF import failed: ${message(error)}`, true); }
   };
+  /** Adds a project made from another app's save (a Tabletop Simulator import) to Home, starting with a snapshot of itself. */
+  const addImportedProject = (project: Project) => {
+    let saved = false;
+    try {
+      if (session) throw new Error('Leave the live session before importing a project.');
+      if (archive.projects.length >= 100) throw new Error('A workspace can contain at most 100 projects.');
+      validateProject(project);
+      const history = addSnapshot(emptyHistory(), makeSnapshot(project, `${project.name} - initial state`));
+      saveHistory(project.id, history); saved = true;
+      historiesRef.current = { ...historiesRef.current, [project.id]: history };
+      setHistories(historiesRef.current);
+      setArchive(refreshProjectLinks({ ...archive, projects: [...archive.projects, project] }));
+      setStorageError(null);
+      notify(`Imported ${project.name}.`);
+      return true;
+    } catch (error) {
+      if (saved) removeHistory(project.id);
+      notify(`Import failed: ${message(error)}`, true);
+      return false;
+    }
+  };
   const importAssets = async (files: FileList | null, kind: 'texture' | 'font') => {
     if (!files?.length) return;
     try {
@@ -1195,7 +1219,9 @@ export default function App() {
         const { icon: _previous, ...rest } = p;
         return { ...rest, ...info, ...(icon ? { icon } : {}), settings: { ...p.settings, ...patch } };
       }) } }))}
-      onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)} onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
+      onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)}
+      onImportTts={() => { if (session) notify('Leave the live session before importing a project.', true); else setTtsImport(true); }}
+      onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
       rooms={{ uri, database }} notify={notify}
       // Rejoining shows the join dialog, which says how connecting goes.
       onRejoin={code => { if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
@@ -1222,6 +1248,8 @@ export default function App() {
         projects.splice(projects.findIndex(p => p.id === targetId) + (after ? 1 : 0), 0, moving);
         return { ...current, archive: { ...current.archive, projects } };
       })} />}
+    {home && ttsImport && <Suspense fallback={null}><TtsImport projects={archive.projects} profile={{ name: settings.name.trim() || 'Player 1', color: settings.color }}
+      onImport={addImportedProject} onLoad={loadProject} onClose={() => setTtsImport(false)} /></Suspense>}
     <main className="main-layout" ref={panels.container} style={home ? { display: 'none' } : undefined}>
       <aside id="component-library-panel" className="library-panel" style={{ width: panels.sizes.library, minWidth: 0, flex: `0 0 ${panels.sizes.library}px` }} hidden={!libraryVisible}>
         <div className="library-heading"><h2>Components <span>{project.components.length}</span></h2><span className="library-heading-actions"><button className="icon-button" aria-label="Import component ZIP" title="Import component ZIP" onClick={() => fileInput.current?.click()}><Upload size={16} /></button><button className="icon-button" aria-label="Link from another project" title="Link from another project" onClick={() => setModal('link')}><Link size={16} /></button><button className="icon-button" aria-label="Add component" title="Add component" onClick={() => setModal('templates')}><Plus size={18} /></button></span></div>

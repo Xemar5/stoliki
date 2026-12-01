@@ -44,3 +44,12 @@
 .help-links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 0 28px; font-size: 11px; color: #8a9a7c; }
 .help-links a { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #4f7a5a; text-decoration: none; }
 .help-links a:hover { text-decoration: underline; }
+
+/* Import projects, with its dropdown of other sources (ImportButton in Home.tsx). */
+.home-import { position: relative; display: inline-flex; }
+.home-actions .home-import > .button { flex: 0 0 auto; margin: 0; padding: 9px 14px; }
+.home-actions .home-import > .home-import-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.home-actions .home-import > .home-import-more { padding: 9px 8px; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: #6f8a5c; }
+.home-import-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* As wide as its longest item: the button it opens from is narrower than the items. */
+.home-import-menu { left: 0; right: auto; width: max-content; min-width: 100%; }
