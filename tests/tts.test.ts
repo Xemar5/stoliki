@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, type Command, type Instance, type Project } from '../src/domain';
-import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsKind, ttsUrl, type TtsJson } from '../src/tts';
+import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsKind, ttsModelUrls, ttsUrl, type TtsJson } from '../src/tts';
+import { quaternionOf, ttsView } from '../src/modelMath';
 import { analyzeTtsLua, convertTtsScripts, luaLiteral, moonSharpToLua } from '../src/ttsScripts';
 import { SCRIPT_HANDLERS, scriptsMention } from '../src/scripting';
 
@@ -318,6 +319,61 @@ describe('Tabletop Simulator saves', () => {
     const inBag = project.instances.filter(item => item.stack === 'tts-g00004');
     expect(inBag).toHaveLength(2);
     expect(inBag.every(item => componentOf(project, item).stackable)).toBe(true);
+  });
+
+  it('make custom models 3D models in the library and tokens showing them from above and below, as they lay', () => {
+    const save = sample();
+    // A 4 × 1 × 2 box: from above it's twice as wide as it's deep.
+    const BOX = 'v -2 0 -1\nv 2 0 -1\nv 2 1 1\nv -2 1 1\nf 1 2 3 4\n';
+    const ship = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'm00001')!;
+    ship.CustomMesh = { ...ship.CustomMesh as TtsJson, MaterialIndex: 2 };
+    const copy = (GUID: string, rotX: number, rotZ: number) => ({ ...ship, GUID, Transform: { ...ship.Transform as TtsJson, rotX, rotZ } });
+    // Upside down, tipped forward (settled a little off 90°), and turned over again: two more tilts.
+    (save.ObjectStates as TtsJson[]).push(copy('m00002', 0, 180), copy('m00003', 90.4, 0), copy('m00004', 359.2, 180.6));
+    const { project, report, views } = importTts(save, { now: 0, meshes: new Map([['https://example.com/ship.obj', BOX]]) });
+    const models = project.components.filter(item => item.kind === 'model');
+    expect(models).toHaveLength(1);
+    expect(models[0]).toMatchObject({ name: 'Ship model', asset: { name: 'Ship model.obj', mime: 'model/obj', data: Buffer.from(BOX).toString('base64') },
+      model: { url: 'https://example.com/ship.obj', materials: [{ name: '', color: '#ffffff', texture: 'https://example.com/ship.png', roughness: 0.35, metalness: 0.7 }], snapshots: [] } });
+    const level = byId(project, 'tts-m00001'), upsideDown = byId(project, 'tts-m00002'), tipped = byId(project, 'tts-m00003');
+    const token = componentOf(project, level);
+    expect(token).toMatchObject({ kind: 'token', name: 'Ship', flippable: true,
+      front: [expect.objectContaining({ type: 'image', textureId: models[0].id, snapshot: 'Top', imageFit: 'contain' })],
+      back: [expect.objectContaining({ type: 'image', textureId: models[0].id, snapshot: 'Bottom' })] });
+    expect(token.width / token.height).toBeCloseTo(2);
+    // Each tilt is a token of its own; the pictures already show which side is up, so no piece is turned over.
+    expect(componentOf(project, upsideDown).front[0].snapshot).toBe('Top (x 0°, z 180°)');
+    expect(componentOf(project, byId(project, 'tts-m00004')).id).toBe(componentOf(project, upsideDown).id);
+    expect(componentOf(project, tipped).front[0].snapshot).toBe('Top (x 90°, z 0°)');
+    expect(componentOf(project, tipped).width / componentOf(project, tipped).height).toBeCloseTo(4);
+    expect([level, upsideDown, tipped].map(piece => piece.flipped)).toEqual([false, false, false]);
+    // On the table it's TTS's size: the box is 4 units across.
+    const px = tableFrame((sample().ObjectStates as TtsJson[]).filter(object => ttsKind(String(object.Name)) !== 'zone')
+      .map(object => ({ x: Number((object.Transform as TtsJson | undefined)?.posX ?? 0), z: Number((object.Transform as TtsJson | undefined)?.posZ ?? 0) }))).px;
+    expect(token.width * level.scale).toBeCloseTo(4 * px, 0);
+    // The pictures to take: above and below for each tilt, turned as ttsView has it.
+    expect(views.map(view => view.snapshot)).toEqual(['Top', 'Bottom', 'Top (x 0°, z 180°)', 'Bottom (x 0°, z 180°)', 'Top (x 90°, z 0°)', 'Bottom (x 90°, z 0°)']);
+    expect(views[0]).toMatchObject({ componentId: models[0].id, mesh: 'https://example.com/ship.obj', rotation: quaternionOf(ttsView(0, 0, 'top')) });
+    expect(views.every(view => view.longSide >= 256 && view.longSide <= 1024)).toBe(true);
+    const topics = report.notes.map(note => `${note.level}: ${note.topic}`);
+    expect(topics).toContain('approximated: 3D models');
+    expect(topics).not.toContain('unsupported: 3D models');
+    expect(ttsModelUrls(save)).toEqual({ meshes: [{ original: 'https://example.com/ship.obj', url: 'https://example.com/ship.obj' }], textures: [{ original: 'https://example.com/ship.png', url: 'https://example.com/ship.png' }] });
+  });
+
+  it('read meshes too large to import from their address, and keep placeholders for models without a mesh', () => {
+    const save = sample();
+    const huge = `v -2 0 -1\nv 2 1 1\n${'v 1 0.5 0\n'.repeat(560_000)}`;
+    (save.ObjectStates as TtsJson[]).push({ GUID: 'm00009', Name: 'Custom_Model', Nickname: 'Castle', Transform: { posX: 4, posZ: 4, rotY: 180, scaleX: 1, scaleZ: 1 },
+      CustomMesh: { MeshURL: 'file:///C:/models/castle.obj' } });
+    const { project, report } = importTts(save, { now: 0, meshes: new Map([['https://example.com/ship.obj', huge], ['file:///C:/models/castle.obj', huge]]) });
+    const ship = project.components.find(item => item.kind === 'model')!;
+    expect(ship.asset).toBeUndefined();
+    expect(ship.model?.url).toBe('https://example.com/ship.obj');
+    expect(report.notes.map(note => note.topic)).toContain('Large 3D models');
+    // A mesh at a file path can't be read again later, so too large to import it stays a placeholder.
+    expect(componentOf(project, byId(project, 'tts-m00009'))).toMatchObject({ kind: 'token', name: '3D model' });
+    expect(report.notes.find(note => note.level === 'unsupported' && note.topic === '3D models')?.examples).toEqual(['Castle (m00009)']);
   });
 
   it('import an empty save as a table with one seat', () => {

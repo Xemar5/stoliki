@@ -13,8 +13,8 @@ const mod = JSON.stringify({ ...JSON.parse(sample), SaveName: 'Workshop Treasure
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhAH/1RTV0wAAAABJRU5ErkJggg==';
 const PDF = Buffer.from(samplePdf(2)).toString('base64');
 
-async function fakeFolder(page: Page) {
-  await page.addInitScript(({ save, mod, png, pdf }) => {
+async function fakeFolder(page: Page, models: Record<string, string> = {}) {
+  await page.addInitScript(({ save, mod, png, pdf, models }) => {
     const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
     const pdfBytes = Uint8Array.from(atob(pdf), c => c.charCodeAt(0));
     const times: Record<string, number> = { 'TS_Save_1.json': Date.UTC(2024, 9, 27), '123456.json': Date.UTC(2024, 9, 20) };
@@ -26,14 +26,15 @@ async function fakeFolder(page: Page) {
     const root = dir('Tabletop Simulator', [
       dir('Saves', [file('TS_Save_1.json', save, 'application/json'), file('TS_Save_1.png', bytes, 'image/png'), dir('Saved Objects', [file('Chest.json', '{"ObjectStates":[]}', 'application/json')])]),
       dir('Mods', [dir('Workshop', [file('WorkshopFileInfos.json', JSON.stringify([{ Directory: 'C:\\Users\\x\\Documents\\My Games\\Tabletop Simulator\\Mods\\Workshop\\123456.json', Name: 'Pirate Treasure', UpdateTime: 1 }]), 'application/json'),
-        file('123456.json', mod, 'application/json')]), dir('Images', []), dir('PDF', [file('httpcloud3steamusercontentcomugc9RULES.PDF', pdfBytes, 'application/pdf')])]),
+        file('123456.json', mod, 'application/json')]), dir('Images', []),
+        dir('Models', Object.entries(models).map(([name, text]) => file(name, text, 'text/plain'))), dir('PDF', [file('httpcloud3steamusercontentcomugc9RULES.PDF', pdfBytes, 'application/pdf')])]),
     ]);
     Object.assign(window, {
       showDirectoryPicker: async () => root,
       // TTS saved the game again.
       touchSave: () => { times['TS_Save_1.json'] = Date.UTC(2025, 0, 1); },
     });
-  }, { save, mod, png: PNG, pdf: PDF });
+  }, { save, mod, png: PNG, pdf: PDF, models });
 }
 // Art addresses in the sample answer with a tiny picture instead of going out to the web.
 const quietImages = (page: Page) => page.route(/^https:\/\/(?:example\.com|steamusercontent-a\.akamaihd\.net)\//, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') }));
@@ -132,4 +133,39 @@ test('Without the folder API, the TTS window imports .json files picked by hand'
   await expect(page.getByRole('dialog', { name: 'Imported Sample Treasure Hunt', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Load project Sample Treasure Hunt', exact: true })).toBeVisible();
+});
+
+test('Custom models whose mesh TTS cached are 3D models, with tokens showing them from above and below', async ({ page }) => {
+  // TTS keeps the ship's mesh in Mods/Models, named after its address.
+  await fakeFolder(page, { 'httpsexamplecomshipobj.obj': readFileSync(new URL('../fixtures-models/house.obj', import.meta.url), 'utf8') });
+  await quietImages(page);
+  const dialog = await openTtsWindow(page);
+  await dialog.getByRole('button', { name: 'Choose folder…', exact: true }).click();
+  await dialog.getByRole('listitem', { name: 'TS_Save_1', exact: true }).getByRole('button', { name: 'Import TS_Save_1', exact: true }).click();
+  const report = page.getByRole('dialog', { name: 'Imported Sample Treasure Hunt', exact: true });
+  // The ship is a model and its token instead of a placeholder: one more component.
+  await expect(report).toContainText('16 components · 17 pieces');
+  await expect(report.getByRole('region', { name: 'Approximated', exact: true })).toContainText('3D models');
+  await expect(report.getByRole('region', { name: 'Not supported (left out)', exact: true })).not.toContainText('3D models');
+  await page.getByRole('button', { name: 'Load project', exact: true }).click();
+
+  await expect(page.locator('.project-heading h1')).toHaveText('Sample Treasure Hunt');
+  type Stored = { components: { id: string; kind: string; name: string; front: { textureId?: string; snapshot?: string }[]; back: { snapshot?: string }[];
+    asset?: { mime: string }; model?: { materials: { name: string; texture?: string }[]; snapshots: { name: string; mime: string; width: number; height: number }[] } }[];
+    instances: { id: string; componentId: string; flipped: boolean }[] };
+  const stored: Stored = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects
+    .find((project: { name: string }) => project.name === 'Sample Treasure Hunt'));
+  const ship = stored.components.find(component => component.kind === 'model')!;
+  expect(ship).toMatchObject({ name: 'Ship model', asset: { mime: 'model/obj' }, model: { materials: [{ name: '', texture: 'https://example.com/ship.png' }] } });
+  // Its pictures from above and below were taken at the import (WebP, with a transparent background).
+  expect(ship.model!.snapshots.map(snapshot => [snapshot.name, snapshot.mime])).toEqual([['Top', 'image/webp'], ['Bottom', 'image/webp']]);
+  const piece = stored.instances.find(item => item.id === 'tts-m00001')!;
+  const token = stored.components.find(component => component.id === piece.componentId)!;
+  expect(token.front[0]).toMatchObject({ textureId: ship.id, snapshot: 'Top' });
+  expect(token.back[0]).toMatchObject({ textureId: ship.id, snapshot: 'Bottom' });
+  await expect(page.locator('[data-piece-id="tts-m00001"] .node-image img')).toHaveAttribute('src', /^data:image\/webp;base64,/);
+  // The model opens in its designer, its snapshots listed.
+  await page.getByRole('button', { name: 'Edit Ship model', exact: true }).click();
+  await expect(page.getByRole('img', { name: '3D view of Ship model: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name of snapshot Bottom', exact: true })).toBeVisible();
 });

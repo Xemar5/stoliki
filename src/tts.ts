@@ -7,18 +7,21 @@
  * and posZ, seen from above), the turn about the vertical axis (rotY), the scale, which side is up, locks, decks and
  * bags (stacks), hands and seats, grids and snap points. Art keeps its web addresses (old Steam addresses move to the
  * current Steam backend, see ttsUrl). Cards come from the CustomDeck sheets: one component per sheet layout and back,
- * one row per card, each card's cell cropped out of the sheet by an image layer. Objects with no 2D counterpart (3D
- * models, built-in pieces, PDFs, tools) become labelled placeholder tokens, and every such approximation is listed
- * in the report. Scripts are adapted by src/ttsScripts.ts.
+ * one row per card, each card's cell cropped out of the sheet by an image layer. Custom 3D models whose meshes the
+ * caller read become 3D model components and tokens showing them from above and below (pictures the caller takes, see
+ * TtsModelView). Objects with no 2D counterpart (other models, built-in pieces, tools) become labelled placeholder
+ * tokens, and every such approximation is listed in the report. Scripts are adapted by src/ttsScripts.ts.
  *
  * Sizes are approximate: a TTS card is about 2.2 × 3.1 units, and one unit becomes `px` pixels, chosen so the table
  * fits Tablecraft's view (see tableFrame).
  */
 import Papa from 'papaparse';
-import { MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { MAX_ASSET_BYTES, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
 import { pdfAsset, pdfBookComponent } from './pdfBook';
+import { bytesToBase64 } from './assets';
+import { objVertices, quaternionOf, ttsView, viewSize, type Quaternion } from './modelMath';
 
 export type TtsJson = Record<string, unknown>;
 const isObject = (value: unknown): value is TtsJson => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -166,6 +169,21 @@ export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
   return [...found.values()];
 }
 
+/** The meshes and textures of a save's custom models (Custom_Model objects): each address as the save has it and as Tablecraft uses it. */
+export function ttsModelUrls(save: TtsJson): { meshes: { original: string; url: string }[]; textures: { original: string; url: string }[] } {
+  const meshes = new Map<string, { original: string; url: string }>(), textures = new Map<string, { original: string; url: string }>();
+  const add = (into: typeof meshes, value: unknown) => { const original = textOf(value).trim(); if (original) into.set(ttsUrl(original), { original, url: ttsUrl(original) }); };
+  const visit = (object: TtsJson) => {
+    if (/^Custom_Model(?:_Stack)?$/.test(textOf(object.Name))) {
+      const mesh = objectOf(object.CustomMesh);
+      add(meshes, mesh.MeshURL); add(textures, mesh.DiffuseURL);
+    }
+    objectsOf(object.ContainedObjects).forEach(visit);
+  };
+  objectsOf(save.ObjectStates).forEach(visit);
+  return { meshes: [...meshes.values()], textures: [...textures.values()] };
+}
+
 /** One line of the import report: something TTS has that the project leaves out or only approximates. */
 export interface TtsNote {
   /** unsupported: left out; approximated: imported, but not as TTS has it. */
@@ -212,11 +230,22 @@ export interface TtsImportOptions {
    * when read from TTS's cache (then the PDF is imported with the project; otherwise the book reads it from the web).
    */
   pdfs?: ReadonlyMap<string, { pages: number; width: number; height: number; bytes?: Uint8Array }>;
+  /**
+   * The OBJ meshes of custom models the caller could read, by address (after ttsUrl). Their models become 3D model
+   * components and tokens showing them from above and below, whose pictures the caller takes (see TtsImport.views).
+   */
+  meshes?: ReadonlyMap<string, string>;
   /** The thumbnail TTS keeps beside the save (base64), to stand for the project on Home. */
   cover?: { mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; width?: number; height?: number };
   now?: number;
 }
-export interface TtsImport { project: Project; report: TtsReport }
+/**
+ * A picture of an imported model that its tokens show, for the caller to take (drawing 3D needs a browser): snapshot
+ * `snapshot` of model component `componentId` (whose mesh is `mesh`, an address in TtsImportOptions.meshes), the model
+ * turned by `rotation`, `longSide` pixels along its longer side.
+ */
+export interface TtsModelView { componentId: string; mesh: string; snapshot: string; rotation: Quaternion; longSide: number }
+export interface TtsImport { project: Project; report: TtsReport; views: TtsModelView[] }
 
 /**
  * Where each face sits on TTS's custom dice textures (the templates in TTS's Modding\Dice Templates folder): the face's
@@ -276,6 +305,8 @@ const TABLE = { long: 88, square: 50 };
 /** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
 export const TTS_FACING = 180;
 const MAX_COMPONENTS = 500, MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
+/** How much of a project's 20 MiB of imported files custom models' meshes may take (the rest is for pictures, PDFs…). */
+const MESH_BUDGET = 8 * 1024 * 1024;
 
 /** Where TTS units land on the table: x = cx + posX × px, y = cy − posZ × px. */
 export interface TableFrame { px: number; cx: number; cy: number }
@@ -537,7 +568,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const placeholder = (object: TtsJson, kind: TtsKind) => {
     const name = textOf(object.Name);
     const title = kind === 'model' ? '3D model' : kind === 'pdf' ? 'PDF' : kind === 'tool' ? name.replace(/_/g, ' ') : prettyPieceName(name);
-    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models (meshes and asset bundles) can\'t be shown; each is a round placeholder token with its name, in its place.', label(object));
+    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Asset bundles, and custom 3D models whose mesh couldn\'t be read (it wasn\'t in TTS\'s cache, Mods\\Models, and its host doesn\'t let other sites read it), are round placeholder tokens with their name, in their place.', label(object));
     else if (kind === 'pdf') notes.add('unsupported', 'objects', 'PDFs', 'PDFs can\'t be shown; each is a placeholder token with its name (its address is in its description).', label(object));
     else if (kind === 'tool') notes.add('unsupported', 'objects', 'Tools', 'Counters, calculators, clocks, tablets and built-in game boards are placeholder tokens.', label(object));
     else notes.add('approximated', 'objects', 'Built-in pieces', 'TTS\'s built-in 3D pieces (chess and checkers pieces, pawns, blocks, coins…) are flat round tokens in their colour, labelled with their type.', label(object));
@@ -551,6 +582,88 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (kind === 'pdf') object = { ...object, Description: [textOf(object.Description), ttsUrl(textOf(objectOf(object.CustomPDF).PDFUrl))].filter(Boolean).join('\n') };
     if (kind === 'tool' && name === 'Counter') object = { ...object, Nickname: `${named(object) === name ? '' : `${named(object)}: `}${numberOf(object.Number ?? objectOf(object.Counter).value)}` };
     return { target, row: rowFor(target, object) };
+  };
+  // 3D models: a model component per mesh, texture, colour and finish (its mesh imported while there's room, read from
+  // its address otherwise), and a token per model and tilt showing it from above (its front) and below (its back) as it
+  // lay on the table. The caller takes those pictures (views) after the import.
+  const views: TtsModelView[] = [];
+  const vertexCache = new Map<string, Float64Array>();
+  const plannedViews = new Map<Component, Set<string>>();
+  const modelNames = new Set<string>();
+  let meshBytes = 0;
+  /** TTS's materials (CustomMesh.MaterialIndex): plastic, wood, metal and cardboard. */
+  const FINISHES: Record<number, { roughness: number; metalness?: number }> = { 0: { roughness: 0.4 }, 1: { roughness: 0.75 }, 2: { roughness: 0.35, metalness: 0.7 }, 3: { roughness: 0.9 } };
+  const modelAsset = (object: TtsJson, url: string, text: string): Component | undefined => {
+    const mesh = objectOf(object.CustomMesh);
+    const diffuse = textOf(mesh.DiffuseURL).trim() ? art(textOf(mesh.DiffuseURL), object, 'Model texture') : '';
+    const tint = colorOf(object, '#ffffff');
+    const finishIndex = Math.round(numberOf(mesh.MaterialIndex));
+    const finish = FINISHES[finishIndex] ?? FINISHES[0];
+    const key = `model|${url}|${diffuse}|${tint}|${finishIndex}`;
+    const known = byKey.get(key);
+    if (known) return known;
+    const bytes = new TextEncoder().encode(text);
+    const embed = bytes.length <= MAX_ASSET_BYTES && meshBytes + bytes.length <= MESH_BUDGET;
+    const linkable = /^https:\/\/\S+$/i.test(url) && url.length <= 2000;
+    if (!embed && !linkable) return undefined;
+    return component(key, () => {
+      if (embed) meshBytes += bytes.length;
+      else notes.add('approximated', 'objects', 'Large 3D models', `Meshes over 5 MiB, or beyond the ${MESH_BUDGET / 1024 / 1024} MiB of meshes an import keeps, aren't imported: the designer reads them from their address (where their host lets other sites read them). Their tokens' pictures are imported.`, label(object));
+      // Named apart from its tokens (which take the object's name) in the library.
+      const stem = named(object) === textOf(object.Name) ? '3D model' : `${named(object).slice(0, 90)} model`;
+      let name = stem;
+      for (let n = 2; modelNames.has(name.toLowerCase()); n++) name = `${stem} ${n}`;
+      modelNames.add(name.toLowerCase());
+      return {
+        id: uid('asset'), name, kind: 'model', width: 200, height: 200, color: 'transparent', front: [], back: [], csv: '', rows: [],
+        flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
+        ...(embed ? { asset: { name: `${name}.obj`, mime: 'model/obj' as const, data: bytesToBase64(bytes) } } : {}),
+        model: {
+          ...(linkable ? { url } : {}),
+          materials: [{ name: '', color: tint, ...(diffuse && safeImage(diffuse) ? { texture: diffuse } : {}), roughness: finish.roughness, ...(finish.metalness ? { metalness: finish.metalness } : {}) }],
+          snapshots: [],
+        },
+      };
+    });
+  };
+  /** A tilt (rotX or rotZ) to the nearest 5°, so pieces that settled a little askew share their pictures. */
+  const tilt = (degrees: number) => { const turned = Math.round(angle(degrees) / 5) * 5; return turned === -180 ? 180 : turned; };
+  const modelPiece = (object: TtsJson) => {
+    const url = textOf(object.Name).startsWith('Custom_Model') ? ttsUrl(textOf(objectOf(object.CustomMesh).MeshURL)) : '';
+    const text = url ? options.meshes?.get(url) : undefined;
+    const model = text ? modelAsset(object, url, text) : undefined;
+    if (!text || !model) return placeholder(object, 'model');
+    let vertices = vertexCache.get(url);
+    if (!vertices) vertexCache.set(url, vertices = objVertices(text));
+    const t = transform(object);
+    let rotX = tilt(numberOf(t.rotX)), rotZ = tilt(numberOf(t.rotZ));
+    // A model keeps at most 50 snapshots: tilts beyond those show it lying level.
+    const planned = plannedViews.get(model) ?? new Set<string>();
+    plannedViews.set(model, planned);
+    const suffixOf = (x: number, z: number) => x || z ? ` (x ${x}°, z ${z}°)` : '';
+    if (!planned.has(`Top${suffixOf(rotX, rotZ)}`) && planned.size >= 48) {
+      notes.add('approximated', 'objects', 'Tilted 3D models', 'A model keeps at most 50 pictures, so its copies lying at many different tilts show some of them lying level.', label(object));
+      rotX = 0; rotZ = 0;
+    }
+    const top = ttsView(rotX, rotZ, 'top'), extent = viewSize(vertices, top);
+    if (!extent || !(extent.width > 0) || !(extent.height > 0)) return placeholder(object, 'model');
+    notes.add('approximated', 'objects', '3D models', 'Custom 3D models are flat tokens showing the model from above (their front) and from below (their back) as it lay on the table. Their meshes are 3D models in the library, where you can turn them, change their materials and take other pictures.', label(object));
+    const suffix = suffixOf(rotX, rotZ);
+    const target = component(`model-piece|${model.id}|${rotX}|${rotZ}`, () => {
+      // At scale 1 the model is its mesh's size in TTS units; the picture is drawn twice the size its piece shows at.
+      const natural = { width: extent.width * frame.px, height: extent.height * frame.px };
+      const { size, scale } = sizeFor(natural, natural);
+      const longSide = clamp(Math.round(Math.max(natural.width, natural.height) * place(object).scale * 2), 256, 1024);
+      const picture = (name: string, snapshot: string) => imageLayer(name, '', size, { textureId: model.id, snapshot, imageFit: 'contain' });
+      const made = base(named(object) === textOf(object.Name) ? '3D model' : named(object), 'token', size, { flippable: true, front: [picture('Top', `Top${suffix}`)], back: [picture('Bottom', `Bottom${suffix}`)] });
+      scales.set(made, scale);
+      planned.add(`Top${suffix}`).add(`Bottom${suffix}`);
+      views.push({ componentId: model.id, mesh: url, snapshot: `Top${suffix}`, rotation: quaternionOf(top), longSide },
+        { componentId: model.id, mesh: url, snapshot: `Bottom${suffix}`, rotation: quaternionOf(ttsView(rotX, rotZ, 'bottom')), longSide });
+      return made;
+    });
+    // The pictures already show which side is up.
+    return target && { target, row: rowFor(target, object), upright: true };
   };
   // PDFs are books, a page per row: imported with the project when TTS's cache had them, read from the web otherwise.
   const pdfAssets = new Map<string, Component>();
@@ -607,14 +720,15 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const ttsTypes = new Map<Component, { type: string; name: string }>();
   const TYPE_NAMES: Partial<Record<TtsKind, string>> = { card: 'Card', tile: 'Tile', token: 'Token', board: 'Board', dice: 'Dice', figurine: 'Figurine', note: 'Notecard', text: '3D Text' };
   /** The component and row an object's pieces use (decks and bags have none: their contents do). */
-  const visual = (object: TtsJson, kind = ttsKind(textOf(object.Name))): { target: Component; row: number; scale?: number } | undefined => {
+  const visual = (object: TtsJson, kind = ttsKind(textOf(object.Name))): { target: Component; row: number; scale?: number; upright?: boolean } | undefined => {
     const look = kind === 'card' ? cardPiece({ object, deck: object })
       : kind === 'tile' || kind === 'token' || kind === 'board' || kind === 'figurine' ? imageComponent(object, kind)
       : kind === 'dice' ? diceComponent(object)
       : kind === 'note' ? noteComponent(object)
       : kind === 'text' ? textComponent(object)
       : kind === 'pdf' ? pdfBook(object)
-      : kind === 'model' || kind === 'tool' || kind === 'piece' ? placeholder(object, kind) : undefined;
+      : kind === 'model' ? modelPiece(object)
+      : kind === 'tool' || kind === 'piece' ? placeholder(object, kind) : undefined;
     if (look && !ttsTypes.has(look.target)) ttsTypes.set(look.target, { type: TYPE_NAMES[kind] ?? 'Generic', name: textOf(object.Name) || 'Custom_Model' });
     // Built-in pieces and plain dice take the object's colour; the others show their art as it is.
     if (look && (['card', 'tile', 'token', 'board', 'figurine', 'note', 'pdf'].includes(kind) || textOf(object.Name) === 'Custom_Dice')) noteTint(object);
@@ -662,10 +776,10 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     return id;
   };
   let dropped = 0;
-  const addPiece = (look: { target: Component; row: number; scale?: number }, object: TtsJson, at: Place, extra: Partial<Instance> = {}): Instance | undefined => {
+  const addPiece = (look: { target: Component; row: number; scale?: number; upright?: boolean }, object: TtsJson, at: Place, extra: Partial<Instance> = {}): Instance | undefined => {
     if (instances.length >= MAX_PIECES) { dropped++; return undefined; }
     const piece = { id: freshId(textOf(object.GUID)), componentId: look.target.id, row: look.row, x: at.x, y: at.y, rotation: at.rotation,
-      scale: clamp(round(at.scale * (look.scale ?? 1) * (scales.get(look.target) ?? 1), 0.0001), MIN_PIECE_SCALE, 5), flipped: at.faceDown && look.target.flippable, holder: null, stack: null, order: 0, locked: at.locked, height: at.height, ...extra };
+      scale: clamp(round(at.scale * (look.scale ?? 1) * (scales.get(look.target) ?? 1), 0.0001), MIN_PIECE_SCALE, 5), flipped: at.faceDown && look.target.flippable && !look.upright, holder: null, stack: null, order: 0, locked: at.locked, height: at.height, ...extra };
     instances.push(piece);
     return piece;
   };
@@ -944,7 +1058,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const levels = { unsupported: 0, approximated: 1 };
   const areas = { objects: 0, table: 1, scripts: 2, limits: 3 };
   return {
-    project,
+    project, views,
     report: {
       source: summary.name, importedAt: now,
       imported: { components: components.length, pieces: placed.length, seats: players.length, scripts: project.scripts?.length ?? 0 },
