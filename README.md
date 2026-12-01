@@ -219,7 +219,8 @@ Rooms are collaborative prototyping spaces for **trusted playtesters**, not adve
 
 ## Designing components
 
-- Start from a type in **Add component**: cards, tokens, boards, dice, books, artwork, buttons, imported textures or fonts, and (last) scripts.
+- Start from a type in **Add component**: cards, tokens, boards, dice, books, artwork, buttons, popups, imported textures, fonts or PDF books, and (last) scripts.
+- **PDF books.** Add component → **PDF books** imports a PDF as a book, a page per row (rows `page` 1, 2…), sized like its first page; the PDF itself is imported as an asset (a texture holding the PDF, at most 5 MiB like any imported file) and travels in ZIP saves. Any image layer can show a PDF page: pick the PDF as its imported texture (or link a `.pdf` address), and its **PDF page** field (a number from 1 or a binding such as `{{page}}`) picks the page. Pages are drawn in the browser (with pdf.js) when first shown; linked PDFs work where their host lets other sites read them.
 - Add text, vector shapes, images, linked components and nested groups. The collapsible hierarchy supports drag-and-drop reordering, reparenting, and moving layers back to the component root. Select layers there like in a file list: click selects one layer, Ctrl/Cmd-click adds or removes one, Shift-click selects every visible layer from the last clicked one (add Ctrl/Cmd to keep the current selection), and Up/Down on a focused layer move the selection (Shift extends it). Left/Right still nudge the selected layers.
 - Hover a layer row (or reach it with the keyboard) to hide it with the eye control, which takes no room in the row otherwise; hidden layers keep their control visible so they can be shown again. The selected layer's eye toggle in **Design** does the same. Hiding a group hides its subtree without deleting it or changing its layout properties; flow layouts reflow around hidden children. Visibility is saved with the design, applies to previews and play, and combines with CSV visibility conditions.
 - Use **Add shape** to choose and immediately insert a rectangle, ellipse, regular polygon or star. **Create group** (folder icon) groups the selected layers, or adds an empty transparent group when nothing is selected. Edit fill, stroke and stroke weight in the inspector.
@@ -459,6 +460,7 @@ Unit tests cover bindings, hierarchy validation, stack compatibility, shuffle/re
 - `src/scripting.ts`: the Lua runtime (the `game` API, events, memory conversion, undo bases and the instruction limit); `src/vendor/fengari.js` is Fengari bundled by `npm run vendor:fengari` without its Node-only code.
 - `src/ScriptEditor.tsx`, `src/MemoryEditor.tsx`, `src/FloatingWindow.tsx`: the Scripts and Memory windows; `src/memoryBindings.ts`: `{{memory.…}}` bindings.
 
+- `src/pdfPages.ts`, `src/pdfBook.ts`: PDF pages drawn as pictures (pdf.js, loaded when first needed) and PDFs imported as books.
 The app does not enforce board-game rules itself (projects may script them in sandboxed Lua) and never loads arbitrary executable HTML. Exported components are validated JSON data; scripts travel only inside project saves.
 # Playground undo
 

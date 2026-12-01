@@ -14,7 +14,8 @@ const MAX_NESTED_RENDER_NODES = 10_000;
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 export const assetSchema = z.object({
   name: z.string().min(1).max(200),
-  mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2']),
+  /** Pictures and PDFs (texture components; image layers show a PDF's pages, see pdfPage) and fonts. */
+  mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2']),
   data: z.string().min(4).max(Math.ceil(MAX_ASSET_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/).refine(value => value.length % 4 === 0, 'Invalid base64 asset.'),
 });
 export const vectorPointSchema = z.object({
@@ -59,6 +60,8 @@ const nodeFields = z.object({
   imageOffsetX: num.min(-8000).max(8000).optional(), imageOffsetY: num.min(-8000).max(8000).optional(),
   imageScaleX: num.min(.01).max(100).optional(), imageScaleY: num.min(.01).max(100).optional(),
   imageRotation: num.min(-360).max(360).optional(),
+  /** When an image layer's picture is a PDF: the page it shows, from 1 (a number or a binding such as {{page}}). */
+  pdfPage: z.string().max(100).optional(),
   /** Typography for text layers; all optional so older saves stay valid. */
   fontWeight: z.number().int().min(100).max(900).optional(),
   italic: z.boolean().optional(),
@@ -516,7 +519,7 @@ function validateComponents(components: Component[]) {
   let assetBytes = 0;
   for (const c of components) {
     if (isAsset(c)) {
-      if (!c.asset || (c.kind === 'texture' ? !c.asset.mime.startsWith('image/') : !c.asset.mime.startsWith('font/'))) throw new Error('Asset component needs a matching texture or font file.');
+      if (!c.asset || (c.kind === 'texture' ? !c.asset.mime.startsWith('image/') && c.asset.mime !== 'application/pdf' : !c.asset.mime.startsWith('font/'))) throw new Error('Asset component needs a matching texture or font file.');
       if (c.front.length || c.back.length || c.rows.length || c.hand || c.flippable || c.stackable || c.shufflable) throw new Error('Assets cannot contain layers, variants or piece behaviors.');
       const bytes = c.asset.data.length * 3 / 4 - (c.asset.data.endsWith('==') ? 2 : c.asset.data.endsWith('=') ? 1 : 0);
       if (bytes > MAX_ASSET_BYTES) throw new Error('Each imported asset must be at most 5 MiB.');

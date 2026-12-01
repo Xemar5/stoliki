@@ -4,6 +4,7 @@ import { sizingOf } from './layoutRules';
 import { assetFontFamily, assetUrl, bind, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
 import { useMemoryFields } from './memoryBindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
+import { isPdf, pdfPagePicture } from './pdfPages';
 
 type ViewProps = {
   component: Component; components?: Component[]; row?: number; back?: boolean; hidden?: boolean;
@@ -141,6 +142,8 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
         : text)}
       {node.type === 'image' && (() => {
         const src = resolveImage(node, contextData, catalog);
+        // A PDF shows one of its pages: the layer's page (bound to the row, as in {{page}}), the first by default.
+        if (src && (isPdf(src) || node.pdfPage !== undefined)) return <PdfPageLayer src={src} page={Number(bind(node.pdfPage ?? '1', contextData)) || 1} node={node} contained={style.containerType === 'size'} />;
         return src ? <ImageLayer src={src} node={node} contained={style.containerType === 'size'} /> : <div className="image-placeholder">Image / texture</div>;
       })()}
       {shape}{nested}
@@ -155,7 +158,8 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
     width: c.width, height: c.height, background: hidden && !nodes.length ? '#365d46' : c.color,
     borderRadius: c.kind === 'artwork' || open ? 0 : c.kind === 'token' ? '50%' : c.kind === 'board' ? 16 : 12,
     boxShadow: c.kind === 'artwork' ? 'none' : undefined,
-  }}>{c.kind === 'texture' ? <img src={assetUrl(c)} alt={c.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+  }}>{c.kind === 'texture' ? c.asset?.mime === 'application/pdf' ? <PdfCover src={assetUrl(c)!} name={c.name} />
+      : <img src={assetUrl(c)} alt={c.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       : c.kind === 'font' ? <div style={{ fontFamily: `"${assetFontFamily(c)}"`, fontSize: 64, textAlign: 'center', paddingTop: 50 }}>Aa</div>
       : hidden && !nodes.length ? <div className="hidden-face" /> : nodes.filter(n => !n.parent).map(n => render(n))}</div>;
 });
@@ -291,6 +295,30 @@ export function useNaturalSize(src: string | undefined) {
     return () => { live = false; };
   }, [src]);
   return src ? naturalSizes.get(src) ?? (loaded?.src === src ? loaded.size : undefined) : undefined;
+}
+
+/** An imported PDF (a texture) shows its first page. */
+function PdfCover({ src, name }: { src: string; name: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    pdfPagePicture(src, 1, 600).then(picture => { if (live) setUrl(picture); }, () => undefined);
+    return () => { live = false; };
+  }, [src]);
+  return url ? <img src={url} alt={name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <div className="image-placeholder">PDF</div>;
+}
+
+/** A page of a PDF as an image layer's picture, drawn once and shared (see src/pdfPages.ts). */
+function PdfPageLayer({ src, page, node, contained }: { src: string; page: number; node: DesignNode; contained: boolean }) {
+  const [shown, setShown] = useState<{ key: string; url?: string; failed?: boolean }>();
+  const key = `${src.length}:${src.slice(-64)}#${page}`;
+  useEffect(() => {
+    let live = true;
+    pdfPagePicture(src, page).then(url => { if (live) setShown({ key, url }); }, () => { if (live) setShown({ key, failed: true }); });
+    return () => { live = false; };
+  }, [src, page, key]);
+  if (shown?.key === key && shown.url) return <ImageLayer src={shown.url} node={node} contained={contained} />;
+  return <div className="image-placeholder">{shown?.key === key && shown.failed ? 'PDF unavailable' : `PDF page ${page}`}</div>;
 }
 
 /** An image layer's picture: fitted (stretch, contain, cover, original size or tiled), then moved, rotated and scaled; the layer crops it. */

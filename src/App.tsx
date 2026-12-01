@@ -264,6 +264,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const textureInput = useRef<HTMLInputElement>(null);
   const fontInput = useRef<HTMLInputElement>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
   const confirmed = archive.projects.find(p => p.id === projectId) ?? archive.projects[0] ?? fallbackProject;
   // Live actions are predicted locally until their reducer replies, so the table responds without waiting for the server.
   // The SDK applies the room update before the reducer promise settles, so dropping a prediction then never applies it twice;
@@ -794,6 +795,19 @@ export default function App() {
       }
     } catch (error) { notify(`Import failed: ${error instanceof Error ? error.message : String(error)}`, true); }
   };
+  /** Imports a PDF as a book (and the PDF itself as an asset the book shows), then opens the book in the designer. */
+  const importPdf = async (file?: File) => {
+    if (!file) return;
+    try {
+      const { importPdfBook } = await import('./pdfBook');
+      const components = withUniqueAssetNames(await importPdfBook(file), project.components);
+      validateProject({ ...project, components: [...project.components, ...components] });
+      if (await dispatch({ type: 'addComponents', components })) {
+        edit(components[1].id); setModal(undefined);
+        notify(`Imported ${file.name} as a book of ${components[1].rows.length} page${components[1].rows.length === 1 ? '' : 's'}.`);
+      }
+    } catch (error) { notify(`PDF import failed: ${message(error)}`, true); }
+  };
   const importAssets = async (files: FileList | null, kind: 'texture' | 'font') => {
     if (!files?.length) return;
     try {
@@ -1295,6 +1309,7 @@ export default function App() {
     <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
     <input ref={textureInput} type="file" accept={TEXTURE_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'texture'); e.target.value = ''; }} />
     <input ref={fontInput} type="file" accept={FONT_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'font'); e.target.value = ''; }} />
+    <input ref={pdfInput} type="file" accept=".pdf,application/pdf" hidden onChange={e => { void importPdf(e.target.files?.[0]); e.target.value = ''; }} />
     {!home && scriptWindow && <FloatingWindow id="scripts" title="Scripts" icon={<FileCode2 size={15} />} onClose={() => setScriptWindow(false)} minWidth={480} minHeight={300}
       initial={page => ({ width: Math.min(820, page.width - 80), height: Math.min(560, page.height - 140), x: Math.max(16, page.width - Math.min(820, page.width - 80) - 300), y: 90 })}>
       <Suspense fallback={loadingWindow}><ScriptEditor project={project} canEdit={scriptEditor} canRun={!viewer} dispatch={dispatch} notify={notify} focus={scriptFocus} /></Suspense>
@@ -1367,6 +1382,7 @@ export default function App() {
       ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
         <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
         <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
+        <button className="template-card template-pdf" onClick={() => pdfInput.current?.click()}><div className="template-art"><BookOpen size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF books<ArrowRight size={15} /></strong><small>Import a PDF as a book, a page per row. Its pages can show on any image layer too.</small></button>
         <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
       </div>
     </Modal>}

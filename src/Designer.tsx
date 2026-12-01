@@ -1528,6 +1528,14 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <SearchSelect label="Imported texture" value={node.textureId ?? ''} onChange={value => updateNode({ textureId: value || undefined })}
               options={[{ value: '', label: 'Use image URL / binding' }, ...components.filter(item => item.kind === 'texture').map(item => ({ value: item.id, label: item.name }))]} />
             <Field label="Image URL / binding"><textarea rows={2} disabled={!!node.textureId} value={node.text} onChange={event => updateNode({ text: event.target.value })} placeholder="https://..., a texture name or {{image}}" /></Field>
+            {/* A PDF (an imported PDF, or a link to one) shows one page; the page can be bound, as books do with {{page}}. */}
+            {(() => {
+              const texture = node.textureId ? components.find(item => item.id === node.textureId) : undefined;
+              const pdf = texture?.asset?.mime === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(node.text) || node.pdfPage !== undefined;
+              return pdf && <Field label="PDF page" hint="The page it shows, from 1: a number or a binding such as {{page}}. Clear it to show a picture again.">
+                <input value={node.pdfPage ?? ''} placeholder="1" maxLength={100} onChange={event => updateNode({ pdfPage: event.target.value || (texture?.asset?.mime === 'application/pdf' ? '1' : undefined) })} />
+              </Field>;
+            })()}
             <Field label="Picture fit"><select value={node.imageFit ?? 'cover'} onChange={event => updateNode({ imageFit: event.target.value as DesignNode['imageFit'] })}>
               {IMAGE_FITS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></Field>

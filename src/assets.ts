@@ -30,13 +30,16 @@ export function assetMime(bytes: Uint8Array): NonNullable<Component['asset']>['m
   if (text(0, 4) === 'OTTO') return 'font/otf';
   if (text(0, 4) === 'wOFF') return 'font/woff';
   if (text(0, 4) === 'wOF2') return 'font/woff2';
-  throw new Error('Unsupported asset. Choose a PNG, JPEG, WebP, GIF, TTF, OTF, WOFF or WOFF2 file.');
+  if (text(0, 5) === '%PDF-') return 'application/pdf';
+  throw new Error('Unsupported asset. Choose a PNG, JPEG, WebP, GIF, PDF, TTF, OTF, WOFF or WOFF2 file.');
 }
 /** Imports a texture or font file; pass the expected kind to reject the other kind of file. */
 export async function importAsset(file: File, expected?: 'texture' | 'font'): Promise<Component> {
   if (file.size > MAX_ASSET_BYTES) throw new Error('Each imported asset must be at most 5 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const mime = assetMime(bytes), kind = mime.startsWith('image/') ? 'texture' : 'font';
+  const mime = assetMime(bytes);
+  if (mime === 'application/pdf') throw new Error(`"${file.name}" is a PDF. Import it with PDF books in Add component.`);
+  const kind = mime.startsWith('image/') ? 'texture' : 'font';
   if (expected && kind !== expected) throw new Error(`"${file.name}" is a ${kind}. Choose ${expected === 'texture' ? 'a PNG, JPEG, WebP or GIF image' : 'a TTF, OTF, WOFF or WOFF2 font'}.`);
   const data = bytesToBase64(bytes);
   if (kind === 'texture' && typeof createImageBitmap === 'function') {
