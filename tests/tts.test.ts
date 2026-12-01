@@ -151,7 +151,17 @@ describe('Tabletop Simulator saves', () => {
     expect(byId(project, 'tts-c00011').scale).toBeCloseTo(154 / 700, 3);
     const tile = componentOf(project, byId(project, 'tts-t00001'));
     expect([tile.width, tile.height]).toEqual([300, 200]);
-    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(100 / 300, 3);
+    // A tile is 2 units deep and stretched across to its picture's shape: 3 × 2 units, 150 px across.
+    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(150 / 300, 3);
+  });
+
+  it('place a tile\'s snap points on its picture, in units of half its depth', () => {
+    const save = sample();
+    const tile = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 't00001')!;
+    // A corner (the top left, seen from the bottom seat), the centre, and halfway to the right edge.
+    tile.AttachedSnapPoints = [{ Position: { x: 1.5, y: 0.1, z: -1 } }, { Position: { x: 0, y: 0.1, z: 0 } }, { Position: { x: -0.75, y: 0.1, z: 0 } }];
+    const { project } = importTts(save, { imageSizes: new Map([['https://example.com/camp.png', { width: 300, height: 200 }]]) });
+    expect(componentOf(project, byId(project, 'tts-t00001')).grids![0].points!.map(point => [point.x, point.y])).toEqual([[0, 0], [150, 100], [225, 100]]);
   });
 
   it('put a custom table under everything, locked in place and in the order', () => {
@@ -161,7 +171,8 @@ describe('Tabletop Simulator saves', () => {
     const component = componentOf(project, table);
     expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 4000, height: 2500 });
     expect(component.front[0].text).toBe('https://i.imgur.com/table.jpg');
-    expect(table.scale).toBeCloseTo(70 * 50 / 4000, 4);
+    // TTS fits the picture into its custom table, about 88 units across.
+    expect(table.scale).toBeCloseTo(88 * 50 / 4000, 4);
     // No note about the table, which keeps its picture's pixel size.
     expect(report.notes.map(note => note.topic)).not.toContain('Custom table');
     expect(report.notes.map(note => note.topic)).not.toContain('Large pictures');
@@ -177,8 +188,8 @@ describe('Tabletop Simulator saves', () => {
     (tile.Transform as TtsJson).scaleX = (tile.Transform as TtsJson).scaleZ = 0.2;
     const { project } = importTts(save, { imageSizes: new Map([['https://example.com/camp.png', { width: 1800, height: 1200 }]]) });
     expect(componentOf(project, byId(project, 'tts-t00001'))).toMatchObject({ width: 1800, height: 1200 });
-    // 2 units long at 50 px a unit, at TTS's scale 0.2: 20 px of 1800.
-    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(20 / 1800, 4);
+    // 3 units across (2 deep, at its shape) at 50 px a unit, at TTS's scale 0.2: 30 px of 1800.
+    expect(byId(project, 'tts-t00001').scale).toBeCloseTo(30 / 1800, 4);
   });
 
   it('note objects tinted with a colour of their own, which their art doesn\'t take on', () => {

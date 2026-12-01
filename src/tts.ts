@@ -255,15 +255,24 @@ const TEXT_EM = 1;
 
 /** Base sizes of TTS objects at scale 1, in TTS units (about an inch). Approximations: TTS measures meshes, not images. */
 const CARD = { width: 2.2, height: 3.08 };
-const LONG_SIDE = { tile: 2, token: 3, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 2.4 } as const;
+const LONG_SIDE = { token: 3, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 2.4 } as const;
+/**
+ * A custom tile's depth (z) at scale 1, in TTS units; stretched (as tiles are by default) it's its picture's width over
+ * height times that across, square otherwise. Its snap points are in these units. Measured from a Mechs vs Minions save
+ * whose tracker tile's 35 snap points then sit on the gears and slots drawn on it.
+ */
+const TILE = 2;
 /**
  * A custom board's depth (z) at scale 1, in TTS units; it's WidthScale times that across (TTS stretches the board, and
  * the snap points on it, by its picture's width over height). Measured from a save whose tokens sit on a 2:1 board's
  * snap points, which line up with its picture's art within a few pixels at this size.
  */
 const BOARD = 16.7;
-/** Custom tables: the rectangle's long side and the square's side. */
-const TABLE = { long: 70, square: 50 };
+/**
+ * Custom tables: the rectangle's long side (TTS fits the picture into a table about 88 × 52 units, measured from a Mechs
+ * vs Minions save) and the square's side (an estimate).
+ */
+const TABLE = { long: 88, square: 50 };
 /** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
 export const TTS_FACING = 180;
 const MAX_COMPONENTS = 500, MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
@@ -448,7 +457,9 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     // The component is the size of its image; its pieces are scaled to TTS's size for it.
     // A custom board is BOARD deep and WidthScale (its picture's width over height, which TTS saves) times that across.
     const natural = measured(front), widthScale = numberOf(image.WidthScale) > 0 ? numberOf(image.WidthScale) : natural ? natural.width / natural.height : 1;
+    const tileShape = tile.Stretch !== false && natural ? natural.width / natural.height : 1;
     const desired = kind === 'board' ? { width: BOARD * widthScale * scalar * frame.px, height: BOARD * scalar * frame.px }
+      : kind === 'tile' ? { width: TILE * tileShape * frame.px, height: TILE * frame.px }
       : shapeOf(front, LONG_SIDE[kind] * scalar, kind === 'figurine' ? 0.6 : 1);
     const { size, scale } = sizeFor(natural, desired, object);
     const stackable = kind === 'tile' ? tile.Stackable === true || /_Stack$/.test(textOf(object.Name)) : kind === 'token' ? token.Stackable === true || /_Stack$/.test(textOf(object.Name)) : false;
