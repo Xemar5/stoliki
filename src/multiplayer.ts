@@ -1,5 +1,5 @@
 import { DbConnection } from './module_bindings';
-import { projectSchema, shareComponents, validateProject, type Command, type Component, type Project } from './domain';
+import { projectSchema, shareComponents, upgradeBagContents, validateProject, type Command, type Component, type Project } from './domain';
 
 /**
  * `playerId` is the seat a host keeps when creating a room; guests join as viewers. `closeOnLeave` (for a room opened
@@ -84,7 +84,7 @@ export function connectRoom(options: ConnectionOptions,
             try {
               const row = [...conn.db.roomState.iter()].find(r => r.code === options.code);
               if (!row) return;
-              const parsed = validateProject(projectSchema.parse(JSON.parse(row.state)));
+              const parsed = validateProject(upgradeBagContents(projectSchema.parse(JSON.parse(row.state))));
               // Keep unchanged designs as the same objects so a room update re-renders only what changed.
               const components = shareComponents(previousComponents, parsed.components);
               previousComponents = components;

@@ -1,5 +1,5 @@
 import { archiveSchema, componentSchema, namedAssetReferences, uid, validateProject, type Archive, type Component } from './domain';
-import { starterProject, upgradeLegacyArtwork } from './templates';
+import { starterProject, upgradeLegacyArtwork, upgradeLegacyArtworkProject } from './templates';
 
 const KEY = 'tablecraft.workspace.v1';
 export function loadWorkspace(): Archive {
@@ -10,7 +10,7 @@ export function loadWorkspace(): Archive {
 export function parseArchive(raw: string): Archive {
   const parsed = archiveSchema.parse(JSON.parse(raw));
   if (new Set(parsed.projects.map(project => project.id)).size !== parsed.projects.length) throw new Error('Project identifiers must be unique.');
-  const archive = { ...parsed, projects: parsed.projects.map(project => ({ ...project, components: upgradeLegacyArtwork(project.components) })) };
+  const archive = { ...parsed, projects: parsed.projects.map(upgradeLegacyArtworkProject) };
   archive.projects.forEach(validateProject);
   return archive;
 }

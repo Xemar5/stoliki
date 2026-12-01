@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, type Component, type Project } from '../src/domain';
+import { applyCommand, upgradeBagContents, validateProject, type Component, type Project } from '../src/domain';
+import { parseArchive } from '../src/storage';
 import { starterTable } from './fixtures';
 
 /** The starter table with a bag component ("Pouch") and, optionally, an infinite one handing out the amber token. */
@@ -58,6 +59,25 @@ describe('bags', () => {
     const card = p.instances.find(i => i.componentId === project.components[0].id && !i.stack)!;
     expect(() => applyCommand(p, { type: 'dropIntoStack', ids: [card.id], stackId: 'spring-1' }, 'player-1')).toThrow(/only takes back Amber/);
     expect(() => applyCommand(p, { type: 'removeComponent', id: token.id })).toThrow(/hands out this component/);
+  });
+
+  it('still load from saves made when bags took any piece: what they hold and hand out becomes stackable', () => {
+    const { project, pouch, spring } = withBags();
+    const [, token, , die] = project.components;
+    const dieId = project.instances.find(i => i.componentId === die.id)!.id;
+    // Before the rule: the die in the pouch, and the spring handing out a token that didn't stack.
+    const old: Project = { ...project,
+      components: project.components.map(c => c.id === token.id ? { ...c, stackable: false } : c),
+      instances: project.instances.map(i => i.id === dieId ? { ...i, stack: 'bag-1', order: 0, x: 300, y: 200 } : i),
+      stacks: [{ id: 'bag-1', tag: '', x: 300, y: 200, rotation: 0, scale: 1, bag: pouch.id }] };
+    expect(() => validateProject(old)).toThrow();
+    const archive = parseArchive(JSON.stringify({ format: 'tablecraft', version: 1, projects: [old] }));
+    const loaded = archive.projects[0];
+    expect(loaded.components.find(c => c.id === die.id)!.stackable).toBe(true);
+    expect(loaded.components.find(c => c.id === token.id)!.stackable).toBe(true);
+    expect(loaded.components.find(c => c.id === spring.id)!.stackable).toBe(false);
+    // Projects that need nothing come back as they were.
+    expect(upgradeBagContents(project)).toBe(project);
   });
 
   it('empty out where they stood when their component is deleted', () => {

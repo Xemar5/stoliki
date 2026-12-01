@@ -841,6 +841,18 @@ function syncPersistentStacks(p: Project) {
   }
 }
 
+/**
+ * Saves from before bags held stackable pieces only (they took any piece): the components of what bags hold, and of
+ * what infinite bags hand out, become stackable, so those projects and rooms still load.
+ */
+export function upgradeBagContents<T extends Pick<Project, 'components' | 'instances' | 'stacks'>>(project: T): T {
+  const bags = new Set((project.stacks ?? []).filter(record => record.bag).map(record => record.id));
+  const held = new Set(project.instances.filter(item => item.stack && bags.has(item.stack)).map(item => item.componentId));
+  for (const component of project.components) if (component.bag?.infinite) held.add(component.bag.infinite.componentId);
+  if (!project.components.some(component => held.has(component.id) && !component.stackable)) return project;
+  return { ...project, components: project.components.map(component => held.has(component.id) && !component.stackable ? { ...component, stackable: true } : component) };
+}
+
 /** The piece an infinite bag hands out (its component and variant), if the bag is infinite. */
 export function bagTemplate(project: Pick<Project, 'components'>, record: Pick<PersistentStack, 'bag'>) {
   const bag = record.bag ? project.components.find(c => c.id === record.bag) : undefined;
