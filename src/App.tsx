@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
-import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
+import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
@@ -739,7 +739,8 @@ export default function App() {
     if (!rows.length || rows.length > 1000 || rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= Math.max(component.rows.length, 1))) {
       notify('Choose up to 1,000 valid variants to spawn at once.', true); return;
     }
-    const scale = component.kind === 'card' ? .72 : .8;
+    // Big components (pictures at their pixel size, say) arrive no more than about 1600 pixels long.
+    const scale = Math.max(MIN_PIECE_SCALE, Math.min(component.kind === 'card' ? .72 : .8, 1600 / Math.max(component.width, component.height)));
     if (stacked && rows.length > 1 && canStack([component])) {
       // Spawning never creates stacks, so a new stack is added as one validated paste.
       const stack = uid('stack');

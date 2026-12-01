@@ -145,12 +145,16 @@ describe('Tabletop Simulator saves', () => {
     const table = project.instances[0];
     expect(table).toMatchObject({ locked: true, orderLocked: true, rotation: 0 });
     const component = componentOf(project, table);
-    expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 2000, height: 1250 });
+    expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 4000, height: 2500 });
     expect(component.front[0].text).toBe('https://i.imgur.com/table.jpg');
-    expect(table.scale).toBeCloseTo(70 * 50 / 2000, 3);
-    // No note about the table itself; only that its picture is larger than a component can be.
+    expect(table.scale).toBeCloseTo(70 * 50 / 4000, 4);
+    // No note about the table, which keeps its picture's pixel size.
     expect(report.notes.map(note => note.topic)).not.toContain('Custom table');
-    expect(report.notes.find(note => note.topic === 'Large pictures')).toMatchObject({ level: 'approximated' });
+    expect(report.notes.map(note => note.topic)).not.toContain('Large pictures');
+    // Only pictures beyond the component limit (100,000 pixels a side) make a smaller component.
+    const huge = importTts({ ...sample(), Table: 'Table_Custom', TableURL: 'https://example.com/huge.png' }, { imageSizes: new Map([['https://example.com/huge.png', { width: 200_000, height: 100_000 }]]) });
+    expect(componentOf(huge.project, huge.project.instances[0])).toMatchObject({ width: 100_000, height: 50_000 });
+    expect(huge.report.notes.find(note => note.topic === 'Large pictures')).toMatchObject({ level: 'approximated' });
   });
 
   it('keep components at their pictures\' pixel size, however small their pieces are on the table', () => {

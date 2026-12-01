@@ -15,7 +15,7 @@
  * fits Tablecraft's view (see tableFrame).
  */
 import Papa from 'papaparse';
-import { MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
 import { pdfAsset, pdfBookComponent } from './pdfBook';
@@ -330,7 +330,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   };
   const base = (name: string, kind: Component['kind'], size: Size, extra: Partial<Component> = {}): Component => ({
     id: uid('component'), name: name.trim().slice(0, 100) || 'Imported object', kind,
-    width: clamp(round(size.width, 0.1), 20, 2000), height: clamp(round(size.height, 0.1), 20, 2000), color: 'transparent',
+    width: clamp(round(size.width, 0.1), 20, MAX_SIZE), height: clamp(round(size.height, 0.1), 20, MAX_SIZE), color: 'transparent',
     front: [], back: [], csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', ...extra,
   });
   const imageLayer = (name: string, text: string, size: Size, extra: Partial<DesignNode> = {}) =>
@@ -354,15 +354,15 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   };
   /**
    * A component the pixel size of its (cropped) image, and the scale its pieces need to be `desired` (TTS's size) on the
-   * table. Only images beyond the component limits (20 to 2000 pixels a side) are resized, keeping their shape. Without
+   * table. Only images beyond the component limits (20 to MAX_SIZE pixels a side) are resized, keeping their shape. Without
    * a measured image: `desired`, at 1.
    */
   const scales = new Map<Component, number>();
   const sizeFor = (natural: Size | undefined, desired: Size, owner?: TtsJson): { size: Size; scale: number } => {
     if (!natural) return { size: desired, scale: 1 };
     const longest = Math.max(natural.width, natural.height), shortest = Math.min(natural.width, natural.height);
-    const k = longest > 2000 ? 2000 / longest : shortest < 20 ? Math.min(20 / shortest, 2000 / longest) : 1;
-    if (longest > 2000 && owner) notes.add('approximated', 'objects', 'Large pictures', 'A component is at most 2000 pixels a side, so pictures larger than that make a smaller component (its pieces are still the size they are in TTS).', `${label(owner)}: ${Math.round(natural.width)} × ${Math.round(natural.height)}`);
+    const k = longest > MAX_SIZE ? MAX_SIZE / longest : shortest < 20 ? Math.min(20 / shortest, MAX_SIZE / longest) : 1;
+    if (longest > MAX_SIZE && owner) notes.add('approximated', 'objects', 'Large pictures', `A component is at most ${MAX_SIZE.toLocaleString('en-US')} pixels a side, so pictures larger than that make a smaller component (its pieces are still the size they are in TTS).`, `${label(owner)}: ${Math.round(natural.width)} × ${Math.round(natural.height)}`);
     const size = { width: round(natural.width * k, 0.1), height: round(natural.height * k, 0.1) };
     return { size, scale: Math.max(desired.width, desired.height) / Math.max(size.width, size.height) };
   };
@@ -572,7 +572,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     // The box fits the longest line and the most lines of any 3D text, at the default font size.
     const em = TEXT_EM * frame.px, lines = texts.map(item => wordsOf(item).split('\n'));
     const longest = Math.max(1, ...lines.flat().map(line => line.length)), most = Math.max(1, ...lines.map(list => list.length));
-    const size = { width: clamp(longest * em * 0.62 + em * 0.6, 20, 2000), height: clamp(most * em * 1.25 + em * 0.3, 20, 2000) };
+    const size = { width: clamp(longest * em * 0.62 + em * 0.6, 20, MAX_SIZE), height: clamp(most * em * 1.25 + em * 0.3, 20, MAX_SIZE) };
     const box = { x: 0, y: 0, width: size.width, height: size.height };
     const target = component('text', () => base('3D text', 'artwork', size, {
       front: textInks.map(ink => textLayer(textInks.length > 1 ? `Text ${ink}` : 'Text', '{{text}}', box, {
@@ -921,7 +921,7 @@ function bagComponent(name: string, size: number, infinite?: { componentId: stri
   const w = Math.round(size), h = Math.round(size * 1.13), k = w / 150;
   const at = (x: number, y: number, width: number, height: number) => ({ x: x * k, y: y * k, width: width * k, height: height * k });
   return {
-    id: uid('component'), name: name.slice(0, 100), kind: 'bag', width: clamp(w, 20, 2000), height: clamp(h, 20, 2000), color: 'transparent', csv: '', rows: [], back: [],
+    id: uid('component'), name: name.slice(0, 100), kind: 'bag', width: clamp(w, 20, MAX_SIZE), height: clamp(h, 20, MAX_SIZE), color: 'transparent', csv: '', rows: [], back: [],
     flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', ...(infinite ? { bag: { infinite } } : {}),
     front: [
       makeNode('shape', { name: 'Pouch', shapeKind: 'ellipse', ...at(8, 48, 134, 118), fill: '#9b7650', stroke: '#5b4129', strokeWidth: 2 }),
@@ -979,7 +979,7 @@ function notesBook(notes: { title: string; text: string }[]): Component {
 /** The cover: its picture as a texture, and an artwork showing it, which stands for the project on Home. */
 function coverComponents(cover: NonNullable<TtsImportOptions['cover']>): [Component, Component] {
   const longest = Math.max(cover.width ?? 256, cover.height ?? 256), k = clamp(512 / longest, 0.05, 1);
-  const size = { width: clamp(Math.round((cover.width ?? 256) * k), 20, 2000), height: clamp(Math.round((cover.height ?? 256) * k), 20, 2000) };
+  const size = { width: clamp(Math.round((cover.width ?? 256) * k), 20, MAX_SIZE), height: clamp(Math.round((cover.height ?? 256) * k), 20, MAX_SIZE) };
   const plain = { csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', color: 'transparent', back: [] };
   const extension = cover.mime.split('/')[1].replace('jpeg', 'jpg');
   const texture: Component = { id: uid('component'), name: 'Cover image', kind: 'texture', ...size, ...plain, front: [], asset: { name: `cover.${extension}`, mime: cover.mime, data: cover.data } };

@@ -1,4 +1,4 @@
-import { makeNode, uid, type DesignNode } from './domain';
+import { MAX_SIZE, makeNode, uid, type DesignNode } from './domain';
 import { parentBounds as bounds, toParent } from './layerGeometry';
 import { compoundRings, expandPathBounds, fitPathBounds, shapeAsPath } from './vectorGeometry';
 import { reorder, type OrderMove } from './zOrder';
@@ -58,7 +58,7 @@ export function groupLayers(nodes: DesignNode[], ids: string[]): { nodes: Design
   if (roots.some(node => node.widthMode !== 'fixed' || node.heightMode !== 'fixed')) throw new Error('Grouping requires fixed-size layers to preserve their layout.');
   const minX = Math.min(...roots.map(node => bounds(node).left)), minY = Math.min(...roots.map(node => bounds(node).top));
   const maxX = Math.max(...roots.map(node => bounds(node).right)), maxY = Math.max(...roots.map(node => bounds(node).bottom));
-  if (maxX - minX > 4000 || maxY - minY > 4000) throw new Error('The group would exceed the maximum frame size.');
+  if (maxX - minX > MAX_SIZE || maxY - minY > MAX_SIZE) throw new Error('The group would exceed the maximum frame size.');
   const group = makeNode('frame', { name: 'Group', parent: roots[0].parent, x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY), fill: 'transparent' });
   const chosen = new Set(roots.map(node => node.id));
   const result = nodes.map(node => chosen.has(node.id) ? { ...node, parent: group.id, x: node.x - minX, y: node.y - minY } : node);
@@ -116,7 +116,7 @@ export function combineLayers(
   }
   const minX = Math.min(...roots.map(node => bounds(node).left)), minY = Math.min(...roots.map(node => bounds(node).top));
   const maxX = Math.max(...roots.map(node => bounds(node).right)), maxY = Math.max(...roots.map(node => bounds(node).bottom));
-  if (maxX - minX > 4000 || maxY - minY > 4000) throw new Error('The live compound would exceed the maximum size.');
+  if (maxX - minX > MAX_SIZE || maxY - minY > MAX_SIZE) throw new Error('The live compound would exceed the maximum size.');
   if (nodes.length >= 300) throw new Error('A face cannot contain more than 300 layers.');
   const compound = makeNode('compound', {
     name: operation[0].toUpperCase() + operation.slice(1), parent: roots[0].parent,

@@ -1,9 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
+import { Maximize, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
-import { componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_FONT_SIZE, MAX_SIZE, componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
 import { TagListField } from './TagEditors';
 import { boundsReach, componentGridTags, DEFAULT_POINT_RADIUS, type ComponentGrid } from './grids';
 import { ComponentGrids, gridColor, opaqueColor } from './GridLayers';
@@ -66,8 +66,9 @@ type VectorPoint = DesignNode['points'][number];
 type PointEdit = { nodeId: string; pointIndex: number; handle: 'point' | 'in' | 'out'; event: PointerEvent<SVGElement>; inverse: DOMMatrix };
 /** A pen path being drawn: its points are in component coordinates until it is finished. */
 type PenDraft = { node: DesignNode; drag?: { pointer: number; index: number }; hover?: { x: number; y: number } };
-const ZOOM_MIN = .05, ZOOM_MAX = 10;
-const ZOOM_LEVELS = [.05, .1, .25, .5, 1, 2, 4, 10];
+// Down to 0.1%, so the largest components (MAX_SIZE) still fit the view.
+const ZOOM_MIN = .001, ZOOM_MAX = 10;
+const ZOOM_LEVELS = [.01, .05, .1, .25, .5, 1, 2, 4, 10];
 const clampZoom = (value: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value));
 const FONT_WEIGHTS = [[100, 'Thin'], [200, 'Extra light'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra bold'], [900, 'Black']] as const;
 const TEXT_ALIGNS = [{ value: 'start', label: 'Align left', icon: <AlignLeft size={15} /> }, { value: 'center', label: 'Align center', icon: <AlignCenter size={15} /> },
@@ -144,7 +145,7 @@ const roundTo = (value: number, digits: number) => Math.round(value * 10 ** digi
 /** Clamps a picture placement into the layer schema's limits. */
 function placementPatch(placement: ReturnType<typeof imagePlacement>): ImagePlacementPatch {
   const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-  return { imageOffsetX: roundTo(clamp(placement.x, -8000, 8000), 2), imageOffsetY: roundTo(clamp(placement.y, -8000, 8000), 2),
+  return { imageOffsetX: roundTo(clamp(placement.x, -50 * MAX_SIZE, 50 * MAX_SIZE), 2), imageOffsetY: roundTo(clamp(placement.y, -50 * MAX_SIZE, 50 * MAX_SIZE), 2),
     imageScaleX: roundTo(clamp(placement.scaleX, .01, 100), 4), imageScaleY: roundTo(clamp(placement.scaleY, .01, 100), 4),
     imageRotation: roundTo(((placement.rotation + 180) % 360 + 360) % 360 - 180, 1) };
 }
@@ -282,6 +283,17 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const designer = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  /** Zooms so the whole component shows in the view, with room around it. */
+  const fitView = () => {
+    const element = stage.current;
+    if (element?.clientWidth && element.clientHeight) setZoom(clampZoom(Math.min((element.clientWidth - 80) / component.width, (element.clientHeight - 80) / component.height)));
+  };
+  // A component far larger than the view at this zoom (a picture at its pixel size, say) opens fitted.
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (element?.clientWidth && (component.width * zoom > element.clientWidth * 10 || component.height * zoom > element.clientHeight * 10)) fitView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [component.id]);
   const spacePressed = useRef(false);
   const spacePanned = useRef(false);
   const panning = useRef<{ pointer: number; x: number; y: number; panX: number; panY: number }>(null);
@@ -1313,7 +1325,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
         </div>
       </div>
       <div className="canvas-bottom"><span><Square size={12} /> {component.kind} component</span>
-        <div><button title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(value => clampZoom(value / 1.25))}>-</button><ZoomPresets levels={ZOOM_LEVELS} zoom={zoom} onSelect={setZoom}><button title="Reset zoom" aria-label="Reset zoom" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button></ZoomPresets><button title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(value => clampZoom(value * 1.25))}>+</button></div></div>
+        <div><button title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(value => clampZoom(value / 1.25))}>-</button><ZoomPresets levels={ZOOM_LEVELS} zoom={zoom} onSelect={setZoom}><button title="Reset zoom" aria-label="Reset zoom" onClick={() => setZoom(1)}>{zoom < .1 ? Math.round(zoom * 1000) / 10 : Math.round(zoom * 100)}%</button></ZoomPresets><button title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(value => clampZoom(value * 1.25))}>+</button><button title="Fit the component in view" aria-label="Fit component" onClick={fitView}><Maximize size={12} /></button></div></div>
     </section>
     {inspectorVisible && <PanelSeparator label="Resize designer inspector" controls="designer-inspector-panel" value={panels.sizes.designerInspector} {...panels.limits.designerInspector} direction={-1} onResize={value => panels.resize('designerInspector', value)} />}
     <aside id="designer-inspector-panel" className="inspector" hidden={!inspectorVisible} style={{ width: panels.sizes.designerInspector, minWidth: 0, flex: `0 0 ${panels.sizes.designerInspector}px` }}>
@@ -1429,12 +1441,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 disabled={!positionsX} title={ignoredBecause(xRules[0], 'position', 'x') ?? 'Where the pivot sits, across the parent'} />
               <NumberField label="Y" icon={<span className="axis-glyph">Y</span>} value={node.y} onChange={y => updateNode({ y })}
                 disabled={!positionsY} title={ignoredBecause(yRules[0], 'position', 'y') ?? 'Where the pivot sits, down the parent'} />
-              <NumberField label="Width" icon={<MoveHorizontal size={14} />} value={shownSize('x')} min={1} max={4000} onChange={width => updateNode({ width })}
+              <NumberField label="Width" icon={<MoveHorizontal size={14} />} value={shownSize('x')} min={1} max={MAX_SIZE} onChange={width => updateNode({ width })}
                 disabled={!sizesX} title={ignoredBecause(xRules[0], 'size', 'x')} />
-              <NumberField label="Height" icon={<MoveVertical size={14} />} value={shownSize('y')} min={1} max={4000} onChange={height => updateNode({ height })}
+              <NumberField label="Height" icon={<MoveVertical size={14} />} value={shownSize('y')} min={1} max={MAX_SIZE} onChange={height => updateNode({ height })}
                 disabled={!sizesY} title={ignoredBecause(yRules[0], 'size', 'y')} />
               <NumberField label="Rotation" icon={<RotateCw size={14} />} value={node.rotation} onChange={rotation => updateNode({ rotation })} />
-              {selected.length === 1 && node.type === 'frame' && <NumberField label="Radius" value={node.radius} min={0} max={2000} onChange={radius => updateNode({ radius })} />}</div>
+              {selected.length === 1 && node.type === 'frame' && <NumberField label="Radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />}</div>
             <div className="pivot-editor">
               <div className="field"><span>Pivot<InfoTip text="The point X/Y place and the layer turns about, like a pivot in game engines. A layer that hugs its contents grows around it. Changing it keeps the layer where it is; you can also drag the pivot marker on the canvas." /></span>
                 <div className="pivot-picker" role="radiogroup" aria-label="Pivot">
@@ -1469,7 +1481,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </div>
             {(marginsX || marginsY) && <div className="padding-editor margin-editor"><span>Margins per edge</span><div className="field-grid">
               {([['top', 'marginTop', marginsY], ['right', 'marginRight', marginsX], ['bottom', 'marginBottom', marginsY], ['left', 'marginLeft', marginsX]] as const).map(([edge, key, applies]) =>
-                <NumberField key={key} label={`Margin ${edge}`} value={node[key] ?? 0} min={0} max={2000} onChange={value => updateNode({ [key]: value })}
+                <NumberField key={key} label={`Margin ${edge}`} value={node[key] ?? 0} min={0} max={MAX_SIZE} onChange={value => updateNode({ [key]: value })}
                   disabled={!applies} title={applies ? undefined : `Ignored: in an absolute parent, margins only inset a Fill parent axis (X/Y place it ${edge === 'top' || edge === 'bottom' ? 'vertically' : 'horizontally'})`} />)}
             </div></div>}
           </div>
@@ -1498,7 +1510,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <FontPicker key={node.id} label="Google font / binding" value={node.font} disabled={!!node.fontId} onChange={font => updateNode({ font })} />
               <Toggle label="Auto font size" description="Shrinks the text to fit its box, from the max size down to the min size." checked={!!node.autoFontSize} onChange={setAutoFontSize} />
               <div className="field-grid">
-                <NumberField label={node.autoFontSize ? 'Max font size' : 'Font size'} value={node.fontSize} min={4} max={400} onChange={fontSize => updateNode({ fontSize })} />
+                <NumberField label={node.autoFontSize ? 'Max font size' : 'Font size'} value={node.fontSize} min={4} max={MAX_FONT_SIZE} onChange={fontSize => updateNode({ fontSize })} />
                 {node.autoFontSize && <NumberField label="Min font size" hint="The smallest the text shrinks to; text that still doesn’t fit overflows its box."
                   value={Math.min(node.fontSize, node.minFontSize ?? 8)} min={4} max={node.fontSize} onChange={minFontSize => updateNode({ minFontSize })} />}
                 <Field label="Weight"><select value={node.fontWeight ?? 400} onChange={event => updateNode({ fontWeight: Number(event.target.value) })}>
@@ -1548,8 +1560,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 onClick={() => updateNode({ imageOffsetX: undefined, imageOffsetY: undefined, imageScaleX: undefined, imageScaleY: undefined, imageRotation: undefined })}><RotateCcw size={14} /></button>
             </SectionTitle>
             <div className="field-grid image-placement-grid">
-              <NumberField label="Picture X" value={roundTo(node.imageOffsetX ?? 0, 2)} min={-8000} max={8000} onChange={imageOffsetX => updateNode({ imageOffsetX })} />
-              <NumberField label="Picture Y" value={roundTo(node.imageOffsetY ?? 0, 2)} min={-8000} max={8000} onChange={imageOffsetY => updateNode({ imageOffsetY })} />
+              <NumberField label="Picture X" value={roundTo(node.imageOffsetX ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetX => updateNode({ imageOffsetX })} />
+              <NumberField label="Picture Y" value={roundTo(node.imageOffsetY ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetY => updateNode({ imageOffsetY })} />
               <NumberField label="Scale X %" value={roundTo((node.imageScaleX ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleX: value / 100 })} />
               <NumberField label="Scale Y %" value={roundTo((node.imageScaleY ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleY: value / 100 })} />
               <NumberField label="Picture rotation" value={roundTo(node.imageRotation ?? 0, 1)} min={-360} max={360} onChange={imageRotation => updateNode({ imageRotation })} />
@@ -1563,12 +1575,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <SearchSelect label="Selected point" value={String(selectedPoint)} onChange={value => setSelectedPoint(Number(value))}
               options={[{ value: '-1', label: 'None' }, ...node.points.map((_, index) => ({ value: String(index), label: `Point ${index + 1}` }))]} />
             {node.points[selectedPoint] && <>
-              <div className="field-grid"><NumberField label="X" value={node.points[selectedPoint].x} min={-4000} max={4000} step={.5} onChange={x => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, x } : point) })} />
-                <NumberField label="Y" value={node.points[selectedPoint].y} min={-4000} max={4000} step={.5} onChange={y => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, y } : point) })} />
-                <NumberField label="In handle X" value={node.points[selectedPoint].inX} min={-4000} max={4000} step={.5} onChange={inX => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, inX } : point) })} />
-                <NumberField label="In handle Y" value={node.points[selectedPoint].inY} min={-4000} max={4000} step={.5} onChange={inY => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, inY } : point) })} />
-                <NumberField label="Out handle X" value={node.points[selectedPoint].outX} min={-4000} max={4000} step={.5} onChange={outX => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, outX } : point) })} />
-                <NumberField label="Out handle Y" value={node.points[selectedPoint].outY} min={-4000} max={4000} step={.5} onChange={outY => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, outY } : point) })} /></div>
+              <div className="field-grid"><NumberField label="X" value={node.points[selectedPoint].x} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={x => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, x } : point) })} />
+                <NumberField label="Y" value={node.points[selectedPoint].y} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={y => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, y } : point) })} />
+                <NumberField label="In handle X" value={node.points[selectedPoint].inX} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={inX => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, inX } : point) })} />
+                <NumberField label="In handle Y" value={node.points[selectedPoint].inY} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={inY => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, inY } : point) })} />
+                <NumberField label="Out handle X" value={node.points[selectedPoint].outX} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={outX => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, outX } : point) })} />
+                <NumberField label="Out handle Y" value={node.points[selectedPoint].outY} min={-2 * MAX_SIZE} max={2 * MAX_SIZE} step={.5} onChange={outY => updateNode({ points: node.points.map((point, index) => index === selectedPoint ? { ...point, outY } : point) })} /></div>
               <div className="button-row">
                 <button className="button" onClick={() => updateNode({ points: node.points.map((point, index) => index === selectedPoint
                   ? { ...point, inX: -Math.min(node.width, node.height) / 6, inY: 0, outX: Math.min(node.width, node.height) / 6, outY: 0 } : point) })}>Smooth handles</button>
@@ -1587,7 +1599,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <NumberField label={node.shapeKind === 'star' ? 'Points' : 'Sides'} value={node.sides} min={3} max={100} onChange={sides => updateNode({ sides })} />
               {node.shapeKind === 'star' && <NumberField label="Inner radius ratio" value={node.innerRadius} min={.05} max={.95} step={.05} onChange={innerRadius => updateNode({ innerRadius })} />}
             </div>}
-            {node.shapeKind === 'rectangle' && <NumberField label="Corner radius" value={node.radius} min={0} max={2000} onChange={radius => updateNode({ radius })} />}
+            {node.shapeKind === 'rectangle' && <NumberField label="Corner radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />}
           </div>)}
           {selected.length === 1 && node.type === 'compound' && <div className="inspector-section design-section">
             <SectionTitle title="Boolean group" hint="Source layers stay editable in the layer tree. Edit a source, change the operation, uncombine to separate them, or convert the group to a path." />
@@ -1669,7 +1681,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
           <div className="inspector-section design-section">
             <SectionTitle title="Component" hint="Select one or more layers to move, edit, group or delete them. Add transparent groups, responsive frames and grids with the toolbar." />
             <Field label="Name"><input value={component.name} onChange={event => { if (event.target.value) update({ name: event.target.value }); }} /></Field>
-            <div className="field-grid"><NumberField label="Width" value={component.width} min={20} max={2000} onChange={width => update({ width })} /><NumberField label="Height" value={component.height} min={20} max={2000} onChange={height => update({ height })} /></div>
+            <div className="field-grid"><NumberField label="Width" value={component.width} min={20} max={MAX_SIZE} onChange={width => update({ width })} /><NumberField label="Height" value={component.height} min={20} max={MAX_SIZE} onChange={height => update({ height })} /></div>
             <ColorField label="Component background" value={component.color} onChange={color => update({ color })} />
           </div>
           <div className="inspector-section design-section">

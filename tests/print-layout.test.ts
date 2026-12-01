@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gameProject } from '../src/gameProjects';
-import { DEFAULT_PRINT_OPTIONS, GLUE_WING, MM_PER_PX, oversizedPieces, PAPER_SIZES, printCopies, printLayout } from '../src/printLayout';
+import { MAX_SIZE } from '../src/domain';
+import { DEFAULT_PRINT_OPTIONS, GLUE_WING, MAX_SPLIT_PARTS, MM_PER_PX, oversizedPieces, PAPER_SIZES, printCopies, printLayout } from '../src/printLayout';
 import { starterTable } from './fixtures';
 
 const profile = { name: 'Tester', color: '#b7cc91' };
@@ -109,6 +110,19 @@ describe('print layout', () => {
     const shrunk = oversizedPieces(printLayout(project, { ...options, split: false }), 4).find(item => item.name === board.name)!;
     expect(shrunk.shrunkTo).toBeGreaterThan(0);
     expect(shrunk.shrunkTo).toBeLessThan(100);
+  });
+
+  it('shrink pieces to one page when splitting them would take more than MAX_SPLIT_PARTS pages', () => {
+    const project = starterTable();
+    const board = project.components.find(component => component.kind === 'board')!;
+    // The largest component there can be: thousands of A4 pages at full size.
+    const huge = { ...project, components: project.components.map(component => component === board ? { ...component, width: MAX_SIZE, height: MAX_SIZE } : component) };
+    const pages = printLayout(huge, DEFAULT_PRINT_OPTIONS);
+    const items = pages.filter(page => page.side === 'front').flatMap(page => page.items).filter(item => item.component.id === board.id);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ shrunk: true });
+    expect(items[0].part).toBeUndefined();
+    expect(MAX_SPLIT_PARTS).toBeGreaterThanOrEqual(24);
   });
 });
 

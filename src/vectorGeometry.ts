@@ -1,5 +1,5 @@
 import * as clipping from 'polygon-clipping';
-import type { DesignNode } from './domain';
+import { MAX_SIZE, type DesignNode } from './domain';
 import { reboxed, toParent } from './layerGeometry';
 
 type Point = [number, number];
@@ -69,7 +69,7 @@ export function expandPathBounds(node: DesignNode): DesignNode {
   const bounds = pathBounds(node);
   const left = Math.min(0, bounds.minX), top = Math.min(0, bounds.minY);
   const width = Math.max(node.width, bounds.maxX) - left, height = Math.max(node.height, bounds.maxY) - top;
-  if (width > 4000 || height > 4000) throw new Error('Path bounds cannot exceed 4000 units.');
+  if (width > MAX_SIZE || height > MAX_SIZE) throw new Error(`Path bounds cannot exceed ${MAX_SIZE.toLocaleString('en-US')} units.`);
   if (!left && !top && width === node.width && height === node.height) return node;
   const at = reboxed(node, left, top, width, height);
   return { ...node, x: at.x, y: at.y, width, height,
@@ -208,7 +208,7 @@ export function fitPathBounds(node: DesignNode): DesignNode {
   if (node.type !== 'shape' || node.shapeKind !== 'path' || !node.points.length) return node;
   const bounds = pathBounds(node);
   const width = Math.max(1, bounds.maxX - bounds.minX), height = Math.max(1, bounds.maxY - bounds.minY);
-  if (width > 4000 || height > 4000) throw new Error('Path bounds cannot exceed 4000 units.');
+  if (width > MAX_SIZE || height > MAX_SIZE) throw new Error(`Path bounds cannot exceed ${MAX_SIZE.toLocaleString('en-US')} units.`);
   const at = reboxed(node, bounds.minX, bounds.minY, width, height);
   const round = (value: number) => Math.round(value * 100) / 100;
   return { ...node, x: round(at.x), y: round(at.y), width: round(width), height: round(height),

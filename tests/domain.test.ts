@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, bind, canStack, makeInstance, makeNode, nextSeatPlacement, safeImage, shareComponents, stackMembers, validateProject, visibleBack, visibleStackMembers } from '../src/domain';
+import { MAX_FONT_SIZE, MAX_SIZE, MIN_PIECE_SCALE, applyCommand, bind, canStack, makeInstance, makeNode, nextSeatPlacement, safeImage, shareComponents, stackMembers, validateProject, visibleBack, visibleStackMembers } from '../src/domain';
 import { template } from '../src/templates';
 import { starterTable } from './fixtures';
 import { parseArchive, parseComponent } from '../src/storage';
@@ -45,6 +45,17 @@ describe('component design and bindings', () => {
     frame.parent = 'missing';
     expect(() => validateProject(p)).toThrow('existing frame');
   });
+  it('takes components and layers up to MAX_SIZE pixels a side, and pieces down to MIN_PIECE_SCALE', () => {
+    const p = starterTable();
+    const board = p.components.find(component => component.kind === 'board')!;
+    const sized = (width: number) => ({ ...p, components: p.components.map(component => component === board
+      ? { ...component, width, height: width, front: [makeNode('shape', { name: 'Fill', x: 0, y: 0, width, height: width, fontSize: MAX_FONT_SIZE })] } : component) });
+    expect(() => validateProject(sized(MAX_SIZE))).not.toThrow();
+    expect(() => validateProject(sized(MAX_SIZE + 1))).toThrow();
+    const small = { ...p, instances: p.instances.map((item, index) => index === 0 ? { ...item, scale: MIN_PIECE_SCALE } : item) };
+    expect(() => validateProject(small)).not.toThrow();
+  });
+
   it('accepts nested frames and all templates', () => {
     for (const kind of ['card', 'board', 'token', 'dice', 'blank'] as const) {
       expect(parseComponent(JSON.stringify(template(kind))).id).toBeTruthy();

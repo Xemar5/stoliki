@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
 import { ComponentView } from './ComponentView';
 import type { Component, Project } from './domain';
-import { DEFAULT_PRINT_OPTIONS, MM_PER_PX, oversizedPieces, PAPER_SIZES, printLayout, type PaperSize, type PrintOptions, type PrintPage } from './printLayout';
+import { DEFAULT_PRINT_OPTIONS, MAX_SPLIT_PARTS, MM_PER_PX, oversizedPieces, PAPER_SIZES, printLayout, type PaperSize, type PrintOptions, type PrintPage } from './printLayout';
 import { Field, Modal, NumberField, Toggle } from './ui';
 import './print.css';
 
@@ -37,7 +37,7 @@ export function PrintDialog({ project, onClose }: { project: Project; onClose: (
         <Toggle label="Double-sided backs" description="Each page of fronts is followed by the backs of its pieces (just the background colour where a component has no back design), mirrored to line up when printed on both sides (flip on the long edge)"
           checked={options.backs} onChange={backs => set({ backs })} />
         <Toggle label="Components not on the table" description="Also print one copy of each variant of components with no pieces" checked={options.unplaced} onChange={unplaced => set({ unplaced })} />
-        <Toggle label="Split large pieces" description="Print pieces too big for one page at full size in several parts, with glue wings to stick them together; when off, they shrink to fit"
+        <Toggle label="Split large pieces" description={`Print pieces too big for one page at full size in several parts, with glue wings to stick them together (up to ${MAX_SPLIT_PARTS} pages a piece; larger ones shrink to fit); when off, they shrink to fit`}
           checked={options.split} onChange={split => set({ split })} />
         <p className="print-summary" role="status">
           {copies ? `${copies} ${copies === 1 ? 'copy' : 'copies'} on ${fronts.length} ${fronts.length === 1 ? 'page' : 'pages'}${options.backs ? `, plus ${fronts.length} ${fronts.length === 1 ? 'page' : 'pages'} of backs` : ''}.` : 'Nothing to print yet: place some pieces, or include components not on the table.'}

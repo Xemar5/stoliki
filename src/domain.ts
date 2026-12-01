@@ -11,6 +11,10 @@ const id = z.string().min(1).max(100);
 const num = z.number().finite();
 /** The smallest a piece can be scaled (imported pictures are often far larger than their pieces). */
 export const MIN_PIECE_SCALE = 0.01;
+/** The largest a component or layer can be, in pixels a side: room for any picture at its pixel size. */
+export const MAX_SIZE = 100_000;
+/** The largest font size: big enough for titles on the largest components. */
+export const MAX_FONT_SIZE = 10_000;
 const color = z.string().max(80);
 const MAX_NESTED_RENDER_NODES = 10_000;
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
@@ -21,16 +25,16 @@ export const assetSchema = z.object({
   data: z.string().min(4).max(Math.ceil(MAX_ASSET_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/).refine(value => value.length % 4 === 0, 'Invalid base64 asset.'),
 });
 export const vectorPointSchema = z.object({
-  x: num.min(-8000).max(8000), y: num.min(-8000).max(8000),
-  inX: num.min(-8000).max(8000).default(0), inY: num.min(-8000).max(8000).default(0),
-  outX: num.min(-8000).max(8000).default(0), outY: num.min(-8000).max(8000).default(0),
+  x: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE), y: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE),
+  inX: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0), inY: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0),
+  outX: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0), outY: num.min(-2 * MAX_SIZE).max(2 * MAX_SIZE).default(0),
 });
 const nodeFields = z.object({
   id, parent: id.nullable(), name: z.string().max(100),
   type: z.enum(['frame', 'text', 'image', 'shape', 'compound', 'component']),
-  x: num, y: num, width: num.min(1).max(4000), height: num.min(1).max(4000),
-  text: z.string().max(10000), fill: color, color, fontSize: num.min(4).max(400),
-  font: z.string().max(100), radius: num.min(0).max(2000), rotation: num,
+  x: num, y: num, width: num.min(1).max(MAX_SIZE), height: num.min(1).max(MAX_SIZE),
+  text: z.string().max(10000), fill: color, color, fontSize: num.min(4).max(MAX_FONT_SIZE),
+  font: z.string().max(100), radius: num.min(0).max(MAX_SIZE), rotation: num,
   layout: z.enum(['absolute', 'row', 'column']), gap: num.min(0).max(200),
   padding: num.min(0).max(200),
   /** Text alignment (justify applies to text only) or a frame's cross-axis child alignment. */
@@ -40,8 +44,8 @@ const nodeFields = z.object({
   wrap: z.boolean().default(false),
   paddingTop: num.min(0).max(200).optional(), paddingRight: num.min(0).max(200).optional(),
   paddingBottom: num.min(0).max(200).optional(), paddingLeft: num.min(0).max(200).optional(),
-  marginTop: num.min(0).max(2000).optional(), marginRight: num.min(0).max(2000).optional(),
-  marginBottom: num.min(0).max(2000).optional(), marginLeft: num.min(0).max(2000).optional(),
+  marginTop: num.min(0).max(MAX_SIZE).optional(), marginRight: num.min(0).max(MAX_SIZE).optional(),
+  marginBottom: num.min(0).max(MAX_SIZE).optional(), marginLeft: num.min(0).max(MAX_SIZE).optional(),
   opacity: num.min(0).max(1),
   shapeKind: z.enum(['rectangle', 'ellipse', 'polygon', 'star', 'path']).default('rectangle'),
   points: z.array(vectorPointSchema).max(128).default([]),
@@ -59,7 +63,7 @@ const nodeFields = z.object({
   /** How an image layer places its picture before the optional placement below; defaults to `cover`. */
   imageFit: z.enum(['stretch', 'contain', 'cover', 'original', 'tile']).optional(),
   /** Picture placement inside an image layer (edited by double-clicking it), relative to the fitted picture. */
-  imageOffsetX: num.min(-8000).max(8000).optional(), imageOffsetY: num.min(-8000).max(8000).optional(),
+  imageOffsetX: num.min(-50 * MAX_SIZE).max(50 * MAX_SIZE).optional(), imageOffsetY: num.min(-50 * MAX_SIZE).max(50 * MAX_SIZE).optional(),
   imageScaleX: num.min(.01).max(100).optional(), imageScaleY: num.min(.01).max(100).optional(),
   imageRotation: num.min(-360).max(360).optional(),
   /** When an image layer's picture is a PDF: the page it shows, from 1 (a number or a binding such as {{page}}). */
@@ -88,7 +92,7 @@ const nodeFields = z.object({
   pivotX: num.min(0).max(1).optional(), pivotY: num.min(0).max(1).optional(),
   /** A text layer's font shrinks to fit its box, from `fontSize` down to `minFontSize` (8 when absent). */
   autoFontSize: z.boolean().optional(),
-  minFontSize: num.min(4).max(400).optional(),
+  minFontSize: num.min(4).max(MAX_FONT_SIZE).optional(),
 });
 export const nodeSchema = nodeFields.transform(node => withPivot(node));
 export type DesignNode = z.infer<typeof nodeSchema>;
@@ -119,7 +123,7 @@ export const sheetLinkSchema = z.object({
 export type SheetLink = z.infer<typeof sheetLinkSchema>;
 export const componentSchema = z.object({
   id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup', 'bag']),
-  width: num.min(20).max(2000), height: num.min(20).max(2000), color,
+  width: num.min(20).max(MAX_SIZE), height: num.min(20).max(MAX_SIZE), color,
   front: z.array(nodeSchema).max(300), back: z.array(nodeSchema).max(300),
   csv: z.string().max(1_000_000),
   rows: z.array(z.record(z.string(), z.string())).max(10000),

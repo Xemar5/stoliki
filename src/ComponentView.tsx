@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { pivotOf } from './layerGeometry';
 import { sizingOf } from './layoutRules';
-import { assetFontFamily, assetUrl, bind, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_SIZE, assetFontFamily, assetUrl, bind, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
 import { useMemoryFields } from './memoryBindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { isPdf, pdfPagePicture } from './pdfPages';
@@ -331,7 +331,7 @@ function ImageLayer({ src, node, contained }: { src: string; node: DesignNode; c
   // Hug-sized layers can't be measured: keep the original fill-and-crop picture.
   if (!contained) return <img src={src} alt="" draggable={false} style={{ objectFit: fit === 'stretch' ? 'fill' : fit === 'original' ? 'none' : fit === 'tile' ? 'cover' : fit }} />;
   if (fit === 'tile') {
-    const reach = Math.min(40000, (node.width + node.height) * 3 / Math.max(.05, Math.min(placed.scaleX, placed.scaleY)));
+    const reach = Math.min(4 * MAX_SIZE, (node.width + node.height) * 3 / Math.max(.05, Math.min(placed.scaleX, placed.scaleY)));
     return <div className="image-tiles" aria-hidden="true" style={{ position: 'absolute', left: '50%', top: '50%', width: reach, height: reach, transform,
       backgroundImage: `url("${src}")`, backgroundRepeat: 'repeat', backgroundPosition: 'center' }} />;
   }

@@ -89,7 +89,8 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     element?.focus();
     const wheel = (event: WheelEvent) => {
       event.preventDefault(); event.stopImmediatePropagation();
-      setZoom(value => Math.max(.1, Math.min(8, value * (event.deltaY > 0 ? .9 : 1.1))));
+      // Out until the longest side is about 200 pixels, however big the component.
+      setZoom(value => Math.max(Math.min(.1, 200 / Math.max(component.width, component.height)), Math.min(8, value * (event.deltaY > 0 ? .9 : 1.1))));
     };
     element?.addEventListener('wheel', wheel, { passive: false });
     return () => {

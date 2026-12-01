@@ -1,4 +1,4 @@
-import type { DesignNode } from './domain';
+import { MAX_SIZE, type DesignNode } from './domain';
 import { reboxed } from './layerGeometry';
 
 const STEPS = [1, .5, .25, .1, .05, .02, .01];
@@ -17,7 +17,7 @@ export function snapTo(value: number, precision: number) {
 export function resizeNode(start: DesignNode, hx: number, hy: number, dx: number, dy: number, parentAngle: number, keepAspect: boolean, precision = 1): Partial<DesignNode> {
   const angle = parentAngle + start.rotation * Math.PI / 180;
   const localX = dx * Math.cos(angle) + dy * Math.sin(angle), localY = -dx * Math.sin(angle) + dy * Math.cos(angle);
-  const clamp = (value: number) => Math.max(1, Math.min(4000, snapTo(value, precision)));
+  const clamp = (value: number) => Math.max(1, Math.min(MAX_SIZE, snapTo(value, precision)));
   let width = hx ? clamp(start.width + hx * localX) : start.width, height = hy ? clamp(start.height + hy * localY) : start.height;
   if (keepAspect && hx && hy) {
     if (width / start.width > height / start.height) height = clamp(width * start.height / start.width);

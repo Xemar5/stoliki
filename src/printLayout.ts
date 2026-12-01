@@ -28,6 +28,8 @@ export type PrintOptions = {
 export const DEFAULT_PRINT_OPTIONS: PrintOptions = { paper: 'a4', scale: 1, gap: 2, margin: 10, backs: true, unplaced: false, split: true };
 /** Width of the strip a split piece's part overlaps onto its neighbour, for glueing, in millimetres. */
 export const GLUE_WING = 10;
+/** A piece that would split into more parts than this prints shrunk to one page instead. */
+export const MAX_SPLIT_PARTS = 64;
 export const MM_PER_PX = 25.4 / 96;
 
 export type PrintCopy = { component: Component; row: number };
@@ -100,16 +102,16 @@ export function printLayout(project: Project, options: PrintOptions): PrintPage[
   const sized = printCopies(project, options.unplaced).flatMap(copy => {
     const full = { width: copy.component.width * MM_PER_PX * options.scale, height: copy.component.height * MM_PER_PX * options.scale };
     if (full.width <= areaWidth + 1e-6 && full.height <= areaHeight + 1e-6) return [{ ...copy, ...full, shrunk: false, pieceWidth: full.width, pieceHeight: full.height }];
-    if (!options.split) {
-      // Pieces larger than the printable area shrink to fit it.
+    const step = { x: areaWidth - GLUE_WING, y: areaHeight - GLUE_WING };
+    const columns = 1 + Math.max(0, Math.ceil((full.width - areaWidth) / step.x - 1e-9));
+    const rows = 1 + Math.max(0, Math.ceil((full.height - areaHeight) / step.y - 1e-9));
+    // Pieces larger than the printable area shrink to fit it, unsplit or when splitting would take too many pages.
+    if (!options.split || rows * columns > MAX_SPLIT_PARTS) {
       const fit = Math.min(areaWidth / full.width, areaHeight / full.height), width = full.width * fit, height = full.height * fit;
       return [{ ...copy, width, height, shrunk: true, pieceWidth: width, pieceHeight: height }];
     }
     // Split into parts that fill the printable area: every part but the last in its row and column carries a glue wing
     // overlapping the next part's first millimetres.
-    const step = { x: areaWidth - GLUE_WING, y: areaHeight - GLUE_WING };
-    const columns = 1 + Math.max(0, Math.ceil((full.width - areaWidth) / step.x - 1e-9));
-    const rows = 1 + Math.max(0, Math.ceil((full.height - areaHeight) / step.y - 1e-9));
     return Array.from({ length: rows * columns }, (_, index) => {
       const row = Math.floor(index / columns), column = index % columns;
       const x = column * step.x, y = row * step.y;
