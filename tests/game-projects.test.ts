@@ -59,7 +59,7 @@ describe('game projects', () => {
     const wildwood = build('wildwood');
     expect(lockedGroups(wildwood)).toEqual(['Clearing', 'Wanderer’s path']);
     // (The spirit cards include one hidden from everyone, which game master mode shows.)
-    expect([named(wildwood, 'Spirit cards').length, named(wildwood, 'Amber and die').length, named(wildwood, 'Wanderers').length]).toEqual([16, 14, 2]);
+    expect([named(wildwood, 'Spirit cards').length, named(wildwood, 'Amber and die').length, named(wildwood, 'Wanderers').length]).toEqual([16, 15, 2]);
     const go = build('go');
     const black = named(go, 'Black stones');
     expect(black.filter(item => item.locked).map(item => go.components.find(component => component.id === item.componentId)!.name)).toEqual(['Stone bowl']);
@@ -228,12 +228,14 @@ describe('game projects', () => {
         const bottom = project.instances.filter(item => item.stack === record.id).sort((a, b) => a.order - b.order)[0];
         expect(record).toMatchObject({ tag: '', x: bottom.x, y: bottom.y, rotation: bottom.rotation, componentId: bottom.componentId });
         // Its filter takes its own component's stack tags, so an empty pile only takes its own kind back.
+        // Bags take any piece (an infinite one only its own back), so they need no filter.
+        if (record.bag) continue;
         const tags = project.components.find(component => component.id === bottom.componentId)!.stackTags ?? [];
         expect(record.filter, record.id).toEqual({ anyOf: tags.map(tag => ({ has: [tag], lacks: [] })) });
       }
     }
     expect([build('chess'), build('checkers')].map(project => project.stacks)).toEqual([undefined, undefined]);
-    expect(build('wildwood').stacks!.map(record => record.id)).toEqual(['starter-deck', 'amber-supply']);
+    expect(build('wildwood').stacks!.map(record => record.id)).toEqual(['starter-deck', 'amber-supply', 'amber-pouch']);
     expect(build('go').stacks).toHaveLength(2);
     // Tidewater: five resource piles, the tide card deck, and a hut, lighthouse and boardwalk pile per player.
     const game = build('tidewater');
@@ -1005,8 +1007,8 @@ describe('game projects', () => {
 
   it('gives every component with a transparent background a back design, so no printed back comes out blank', () => {
     const backless: string[] = [];
-    // Popups show on screen and are never printed.
-    for (const { id } of GAME_PROJECTS) for (const component of build(id).components.filter(item => hasOpenFace(item) && item.kind !== 'popup')) {
+    // Popups show on screen and bags only on the table, and neither is printed.
+    for (const { id } of GAME_PROJECTS) for (const component of build(id).components.filter(item => hasOpenFace(item) && item.kind !== 'popup' && item.kind !== 'bag')) {
       // Every variant shows something on its back.
       const rows = component.rows.length ? component.rows : [{}];
       const shown = rows.every(row => component.back.some(node => !node.visibilityField || (row as Record<string, string>)[node.visibilityField] === node.visibilityValue));

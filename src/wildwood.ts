@@ -27,7 +27,7 @@ const cardRows = [
 
 const guidePages = [
   { page: '1', title: 'Welcome to Wildwood', text: 'A small sample of what Tablecraft can do. Every piece here is an ordinary component: click a name in the library to open it in the designer.\n\nTurn pages with Shift+Q and Shift+E.' },
-  { page: '2', title: 'At the table', text: 'Double-click the spirit deck to draw, or hover it and press 1–9. Hover the deck or the die and press R to shuffle or roll.\n\nThe clearing is locked, so you can box-select over it. Hover it and press L to unlock it (Shift+L locks a piece’s order, H hides it). The Guide and controls group has its order locked, so it keeps its place in the Pieces panel.\n\nLocks, order locks and hiding can be for everyone or some seats (Selection tab): each wanderer is locked for everyone but its own player, seats that join later included. One spirit card is hidden from everyone: turn on Game master mode in the Actions menu to see it.' },
+  { page: '2', title: 'At the table', text: 'Double-click the spirit deck to draw, or hover it and press 1–9. Hover the deck or the die and press R to shuffle or roll. The amber pouch is a bag that never runs out: drag amber out of it and another piece takes its place.\n\nThe clearing is locked, so you can box-select over it. Hover it and press L to unlock it (Shift+L locks a piece’s order, H hides it). The Guide and controls group has its order locked, so it keeps its place in the Pieces panel.\n\nLocks, order locks and hiding can be for everyone or some seats (Selection tab): each wanderer is locked for everyone but its own player, seats that join later included. One spirit card is hidden from everyone: turn on Game master mode in the Actions menu to see it.' },
   { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows, linked to a sheet on the web: Actions → Data sources shows them as a sheet to edit, and Refresh reads the sheet again, where a rule skips the cards marked DRAFT. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.' },
   { page: '4', title: 'Fitting text', text: 'Card names, rules and these pages use Auto font size: the text shrinks to fit its box, so The elder oak of the deep wood fits on one line.\n\nThe power number has its pivot at its bottom-right corner and hugs its digits, so a 10 grows to the left. Page numbers are pivoted at their bottom middle and stay centred.' },
   { page: '5', title: 'Grids', text: 'The table has a faint square grid (the Grids tool, under the select and pan tools, edits it). The stepping stones are a grid the Wanderer’s path board carries, so they travel with it: unlock and move the board, and they go along. It only takes wanderers, by their grid tag: drop one near a stone and it snaps on.\n\nOpen the path in the designer: its Stepping stones grid sits above its layers in the Layers panel. Select it to list its stones and see how close a wanderer must come to snap to each.' },
@@ -223,6 +223,20 @@ export function spiritCards(artId?: string): Component {
       makeNode('text', { name: 'Back title', x: 15, y: 225, width: 190, height: 28, text: 'W I L D W O O D', color: '#e8d8ae', font: 'Lora', fontSize: 16, align: 'center' }),
     ],
   });
+}
+
+/**
+ * The amber pouch: a bag (on the table it always shows itself) that is infinite, handing out amber: drag a piece out
+ * and another takes its place.
+ */
+export function amberPouch(tokenId: string): Component {
+  return component('Amber pouch', 'bag', 120, 136, { bag: { infinite: { componentId: tokenId, row: 0 } }, front: [
+    makeNode('shape', { name: 'Pouch', shapeKind: 'ellipse', x: 6, y: 38, width: 108, height: 96, fill: '#7b5a3a', stroke: '#4b3522', strokeWidth: 2 }),
+    makeNode('shape', { name: 'Neck', x: 38, y: 24, width: 44, height: 28, fill: '#6b4d31', stroke: '#4b3522', strokeWidth: 2, radius: 8 }),
+    makeNode('shape', { name: 'Frill', shapeKind: 'ellipse', x: 28, y: 6, width: 64, height: 26, fill: '#8d6a46', stroke: '#4b3522', strokeWidth: 2 }),
+    makeNode('shape', { name: 'Tie', x: 32, y: 42, width: 56, height: 7, fill: '#e3c27d', radius: 4 }),
+    makeNode('shape', { name: 'Amber', shapeKind: 'polygon', sides: 6, x: 42, y: 72, width: 36, height: 40, fill: '#e0a43a', stroke: '#fbe3a8', strokeWidth: 2 }),
+  ] });
 }
 
 export function amberToken(artId?: string): Component {
@@ -438,6 +452,7 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   const walker = wanderer(), path = wanderersPath(), guide = wanderersGuide(), button = gatherButton(), tally = amberTally(art.id);
   // Popups (never on the table) and the button that shows Quick rules.
   const milestone = amberMilestone(art.id), stone = stoneReached(), heart = heartOfTheWood(art.id), rules = quickRules(), rulesPress = rulesButton();
+  const pouch = amberPouch(token.id);
   const deck = Array.from({ length: 12 }, (_, n) => ({
     ...makeInstance(card.id, n % 6, 600, 400), stack: 'starter-deck', order: n, flipped: true, scale: 0.72,
   }));
@@ -461,6 +476,8 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     { ...makeInstance(die.id, 3, 1200, 720), scale: 0.85, rotation: 12, group: 'group-amber' },
     // The amber supply: a persistent stack that keeps its place (and takes amber back) even when it runs out.
     ...Array.from({ length: 8 }, (_, n) => ({ ...makeInstance(token.id, 0, supply.x, supply.y), scale: 0.65, stack: 'amber-supply', order: n, group: 'group-amber' })),
+    // The amber pouch: an infinite bag, holding the one piece it hands out next.
+    { ...makeInstance(token.id, 0, 470, 650), id: 'amber-pouch-1', scale: 0.65, stack: 'amber-pouch', group: 'group-amber' },
     { ...makeInstance(path.id, 0, pathAt.x, pathAt.y), group: 'group-path' },
     // Each wanderer is locked for everyone but its own player, so seats that join later can't move it either.
     ...WANDERERS.map((_, row) => ({ ...makeInstance(walker.id, row, pathAt.x - 26 + row * 52, pathAt.y + PATH.height / 2 + 40), group: 'group-wanderers',
@@ -482,7 +499,7 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   return {
     // The spirit cards stand for Wildwood on Home (Edit project chooses a project's icon).
     id: uid('project'), name, description, icon: card.id,
-    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, tally, milestone, stone, heart, rules].map(tableTag),
+    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, tally, milestone, stone, heart, rules, pouch].map(tableTag),
     instances,
     players: [
       { id: 'player-1', owner: 'local', name: profile.name, color: profile.color, x: 980, y: 1000, rotation: 0 },
@@ -492,6 +509,7 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     stacks: [
       { id: 'starter-deck', tag: '', filter: filterFromTags(['spirit']), x: 600, y: 400, rotation: 0, scale: 0.72, componentId: card.id },
       { id: 'amber-supply', tag: '', filter: filterFromTags(['amber']), x: supply.x, y: supply.y, rotation: 0, scale: 0.65, componentId: token.id },
+      { id: 'amber-pouch', tag: '', x: 470, y: 650, rotation: 0, scale: 0.6, componentId: token.id, bag: pouch.id },
     ],
     settings: { grid: true, snap: false, gridSize: 25, hands: true, turns: false, turn: 0 },
     scripts: [{ id: 'wildwood-script', name: 'Wildwood', source: WILDWOOD_SCRIPT }],

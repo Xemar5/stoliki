@@ -132,7 +132,7 @@ test('list rows show the project icon, or four components two by two, and Edit p
   const dialog = page.getByRole('dialog', { name: 'Project settings' });
   await expect(dialog.getByRole('radio', { name: 'Icon: Spirit cards' })).toBeChecked();
   // Fonts draw nothing, so they aren't offered.
-  await expect(dialog.getByRole('radio')).toHaveCount(1 + 15);
+  await expect(dialog.getByRole('radio')).toHaveCount(1 + 16);
   await dialog.getByRole('radio', { name: 'Icon: automatic' }).check();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(row.locator('.home-project-square-cell')).toHaveCount(4);

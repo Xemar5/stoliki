@@ -116,7 +116,7 @@ export const sheetLinkSchema = z.object({
 });
 export type SheetLink = z.infer<typeof sheetLinkSchema>;
 export const componentSchema = z.object({
-  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup']),
+  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup', 'bag']),
   width: num.min(20).max(2000), height: num.min(20).max(2000), color,
   front: z.array(nodeSchema).max(300), back: z.array(nodeSchema).max(300),
   csv: z.string().max(1_000_000),
@@ -144,6 +144,11 @@ export const componentSchema = z.object({
    * when a player clicks one of its layers, with (popup, layer name, player).
    */
   action: z.string().max(100).optional(),
+  /**
+   * A bag's settings. An infinite bag always holds one copy of a piece (a component's variant, `row` from 0): taking it
+   * leaves another (see normalizeBags).
+   */
+  bag: z.object({ infinite: z.object({ componentId: id, row: z.number().int().min(0).max(9999) }).optional() }).optional(),
   /** A popup's placement and behaviour on screen (see src/popups.ts); defaults where absent. */
   popup: popupSettingsSchema.optional(),
   source: z.object({ projectId: id, componentId: id, projectName: z.string().min(1).max(100) }).optional(),
@@ -151,8 +156,11 @@ export const componentSchema = z.object({
 });
 export type Component = z.infer<typeof componentSchema>;
 export const isAsset = (component: Pick<Component, 'kind'>) => component.kind === 'texture' || component.kind === 'font';
-/** Whether its pieces can be on the table: not textures and fonts (used through layers) or popups (shown by scripts). */
-export const isPlaceable = (component: Pick<Component, 'kind'>) => !isAsset(component) && component.kind !== 'popup';
+/**
+ * Whether its pieces can be on the table: not textures and fonts (used through layers), popups (shown by scripts) or
+ * bags (on the table as bags, persistent stacks that show the bag; see addBag).
+ */
+export const isPlaceable = (component: Pick<Component, 'kind'>) => !isAsset(component) && component.kind !== 'popup' && component.kind !== 'bag';
 /** Dice faces and book pages are rows of one piece, not separately spawnable variants. */
 export const hasPages = (component: Pick<Component, 'kind'>) => component.kind === 'dice' || component.kind === 'book';
 export const assetUrl = (component: Component) => component.asset ? `data:${component.asset.mime};base64,${component.asset.data}` : undefined;
@@ -260,6 +268,11 @@ export const instanceSchema = z.object({
  */
 export const persistentStackSchema = z.object({
   id, tag: z.string().max(100), x: num, y: num, rotation: num, scale: num.min(0.1).max(5).optional(), componentId: id.optional(),
+  /**
+   * A bag: the bag component it shows, whatever it holds. Bags take any piece their filter allows (stackable or not),
+   * shuffle what goes in, and keep their own turn and size (see normalizeBags).
+   */
+  bag: id.optional(),
   /** Which pieces may join (see src/tags.ts). Records from before filters have a single legacy `tag` instead. */
   filter: tagFilterSchema.optional(),
 });
@@ -409,6 +422,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('moveStack'), stackId: id, x: num, y: num }),
   /** Puts table pieces (whole stacks) or your own held pieces on top of a persistent stack, including an empty one. */
   z.object({ type: z.literal('dropIntoStack'), ids: z.array(id).min(1).max(10000), stackId: id }),
+  /** Puts a bag (a bag component) on the table as an empty bag, `stackId` naming it. */
+  z.object({ type: z.literal('addBag'), stackId: id, componentId: id, x: num, y: num }),
   /** Removes groups, moving their pieces and subgroups up to each group's parent. */
   z.object({ type: z.literal('ungroup'), ids: z.array(id).min(1).max(2000) }),
   /** Moves table pieces (with their whole stacks) and groups into `parent`, or to the top level when it is null. */
@@ -527,6 +542,12 @@ function validateComponents(components: Component[]) {
       if (assetBytes > 20 * 1024 * 1024) throw new Error('Imported assets in one project must total at most 20 MiB.');
     } else if (c.asset) throw new Error('Only texture and font components can own imported assets.');
     if (c.grids?.length && isAsset(c)) throw new Error('Assets cannot carry grids.');
+    if (c.bag && c.kind !== 'bag') throw new Error('Only bags have bag settings.');
+    if (c.bag?.infinite) {
+      const template = components.find(item => item.id === c.bag!.infinite!.componentId);
+      if (!template || !isPlaceable(template)) throw new Error(`${c.name} hands out a piece of a component that can't be on the table.`);
+      if (c.bag.infinite.row >= Math.max(1, template.rows.length)) throw new Error(`${c.name} hands out a variant ${template.name} doesn't have.`);
+    }
     validateGrids(c.grids);
     for (const face of [c.front, c.back]) {
       const nodes = new Map(face.map(n => [n.id, n]));
@@ -612,15 +633,18 @@ export function validateProject(project: Project): Project {
     if (!componentIds.has(i.componentId) || (i.holder && !playerIds.has(i.holder))) throw new Error('Broken component or player reference.');
     if (isAsset(componentIds.get(i.componentId)!)) throw new Error('Textures and fonts cannot be placed on the playground.');
     if (componentIds.get(i.componentId)!.kind === 'popup') throw new Error('Popups are shown on screen by scripts (game.popup), not placed on the table.');
+    if (componentIds.get(i.componentId)!.kind === 'bag') throw new Error('Bags go on the table as bags, not as pieces.');
     if (i.stack && i.holder) throw new Error('A held component cannot belong to a stack.');
   }
   const groups = new Map<string, Instance[]>();
   for (const i of project.instances) if (i.stack) groups.set(i.stack, [...(groups.get(i.stack) ?? []), i]);
   const persistent = new Map((project.stacks ?? []).map(record => [record.id, record]));
   if (persistent.size !== (project.stacks ?? []).length) throw new Error('Duplicate persistent stack identifiers.');
+  for (const record of persistent.values()) if (record.bag && componentIds.get(record.bag)?.kind !== 'bag') throw new Error('A bag on the table shows a component that is not a bag.');
   for (const [stack, group] of groups) {
     const record = persistent.get(stack);
-    if (group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
+    // Bags take any piece; other stacks only stackable ones.
+    if (!record?.bag && group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
     if (record ? group.some(i => i.stackFilter) : group.some(i => !sameFilter(i.stackFilter, group[0].stackFilter))) throw new Error('Every piece in a stack must share its stack filter.');
     if (group.some(i => !!i.stackReversed !== !!group[0].stackReversed)) throw new Error('Inconsistent stack orientation.');
   }
@@ -745,8 +769,12 @@ export function fitsPersistentStack(record: Pick<PersistentStack, 'tag' | 'filte
 export function stackJoinError(project: Pick<Project, 'instances' | 'components' | 'stacks'>, target: Instance, moving: Instance[]): string | undefined {
   const comp = (item: Instance) => project.components.find(c => c.id === item.componentId)!;
   const members = target.stack ? project.instances.filter(i => i.stack === target.stack) : [target];
-  const blocked = [...members, ...moving].map(comp).find(c => !c.stackable);
+  const bag = target.stack ? project.stacks?.find(record => record.id === target.stack && record.bag) : undefined;
+  // Bags take any piece their filter allows.
+  const blocked = bag ? undefined : [...members, ...moving].map(comp).find(c => !c.stackable);
   if (blocked) return `${blocked.name} can't be stacked.`;
+  const refused = bag && infiniteRefusal(project, bag, moving);
+  if (refused) return refused;
   if (target.stack) {
     const filter = stackFilterOf(project, target.stack);
     const outsider = moving.map(comp).find(c => !matchesTags(filter, componentTags(c)));
@@ -793,12 +821,75 @@ function normalizeStackFilters(p: Project) {
   }
 }
 
-/** Persistent stacks with pieces follow their bottom piece; empty ones keep their place. */
+/** Persistent stacks with pieces follow their bottom piece; empty ones keep their place. Bags keep their own turn and size. */
 function syncPersistentStacks(p: Project) {
   if (!p.stacks?.length) { delete p.stacks; return; }
   for (const record of p.stacks) {
     const bottom = p.instances.filter(i => i.stack === record.id).sort((a, b) => a.order - b.order)[0];
-    if (bottom) Object.assign(record, { x: bottom.x, y: bottom.y, rotation: bottom.rotation, scale: bottom.scale, componentId: bottom.componentId });
+    if (bottom) Object.assign(record, record.bag ? { x: bottom.x, y: bottom.y, componentId: bottom.componentId } : { x: bottom.x, y: bottom.y, rotation: bottom.rotation, scale: bottom.scale, componentId: bottom.componentId });
+  }
+}
+
+/** The piece an infinite bag hands out (its component and variant), if the bag is infinite. */
+export function bagTemplate(project: Pick<Project, 'components'>, record: Pick<PersistentStack, 'bag'>) {
+  const bag = record.bag ? project.components.find(c => c.id === record.bag) : undefined;
+  return bag?.bag?.infinite;
+}
+/** Why these pieces can't go into this bag: an infinite bag only takes back copies of the piece it hands out. */
+function infiniteRefusal(project: Pick<Project, 'components'>, record: Pick<PersistentStack, 'bag'>, moving: Instance[]): string | undefined {
+  const template = bagTemplate(project, record);
+  if (!template || moving.every(i => i.componentId === template.componentId && i.row === template.row)) return undefined;
+  const name = project.components.find(c => c.id === template.componentId)?.name ?? 'its own piece';
+  return `This bag only takes back ${name}.`;
+}
+/** A seeded shuffle (mulberry32), the same on every device for the same seed. */
+function seededOrder<T>(items: T[], seed: number): T[] {
+  let state = seed >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+/**
+ * Bags after every command: a bag whose component is gone becomes an ordinary persistent stack; pieces that go into a
+ * bag are shuffled in (seeded by the command, so every device agrees), so taking from a bag takes a random piece; and
+ * an infinite bag always holds exactly one copy of its piece: taking it leaves a new one (its id follows from the bag's,
+ * so every device makes the same), and copies put back are absorbed.
+ */
+function normalizeBags(source: Project, p: Project, command: Command) {
+  // A bag whose component is gone empties out where it stood.
+  const gone = new Set((p.stacks ?? []).filter(record => record.bag && p.components.find(c => c.id === record.bag)?.kind !== 'bag').map(record => record.id));
+  if (gone.size) {
+    p.stacks = p.stacks!.filter(record => !gone.has(record.id));
+    for (const item of p.instances) if (item.stack && gone.has(item.stack)) Object.assign(item, { stack: null, stackReversed: false });
+  }
+  for (const record of p.stacks ?? []) {
+    if (!record.bag) continue;
+    const members = p.instances.filter(i => i.stack === record.id).sort((a, b) => a.order - b.order);
+    const template = bagTemplate(p, record);
+    if (template) {
+      const copies = members.filter(i => i.componentId === template.componentId && i.row === template.row);
+      if (copies.length > 1) { const extra = new Set(copies.slice(1).map(i => i.id)); p.instances = p.instances.filter(i => !extra.has(i.id)); }
+      if (!copies.length) {
+        let n = 1;
+        while (p.instances.some(i => i.id === `${record.id}-${n}` || i.stack === `${record.id}-${n}`)) n++;
+        p.instances.push({ id: `${record.id}-${n}`, componentId: template.componentId, row: template.row, x: record.x, y: record.y, rotation: record.rotation,
+          scale: record.scale ?? 1, flipped: false, holder: null, stack: record.id, order: members.length, locked: false });
+      }
+      continue;
+    }
+    const before = new Set(source.instances.filter(i => i.stack === record.id).map(i => i.id));
+    if (members.length < 2 || members.every(i => before.has(i.id))) continue;
+    let seed = 0x811c9dc5;
+    const text = `${JSON.stringify(command)}|${record.id}|${members.length}`;
+    for (let i = 0; i < text.length; i++) seed = Math.imul(seed ^ text.charCodeAt(i), 0x01000193);
+    seededOrder(members, seed).forEach((item, order) => { item.order = order; });
   }
 }
 
@@ -1136,6 +1227,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (!p.components.some(component => component.id === command.id)) throw new Error('Component no longer exists.');
       const referencing = p.components.find(component => [...component.front, ...component.back].some(node => node.type === 'component' && node.componentId === command.id));
       if (referencing) throw new Error(`“${referencing.name}” links this component. Remove or relink that nested instance first.`);
+      const handing = p.components.find(component => component.bag?.infinite?.componentId === command.id);
+      if (handing) throw new Error(`The bag “${handing.name}” hands out this component. Choose another piece for it first.`);
       for (const component of p.components) for (const node of [...component.front, ...component.back]) {
         if (node.textureId === command.id) { delete node.textureId; node.text = ''; }
         if (node.fontId === command.id) { delete node.fontId; node.font = 'DM Sans'; }
@@ -1319,8 +1412,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       });
       if (items.some(i => i.stack && stackMembers(p, i).some(other => !items.includes(other)))) throw new Error('Select the entire stack.');
       if (members.some(i => isLocked(i))) throw new Error('Unlock the stack first.');
-      const filter = stackFilterOf(p, record.id), outsider = items.map(component).find(c => !c.stackable || !matchesTags(filter, componentTags(c)));
-      if (outsider) throw new Error(outsider.stackable ? `${outsider.name} doesn't fit this stack (it takes ${describeFilter(filter)}).` : `${outsider.name} can't be stacked.`);
+      const refused = record.bag && infiniteRefusal(p, record, items);
+      if (refused) throw new Error(refused);
+      const filter = stackFilterOf(p, record.id), outsider = items.map(component).find(c => (!c.stackable && !record.bag) || !matchesTags(filter, componentTags(c)));
+      if (outsider) throw new Error(outsider.stackable || record.bag ? `${outsider.name} doesn't fit this stack (it takes ${describeFilter(filter)}).` : `${outsider.name} can't be stacked.`);
       materialize(members);
       new Set(items.flatMap(i => i.stack ? [i.stack] : [])).forEach(stack => materialize(stackMembers(p, items.find(i => i.stack === stack)!)));
       const seen = new Set<string>();
@@ -1332,6 +1427,13 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       });
       const at = members[0] ?? record;
       ordered.forEach((i, n) => Object.assign(i, { holder: null, stack: record.id, stackReversed: false, order: members.length + n, x: at.x, y: at.y }));
+      break;
+    }
+    case 'addBag': {
+      const bag = p.components.find(c => c.id === command.componentId);
+      if (bag?.kind !== 'bag') throw new Error('Only bag components go on the table as bags.');
+      if (p.instances.some(i => i.id === command.stackId || i.stack === command.stackId) || p.stacks?.some(record => record.id === command.stackId)) throw new Error('Stack identifier already exists.');
+      (p.stacks ??= []).push({ id: command.stackId, tag: '', x: command.x, y: command.y, rotation: 0, scale: 1, bag: bag.id });
       break;
     }
     case 'lockGroups': {
@@ -1827,6 +1929,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     case 'reloadScripts': case 'call': case 'tick': break;
   }
   keepPersistentStacks(source, p);
+  normalizeBags(source, p, command);
   const persistent = new Set((p.stacks ?? []).map(record => record.id));
   const counts = new Map<string, number>();
   p.instances.forEach(i => { if (i.stack) counts.set(i.stack, (counts.get(i.stack) ?? 0) + 1); });

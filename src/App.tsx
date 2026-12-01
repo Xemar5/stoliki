@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon } from 'lucide-react';
+import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -53,8 +53,10 @@ const startingSeat = (project: Project) => (turnSeat(project) ?? project.players
 const kindIcon = (kind: Component['kind'], size: number) => kind === 'card' ? <Layers size={size} /> : kind === 'token' ? <Circle size={size} /> : kind === 'artwork' ? <Palette size={size} />
   : kind === 'book' ? <BookOpen size={size} /> : kind === 'texture' ? <ImageIcon size={size} /> : kind === 'font' ? <Type size={size} />
   : kind === 'board' ? <LayoutGrid size={size} /> : kind === 'dice' ? <Dices size={size} /> : kind === 'button' ? <MousePointerClick size={size} />
-  : kind === 'popup' ? <MessageSquare size={size} /> : <Square size={size} />;
+  : kind === 'popup' ? <MessageSquare size={size} /> : kind === 'bag' ? <ShoppingBag size={size} /> : <Square size={size} />;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+/** Whether the library places it on the table by dragging: pieces, and bags (as bags). */
+const placesOnTable = (component: Component) => isPlaceable(component) || component.kind === 'bag';
 type Boot = {
   archive: Archive; error: string | null; draftNotice?: string; draftStored: boolean;
   histories: Record<string, History>; brokenHistories: string[]; historyError: string | null; open?: OpenProject;
@@ -716,6 +718,11 @@ export default function App() {
   const spawn = (component: Component, rows: number[] = [0], point = { x: 820, y: 450 }, stacked = false) => {
     if (isAsset(component)) { edit(component.id); return; }
     if (viewer) { notify('You are watching as a viewer. Take a seat in Players to play.', true); return; }
+    // A bag goes on the table as a bag (an empty one, or an infinite one with its piece).
+    if (component.kind === 'bag') {
+      void dispatch({ type: 'addBag', stackId: uid('bag'), componentId: component.id, x: point.x, y: point.y }).then(success => { if (success) notify(`Added the bag ${component.name} to the table.`); });
+      return;
+    }
     if (hasPages(component)) { rows = [0]; stacked = false; }
     if (!rows.length || rows.length > 1000 || rows.some(row => !Number.isSafeInteger(row) || row < 0 || row >= Math.max(component.rows.length, 1))) {
       notify('Choose up to 1,000 valid variants to spawn at once.', true); return;
@@ -1235,7 +1242,7 @@ export default function App() {
           <div className="library-preview-wrap">
           {/* In the playground a piece is placed by dragging it onto the table (clicking doesn't spawn one); in the designer,
               and for assets, a click designs it, and a popup previews. */}
-          <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && isPlaceable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || isPlaceable(comp)}
+          <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && placesOnTable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || placesOnTable(comp)}
             onDragStart={e => startLibraryDrag(e.dataTransfer, project.id, comp.id, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], hasVariants(comp))}
             onClick={() => { if (mode === 'designer' || isAsset(comp)) edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }); }}
             aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Drag ${comp.name} onto the table`}
@@ -1248,7 +1255,7 @@ export default function App() {
               : <ComponentThumbnail component={comp} components={project.components} {...(comp.width >= comp.height ? { width: libraryView === 'small' ? 40 : 30 } : { height: libraryView === 'small' ? 34 : 28 })} />}</div>
             <span className="preview-kind">{kindIcon(comp.kind, 10)}{comp.kind}</span>
             {hasVariants(comp) && <span className="preview-variants" aria-label={`${comp.rows.length} variants`}><Layers size={10} />{comp.rows.length}</span>}
-            {mode === 'playground' && isPlaceable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
+            {mode === 'playground' && placesOnTable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
             {mode === 'playground' && comp.kind === 'popup' && <span className="preview-hint" aria-hidden="true"><Eye size={10} /> Click to preview</span>}
           </button>
           {mode === 'playground' && hasVariants(comp) && libraryView !== 'small' && <button className="preview-add preview-spawn-all" aria-label={`Spawn all ${comp.name} variants`}
@@ -1379,6 +1386,7 @@ export default function App() {
         ['board', 'Boards', 'Build a world to play in.'], ['dice', 'Dice', 'Leave a little to chance.'],
         ['book', 'Books', 'Rules, journals and lore. Turn pages with Shift+Q/E.'], ['artwork', 'Artwork', 'Reusable vector art for nested components.'],
         ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
+        ['bag', 'Bags', 'Pieces go in, a random one comes out; or an endless supply.'],
       ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
         <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
         <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>

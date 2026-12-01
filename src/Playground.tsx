@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
+import { ShoppingBag, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
 import { componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceTree, selectedGroups } from './pieceGroups';
@@ -154,6 +154,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const persistentIds = new Set(persistentStacks.map(record => record.id));
   // A persistent stack is empty when no piece is in it, hidden pieces included: a stack hidden from you shows no slot either.
   const emptySlots = persistentStacks.filter(record => !source.instances.some(i => i.stack === record.id));
+  /** How a bag looks on the table: its own component, turn and size (bags never show what they hold). */
+  const bagLooks = useMemo(() => new Map(persistentStacks.flatMap(record => {
+    const component = record.bag ? source.components.find(c => c.id === record.bag) : undefined;
+    return component ? [[record.id, { component, rotation: record.rotation, scale: record.scale ?? 1, infinite: !!component.bag?.infinite }] as const] : [];
+  })), [persistentStacks, source.components]);
+  const bagLook = (stack: string | null | undefined) => stack ? bagLooks.get(stack) : undefined;
   const [selectedSlot, setSelectedSlot] = useState<string>();
   const slotRecord = emptySlots.find(record => record.id === selectedSlot);
   const [slotPreview, setSlotPreview] = useState<{ id: string; x: number; y: number }>();
@@ -1323,11 +1329,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               onDone={() => setFlights(current => current.filter(item => item.key !== flight.key))} /> : null;
           })}
           {emptySlots.map(record => {
-            const comp = p.components.find(c => c.id === record.componentId);
+            const bag = bagLook(record.id);
+            const comp = bag?.component ?? p.components.find(c => c.id === record.componentId);
             const at = slotPreview?.id === record.id ? slotPreview : record;
             return <button key={`slot:${record.id}`} type="button" data-stack-slot={record.id} aria-pressed={selectedSlot === record.id}
-              aria-label={`Empty persistent stack${stackFilterOf(p, record.id).anyOf.length ? `, takes ${describeFilter(stackFilterOf(p, record.id))}` : ''}`} title="Empty persistent stack: drop pieces here to fill it"
-              className={`stack-slot${selectedSlot === record.id ? ' selected' : ''}${dropHint?.id === `slot:${record.id}` ? ' drop-target' : ''}`}
+              aria-label={bag ? `Bag ${bag.component.name}, empty` : `Empty persistent stack${stackFilterOf(p, record.id).anyOf.length ? `, takes ${describeFilter(stackFilterOf(p, record.id))}` : ''}`}
+              title={bag ? 'Empty bag: drop pieces here to put them in' : 'Empty persistent stack: drop pieces here to fill it'}
+              className={`stack-slot${bag ? ' bag-slot' : ''}${selectedSlot === record.id ? ' selected' : ''}${dropHint?.id === `slot:${record.id}` ? ' drop-target' : ''}`}
               style={{ left: at.x, top: at.y, width: comp?.width ?? 120, height: comp?.height ?? 168, transform: `translate(-50%, -50%) rotate(${record.rotation}deg) scale(${record.scale ?? 1})` }}
               onPointerDown={e => {
                 if (e.button !== 0 || tool === 'pan') return;
@@ -1355,7 +1363,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 if (moved) void dispatch({ type: 'moveStack', stackId: drag.id, x: moved.x, y: moved.y });
               }}
               onPointerCancel={() => { slotDrag.current = null; setSlotPreview(undefined); }}>
-              <Layers size={20} aria-hidden="true" /><span>{stackFilterOf(p, record.id).anyOf.length ? describeFilter(stackFilterOf(p, record.id)) : 'Empty stack'}</span>
+              {bag ? <><span className="bag-face" aria-hidden="true"><ComponentView component={bag.component} components={p.components} row={0} back={false} /></span>
+                <span className="stack-count persistent bag-count" aria-hidden="true"><ShoppingBag size={13} /> 0</span></>
+                : <><Layers size={20} aria-hidden="true" /><span>{stackFilterOf(p, record.id).anyOf.length ? describeFilter(stackFilterOf(p, record.id)) : 'Empty stack'}</span></>}
             </button>;
           })}
           {topPieces.map(item => {
@@ -1366,7 +1376,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             // Unlocked pieces under the pointer get a light outline; locked ones aren't interactive.
             const isHovered = hovered === item.id && !item.locked && !preview[item.id];
             const badge = plan && isSelected ? plan.units.indexOf(item.stack ?? item.id) : -1;
-            return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count}
+            const bag = bagLook(item.stack);
+            return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count} bag={bag}
               zIndex={comp.kind === 'board' ? 0 : table.order.get(item.id)! + 2} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id}
@@ -1408,12 +1419,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         {activePreviewId && !altDown && !fullscreenItem && (() => {
           const fitted = (comp: Component) => hoverPreviewSize(previewScale, comp.height / comp.width, previewRoom, previewRoom?.chrome);
           const item = p.instances.find(i => i.id === activePreviewId && (!i.locked || !!p.components.find(c => c.id === i.componentId)?.previewWhenLocked) && (!i.holder || i.holder === actor));
-          const comp = p.components.find(c => c.id === item?.componentId);
+          // A bag previews as itself: what it holds stays hidden.
+          const bag = item && !item.holder ? bagLook(item.stack) : undefined;
+          const comp = bag?.component ?? p.components.find(c => c.id === item?.componentId);
           const count = item && !item.holder ? stackMembers(p, item).length : 1;
           return item && comp ? <div ref={previewBox} className="hover-preview" style={{ width: fitted(comp).width, ...(previewOnLeft ? { left: 16, right: 'auto' } : {}) }} aria-label={`Preview ${comp.name}`} onPointerDown={e => e.stopPropagation()}
             onPointerLeave={() => setPreviewItem(undefined)} onWheel={e => {
             if (e.ctrlKey) { e.preventDefault(); e.stopPropagation(); setPreviewScale(scale => Math.max(.5, Math.min(3, scale * (e.deltaY > 0 ? .9 : 1.1)))); }
-          }}><ComponentThumbnail component={comp} components={p.components} row={item.row} back={visibleBack(item)} width={fitted(comp).art} /><strong>{comp.name}{count > 1 && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
+          }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
             <table className="preview-shortcuts" aria-label="Piece shortcuts"><tbody>
               <tr><th scope="row">Flip</th><td><kbd>F</kbd></td></tr>
               <tr><th scope="row">Rotate −{comp.rotationStep ?? 90}° / +{comp.rotationStep ?? 90}°</th><td><kbd>Q / E</kbd></td></tr>
@@ -1741,7 +1754,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     {removingSeat && <Modal title={`Remove ${removingSeat.name}?`} subtitle={`The seat is removed from the table. ${(() => { const n = p.instances.filter(i => i.holder === removingSeat.id).length; return n ? `Its ${n} held ${n === 1 ? 'piece is' : 'pieces are'} spread on the table where the seat was. ` : ''; })()}${seatOverride(removingSeat) ? `Game master override: this seat is normally ${removingSeat.name}'s to remove. ` : ''}This also clears undo history.`} onClose={() => setRemovingSeat(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setRemovingSeat(undefined)}>Cancel</button><button className="button danger" onClick={() => { const id = removingSeat.id; void dispatch({ type: 'removePlayer', playerId: id }).then(ok => { if (ok) { setSelectedSeatId(seat => seat === id ? undefined : seat); setRemovingSeat(undefined); } }); }}>Remove seat</button></div>
     </Modal>}
-    {fullscreenItem && fullscreenComponent && <PiecePreview key={fullscreenItem.id} item={fullscreenItem} component={fullscreenComponent} components={p.components} actor={actor} viewer={viewer} pointer={fullscreen?.pointer} stackCount={fullscreenItem.stack ? stackMembers(p, fullscreenItem).length : 1} onClose={closeFullscreen} />}
+    {fullscreenItem && fullscreenComponent && <PiecePreview key={fullscreenItem.id} {...(() => {
+      // A bag shows full screen as itself.
+      const bag = !fullscreenItem.holder ? bagLook(fullscreenItem.stack) : undefined;
+      return bag ? { item: { ...fullscreenItem, row: 0, flipped: false, stackReversed: false }, component: bag.component } : { item: fullscreenItem, component: fullscreenComponent };
+    })()} components={p.components} actor={actor} viewer={viewer} pointer={fullscreen?.pointer} stackCount={fullscreenItem.stack ? stackMembers(p, fullscreenItem).length : 1} onClose={closeFullscreen} />}
     {seatEditor && <Modal title="A seat at the table" subtitle="Your name, your color, your little corner of the world." onClose={() => setSeatEditor(undefined)}>
       <form className="seat-form" onSubmit={e => { e.preventDefault(); dispatch({ type: 'player', player: seatEditor }); setSeatEditor(undefined); }}>
         <Field label="Player name"><input required maxLength={50} value={seatEditor.name} onChange={e => setSeatEditor({ ...seatEditor, name: e.target.value })} /></Field>
@@ -1838,6 +1855,8 @@ type TablePieceProps = {
   hiddenLabel?: string; hiddenFromYou?: boolean;
   /** In a persistent stack, which keeps its label (with a pin) even with one piece. */
   persistent?: boolean;
+  /** The top piece of a bag: the bag shows instead (its art, turn and size), with how many it holds (∞ when infinite). */
+  bag?: { component: Component; rotation: number; scale: number; infinite: boolean };
   /** The table zoom times the piece's scale; only set for selected, hovered and drop-target pieces, whose order badge
    * and outline keep a constant screen size. */
   pieceZoom?: number;
@@ -1848,12 +1867,14 @@ type TablePieceProps = {
   compactLabel?: boolean;
   badgeIndex: number; badgeTotal: number; badgeError?: string; events: React.RefObject<PieceEvents>;
 };
-const TablePiece = memo(function TablePiece({ item, component: comp, components, x, y, zIndex, count, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, x, y, zIndex, count, bag, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
+  // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
+  const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
   // A book is one piece whose pages are its rows; it looks like a stack but nothing can be taken from it.
   const pages = comp.kind === 'book' ? Math.max(1, comp.rows.length) : 0;
   const element = useRef<HTMLDivElement>(null);
-  const transform = `translate(-50%, -50%) rotate(${item.rotation}deg) scale(${item.scale})`;
+  const transform = `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`;
   const open = hasOpenFace(comp);
   // The selection, hover and stack-drop outlines trace the face's own shape (see ShapeRing).
   const ring = dropTarget ? { color: '#7d9b60', width: 4, offset: 9 } : selected ? { color: '#89a969', width: 2, offset: 4 }
@@ -1896,29 +1917,32 @@ const TablePiece = memo(function TablePiece({ item, component: comp, components,
   }, [pinged]);
   return <div ref={element} className={`table-piece ${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
-    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': item.scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform } as React.CSSProperties}
+    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
     onPointerEnter={e => events.current.enter(e, item.id)} onPointerLeave={e => events.current.leave(e)}
-    onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button" aria-label={`${comp.name}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
+    onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button"
+    aria-label={bag ? `Bag ${comp.name}, ${bag.infinite ? 'never runs out' : `holds ${count}`}` : `${comp.name}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey, e.ctrlKey || e.metaKey); } }}
-    onDoubleClick={e => { if (events.current.draw(item, comp)) e.stopPropagation(); }}>
-    {(count > 1 || pages > 1) && (open
+    onDoubleClick={e => { if (events.current.draw(item, piece)) e.stopPropagation(); }}>
+    {(count > 1 || pages > 1) && !bag && (open
       // A shaped (transparent) face shows the pieces underneath as silhouettes of its own shape.
       ? [2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={comp} components={components} row={item.row} back={visibleBack(item)} /></div>)
       : <><div className="stack-shadow stack-shadow-2" /><div className="stack-shadow stack-shadow-1" /></>)}
     {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} boxWidth={comp.width} boxHeight={comp.height} />}
     <div className="piece-face" style={ring && pieceZoom !== undefined ? { filter: `url(#${ringId})` } : undefined}>
-      <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} />
+      {bag ? <ComponentView component={comp} components={components} row={0} back={false} />
+        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} />}
     </div>
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
     {comp.grids?.some(grid => grid.visible) && <ComponentGrids grids={comp.grids} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
     {!!pinged && <span key={pinged} className="ping-pulse" aria-hidden="true" style={{ '--ping-color': pingColor ?? '#e0a43a' } as React.CSSProperties}><i /><i /></span>}
     {(count > 1 || pages > 0 || persistent || hiddenLabel) && (() => {
       // The labels sit on the piece's edge that faces down on screen, upright for the viewer and a fixed screen size.
-      const angle = labelAngle ?? item.rotation, turn = angle * Math.PI / 180, dx = Math.sin(turn), dy = Math.cos(turn);
+      const angle = labelAngle ?? rotation, turn = angle * Math.PI / 180, dx = Math.sin(turn), dy = Math.cos(turn);
       const reach = Math.min(Math.abs(dx) > 1e-6 ? comp.width / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? comp.height / 2 / Math.abs(dy) : Infinity);
       return <div className={`piece-labels${compactLabel ? ' compact' : ''}`} style={{ left: comp.width / 2 + dx * reach, top: comp.height / 2 + dy * reach, '--label-turn': `${-angle}deg` } as React.CSSProperties}>
-        {(count > 1 || persistent) && <span className={`stack-count${persistent ? ' persistent' : ''}`} title={`${persistent ? 'Persistent stack' : 'Stack'} of ${count}`}>{persistent ? <Pin size={13} /> : <Layers size={13} />}{compactLabel ? <span className="visually-hidden">{count}</span> : <> {count}</>}</span>}
+        {bag && <span className="stack-count persistent bag-count" title={bag.infinite ? 'Bag: never runs out' : `Bag holding ${count}`}><ShoppingBag size={13} />{compactLabel ? <span className="visually-hidden">{bag.infinite ? '∞' : count}</span> : <> {bag.infinite ? '∞' : count}</>}</span>}
+        {(count > 1 || persistent) && !bag && <span className={`stack-count${persistent ? ' persistent' : ''}`} title={`${persistent ? 'Persistent stack' : 'Stack'} of ${count}`}>{persistent ? <Pin size={13} /> : <Layers size={13} />}{compactLabel ? <span className="visually-hidden">{count}</span> : <> {count}</>}</span>}
         {hiddenLabel && <span className="stack-count hidden-count" title={hiddenLabel}><EyeOff size={13} />{compactLabel ? <span className="visually-hidden">{hiddenLabel}</span> : <> {hiddenLabel}</>}</span>}
         {pages > 0 && <span className="stack-count book-page-count" data-testid="book-page" title={`Page ${item.row + 1} of ${pages}`}><BookOpen size={13} />{compactLabel ? <span className="visually-hidden">{item.row + 1} / {pages}</span> : <> {item.row + 1} / {pages}</>}</span>}
       </div>;

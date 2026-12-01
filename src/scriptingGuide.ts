@@ -211,8 +211,9 @@ Pieces, stacks and seats can be passed to the API as ids or as the tables it ret
   changing them.
 - **Seat (player):** \`{ id, name, color, seat, isTurn }\`, where \`seat\` is its number in turn order (from 1). Wherever a
   seat is expected you can pass its id, its name, its number or the table.
-- **Stack:** \`{ id, pieces, top, count, x, y, persistent, filter }\`; \`top\` is its top piece and \`pieces\` lists them
-  bottom to top.
+- **Stack:** \`{ id, pieces, top, count, x, y, persistent, filter, bag }\`; \`top\` is its top piece and \`pieces\` lists them
+  bottom to top. \`bag\` names the bag component when the stack is a bag (bags shuffle what goes in; an infinite bag
+  always holds one copy of the piece it hands out).
 - **Component:** \`{ id, name, kind, variants, data, tags }\`; \`data\` is its CSV rows.
 - **Popup:** \`{ id, component, row, data, players, closedBy, player }\`.
 - **Grids and points:** grids are named by id or name. Points are \`"col,row"\` on square grids, axial \`"q,r"\` on hex

@@ -22,6 +22,7 @@ import { ColorField, Field, HorizontalScroll, IconChoice, InfoTip, Modal, Number
 import { closestSegmentParameter, expandPathBounds, fitPathBounds, segmentControls, splitPathSegment } from './vectorGeometry';
 import { resizeCenteredBox, resizeNode, rotateNode, snapTo, zoomPrecision } from './designTransform';
 import { SearchSelect } from './SearchSelect';
+import { BagSettings } from './BagSettings';
 import { parseCsvData, removedRowIndex, variantLabels } from './csv';
 import { SheetEditor } from './SheetEditor';
 import { refreshSheet, SheetLinkPanel, SheetLinkStatus, type DataPatch } from './SheetLink';
@@ -1320,12 +1321,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
       <div className="inspector-scroll">
         {tab === 'behavior' ? <>
           <div className="inspector-section"><h3>Component behavior</h3>
-            <Field label="Component type"><select value={component.kind} onChange={event => update({ kind: event.target.value as Component['kind'] })}>
-              <option value="card">Card</option><option value="token">Token</option><option value="board">Board</option><option value="dice">Dice</option><option value="book">Book</option><option value="artwork">Artwork</option><option value="button">Button</option><option value="popup">Popup</option>
+            <Field label="Component type"><select value={component.kind} onChange={event => { const kind = event.target.value as Component['kind']; update({ kind, ...(kind !== 'bag' ? { bag: undefined } : {}) }); }}>
+              <option value="card">Card</option><option value="token">Token</option><option value="board">Board</option><option value="dice">Dice</option><option value="book">Book</option><option value="artwork">Artwork</option><option value="button">Button</option><option value="popup">Popup</option><option value="bag">Bag</option>
             </select></Field>
             <p className="help-text">Changing type preserves artwork, dimensions, data and behavior settings.</p>
-            {/* Popups never go on the table, so the table-piece settings don't apply to them. */}
-            {component.kind !== 'popup' && <>
+            {/* Popups never go on the table, and bags go on it as bags, so the table-piece settings don't apply to them. */}
+            {component.kind !== 'popup' && component.kind !== 'bag' && <>
             <Toggle label="Flippable" description="Pieces can be turned over on the table (the back is printed either way)" checked={component.flippable} onChange={flippable => update({ flippable })} />
             <Toggle label="Can be put in hand" checked={component.hand} onChange={hand => update({ hand })} />
             <Toggle label="Hide front in hand" description="Only the holder sees the front" checked={component.hideInHand} onChange={hideInHand => update({ hideInHand })} disabled={!component.hand} />
@@ -1353,6 +1354,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </>}
           </div>
           {component.kind === 'popup' && <PopupSettingsEditor component={component} onChange={popup => update({ popup })} />}
+          {component.kind === 'bag' && <BagSettings component={component} components={components} onChange={bag => update({ bag })} />}
           {hasPages(component) && <div className="inspector-section"><h3>{component.kind === 'book' ? 'Book pages' : 'Dice variants'}</h3>
             <p className="help-text">{component.kind === 'book'
               ? <>Each CSV row is one page, in order. On the table, Shift+Q and Shift+E turn the pages; pages can't be taken out of the book. Edit fields here, or use Data bindings to add columns.</>

@@ -30,6 +30,15 @@ export function template(kind: TemplateKind): Component {
     return amberToken();
   } else if (kind === 'board') {
     return forestClearing();
+  } else if (kind === 'bag') {
+    // A drawstring pouch; the table always shows it, never what's inside.
+    Object.assign(base, { name: 'Bag', width: 150, height: 170, color: 'transparent', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false });
+    base.front = [
+      makeNode('shape', { name: 'Pouch', shapeKind: 'ellipse', x: 8, y: 48, width: 134, height: 118, fill: '#9b7650', stroke: '#5b4129', strokeWidth: 2 }),
+      makeNode('shape', { name: 'Neck', x: 47, y: 30, width: 56, height: 34, fill: '#8a6743', stroke: '#5b4129', strokeWidth: 2, radius: 10 }),
+      makeNode('shape', { name: 'Frill', shapeKind: 'ellipse', x: 34, y: 8, width: 82, height: 32, fill: '#a9845c', stroke: '#5b4129', strokeWidth: 2 }),
+      makeNode('shape', { name: 'Tie', x: 40, y: 52, width: 70, height: 9, fill: '#e3c27d', radius: 4 }),
+    ];
   } else if (kind === 'button') {
     // Pressing a button on the table calls the script function chosen as its action.
     Object.assign(base, { name: 'Button', width: 170, height: 56, color: '#365d46', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false });

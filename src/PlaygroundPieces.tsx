@@ -199,9 +199,11 @@ export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, 
           </button>
         </div>;
       }
-      const component = components.get(row.item.componentId);
-      const variant = labels[row.item.componentId]?.[row.item.row];
-      const name = `${component?.name ?? 'Missing component'}${row.member || row.count === 1 ? variant ? ` · ${variant}` : '' : ''}`;
+      // A bag lists as the bag (with what it holds as its members), never as the piece on top.
+      const bag = !row.member && row.item.stack ? p.stacks?.find(record => record.id === row.item.stack && record.bag) : undefined;
+      const component = bag ? components.get(bag.bag!) : components.get(row.item.componentId);
+      const variant = bag ? undefined : labels[row.item.componentId]?.[row.item.row];
+      const name = `${bag ? 'Bag: ' : ''}${component?.name ?? 'Missing component'}${row.member || row.count === 1 ? variant ? ` · ${variant}` : '' : ''}`;
       return <div key={row.key} {...rowProps}>
         {row.count > 1 ? <button className="tree-disclosure" aria-label={`${row.expanded ? 'Collapse' : 'Expand'} ${component?.name ?? 'stack'} stack`}
           onClick={() => toggle(setExpandedStacks, row.key)}>

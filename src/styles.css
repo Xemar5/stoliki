@@ -365,3 +365,10 @@
 /* Game master mode (Playground): a tag on game masters' seats in Players, and a pill on the table while the mode is on. */
 .gm-tag{display:inline-flex;align-items:center;flex:none;height:15px;margin-left:6px;padding:0 6px;border:1px solid #e3a59b;border-radius:999px;background:#fbecea;color:#a3311f;font-size:8px;font-weight:700;letter-spacing:.06em;line-height:1;vertical-align:middle}
 .gm-pill{position:absolute;top:14px;right:18px;display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #e3a59b;border-radius:999px;background:#fbecea;color:#a3311f;font-size:11px;font-weight:600;box-shadow:0 3px 10px #3147280d;z-index:110;pointer-events:auto}
+
+/* An empty bag on the table shows the bag itself (Playground's empty slots), with its count below. */
+.stack-slot.bag-slot { padding: 0; border: 0; background: transparent; }
+.stack-slot.bag-slot:hover, .stack-slot.bag-slot.selected, .stack-slot.bag-slot.drop-target { background: transparent; outline: 2px solid #89a969; outline-offset: 4px; }
+.stack-slot.bag-slot.drop-target { outline: 4px solid #7d9b60; outline-offset: 9px; }
+.bag-face { position: absolute; inset: 0; pointer-events: none; }
+.stack-slot.bag-slot .bag-count { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 50%); }

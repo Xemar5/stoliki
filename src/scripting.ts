@@ -549,6 +549,8 @@ function stackInfo(project: Project, id: string): PieceInfo | undefined {
   return {
     id, pieces: pieces as MemoryValue[], top: pieces.at(-1) as MemoryValue | undefined, count: pieces.length,
     x: first?.x ?? record!.x, y: first?.y ?? record!.y, persistent: !!record, filter: stackFilterOf(project, id) as unknown as MemoryValue,
+    // A bag's component name (bags shuffle what goes in, and infinite ones never run out).
+    bag: record?.bag ? project.components.find(c => c.id === record.bag)?.name : undefined,
   };
 }
 function componentInfo(component: Component): PieceInfo {
