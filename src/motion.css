@@ -292,6 +292,14 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .access-seats [aria-disabled="true"] { opacity: .55; cursor: default; }
 /* A group locked for some seats only keeps its lock button shown, fainter. */
 .group-lock.is-locked.partly { opacity: .6; }
+/* Pieces-panel rows hidden from your seat (PlaygroundPieces): in game master mode red, like its other overrides;
+   otherwise they show only while selected, faded, as on the table. */
+.playground-piece.hidden-kept > .layer-row, .playground-piece.hidden-kept > .tree-disclosure { opacity: .5; }
+.playground-piece.gm-hidden { background: #fdf5f4; }
+.playground-piece.gm-hidden.active { background: #f4cdc6; }
+.playground-piece.gm-hidden > .layer-row, .playground-piece.gm-hidden .playground-piece-lock, .playground-piece.gm-hidden .group-lock,
+.playground-piece.gm-hidden .playground-piece-count { color: #c0392b; }
+.playground-piece.gm-hidden .playground-piece-count { background: #fbecea; }
 /* Ping pins (PingPins.tsx): a fixed-size pin with the pinging player's avatar and name above what was pinged, or at
    the table's edge pointing towards it. The pin's origin is the point it marks. */
 .ping-pins { position: absolute; inset: 0; z-index: 140; pointer-events: none; overflow: hidden; }

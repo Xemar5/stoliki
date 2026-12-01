@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, X, Image as ImageIcon } from 'lucide-react';
+import { Armchair, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon } from 'lucide-react';
 import { applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import type { LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -246,7 +246,7 @@ export default function App() {
   const [scriptFocus, setScriptFocus] = useState<{ id: string; n: number }>();
   const openScript = (id: string) => { setScriptWindow(true); setScriptFocus({ id, n: Date.now() }); };
   const [removeLink, setRemoveLink] = useState<Component>();
-  const [toast, setToast] = useState<{ message: string; error: boolean; id: number } | undefined>(() => initial.draftNotice ? { message: initial.draftNotice, error: false, id: Date.now() } : undefined);
+  const [toast, setToast] = useState<{ message: string; error: boolean; warning?: boolean; id: number } | undefined>(() => initial.draftNotice ? { message: initial.draftNotice, error: false, id: Date.now() } : undefined);
   const [session, setSession] = useState<LiveSession>();
   const [liveUndo, setLiveUndo] = useState({ count: 0, notice: '', redo: 0 });
   const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false, agentKey: '' });
@@ -302,7 +302,8 @@ export default function App() {
   const fontCatalog = useMemo(() => home
     ? [...new Map(archive.projects.flatMap(project => project.components.filter(component => component.kind === 'font')).map(component => [component.id, component])).values()]
     : project.components, [home, archive.projects, project.components]);
-  const notify = useCallback((message: string, error = false) => setToast({ message, error, id: Date.now() }), []);
+  // A notification: plain, an error (`true`), or a warning that something you did didn't fully take effect.
+  const notify = useCallback((message: string, error: boolean | 'warning' = false) => setToast({ message, error: error === true, warning: error === 'warning', id: Date.now() }), []);
   const [designerTab, setDesignerTab] = useState<'design' | 'behavior'>('design');
   const [playgroundTab, setPlaygroundTab] = useState<'selection' | 'table' | 'players'>('selection');
   const panels = usePanelLayout(mode, libraryVisible, mode === 'designer' ? designerInspectorVisible : inspectorVisible, layersVisible, notify);
@@ -324,7 +325,7 @@ export default function App() {
     setNameRequired(false);
     if (modal === 'settings') setModal(undefined);
   };
-  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(undefined), toast.error ? 8000 : 4000); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(undefined), toast.error ? 8000 : toast.warning ? 6000 : 4000); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => {
     if (!session && actor && !project.players.some(player => player.id === actor)) setActor('');
   }, [session, actor, project.players]);
@@ -1287,7 +1288,7 @@ export default function App() {
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(440, page.height - 160), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 40), y: 130 })}>
       <Suspense fallback={loadingWindow}><MemoryEditor memory={project.memory} canEdit={!viewer} dispatch={dispatch} notify={notify} projectName={project.name} /></Suspense>
     </FloatingWindow>}
-    {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <WifiOff size={17} /> : <Check size={17} />}<span>{toast.message}</span><button onClick={() => setToast(undefined)} aria-label="Dismiss notification"><X size={14} /></button></div>}
+    {toast && <div className={`toast ${toast.error ? 'toast-error' : toast.warning ? 'toast-warning' : ''}`} role={toast.error || toast.warning ? 'alert' : 'status'}>{toast.error ? <WifiOff size={17} /> : toast.warning ? <TriangleAlert size={17} /> : <Check size={17} />}<span>{toast.message}</span><button onClick={() => setToast(undefined)} aria-label="Dismiss notification"><X size={14} /></button></div>}
     {modal === 'seat' && session && <Modal title="Pick your seat" subtitle="Take an empty seat to play, or watch the table as a viewer. You can switch any time from the Players tab." wide onClose={() => setModal(undefined)}>
       <div className="seat-picker">
         <div className="seat-picker-list">{project.players.map(player => {

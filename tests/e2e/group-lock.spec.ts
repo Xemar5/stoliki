@@ -22,11 +22,11 @@ test('a group locks separately from its pieces, and selecting locked pieces neve
   const ids = (await saved(page)).instances.filter((i: { group?: string }) => i.group).map((i: { id: string }) => i.id) as string[];
   expect(ids).toHaveLength(2);
 
-  // The group's locks show only on hover or focus, and take no room while hidden.
+  // The group's Hide, Lock and Lock order buttons show only on hover or focus, and take no room while hidden.
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const locks = panel.locator('.piece-group .group-lock');
-  await expect(locks).toHaveCount(2);
+  await expect(locks).toHaveCount(3);
   for (const lock of await locks.all()) await expect(lock).toBeHidden();
   const name = panel.locator('.piece-group .layer-row'), wide = (await name.boundingBox())!.width;
   await groupRow.hover();
@@ -38,7 +38,7 @@ test('a group locks separately from its pieces, and selecting locked pieces neve
   // Once the pointer leaves, the order lock (still off) hides again, though the clicked lock button keeps focus.
   await page.mouse.move(5, 5);
   await expect(panel.getByRole('button', { name: /^Lock order of group / })).toHaveCount(0);
-  await expect(locks.first()).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^Unlock group / })).toBeVisible();
   await expect.poll(async () => (await saved(page)).groups[0].locked).toBe(true);
   // The pieces keep their own (unlocked) flags but can't be dragged.
   expect((await saved(page)).instances.filter((i: { id: string }) => ids.includes(i.id)).map((i: { locked: boolean }) => i.locked)).toEqual([false, false]);

@@ -23,6 +23,7 @@ import { pointGroupAncestors } from './grids';
 import { cssPx } from './uiScale';
 import { scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
+import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
 
@@ -30,7 +31,7 @@ type Props = {
   project: Project; actor: string; owner: string; host?: boolean; selected: string[]; setSelected: (ids: string[]) => void;
   dispatch: (command: Command) => Promise<boolean>; onEdit: (id: string) => void;
   onSpawn: (component: Component, rows: number[], point: { x: number; y: number }, stacked?: boolean) => void;
-  onSwitch: (player: Player) => void; notify: (message: string, error?: boolean) => void;
+  onSwitch: (player: Player) => void; notify: (message: string, error?: boolean | 'warning') => void;
   /** Ends the turn, given the next player in turn order (a shared screen is passed to them first). */
   onEndTurn?: (next: Player | undefined) => void;
   /** Online without a seat: the table is read-only, but pieces can still be selected and inspected. */
@@ -293,8 +294,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (command.type === 'draw' || command.type === 'drawMany' || command.type === 'drawSelection' || command.type === 'transferToHand') {
       return dispatchCommand({ ...command, faceUp: p.players.find(player => player.id === command.playerId)?.handFaceUp ?? true });
     }
-    return dispatchCommand(command);
-  }, [dispatchCommand, p.players, viewer, host, notify]);
+    // Changing a piece's or group's hiding, lock or order lock while a group around it has that setting too: warn that
+    // the group's still covers it.
+    const held = groupHoldNotice(source, command);
+    const result = dispatchCommand(command);
+    return held ? result.then(ok => { if (ok) notify(held, 'warning'); return ok; }) : result;
+  }, [dispatchCommand, p.players, source, viewer, host, notify]);
   const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number }>();
   // Hand cards fill the tray's height (keeping their aspect ratio), so resizing the tray resizes the cards.
   const [handCardHeight, setHandCardHeight] = useState(80);
@@ -1075,7 +1080,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <button className="icon-button" title="Group selected pieces (G while pointing at this panel)" aria-label="Group selected pieces" disabled={viewer || !canGroup} onClick={groupSelected}><FolderPlus size={14} /></button>
         <button className="icon-button" title="Ungroup selected groups (Shift+G while pointing at this panel)" aria-label="Ungroup selected groups" disabled={viewer || !ungroupIds.length} onClick={ungroupSelected}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
-      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={dispatch} readOnly={viewer} seat={seat}
+      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={dispatch} readOnly={viewer} seat={seat} gameMaster={showHidden}
         onSelect={(ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); }} />
       </>}
     </aside>
@@ -1372,7 +1377,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         {/* Popups scripts show (game.popup) sit over the table, which is their game area. */}
         <PopupLayer project={p} actor={actor} viewer={viewer} dispatch={dispatch} local={popupPreview} onCloseLocal={onClosePopupPreview} />
         {/* Game master mode is on: hidden pieces show, and red controls change what's normally others' to change. */}
-        {gameMaster && <div className="gm-pill" role="status" title="Game master mode: hidden pieces show, Ctrl-click selects locked pieces, and changes marked red override other players' settings. Turn it off in the Actions menu.">
+        {gameMaster && <div className="gm-pill" role="status" title="Game master mode: hidden pieces show (on the table, and red in the Pieces panel), Ctrl-click selects locked pieces, and changes marked red override other players' settings. Turn it off in the Actions menu.">
           <Crown size={13} /> Game master mode</div>}
         {p.settings.turns && turnPlayer && <div className="turn-pill" role="status" aria-label="Turn" onPointerDown={e => e.stopPropagation()}>
           <span className="turn-pill-avatar" style={{ background: turnPlayer.color }}>{turnPlayer.name.slice(0, 1).toUpperCase()}</span>
@@ -1655,6 +1660,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           onRename={(id, name) => void dispatch({ type: 'renameGroup', id, name })}
           onLock={locked => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked })}
           onOrderLock={locked => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked, order: true })}
+          onHide={hidden => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked: hidden, hide: true })}
           seat={seat} onScope={(kind, scope) => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked: scope.all, players: scope.players,
             ...kind === 'orderLock' ? { order: true } : kind === 'hide' ? { hide: true } : {} })}
           move={groupMove} dispatch={dispatch}
@@ -2028,22 +2034,24 @@ function PieceIds({ ids, stack, notify }: { ids: string[]; stack?: string; notif
 
 /**
  * The Selection tab for groups picked in the Pieces panel: the group itself, not its pieces. It renames it, moves it up
- * or down among its neighbours (up is towards the front) or out of its parent group, locks it, ungroups it, or selects
- * every piece in it.
+ * or down among its neighbours (up is towards the front) or out of its parent group, locks or hides it, ungroups it, or
+ * selects every piece in it.
  */
-function GroupInspector({ groups, project: p, viewer, seat, available, onClose, onSelectPieces, onRename, onLock, onOrderLock, onScope, move, dispatch, onOut, onUngroup }: {
+function GroupInspector({ groups, project: p, viewer, seat, available, onClose, onSelectPieces, onRename, onLock, onOrderLock, onHide, onScope, move, dispatch, onOut, onUngroup }: {
   groups: NonNullable<Project['groups']>; project: Project; viewer: boolean; seat?: string;
   /** Sets who the groups are hidden from, locked for or order locked for. */
   onScope: (kind: AccessKind, scope: Scope) => void;
   available: (reason: string | false | undefined, onClick: () => void, title?: string) => object;
   onClose: () => void; onSelectPieces: () => void; onRename: (id: string, name: string) => void; onLock: (locked: boolean) => void; onOrderLock: (locked: boolean) => void;
+  /** Hides the groups' pieces from everyone, or shows them again. */
+  onHide: (hidden: boolean) => void;
   move: (id: string, direction: -1 | 1) => Command | undefined; dispatch: (command: Command) => Promise<boolean>;
   onOut: (group: NonNullable<Project['groups']>[number]) => void; onUngroup: () => void;
 }) {
   const group = groups.length === 1 ? groups[0] : undefined;
   const count = new Set(groups.flatMap(item => groupMembers(p, item.id))).size;
   const parent = group && (p.groups ?? []).find(other => other.id === group.parent);
-  const locked = groups.every(item => item.locked), orderLocked = groups.every(item => item.orderLocked);
+  const locked = groups.every(item => item.locked), orderLocked = groups.every(item => item.orderLocked), hidden = groups.every(item => item.hidden);
   const up = group && move(group.id, -1), down = group && move(group.id, 1);
   const readOnly = viewer && 'Take a seat to change groups. Viewers can only look.';
   // Its own order lock, or one of a group around it, keeps it where it is in the Pieces panel.
@@ -2054,7 +2062,7 @@ function GroupInspector({ groups, project: p, viewer, seat, available, onClose, 
     <div className="section-title"><h3>{group ? 'Group selected' : `${groups.length} groups selected`}</h3><button className="icon-button" aria-label="Clear selection" onClick={onClose}><X size={15} /></button></div>
     <div className="selected-component"><span className="group-inspector-icon" aria-hidden="true"><Folder size={26} /></span><div>
       <strong>{group ? group.name : groups.map(item => item.name).join(', ')}</strong>
-      <small>{count} {count === 1 ? 'piece' : 'pieces'}{parent ? ` · in ${parent.name}` : ''}{locked ? ' · locked' : ''}{orderLocked ? ' · order locked' : ''}</small></div></div>
+      <small>{count} {count === 1 ? 'piece' : 'pieces'}{parent ? ` · in ${parent.name}` : ''}{hidden ? ' · hidden' : ''}{locked ? ' · locked' : ''}{orderLocked ? ' · order locked' : ''}</small></div></div>
     {group && <label className="field"><span>Group name</span><input key={group.id} aria-label="Selected group name" defaultValue={group.name} maxLength={100} disabled={viewer}
       onBlur={event => { const name = event.target.value.trim(); if (name && name !== group.name) onRename(group.id, name); else event.target.value = group.name; }}
       onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') event.currentTarget.blur(); else if (event.key === 'Escape') { event.currentTarget.value = group.name; event.currentTarget.blur(); } }} /></label>}
@@ -2067,6 +2075,7 @@ function GroupInspector({ groups, project: p, viewer, seat, available, onClose, 
       </>}
       <button {...available(readOnly, () => onLock(!locked), locked ? 'Unlock: its pieces can move again (pieces locked on their own stay locked)' : 'Lock: hold all its pieces in place')}>{locked ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{locked ? 'Unlock' : 'Lock'}</span></button>
       <button {...available(readOnly, () => onOrderLock(!orderLocked), orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in the Pieces panel')}><ListOrdered size={17} /><span>{orderLocked ? 'Unlock order' : 'Lock order'}</span></button>
+      <button {...available(readOnly, () => onHide(!hidden), hidden ? 'Unhide: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide from everyone (choose seats below): hide all its pieces')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}</span></button>
       <button {...available(readOnly || kept, onUngroup, 'Remove the group; its pieces stay where they are')}><Ungroup size={17} /><span>Ungroup<kbd>Shift G</kbd></span></button>
     </div>
     {/* Hiding, locks and order locks of the group, for everyone or some seats; they cover its subgroups and pieces. */}
