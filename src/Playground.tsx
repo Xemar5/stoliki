@@ -952,7 +952,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
     if (e.button !== 0) return;
     // A plain click on a button piece presses it (when released without moving). Locked buttons only press;
-    // unlocked ones can still be dragged, and Ctrl/Cmd or Shift-click selects them.
+    // unlocked ones can still be dragged, and Ctrl/Cmd or Shift-click selects them (locked ones only as below).
     const press = !viewer && !item.holder && !e.ctrlKey && !e.metaKey && !e.shiftKey && table.components.get(item.componentId)?.kind === 'button' ? item.id : undefined;
     if (press) setPressed(press);
     if (press && item.locked) {
@@ -961,8 +961,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press };
       return;
     }
-    // Locked pieces ignore plain clicks so a box selection can start over them; Ctrl/Cmd-click still selects them.
-    if (item.locked && !e.ctrlKey && !e.metaKey) return;
+    // Locked pieces ignore clicks so a box selection can start over them. Only game master mode selects them, and
+    // only with Ctrl/Cmd-click; otherwise the Pieces panel does.
+    if (item.locked && !(gameMaster && (e.ctrlKey || e.metaKey))) return;
     e.stopPropagation();
     // On a stack, Shift swaps between taking its top piece and moving the whole stack (see the stackDragTakesTop setting).
     const takeTop = !viewer && !!item.stack && !e.ctrlKey && !e.metaKey && e.shiftKey !== stackDragTakesTop;
@@ -992,10 +993,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   pieceEvents.current = {
     start: startPiece, enter: enterPiece, leave: leavePiece,
     focus: id => { setHovered(id); setPreviewItem(id); }, blur: () => { setHovered(undefined); setPreviewItem(undefined); },
-    select: (item, extend) => {
+    select: (item, extend, command) => {
       // Enter or Space on a button piece presses it.
-      if (!extend && !viewer && table.components.get(item.componentId)?.kind === 'button') { runAction(item); return; }
-      const ids = stackMembers(p, item).map(i => i.id); setSelected(extend ? [...new Set([...selected, ...ids])] : ids);
+      if (!extend && !command && !viewer && table.components.get(item.componentId)?.kind === 'button') { runAction(item); return; }
+      // Like a click: a locked piece selects only in game master mode, with Ctrl/Cmd.
+      if (item.locked && !(gameMaster && command)) return;
+      const ids = stackMembers(p, item).map(i => i.id); setSelected(extend || command ? [...new Set([...selected, ...ids])] : ids);
     },
     draw: (item, comp) => { if (item.locked || viewer || !currentPlayer) return false; if (p.settings.hands && comp.hand) void dispatch({ type: 'draw', id: item.id, playerId: actor }); return true; },
   };
@@ -1369,7 +1372,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         {/* Popups scripts show (game.popup) sit over the table, which is their game area. */}
         <PopupLayer project={p} actor={actor} viewer={viewer} dispatch={dispatch} local={popupPreview} onCloseLocal={onClosePopupPreview} />
         {/* Game master mode is on: hidden pieces show, and red controls change what's normally others' to change. */}
-        {gameMaster && <div className="gm-pill" role="status" title="Game master mode: hidden pieces show, and changes marked red override other players' settings. Turn it off in the Actions menu.">
+        {gameMaster && <div className="gm-pill" role="status" title="Game master mode: hidden pieces show, Ctrl-click selects locked pieces, and changes marked red override other players' settings. Turn it off in the Actions menu.">
           <Crown size={13} /> Game master mode</div>}
         {p.settings.turns && turnPlayer && <div className="turn-pill" role="status" aria-label="Turn" onPointerDown={e => e.stopPropagation()}>
           <span className="turn-pill-avatar" style={{ background: turnPlayer.color }}>{turnPlayer.name.slice(0, 1).toUpperCase()}</span>
@@ -1792,7 +1795,7 @@ function ZoomPercent({ zoom }: { zoom: number }) {
 
 type PieceEvents = {
   start: (event: React.PointerEvent, item: Instance) => void; enter: (event: React.PointerEvent, id: string) => void; leave: (event: React.PointerEvent) => void;
-  focus: (id: string) => void; blur: () => void; select: (item: Instance, extend: boolean) => void;
+  focus: (id: string) => void; blur: () => void; select: (item: Instance, extend: boolean, command: boolean) => void;
   /** Draws the piece into your hand; returns false when the piece can't be used. */
   draw: (item: Instance, component: Component) => boolean;
 };
@@ -1869,7 +1872,7 @@ const TablePiece = memo(function TablePiece({ item, component: comp, components,
     onPointerDown={e => events.current.start(e, item)}
     onPointerEnter={e => events.current.enter(e, item.id)} onPointerLeave={e => events.current.leave(e)}
     onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button" aria-label={`${comp.name}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
-    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey); } }}
+    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey, e.ctrlKey || e.metaKey); } }}
     onDoubleClick={e => { if (events.current.draw(item, comp)) e.stopPropagation(); }}>
     {(count > 1 || pages > 1) && (open
       // A shaped (transparent) face shows the pieces underneath as silhouettes of its own shape.
