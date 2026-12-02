@@ -310,11 +310,19 @@ const LONG_SIDE = { token: 3, figurine: 2.4, note: 4, dice: 1, piece: 1.2, bag: 
  */
 const TILE = 2;
 /**
- * A custom board's depth (z) at scale 1, in TTS units; it's WidthScale times that across (TTS stretches the board, and
- * the snap points on it, by its picture's width over height). Measured from a save whose tokens sit on a 2:1 board's
- * snap points, which line up with its picture's art within a few pixels at this size.
+ * A custom board's depth (z) at scale 1, in TTS units, on most tables; it's WidthScale times that across (TTS stretches
+ * the board, and the snap points on it, by its picture's width over height). Its snap points are in these units, on any
+ * table. Measured from table-less saves whose tokens sit on boards' snap points, which line up with the boards' art
+ * within a few pixels at this size.
  */
 const BOARD = 16.7;
+/**
+ * How much bigger TTS draws custom boards on some tables, by the save's Table: the round table 1.2 times, the rectangle
+ * (RPG) 1.4 and the custom rectangle 1.6; the square, hexagon, octagon, poker, glass and custom square tables, and none,
+ * leave them be. Measured in TTS by switching a Caverna save between tables. A board's snap points are taken to grow
+ * with it, as they do with WidthScale.
+ */
+const BOARD_TABLE: Record<string, number> = { Table_Circular: 1.2, Table_RPG: 1.4, Table_Custom: 1.6 };
 /**
  * Custom tables: the rectangle's long side (TTS fits the picture into a table about 88 × 52 units, measured from a Mechs
  * vs Minions save) and the square's side (an estimate).
@@ -504,10 +512,12 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const tile = objectOf(image.CustomTile), token = objectOf(image.CustomToken);
     const tileType = Math.round(numberOf(tile.Type));
     // The component is the size of its image; its pieces are scaled to TTS's size for it.
-    // A custom board is BOARD deep and WidthScale (its picture's width over height, which TTS saves) times that across.
+    // A custom board is BOARD deep (more on some tables) and WidthScale (its picture's width over height, which TTS
+    // saves) times that across.
     const natural = measured(front), widthScale = numberOf(image.WidthScale) > 0 ? numberOf(image.WidthScale) : natural ? natural.width / natural.height : 1;
     const tileShape = tile.Stretch !== false && natural ? natural.width / natural.height : 1;
-    const desired = kind === 'board' ? { width: BOARD * widthScale * scalar * frame.px, height: BOARD * scalar * frame.px }
+    const deep = BOARD * (BOARD_TABLE[textOf(save.Table)] ?? 1) * scalar * frame.px;
+    const desired = kind === 'board' ? { width: deep * widthScale, height: deep }
       : kind === 'tile' ? { width: TILE * tileShape * frame.px, height: TILE * frame.px }
       : shapeOf(front, LONG_SIDE[kind] * scalar, kind === 'figurine' ? 0.6 : 1);
     const { size, scale } = sizeFor(natural, desired, object);
@@ -1119,7 +1129,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (!attached.length || !piece || !look || look.grids?.length) continue;
     notes.add('approximated', 'table', 'Snap points on objects', 'Snap points on objects (boards, mostly) are points grids their components carry. On custom boards they line up with the picture; on other objects their places are worked out from TTS\'s object sizes, which the import can only estimate, so check them in the designer.', label(object));
     // A custom board's points lie in its own space, where its picture spans ±BOARD/2 both ways (WidthScale stretches it
-    // across afterwards). Other objects' grow with the object's scale: the component is the object at scale 1. Either
+    // across afterwards, and some tables enlarge it). Other objects' grow with the object's scale: the component is the object at scale 1. Either
     // way the component is turned to face the bottom seat, so local x runs right to left and z top to bottom.
     const board = textOf(object.Name) === 'Custom_Board';
     const points = attached.slice(0, 2000).map((point, index) => {

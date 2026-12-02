@@ -149,6 +149,7 @@ describe('Tabletop Simulator saves', () => {
 
   it('place a board\'s snap points on its picture, which spans ±8.35 units both ways before WidthScale stretches it', () => {
     const save = sample();
+    save.Table = 'Table_Square';
     const board = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'b00001')!;
     Object.assign(board, { Transform: { ...(board.Transform as TtsJson), scaleX: 1.3, scaleZ: 1.3 }, CustomImage: { ImageURL: 'https://example.com/board.png', ImageScalar: 1, WidthScale: 2 },
       // A corner, the centre, and a point a quarter of the way in from the right edge and up from the bottom (seen from the bottom seat).
@@ -159,6 +160,29 @@ describe('Tabletop Simulator saves', () => {
     expect(component.grids![0].points!.map(point => [point.x, point.y])).toEqual([[0, 0], [1144, 572], [1716, 858]]);
     // TTS makes it 16.7 units deep and twice that across (WidthScale), at scale 1.3: 43.42 units, 50 px a unit here.
     expect(piece.scale * component.width).toBeCloseTo(16.7 * 2 * 1.3 * 50, 0);
+  });
+
+  it('draw boards bigger on the tables TTS enlarges them on, their snap points still on the picture', () => {
+    const boardOn = (table?: string) => {
+      const save = sample();
+      if (table) save.Table = table; else delete save.Table;
+      const board = (save.ObjectStates as TtsJson[]).find(object => object.GUID === 'b00001')!;
+      Object.assign(board, { Transform: { ...(board.Transform as TtsJson), scaleX: 1, scaleZ: 1 }, CustomImage: { ImageURL: 'https://example.com/board.png', ImageScalar: 1, WidthScale: 0.82 },
+        AttachedSnapPoints: [{ Position: { x: 8.35, y: 0.6, z: -8.35 } }] });
+      const { project } = importTts(save, { imageSizes: new Map([['https://example.com/board.png', { width: 3460, height: 4220 }]]) });
+      const piece = byId(project, 'tts-b00001'), component = componentOf(project, piece);
+      return { deep: piece.scale * component.height, corner: component.grids![0].points!.map(point => [point.x, point.y]) };
+    };
+    const plain = boardOn('Table_Square');
+    expect(plain.deep).toBeCloseTo(16.7 * 50, 0);
+    expect(boardOn().deep).toBeCloseTo(plain.deep, 0);
+    expect(boardOn('Table_Glass').deep).toBeCloseTo(plain.deep, 0);
+    expect(boardOn('Table_Circular').deep).toBeCloseTo(16.7 * 1.2 * 50, 0);
+    expect(boardOn('Table_RPG').deep).toBeCloseTo(16.7 * 1.4 * 50, 0);
+    // Caverna's supply board, on its custom rectangle: 26.7 units deep, as its tiles' places on it say.
+    const custom = boardOn('Table_Custom');
+    expect(custom.deep).toBeCloseTo(16.7 * 1.6 * 50, 0);
+    expect(custom.corner).toEqual([[0, 0]]);
   });
 
   it('report what the save has that Tablecraft can\'t keep', () => {
