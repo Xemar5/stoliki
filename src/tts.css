@@ -41,3 +41,10 @@
 .tts-report-section li small { display: block; margin-top: 4px; color: #8a9680; font-size: 10px; overflow-wrap: anywhere; }
 .tts-count { color: #8a9680; font-weight: 500; }
 .tts-report-hint { margin: 0; color: #6d7a63; font-size: 11px; line-height: 1.6; }
+/* An import's progress, under its row's contents. */
+.tts-progress { display: grid; gap: 3px; margin-top: 4px; }
+.tts-progress progress { width: 100%; height: 6px; appearance: none; border: none; border-radius: 3px; background: #e7ebe1; overflow: hidden; }
+.tts-progress progress::-webkit-progress-bar { background: #e7ebe1; border-radius: 3px; }
+.tts-progress progress::-webkit-progress-value { background: #5f8f4e; border-radius: 3px; transition: width .2s ease; }
+.tts-progress progress::-moz-progress-bar { background: #5f8f4e; border-radius: 3px; }
+.tts-progress span { font-size: 11px; color: #6d7a63; font-variant-numeric: tabular-nums; }

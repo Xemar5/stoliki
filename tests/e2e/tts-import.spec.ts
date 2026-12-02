@@ -202,3 +202,22 @@ test('Asset bundles TTS cached are 3D models with their textures, and tokens sho
   expect(stored.components.find(component => component.id === piece.componentId)!.front[0]).toMatchObject({ textureId: pawn.id, snapshot: 'Top' });
   await expect(page.locator('[data-piece-id="tts-a00001"] .node-image img')).toHaveAttribute('src', /^data:image\/webp;base64,/);
 });
+
+test('Importing shows a progress bar with the step it is on', async ({ page }) => {
+  await fakeFolder(page);
+  // The save's pictures answer slowly, so the import is seen loading them.
+  await page.route(/^https:\/\/(?:example\.com|steamusercontent-a\.akamaihd\.net)\//, async route => {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') });
+  });
+  const dialog = await openTtsWindow(page);
+  await dialog.getByRole('button', { name: 'Choose folder…', exact: true }).click();
+  const row = dialog.getByRole('listitem', { name: 'TS_Save_1', exact: true });
+  await row.getByRole('button', { name: 'Import TS_Save_1', exact: true }).click();
+  const bar = row.getByRole('progressbar', { name: 'Importing TS_Save_1', exact: true });
+  await expect(bar).toBeVisible();
+  await expect(row.getByRole('status')).toContainText('Loading pictures, PDFs and 3D models…');
+  await expect(row.getByRole('button', { name: 'Import TS_Save_1', exact: true })).toHaveText('Importing…');
+  await expect(page.getByRole('dialog', { name: 'Imported Sample Treasure Hunt', exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+});

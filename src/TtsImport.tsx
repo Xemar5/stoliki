@@ -17,13 +17,21 @@ type Summary = TtsSummary | { error: string };
 const summaries = new Map<string, Summary>();
 const versionOf = (file: TtsFile) => `${file.key}|${file.modified}|${file.size}`;
 
+/** Called as each file an import reads is done (`weight`: how much of the reading it was). */
+type Tick = (weight?: number) => void;
+const MAX_IMAGES = 80, MAX_MESHES = 200, MAX_BUNDLES = 200;
+/** A bundle takes about as long to read as this many pictures or meshes. */
+const BUNDLE_WEIGHT = 10;
+/** Lets the page draw (the progress bar) before more work that keeps the browser busy. */
+const nextFrame = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
 /** Loads images (with a time limit) to learn their shapes, so tiles, tokens and boards keep their proportions. */
-function measureImages(urls: string[], timeout = 15000): Promise<Map<string, { width: number; height: number }>> {
+function measureImages(urls: string[], tick: Tick = () => {}, timeout = 15000): Promise<Map<string, { width: number; height: number }>> {
   const sizes = new Map<string, { width: number; height: number }>();
-  return Promise.all(urls.slice(0, 80).map(url => new Promise<void>(resolve => {
+  return Promise.all(urls.slice(0, MAX_IMAGES).map(url => new Promise<void>(resolve => {
     const image = new Image();
-    const done = () => { clearTimeout(timer); resolve(); };
-    const timer = setTimeout(() => { image.src = ''; resolve(); }, timeout);
+    const done = () => { clearTimeout(timer); tick(); resolve(); };
+    const timer = setTimeout(() => { image.src = ''; tick(); resolve(); }, timeout);
     image.onload = () => { if (image.naturalWidth && image.naturalHeight) sizes.set(url, { width: image.naturalWidth, height: image.naturalHeight }); done(); };
     image.onerror = done;
     image.src = url;
@@ -59,7 +67,7 @@ async function cachedFile(folder: TtsFolder | undefined, kind: TtsCacheFolder, o
  * The save's PDFs: from TTS's cache (Mods\PDF) when the folder has them, then imported with the project; otherwise from
  * the web, which works where the host lets other sites read them. Their page counts size the books.
  */
-async function readPdfs(save: TtsJson, folder: TtsFolder | undefined) {
+async function readPdfs(save: TtsJson, folder: TtsFolder | undefined, tick: Tick = () => {}) {
   const found = new Map<string, { pages: number; width: number; height: number; bytes?: Uint8Array }>();
   const urls = ttsPdfUrls(save);
   if (!urls.length) return found;
@@ -73,6 +81,7 @@ async function readPdfs(save: TtsJson, folder: TtsFolder | undefined) {
         found.set(url, { ...await timeout(pdfInfo({ key: url, bytes })), bytes });
       } else found.set(url, await timeout(pdfInfo(url)));
     } catch { /* the book reads it from the web, if it can */ }
+    tick();
   }));
   return found;
 }
@@ -84,31 +93,32 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 15000) => Promise.race([promi
  * The meshes of the save's custom models: from TTS's cache (Mods\Models) when the folder has them, otherwise from the web,
  * which works where the host lets other sites read them. Models without one stay placeholders.
  */
-async function readMeshes(save: TtsJson, folder: TtsFolder | undefined) {
+async function readMeshes(save: TtsJson, folder: TtsFolder | undefined, tick: Tick = () => {}) {
   const found = new Map<string, string>();
-  await Promise.all(ttsModelUrls(save).meshes.slice(0, 200).map(async ({ original, url }) => {
+  await Promise.all(ttsModelUrls(save).meshes.slice(0, MAX_MESHES).map(async ({ original, url }) => {
     try {
       const file = await cachedFile(folder, 'Models', original);
       const text = file ? file.size <= MAX_MESH_FILE ? await file.text() : undefined
         : /^https:\/\//i.test(url) ? await withTimeout(fetch(url).then(response => response.ok ? response.text() : Promise.reject(new Error(String(response.status))))) : undefined;
       if (text && text.length <= MAX_MESH_FILE && /^[ \t]*v[ \t]/m.test(text)) found.set(url, text);
     } catch { /* a placeholder stands in */ }
+    tick();
   }));
   return found;
 }
 
-/**
- * The save's asset bundles, read as models (meshes, materials and textures): from TTS's cache (Mods\Assetbundles) when
- * the folder has them, otherwise from the web where the host allows it. Bundles that can't be read stay placeholders.
- */
 async function fetchBytes(url: string): Promise<Uint8Array> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(String(response.status));
   return new Uint8Array(await response.arrayBuffer());
 }
-async function readBundles(save: TtsJson, folder: TtsFolder | undefined) {
+/**
+ * The save's asset bundles, read as models (meshes, materials and textures): from TTS's cache (Mods\Assetbundles) when
+ * the folder has them, otherwise from the web where the host allows it. Bundles that can't be read stay placeholders.
+ */
+async function readBundles(save: TtsJson, folder: TtsFolder | undefined, tick: Tick = () => {}) {
   const found = new Map<string, BundleModel>();
-  const urls = ttsModelUrls(save).bundles.slice(0, 200);
+  const urls = ttsModelUrls(save).bundles.slice(0, MAX_BUNDLES);
   if (!urls.length) return found;
   const { readBundleModel, MAX_BUNDLE_BYTES } = await import('./unityImport');
   // One at a time: a bundle unpacks to several times its size.
@@ -117,8 +127,10 @@ async function readBundles(save: TtsJson, folder: TtsFolder | undefined) {
       const file = await cachedFile(folder, 'Assetbundles', original);
       const bytes = file ? file.size <= MAX_BUNDLE_BYTES ? new Uint8Array(await file.arrayBuffer()) : undefined
         : /^https:\/\//i.test(url) ? await withTimeout(fetchBytes(url), 30000) : undefined;
+      await nextFrame();
       if (bytes) found.set(url, await readBundleModel(bytes));
     } catch { /* a placeholder stands in */ }
+    tick(BUNDLE_WEIGHT);
   }
   return found;
 }
@@ -128,7 +140,8 @@ async function readBundles(save: TtsJson, folder: TtsFolder | undefined) {
  * when the folder has them. Pictures that would take the project past its 20 MiB of imported files are drawn smaller,
  * or left out; what couldn't be drawn is added to the report.
  */
-async function drawModelViews(project: Project, report: TtsReport, views: TtsModelView[], meshes: ReadonlyMap<string, string>, save: TtsJson, folder: TtsFolder | undefined) {
+async function drawModelViews(project: Project, report: TtsReport, views: TtsModelView[], meshes: ReadonlyMap<string, string>, save: TtsJson, folder: TtsFolder | undefined,
+  drawn: (done: number, total: number) => void = () => {}) {
   if (!views.length) return;
   const note = (topic: string, detail: string, example: string) => {
     let item = report.notes.find(entry => entry.topic === topic && entry.level === 'unsupported');
@@ -150,12 +163,13 @@ async function drawModelViews(project: Project, report: TtsReport, views: TtsMod
   const room = 20 * 1024 * 1024 - 64 * 1024;
   try {
     const { loadModel, snapshotModel } = await import('./modelScene');
+    let finished = 0;
     const byModel = new Map<string, TtsModelView[]>();
     for (const view of views) byModel.set(view.componentId, [...byModel.get(view.componentId) ?? [], view]);
     for (const [componentId, list] of byModel) {
       const target = project.components.find(item => item.id === componentId);
       const text = meshes.get(list[0].mesh);
-      if (!target?.model || !text) continue;
+      if (!target?.model || !text) { finished += list.length; drawn(finished, views.length); continue; }
       // Textures: TTS's cached copies of web addresses, and the textures imported with asset bundles.
       const model = await loadModel(text, target.model.materials, reference => {
         const imported = project.components.find(item => item.id === reference && item.kind === 'texture');
@@ -163,6 +177,8 @@ async function drawModelViews(project: Project, report: TtsReport, views: TtsMod
       });
       try {
         for (const view of list) {
+          drawn(finished++, views.length);
+          await nextFrame();
           let picture = snapshotModel(model, view.rotation, view.longSide, 'image/webp');
           if (used + base64Bytes(picture.data) > room) picture = snapshotModel(model, view.rotation, Math.max(64, Math.round(view.longSide / 4)), 'image/webp');
           if (used + base64Bytes(picture.data) > room) { note('Model pictures', 'Pictures of 3D models that would take the project past its 20 MiB of imported files were left out; their tokens show nothing until you take them in the model\'s designer.', `${target.name}: ${view.snapshot}`); continue; }
@@ -210,6 +226,8 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
   const [filter, setFilter] = useState<'all' | 'save' | 'workshop'>('all');
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState<string>();
+  /** How far the import is: its current step and the share done (0 to 1). */
+  const [progress, setProgress] = useState<{ step: string; fraction: number }>();
   const [result, setResult] = useState<{ project: Project; report: TtsReport }>();
   const [shown, setShown] = useState<{ record: ImportRecord; projectName: string }>();
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
@@ -286,13 +304,28 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
 
   const importFile = async (file: TtsFile) => {
     setImporting(file.key); setError(undefined);
+    // The bar: reading the save, then its pictures, PDFs and 3D models (most of the time), building the project, and
+    // drawing its 3D models' pictures.
+    const show = (step: string, fraction: number) => setProgress({ step, fraction: Math.min(1, Math.max(0, fraction)) });
     try {
+      show('Reading the save', 0.01);
       const save = parseTtsSave(await (await file.read()).text());
-      const [imageSizes, cover, pdfs, meshes, bundles] = await Promise.all([measureImages(ttsImageUrls(save)), file.thumbnail ? readCover(file.thumbnail) : undefined, readPdfs(save, folder), readMeshes(save, folder), readBundles(save, folder)]);
+      const imageUrls = ttsImageUrls(save), models = ttsModelUrls(save);
+      const total = Math.min(imageUrls.length, MAX_IMAGES) + ttsPdfUrls(save).length + Math.min(models.meshes.length, MAX_MESHES) + Math.min(models.bundles.length, MAX_BUNDLES) * BUNDLE_WEIGHT;
+      let read = 0;
+      const tick: Tick = (weight = 1) => { read += weight; show('Loading pictures, PDFs and 3D models', 0.05 + 0.65 * (total ? read / total : 1)); };
+      tick(0);
+      const [imageSizes, cover, pdfs, meshes, bundles] = await Promise.all([measureImages(imageUrls, tick), file.thumbnail ? readCover(file.thumbnail) : undefined,
+        readPdfs(save, folder, tick), readMeshes(save, folder, tick), readBundles(save, folder, tick)]);
+      show('Building the project', 0.72);
+      await nextFrame();
       const summary = summarizeTts(save);
       const { project, report, views } = importTts(save, { name: file.kind === 'workshop' ? file.name : summary.name, imageSizes, profile, cover, pdfs, meshes, bundles });
       // Views name their mesh by address: an OBJ file's, or an asset bundle's (whose meshes were read as OBJ).
-      await drawModelViews(project, report, views, new Map([...meshes, ...[...bundles].map(([url, bundle]) => [url, bundle.obj] as const)]), save, folder);
+      await drawModelViews(project, report, views, new Map([...meshes, ...[...bundles].map(([url, bundle]) => [url, bundle.obj] as const)]), save, folder,
+        (done, count) => show(`Drawing 3D models (${Math.min(done + 1, count)} of ${count})`, 0.75 + 0.23 * (count ? done / count : 1)));
+      show('Adding the project', 1);
+      await nextFrame();
       if (!onImport(project)) return;
       const record: ImportRecord = { key: file.key, name: file.name, modified: file.modified, ...(summary.epochTime ? { epochTime: summary.epochTime } : {}), projectId: project.id, importedAt: report.importedAt, report };
       const next = [...records, record];
@@ -300,7 +333,7 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
       setResult({ project, report });
     } catch (reason) {
       setError(`${file.name} couldn't be imported: ${reason instanceof Error ? reason.message : String(reason)}`);
-    } finally { setImporting(undefined); }
+    } finally { setImporting(undefined); setProgress(undefined); }
   };
 
   if (result || shown) {
@@ -372,6 +405,10 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
                   {summary && 'players' in summary && summary.players && <span>{summary.players} players</span>}
                 </p>
                 <p className="tts-row-contents">{!summary ? 'Reading…' : 'error' in summary ? <span className="tts-row-error">{summary.error}</span> : contentsLine(summary)}</p>
+                {importing === file.key && progress && <div className="tts-progress">
+                  <progress max={100} value={Math.round(progress.fraction * 100)} aria-label={`Importing ${file.name}`} />
+                  <span role="status">{progress.step}… {Math.round(progress.fraction * 100)}%</span>
+                </div>}
                 {state && <p className="tts-row-project">{state.outdated ? 'Changed since it was imported as' : 'Imported as'} <strong>{project?.name}</strong>
                   {' · '}<button type="button" className="link-button" onClick={() => setShown({ record: state.record, projectName: project?.name ?? state.record.name })}>Import report</button></p>}
               </div>
