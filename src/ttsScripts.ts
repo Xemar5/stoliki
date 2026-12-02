@@ -14,7 +14,7 @@
  * static reading of the code, listed in the import report and noted under each script.
  */
 import { checkScriptSyntax, SCRIPT_HANDLERS } from './scripting';
-import { uid, type Memory, type MemoryTable, type MemoryValue, type Script } from './domain';
+import { MAX_SCRIPT_LENGTH, uid, type Memory, type MemoryTable, type MemoryValue, type Script } from './domain';
 import type { TtsNote } from './tts';
 
 export interface TtsScriptSource {
@@ -91,8 +91,9 @@ const EVENTS: { handler: string; tts: string[] }[] = [
   { handler: 'onLoad', tts: ['onLoad'] },
 ];
 const TAG_FUNCTIONS = /\b(?:getTags|hasTag|hasAnyTag|hasMatchingTag|addTag|removeTag|setTags|getObjectsWithTag|getObjectsWithAnyTags|getObjectsWithAllTags)\b/;
-/** Room for a script beside the 200,000 characters a script may have. */
-const SCRIPT_BUDGET = 195_000;
+/** How much of a script's MAX_SCRIPT_LENGTH characters a TTS script may take (the rest is for its notes). */
+const SCRIPT_BUDGET = MAX_SCRIPT_LENGTH - 5_000;
+const TOO_LONG = `A Tablecraft script holds at most ${MAX_SCRIPT_LENGTH.toLocaleString('en-US')} characters; longer TTS scripts were left out.`;
 
 /**
  * TTS runs Lua with MoonSharp, which also reads `!=` as `~=`: those become `~=` (outside strings and comments), so the
@@ -199,12 +200,12 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
       const reason = /^\s*#include\b/m.test(body) ? 'it has #include lines (unbundled Atom/VS Code includes)' : `line ${Math.max(1, syntax.line - 3)} doesn't read as Lua 5.3: ${syntax.message}`;
       note('unsupported', 'Scripts that don\'t load', 'Scripts that aren\'t valid Lua 5.3 (or still have #include lines) are kept as a comment and don\'t run.', `${label}: ${reason}`);
       text = `-- ${label}: kept as a comment because ${reason}.\n${longComment(body)}\n`;
-      if (text.length > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', `A Tablecraft script holds at most 200,000 characters; longer TTS scripts were left out.`, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
+      if (text.length > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', TOO_LONG, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
       chunks.push({ text, label, findings: [] });
       continue;
     }
     const findings = analyzeTtsLua(body);
-    if (sizeOf({ text, label, findings }) > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', `A Tablecraft script holds at most 200,000 characters; longer TTS scripts were left out.`, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
+    if (sizeOf({ text, label, findings }) > SCRIPT_BUDGET) { note('unsupported', 'Scripts too long', TOO_LONG, `${label}: ${body.length.toLocaleString('en-US')} characters`); continue; }
     chunks.push({ text, label, findings });
   }
 

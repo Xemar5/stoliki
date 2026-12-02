@@ -351,7 +351,13 @@ export const playerSchema = z.object({
 });
 export type Player = z.infer<typeof playerSchema>;
 /** A Lua script. A project's scripts run in order, sharing their globals, in every browser and on the server. */
-export const scriptSchema = z.object({ id, name: z.string().trim().min(1).max(100), source: z.string().max(200_000) });
+/**
+ * The most characters a script holds. Every scripted action compiles all of a project's scripts afresh (on the server
+ * too, in a live room), so big scripts cost time on each one: about 40 ms for a 600,000-character script (a big TTS
+ * mod's global script, say), against about 9 ms for 200,000. This only stops a runaway paste or import.
+ */
+export const MAX_SCRIPT_LENGTH = 1_000_000;
+export const scriptSchema = z.object({ id, name: z.string().trim().min(1).max(100), source: z.string().max(MAX_SCRIPT_LENGTH) });
 export type Script = z.infer<typeof scriptSchema>;
 /** Values kept in memory: JSON without null, which Lua tables can't hold. Lists index from 1, as in Lua. */
 // Interfaces keep the recursion lazy, so generic types that walk projects (Playwright's evaluate arguments) stay shallow.

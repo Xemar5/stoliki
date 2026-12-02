@@ -455,6 +455,18 @@ describe('Tabletop Simulator saves', () => {
     expect(over.report.notes.find(item => item.topic === 'Too many components')?.detail).toContain('at most 2000 components');
   });
 
+  it('keep a global script of 600,000 characters, as big mods have, which a project\'s scripts can hold', () => {
+    const LuaScript = `function onLoad() print('loaded') end\n${'padding = 1 -- a long script\n'.repeat(21_000)}`;
+    expect(LuaScript.length).toBeGreaterThan(600_000);
+    const { project, report } = importTts({ ...sample(), LuaScript }, { now: 0 });
+    expect(report.notes.find(item => item.topic === 'Scripts too long')).toBeUndefined();
+    expect(project.scripts?.find(script => script.name === 'TTS Global')?.source).toContain('padding = 1 -- a long script');
+    expect(projectSchema.safeParse(project).success).toBe(true);
+    // Past a script's 1,000,000 characters it's left out, and the report says so.
+    const over = importTts({ ...sample(), LuaScript: LuaScript.repeat(2) }, { now: 0 });
+    expect(over.report.notes.find(item => item.topic === 'Scripts too long')?.detail).toContain('at most 1,000,000 characters');
+  });
+
   it('import an empty save as a table with one seat', () => {
     const { project, report } = importTts({ SaveName: 'Empty', ObjectStates: [] }, { profile: { name: 'Ada', color: '#123456' } });
     expect(project).toMatchObject({ name: 'Empty', components: [], instances: [], players: [expect.objectContaining({ name: 'Ada', color: '#123456' })] });
