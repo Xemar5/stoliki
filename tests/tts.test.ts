@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, type Command, type Instance, type Project } from '../src/domain';
+import { MAX_COMPONENTS, applyCommand, projectSchema, type Command, type Instance, type Project } from '../src/domain';
 import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsCacheNames, ttsKind, ttsModelUrls, ttsUrl, type TtsJson } from '../src/tts';
 import { quaternionOf, ttsView } from '../src/modelMath';
 import { unityModel } from '../src/unityModel';
@@ -439,6 +439,20 @@ describe('Tabletop Simulator saves', () => {
     expect(models.map(item => item.model!.materials[0].texture)).toEqual(textures.map(item => item.id));
     expect(report.notes.find(item => item.topic === 'Large 3D models')?.examples).toEqual(['Custom_Assetbundle (a00002)']);
     expect(report.notes.find(item => item.topic === 'Model textures')).toBeUndefined();
+  });
+
+  it('keep the components of big mods (hundreds of distinct pieces), up to a project\'s 2,000', () => {
+    const token = (n: number) => ({ GUID: `t${n}`, Name: 'Custom_Token', Nickname: `Token ${n}`, CustomImage: { ImageURL: `https://example.com/token-${n}.png` } });
+    const big = importTts({ SaveName: 'Big', ObjectStates: Array.from({ length: 600 }, (_, n) => token(n)) }, { now: 0 });
+    expect(MAX_COMPONENTS).toBe(2000);
+    expect(big.project.components).toHaveLength(600);
+    expect(big.project.instances).toHaveLength(600);
+    expect(big.report.notes.find(item => item.topic === 'Too many components')).toBeUndefined();
+    expect(projectSchema.safeParse(big.project).success).toBe(true);
+    // Beyond the limit, the others' pieces are left out and the report says so.
+    const over = importTts({ SaveName: 'Over', ObjectStates: Array.from({ length: MAX_COMPONENTS + 5 }, (_, n) => token(n)) }, { now: 0 });
+    expect(over.project.components).toHaveLength(MAX_COMPONENTS);
+    expect(over.report.notes.find(item => item.topic === 'Too many components')?.detail).toContain('at most 2000 components');
   });
 
   it('import an empty save as a table with one seat', () => {

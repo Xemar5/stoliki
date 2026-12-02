@@ -16,7 +16,7 @@
  * fits Tablecraft's view (see tableFrame).
  */
 import Papa from 'papaparse';
-import { MAX_ASSET_BYTES, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { MAX_ASSET_BYTES, MAX_COMPONENTS, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
 import { pdfAsset, pdfBookComponent } from './pdfBook';
@@ -320,7 +320,7 @@ const BOARD = 16.7;
 const TABLE = { long: 88, square: 50 };
 /** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
 export const TTS_FACING = 180;
-const MAX_COMPONENTS = 500, MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
+const MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
 /** How much of a project's 20 MiB of imported files custom models' meshes may take (the rest is for pictures, PDFs…). */
 const MESH_BUDGET = 8 * 1024 * 1024;
 

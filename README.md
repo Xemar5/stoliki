@@ -441,7 +441,7 @@ Scripts follow the table's rules: locked pieces must be unlocked (`game.unlock`)
 - Keep ZIP backups: browser storage has quotas and can be cleared, especially when importing large assets or keeping many snapshots of a project with large textures. When storage is full, saving a snapshot says so; delete or export some snapshots to make room. Recovery downloads for unreadable browser storage remain raw JSON so the original data is preserved.
 - Invalid saves, imports, server commands and storage failures are reported explicitly. Corrupt workspace/snapshot data is not automatically overwritten; the UI offers a recovery download.
 
-There is no fixed player limit. Guardrails limit a project to 500 components (including imported assets), 10,000 pieces, 300 layers per face, and 10,000 CSV rows per component; individual spawn commands create at most 1,000 pieces. Each imported asset is limited to 5 MiB, with 20 MiB of assets per project. ZIP files are limited to 60 MiB compressed and 80 MiB expanded. Browser-local quotas and live-server message limits may be lower; failures are reported explicitly. Snapshots are capped at 100.
+There is no fixed player limit. Guardrails limit a project to 2,000 components (including imported assets), 10,000 pieces, 300 layers per face, and 10,000 CSV rows per component; individual spawn commands create at most 1,000 pieces. Each imported asset is limited to 5 MiB, with 20 MiB of assets per project. ZIP files are limited to 60 MiB compressed, 80 MiB expanded and 2,500 files. Browser-local quotas and live-server message limits may be lower; failures are reported explicitly. Snapshots are capped at 100.
 
 ## Validation
 

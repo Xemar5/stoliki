@@ -18,6 +18,12 @@ export const MAX_FONT_SIZE = 10_000;
 const color = z.string().max(80);
 const MAX_NESTED_RENDER_NODES = 10_000;
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
+/**
+ * The most components (imported assets included) a project holds. A room keeps its project as one JSON value, so what
+ * bounds it is its size in bytes (the server's 16 MiB request limit, the 20 MiB of imported files); this only stops a
+ * runaway import. Big mods (Kingdom Death's, say, with its models) need more than a few hundred.
+ */
+export const MAX_COMPONENTS = 2000;
 export const assetSchema = z.object({
   name: z.string().min(1).max(200),
   /** Pictures and PDFs (texture components; image layers show a PDF's pages, see pdfPage), fonts and 3D meshes (models). */
@@ -378,7 +384,7 @@ export const projectSchema = z.object({
   id, name: z.string().min(1).max(100), description: z.string().max(1000),
   /** The component that stands for the project on Home; without one (or once it's gone), Home shows a few components. */
   icon: id.optional(),
-  components: z.array(componentSchema).max(500),
+  components: z.array(componentSchema).max(MAX_COMPONENTS),
   instances: z.array(instanceSchema).max(10000),
   players: z.array(playerSchema),
   /** Named, nestable groups of table pieces shown in the Pieces panel. */
@@ -432,8 +438,8 @@ export const archiveSchema = z.object({
 export type Archive = z.infer<typeof archiveSchema>;
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('component'), component: componentSchema, removedDataRow: z.number().int().min(0).optional() }),
-  z.object({ type: z.literal('addComponents'), components: z.array(componentSchema).min(1).max(500) }),
-  z.object({ type: z.literal('syncLinkedComponents'), components: z.array(componentSchema).min(1).max(500) }),
+  z.object({ type: z.literal('addComponents'), components: z.array(componentSchema).min(1).max(MAX_COMPONENTS) }),
+  z.object({ type: z.literal('syncLinkedComponents'), components: z.array(componentSchema).min(1).max(MAX_COMPONENTS) }),
   z.object({ type: z.literal('removeComponent'), id }),
   z.object({ type: z.literal('reorderComponent'), id, targetId: id, position: z.enum(['before', 'after']) }),
   z.object({ type: z.literal('spawn'), instances: z.array(instanceSchema).min(1).max(1000) }),

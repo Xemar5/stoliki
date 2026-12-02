@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
-import { archiveSchema, assetSchema, componentSchema, memorySchema, projectSchema, scriptSchema, type Archive, type Component, type Project } from './domain';
+import { MAX_COMPONENTS, archiveSchema, assetSchema, componentSchema, memorySchema, projectSchema, scriptSchema, type Archive, type Component, type Project } from './domain';
 import { assetMime, base64ToBytes, bytesToBase64 } from './assets';
 import { exportComponentBundle, parseArchive, parseComponentBundle, type ComponentBundle } from './storage';
 import { historySchema, restoreSnapshot, sessionSchema, snapshotSchema, type History } from './projectHistory';
@@ -12,7 +12,7 @@ const portableComponent = componentSchema.extend({ asset: portableAsset.optional
 const SCRIPT_PATH = /^scripts\/[a-zA-Z0-9_-]+\.lua$/, MEMORY_PATH = /^([a-z0-9]+-)*memory\.json$/;
 const portableScript = scriptSchema.omit({ source: true }).extend({ path: z.string().regex(SCRIPT_PATH) });
 const portableProject = projectSchema.extend({
-  components: portableComponent.array().max(500),
+  components: portableComponent.array().max(MAX_COMPONENTS),
   scripts: z.union([scriptSchema, portableScript]).array().max(50).optional(),
   memoryPath: z.string().regex(MEMORY_PATH).optional(),
 });
@@ -26,10 +26,11 @@ const portableHistory = z.object({
 const portableArchive = archiveSchema.extend({ projects: portableProject.array().max(100), histories: z.record(z.string(), portableHistory).optional() });
 const portableBundle = z.object({
   format: z.literal('tablecraft-component'), version: z.literal(1), rootId: z.string().min(1),
-  components: portableComponent.array().max(500),
+  components: portableComponent.array().max(MAX_COMPONENTS),
 });
 const manifestSchema = z.union([portableArchive, portableBundle]);
-const MAX_ZIP_BYTES = 60 * 1024 * 1024, MAX_EXPANDED_BYTES = 80 * 1024 * 1024;
+// A ZIP holds a file per imported asset (so up to a project's MAX_COMPONENTS), plus its scripts, memory and project.json.
+const MAX_ZIP_BYTES = 60 * 1024 * 1024, MAX_EXPANDED_BYTES = 80 * 1024 * 1024, MAX_ZIP_FILES = MAX_COMPONENTS + 500;
 type PortableContent = Archive | ReturnType<typeof exportComponentBundle>;
 export type Histories = Record<string, History>;
 
@@ -79,7 +80,7 @@ export function createPortableZip(content: PortableContent, histories?: Historie
     ? { ...content, projects: content.projects.map((project, n) => packScripts({ ...project, components: project.components.map(pack) }, content.projects.length > 1 ? `${n + 1}-` : '')), ...(packedHistories ? { histories: packedHistories } : {}) }
     : { ...content, components: content.components.map(pack) };
   files['project.json'] = strToU8(JSON.stringify(manifest, null, 2));
-  if (Object.keys(files).length > 1500) throw new Error('The ZIP contains too many files. Export projects individually.');
+  if (Object.keys(files).length > MAX_ZIP_FILES) throw new Error('The ZIP contains too many files. Export projects individually.');
   const expanded = Object.values(files).reduce((sum, file) => sum + file.length, 0);
   if (expanded > MAX_EXPANDED_BYTES) throw new Error('The portable save exceeds the 80 MiB expanded size limit.');
   const zip = zipSync({ ...files, 'project.json': [files['project.json'], { level: 6 }] }, { level: 0 });
@@ -92,7 +93,7 @@ export function readPortableZip(bytes: Uint8Array): { kind: 'archive'; archive: 
   if (bytes[0] !== 80 || bytes[1] !== 75) throw new Error('Choose a Tablecraft ZIP save containing project.json. JSON file imports are no longer supported.');
   let expanded = 0, entries = 0;
   const files = unzipSync(bytes, { filter: entry => {
-    if (++entries > 1500) throw new Error('The ZIP contains too many files.');
+    if (++entries > MAX_ZIP_FILES) throw new Error('The ZIP contains too many files.');
     expanded += entry.originalSize;
     if (expanded > MAX_EXPANDED_BYTES) throw new Error('The ZIP exceeds the 80 MiB expanded size limit.');
     return entry.name === 'project.json' || /^assets\/[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(entry.name) || SCRIPT_PATH.test(entry.name) || MEMORY_PATH.test(entry.name);

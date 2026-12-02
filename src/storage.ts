@@ -1,4 +1,4 @@
-import { archiveSchema, componentSchema, namedAssetReferences, uid, validateProject, type Archive, type Component } from './domain';
+import { MAX_COMPONENTS, archiveSchema, componentSchema, namedAssetReferences, uid, validateProject, type Archive, type Component } from './domain';
 import { starterProject, upgradeLegacyArtwork, upgradeLegacyArtworkProject } from './templates';
 import { appStorage } from './appStorage';
 
@@ -78,7 +78,7 @@ export function parseComponentBundle(raw: string): ComponentBundle {
   if (typeof value === 'object' && value !== null && 'format' in value && value.format === 'tablecraft-component') {
     const bundle = value as { version?: unknown; rootId?: unknown; components?: unknown };
     if (bundle.version !== 1 || typeof bundle.rootId !== 'string') throw new Error('Unsupported component bundle format.');
-    const components = upgradeLegacyArtwork(componentSchema.array().max(500).parse(bundle.components));
+    const components = upgradeLegacyArtwork(componentSchema.array().max(MAX_COMPONENTS).parse(bundle.components));
     validateProject({
       id: 'check', name: 'check', description: '', components, instances: [], players: [],
       settings: { grid: true, snap: false, gridSize: 25, hands: true, turns: false, turn: 0 },
