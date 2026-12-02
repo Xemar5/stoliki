@@ -72,3 +72,4 @@
 .piece-tooltip { position: fixed; z-index: 10001; pointer-events: none; filter: drop-shadow(0 10px 22px #1b2a1d38) drop-shadow(0 2px 5px #1b2a1d22); animation: piece-tooltip-in .12s ease-out; }
 @keyframes piece-tooltip-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .piece-tooltip { animation: none; } }
+.piece-face.hit-testing, .piece-face.hit-testing .design-node { pointer-events: auto; }

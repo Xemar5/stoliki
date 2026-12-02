@@ -2,7 +2,7 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
-import { MIN_PIECE_SCALE, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
+import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
@@ -1060,11 +1060,15 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return () => events.forEach(event => window.removeEventListener(event, hide, true));
   }, [tooltip]);
   const shownTooltip = tooltip && !altDown ? tooltipFor(tooltip.id) : undefined;
-  /** Calls a piece's script function (its component's action) for everyone. */
-  const runAction = (item: Instance) => {
+  /**
+   * Calls a piece's script function (its component's action) for everyone. A button pressed with the pointer passes the
+   * layer pressed, as (piece, player, layer name, layer path) like a popup's, so one button can have several areas.
+   */
+  const runAction = (item: Instance, at?: { x: number; y: number }) => {
     const comp = table.components.get(item.componentId);
     if (!comp?.action) { notify(`Choose a script function for ${comp?.name ?? 'this piece'} in its Behavior tab.`, true); return; }
-    void dispatch({ type: 'call', name: comp.action, piece: item.id, args: [], seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
+    const path = at ? pressedLayer(comp, visibleBack(item), item.id, at) : [];
+    void dispatch({ type: 'call', name: comp.action, piece: item.id, args: path.length ? [path.at(-1)!, path] : [], seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
   };
   const startPiece = (e: React.PointerEvent, item: Instance) => {
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
@@ -1145,7 +1149,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (g.press && Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) {
       gesture.current = null; setPreview({}); setDropHint(undefined);
       const item = p.instances.find(i => i.id === g.press);
-      if (item) runAction(item);
+      if (item) runAction(item, { x: e.clientX, y: e.clientY });
       return;
     }
     const bounds = viewport.current?.getBoundingClientRect();
@@ -2033,7 +2037,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} boxWidth={comp.width} boxHeight={comp.height} />}
     <div className="piece-face" style={ring && pieceZoom !== undefined ? { filter: `url(#${ringId})` } : undefined}>
       {bag ? <ComponentView component={comp} components={components} row={0} back={false} />
-        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} />}
+        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} />}
     </div>
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
     {comp.grids?.some(grid => grid.visible) && <ComponentGrids grids={comp.grids} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
@@ -2160,7 +2164,7 @@ const DragOverlay = memo(function DragOverlay({ item, component, components, lef
   const transform = `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`;
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
   return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform }}>
-    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} />
+    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} />
   </div>;
 });
 
@@ -2185,6 +2189,28 @@ function PieceIds({ ids, stack, notify }: { ids: string[]; stack?: string; notif
  * or down among its neighbours (up is towards the front) or out of its parent group, locks or hides it, ungroups it, or
  * selects every piece in it.
  */
+/**
+ * The layer of a piece's face under the pointer (its own, not a nested component's: a nested component counts as its
+ * layer), as names outermost first; empty where none is.
+ */
+function pressedLayer(component: Component, back: boolean, piece: string, at: { x: number; y: number }): string[] {
+  const nodes = back && component.flippable ? component.back : component.front;
+  const own = new Set(nodes.map(node => node.id));
+  const face = document.querySelector<HTMLElement>(`.table-piece[data-piece-id="${CSS.escape(piece)}"] .piece-face`);
+  if (!face) return [];
+  // A face's layers ignore the pointer (the piece takes it): let them take it just long enough to find the one under it.
+  face.classList.add('hit-testing');
+  try {
+    for (const element of document.elementsFromPoint(at.x, at.y)) {
+      if (!face.contains(element)) continue;
+      for (let node = element.closest<HTMLElement>('[data-node-id]'); node && face.contains(node); node = node.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null) {
+        if (own.has(node.dataset.nodeId!)) return layerPath(nodes, node.dataset.nodeId!);
+      }
+    }
+    return [];
+  } finally { face.classList.remove('hit-testing'); }
+}
+
 /** A combined group's pieces as reference choices, numbered where names repeat (in table order, bottom first). */
 function referenceOptions(p: Project, group: NonNullable<Project['groups']>[number]) {
   const members = combinedMembers(p, group).sort((a, b) => p.instances.indexOf(a) - p.instances.indexOf(b));

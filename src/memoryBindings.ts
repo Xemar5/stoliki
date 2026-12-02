@@ -3,6 +3,8 @@ import type { Component, Memory, MemoryValue } from './domain';
 import { bindingTexts } from './bindings';
 import type { Converter } from './converters';
 
+const none: Record<string, string> = {};
+
 /**
  * Memory values as binding fields for component layers: `{{memory.score.red}}`, with list positions from 1 as in Lua
  * (`{{memory.players.1.name}}`) and `#` for a list's or table's size (`{{memory.players.#}}`). A list of plain values
@@ -22,12 +24,35 @@ export function flattenMemory(memory: Memory | undefined): Record<string, string
   return fields;
 }
 
+/**
+ * A piece's own memory as binding fields: `{{piece.value}}` reads `memory.pieces[<the piece's id>].value`, so pieces
+ * of one component can each show their own state (a counter's number, say). Empty off the table (no piece).
+ */
+const pieceCache = new WeakMap<Record<string, string>, Map<string, Record<string, string>>>();
+export function pieceMemoryFields(fields: Record<string, string>, piece: string | undefined): Record<string, string> {
+  if (!piece) return none;
+  let byPiece = pieceCache.get(fields);
+  if (!byPiece) pieceCache.set(fields, byPiece = new Map());
+  let own = byPiece.get(piece);
+  if (!own) {
+    const prefix = `memory.pieces.${piece}`;
+    own = {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === prefix) own.piece = value;
+      else if (key.startsWith(`${prefix}.`)) own[`piece${key.slice(prefix.length)}`] = value;
+    }
+    if (!Object.keys(own).length) own = none;
+    byPiece.set(piece, own);
+  }
+  return own;
+}
+
 /** Whether any layer of a component reads memory, so only those re-render when memory changes. */
 const readsMemory = new WeakMap<Component, boolean>();
 export function usesMemory(component: Component): boolean {
   let known = readsMemory.get(component);
   if (known === undefined) {
-    known = [...component.front, ...component.back].some(node => [node.text, node.font, node.visibilityField, node.visibilityValue, ...bindingTexts(node)].some(text => text.includes('memory.')));
+    known = [...component.front, ...component.back].some(node => [node.text, node.font, node.visibilityField, node.visibilityValue, ...bindingTexts(node)].some(text => text.includes('memory.') || /\{\{\s*piece\b/.test(text)));
     readsMemory.set(component, known);
   }
   return known;
@@ -48,7 +73,6 @@ export function createMemoryStore(): MemoryStore {
   };
 }
 
-const none: Record<string, string> = {};
 const idle = () => () => {};
 export const MemoryBindings = createContext<MemoryStore | undefined>(undefined);
 

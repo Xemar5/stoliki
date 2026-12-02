@@ -38,14 +38,25 @@ export function pdfAsset(name: string, bytes: Uint8Array, size: { width: number;
   };
 }
 
-/** Reads a PDF file into its asset and a book showing it (the browser draws its pages; see src/pdfPages.ts). */
-export async function importPdfBook(file: File): Promise<Component[]> {
+/** Reads a PDF file: its name (without .pdf), bytes, and page count and size. */
+async function readPdf(file: File) {
   if (file.size > MAX_ASSET_BYTES) throw new Error(`"${file.name}" is larger than 5 MiB, the limit for an imported file.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') throw new Error(`"${file.name}" isn't a PDF.`);
   const { pdfInfo } = await import('./pdfPages');
   const info = await pdfInfo({ key: `${file.name}|${file.size}|${file.lastModified}`, bytes });
-  const name = file.name.replace(/\.pdf$/i, '');
+  return { name: file.name.replace(/\.pdf$/i, ''), bytes, info };
+}
+
+/** Reads a PDF file into an asset alone, whose pages image layers can show (Add component → Basic → PDF). */
+export async function importPdfDocument(file: File): Promise<Component> {
+  const { name, bytes, info } = await readPdf(file);
+  return pdfAsset(name, bytes, info);
+}
+
+/** Reads a PDF file into its asset and a book showing it (the browser draws its pages; see src/pdfPages.ts). */
+export async function importPdfBook(file: File): Promise<Component[]> {
+  const { name, bytes, info } = await readPdf(file);
   const asset = pdfAsset(name, bytes, info);
   return [asset, pdfBookComponent(name, { asset }, info)];
 }

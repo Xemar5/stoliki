@@ -11,6 +11,7 @@ test('An OBJ mesh is a 3D model: turned in the designer, recoloured, and its sna
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('tab', { name: 'Assets', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^3D models/ }).click();
   await (await chooser).setFiles({ name: 'House.obj', mimeType: 'text/plain', buffer: HOUSE });
 
@@ -104,6 +105,7 @@ test('A Unity asset bundle imports as a 3D model with its materials and their te
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('tab', { name: 'Assets', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^3D models/ }).click();
   await (await chooser).setFiles({ name: 'pawn.unity3d', mimeType: 'application/octet-stream', buffer: Buffer.from(pawnBundle({ compression: 2 })) });
   await expect(page.getByRole('img', { name: '3D view of pawn: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();
@@ -121,6 +123,7 @@ test('A Unity asset bundle imports as a 3D model with its materials and their te
   // Another bundle with the same texture (as a set's pieces share theirs) uses the texture the project has.
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   const again = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('tab', { name: 'Assets', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^3D models/ }).click();
   await (await again).setFiles({ name: 'rook.unity3d', mimeType: 'application/octet-stream', buffer: Buffer.from(pawnBundle()) });
   await expect(page.getByRole('img', { name: '3D view of rook: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();

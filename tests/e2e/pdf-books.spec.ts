@@ -4,8 +4,9 @@ import { samplePdf } from '../pdf-fixture';
 test('a PDF imports as a book that shows its pages, and image layers pick a PDF page', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^PDF books/ })).toBeVisible();
-  await page.locator('input[accept=".pdf,application/pdf"]').setInputFiles({ name: 'Rules.pdf', mimeType: 'application/pdf', buffer: Buffer.from(samplePdf(3)) });
+  await page.getByRole('dialog').getByRole('tab', { name: 'Predefined', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^PDF book Import/ })).toBeVisible();
+  await page.locator('input[data-import="pdf-book"]').setInputFiles({ name: 'Rules.pdf', mimeType: 'application/pdf', buffer: Buffer.from(samplePdf(3)) });
   await expect(page.getByText('Imported Rules.pdf as a book of 3 pages.')).toBeVisible();
   // The designer opens the book; its page layer draws the PDF's page into a picture.
   const picture = page.locator('.designer-canvas, .canvas-area').locator('.node-image img').first();

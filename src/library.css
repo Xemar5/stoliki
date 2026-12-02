@@ -61,3 +61,19 @@
 .library-preview-script .library-script-icon { display: inline-flex; align-items: center; justify-content: center; width: auto; height: auto; padding: 10px; border-radius: 10px; background: #fff; color: #4e6f3d; box-shadow: 0 2px 6px #1c33231a; }
 .component-library.library-small .library-preview-script .library-script-icon, .component-library.library-list .library-preview-script .library-script-icon { padding: 5px; border-radius: 6px; }
 .library-preview-script:hover .preview-main { transform: translateY(-2px); }
+
+/* Add component window: Predefined, Basic and Assets tabs, and the parts a predefined component is made of. */
+.template-tabs { display: flex; gap: 4px; margin: 18px 25px 0; padding: 3px; border-radius: 8px; background: #eef2e6; width: max-content; }
+.template-tabs button { border: 0; border-radius: 6px; padding: 7px 16px; background: transparent; color: #66755d; font-size: 11px; font-weight: 600; }
+.template-tabs button:hover { color: #2f4a35; }
+.template-tabs button.active { background: #fff; color: #2f4a35; box-shadow: 0 1px 3px #2840281f; }
+.template-tabs + .template-grid { padding-top: 16px; }
+.template-card:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
+.template-preset .template-art { background: #e8efe4; }
+.template-preset-end-turn .template-art { background: #efece2; }
+.template-preset-roll-dice .template-art { background: #f0eee3; }
+.template-pdf-document .template-art { background: #eeefe7; }
+.template-parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 12px; margin-top: auto; }
+.template-parts > span { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 10px; background: #f1f4ec; color: #66755d; font-size: 8.5px; }
+.template-parts > span em { font-style: normal; color: #9aa78f; }
+.template-parts > span.in-project { background: #e3eed8; color: #3f6a3c; }

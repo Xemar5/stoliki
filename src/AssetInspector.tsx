@@ -45,7 +45,7 @@ export function AssetInspector({ component, components, onChange, onDelete, noti
     if (next !== component.name) void onChange({ ...component, name: next });
   };
   return <section className="linked-component-view">
-    <h1>{component.kind === 'font' ? 'Imported font' : 'Imported texture'}</h1>
+    <h1>{component.kind === 'font' ? 'Imported font' : component.asset?.mime === 'application/pdf' ? 'Imported PDF' : 'Imported texture'}</h1>
     <label className={`field asset-name-field${clash ? ' invalid' : ''}`}><span>Asset name</span>
       <input maxLength={100} value={name} aria-invalid={!!clash} aria-describedby="asset-name-hint" onChange={event => setName(event.target.value)} onBlur={commitName}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); else if (event.key === 'Escape') { setName(component.name); } }} />
@@ -54,7 +54,9 @@ export function AssetInspector({ component, components, onChange, onDelete, noti
     <p>{component.asset?.name} · {component.asset?.mime}</p>
     <p>{component.kind === 'font'
       ? <>Select this font on a text layer in the designer, or type its name (or bind a column whose value is its name, as in <code>{'{{font}}'}</code>) in the Google font field.</>
-      : <>Select this texture on an image layer in the designer, or use its name as the image source, directly or through a binding such as <code>{'{{art}}'}</code>.</>} This asset is embedded in ZIP saves and cannot be spawned as a piece.</p>
+      : component.asset?.mime === 'application/pdf'
+        ? <>Select this PDF on an image layer in the designer and choose the page it shows (bind it to a column, as in <code>{'{{page}}'}</code>, to show a page per row).</>
+        : <>Select this texture on an image layer in the designer, or use its name as the image source, directly or through a binding such as <code>{'{{art}}'}</code>.</>} This asset is embedded in ZIP saves and cannot be spawned as a piece.</p>
     <ComponentThumbnail component={component} components={components} width={280} />
     <div className="button-row">
       <button className="button" onClick={() => {

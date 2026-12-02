@@ -18,6 +18,7 @@ test('imported assets and their references synchronize through authoritative liv
     await pickSeat(guest, 'watch');
     await host.getByRole('button', { name: 'Add component', exact: true }).click();
     const chooser = host.waitForEvent('filechooser');
+    await host.getByRole('dialog').getByRole('tab', { name: 'Assets', exact: true }).click();
     await host.getByRole('dialog').getByRole('button', { name: /^Textures/ }).click();
     await (await chooser).setFiles({
       name: 'Live texture.png', mimeType: 'image/png',

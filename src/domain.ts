@@ -12,6 +12,8 @@ import { tooltipSchema } from './tooltips';
 import { combinedMembers, defaultReference, partOf, routeCombined, syncCombined } from './combinedGroups';
 
 const id = z.string().min(1).max(100);
+/** A predefined part's key (see src/presets.ts). */
+const presetKey = z.string().regex(/^[a-z][a-z0-9-]{0,59}$/);
 const num = z.number().finite();
 /** The smallest a piece can be scaled (imported pictures are often far larger than their pieces). */
 export const MIN_PIECE_SCALE = 0.01;
@@ -210,6 +212,8 @@ export const componentSchema = z.object({
   popup: popupSettingsSchema.optional(),
   source: z.object({ projectId: id, componentId: id, projectName: z.string().min(1).max(100) }).optional(),
   asset: assetSchema.optional(),
+  /** The predefined part it was added as (see src/presets.ts), so adding presets again reuses it instead of a copy. */
+  preset: presetKey.optional(),
 });
 export type Component = z.infer<typeof componentSchema>;
 /** Components used through layers rather than on the table: textures, fonts and models (whose snapshots image layers show). */
@@ -392,7 +396,9 @@ export type Player = z.infer<typeof playerSchema>;
  * mod's global script, say), against about 9 ms for 200,000. This only stops a runaway paste or import.
  */
 export const MAX_SCRIPT_LENGTH = 1_000_000;
-export const scriptSchema = z.object({ id, name: z.string().trim().min(1).max(100), source: z.string().max(MAX_SCRIPT_LENGTH) });
+export const scriptSchema = z.object({ id, name: z.string().trim().min(1).max(100), source: z.string().max(MAX_SCRIPT_LENGTH),
+  /** The predefined script it was added as (see src/presets.ts), which presets add their functions to. */
+  preset: presetKey.optional() });
 export type Script = z.infer<typeof scriptSchema>;
 /** Values kept in memory: JSON without null, which Lua tables can't hold. Lists index from 1, as in Lua. */
 // Interfaces keep the recursion lazy, so generic types that walk projects (Playwright's evaluate arguments) stay shallow.
@@ -2305,6 +2311,13 @@ export function makeNode(type: DesignNode['type'], values: Partial<DesignNode> =
     paddingTop: values.paddingTop ?? values.padding ?? 0, paddingRight: values.paddingRight ?? values.padding ?? 0,
     paddingBottom: values.paddingBottom ?? values.padding ?? 0, paddingLeft: values.paddingLeft ?? values.padding ?? 0,
   });
+}
+
+/** The names of a layer and the layers it's in, outermost first (empty for a layer that isn't there). */
+export function layerPath(nodes: DesignNode[], id: string): string[] {
+  const path: string[] = [];
+  for (let node = nodes.find(item => item.id === id), seen = 0; node && seen < 1000; node = node.parent ? nodes.find(item => item.id === node!.parent) : undefined, seen++) path.unshift(node.name);
+  return path;
 }
 
 /** Reparent a layer and place it before a sibling, or last among its new siblings. */

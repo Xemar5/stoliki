@@ -2,7 +2,7 @@ import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CS
 import { pivotOf } from './layerGeometry';
 import { sizingOf } from './layoutRules';
 import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
-import { ProjectConverters, useMemoryFields } from './memoryBindings';
+import { ProjectConverters, pieceMemoryFields, useMemoryFields } from './memoryBindings';
 import { applyBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { isPdf, pdfPagePicture } from './pdfPages';
@@ -15,18 +15,22 @@ type ViewProps = {
   zoom?: number;
   inheritedData?: Record<string, string>;
   nestedPath?: string[];
+  /** The table piece it shows, whose own memory its layers can bind as {{piece.…}} (see pieceMemoryFields). */
+  piece?: string;
 };
 
 // Memoized: tables render hundreds of faces, and most re-renders (hover, selection, camera) leave their props unchanged.
 export const ComponentView = memo(function ComponentView({ component: c, components = [c], row = 0, back = false, hidden = false, onNode, onNodeDoubleClick, selectedNode, selectedNodes,
-  zoom = 1, inheritedData, nestedPath = [] }: ViewProps) {
+  zoom = 1, inheritedData, nestedPath = [], piece }: ViewProps) {
   const selectedIds = selectedNodes ?? (selectedNode ? [selectedNode] : []);
   const face = hidden || (back && c.flippable) ? 'back' : 'front';
   const [reveal, setReveal] = useState({ face, changed: false });
   if (reveal.face !== face) setReveal({ face, changed: true });
   const nodes = hidden ? c.back : back && c.flippable ? c.back : c.front;
-  // Layers can also bind script memory ({{memory.score}}); a row's own fields win over memory fields.
-  const memory = useMemoryFields(c);
+  // Layers can also bind script memory ({{memory.score}}, and the piece's own as {{piece.value}}); a row's own fields
+  // win over memory fields.
+  const shared = useMemoryFields(c), own = pieceMemoryFields(shared, piece);
+  const memory = own === shared || !Object.keys(own).length ? shared : { ...shared, ...own };
   // Bound layer properties run through the built-in converters and the project's own (see src/bindings.ts).
   const converters = useContext(ProjectConverters);
   const rowData = inheritedData ?? c.rows[row] ?? {};

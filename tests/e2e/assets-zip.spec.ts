@@ -10,10 +10,11 @@ const font = readFileSync('node_modules/playwright-core/lib/vite/traceViewer/cod
 
 test('imported textures and fonts render, travel in ZIP saves and are deleted with their components', async ({ page }) => {
   await page.goto('/');
-  // Textures and fonts have their own tiles in the component grid; each accepts only its kind.
+  // Textures and fonts have their own tiles in the Add component window's Assets tab; each accepts only its kind.
   const importFrom = async (tile: RegExp, file: { name: string; mimeType: string; buffer: Buffer }) => {
     await page.getByRole('button', { name: 'Add component', exact: true }).click();
     const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('dialog').getByRole('tab', { name: 'Assets', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: tile }).click();
     const fileChooser = await chooser;
     expect(fileChooser.isMultiple()).toBe(true);

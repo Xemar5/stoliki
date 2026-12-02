@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { X } from 'lucide-react';
 import { ComponentView } from './ComponentView';
-import type { Command, Component, DesignNode, Project } from './domain';
+import { layerPath, type Command, type Component, type Project } from './domain';
 import { popupBox, popupSettings, popupShownTo, type Popup } from './popups';
 import { cssPx } from './uiScale';
 
@@ -15,12 +15,6 @@ export const BLOCKING_DIALOG = '[role="dialog"]:not(.table-popup), [aria-modal="
 
 type Gesture = { pointer: number; popup: string; x: number; y: number; from: { x: number; y: number }; node?: string; moved: boolean };
 
-/** The names of a layer and the layers it's in, outermost first. */
-function layerPath(nodes: DesignNode[], id: string): string[] {
-  const path: string[] = [];
-  for (let node = nodes.find(item => item.id === id); node; node = node.parent ? nodes.find(item => item.id === node!.parent) : undefined) path.unshift(node.name);
-  return path;
-}
 
 /**
  * The popups open for this screen, over the table (the game area): each placed by its settings (see popupBox) as the

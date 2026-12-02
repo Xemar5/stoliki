@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Box, Bot, Braces,
+import { Armchair, Box, Bot, Braces, FileText, Hash, RotateCw,
  Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
+import { planPreset, PRESETS, type PresetKind } from './presets';
 import { gameProject, type GameProjectId } from './gameProjects';
 import { download, loadWorkspace, remapComponentBundle, saveWorkspace } from './storage';
 import { addSnapshot, assignLegacySnapshots, baseSnapshot, cloneSession, deleteSession, deleteSnapshot, DRAFT_LIMIT, emptyHistory, findSession, findSnapshot, hasUnsavedChanges, LEGACY_SNAPSHOTS_KEY, latestSnapshot,
@@ -154,6 +155,9 @@ const contextLabel = (open: OpenProject, history: History | undefined) => {
 };
 
 // Dice faces and book pages are rows of one piece, not separately spawnable variants; a popup's rows are data for game.popup.
+const PRESET_KINDS = Object.keys(PRESETS) as PresetKind[];
+/** A predefined component's picture in the Add component window. */
+const presetIcon = (kind: PresetKind) => kind === 'counter' ? <Hash size={48} /> : kind === 'end-turn' ? <RotateCw size={48} /> : kind === 'roll-dice' ? <Dices size={48} /> : <Layers size={48} />;
 const hasVariants = (component: Component) => !hasPages(component) && component.kind !== 'popup' && component.rows.length > 1;
 
 const CLOSE_ON_LEAVE_HINT = 'Deletes it from the server for everyone when you leave, or a minute after you lose your connection unless you rejoin. Everyone keeps the table in their workshop.';
@@ -285,6 +289,9 @@ export default function App() {
   const fontInput = useRef<HTMLInputElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
+  const pdfDocumentInput = useRef<HTMLInputElement>(null);
+  // The Add component window's tab; it opens on Basic and keeps the last tab used until the page reloads.
+  const [addTab, setAddTab] = useState<'predefined' | 'basic' | 'assets'>('basic');
   const confirmed = archive.projects.find(p => p.id === projectId) ?? archive.projects[0] ?? fallbackProject;
   // Live actions are predicted locally until their reducer replies, so the table responds without waiting for the server.
   // The SDK applies the room update before the reducer promise settles, so dropping a prediction then never applies it twice;
@@ -842,6 +849,37 @@ export default function App() {
         notify(`Imported ${file.name} as a book of ${components[1].rows.length} page${components[1].rows.length === 1 ? '' : 's'}.`);
       }
     } catch (error) { notify(`PDF import failed: ${message(error)}`, true); }
+  };
+  /** Imports a PDF as an asset alone (Add component → Basic → PDF), for image layers to show its pages. */
+  const importPdfDocument = async (file?: File) => {
+    if (!file) return;
+    try {
+      const { importPdfDocument: read } = await import('./pdfBook');
+      const components = withUniqueAssetNames([await read(file)], project.components);
+      validateProject({ ...project, components: [...project.components, ...components] });
+      if (await dispatch({ type: 'addComponents', components })) {
+        edit(components[0].id); setModal(undefined);
+        notify(`Imported ${file.name}. Choose it on an image layer, with the page to show.`);
+      }
+    } catch (error) { notify(`PDF import failed: ${message(error)}`, true); }
+  };
+  /**
+   * Adds a predefined component (see src/presets.ts): the parts the project lacks, reusing those it has, and the
+   * functions the Table buttons script lacks; then opens it in the designer.
+   */
+  const addPreset = async (kind: PresetKind) => {
+    const { title } = PRESETS[kind];
+    try {
+      const plan = planPreset(project, kind);
+      const scripts = plan.script ? [...(project.scripts ?? []).filter(script => script.id !== plan.script!.id), plan.script] : project.scripts;
+      validateProject({ ...project, components: [...project.components, ...plan.components], scripts });
+      if (plan.components.length && !await dispatch({ type: 'addComponents', components: plan.components })) throw new Error('its components could not be added');
+      if (plan.script && !await dispatch({ type: 'script', script: plan.script })) throw new Error('its script could not be saved');
+      setComponentId(plan.root); setMode('designer'); setModal(undefined);
+      const reused = plan.reused.length ? ` It reuses ${plan.reused.join(', ')}, already in this project.` : '';
+      notify(plan.components.some(component => component.id === plan.root)
+        ? `Added ${title}. Drag it onto the table to use it.${reused}` : `${title} is already in this project: drag more onto the table from the library.`);
+    } catch (error) { notify(`${title} could not be added: ${message(error)}`, true); }
   };
   /** Adds a project made from another app's save (a Tabletop Simulator import) to Home, starting with a snapshot of itself. */
   const addImportedProject = (project: Project) => {
@@ -1437,7 +1475,8 @@ export default function App() {
     <input ref={textureInput} type="file" accept={TEXTURE_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'texture'); e.target.value = ''; }} />
     <input ref={fontInput} type="file" accept={FONT_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'font'); e.target.value = ''; }} />
     <input ref={modelInput} type="file" accept={MODEL_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'model'); e.target.value = ''; }} />
-    <input ref={pdfInput} type="file" accept=".pdf,application/pdf" hidden onChange={e => { void importPdf(e.target.files?.[0]); e.target.value = ''; }} />
+    <input ref={pdfInput} type="file" accept=".pdf,application/pdf" data-import="pdf-book" hidden onChange={e => { void importPdf(e.target.files?.[0]); e.target.value = ''; }} />
+    <input ref={pdfDocumentInput} type="file" accept=".pdf,application/pdf" data-import="pdf" hidden onChange={e => { void importPdfDocument(e.target.files?.[0]); e.target.value = ''; }} />
     {!home && scriptWindow && <FloatingWindow id="scripts" title="Scripts" icon={<FileCode2 size={15} />} onClose={() => setScriptWindow(false)} minWidth={480} minHeight={300}
       initial={page => ({ width: Math.min(820, page.width - 80), height: Math.min(560, page.height - 140), x: Math.max(16, page.width - Math.min(820, page.width - 80) - 300), y: 90 })}>
       <Suspense fallback={loadingWindow}><ScriptEditor project={project} canEdit={scriptEditor} canRun={!viewer} dispatch={dispatch} notify={notify} focus={scriptFocus} /></Suspense>
@@ -1502,18 +1541,42 @@ export default function App() {
       }}>Remove link</button></div>
     </Modal>}
     {modal === 'templates' && <Modal title="What will you make?" subtitle="A starting point, not a limitation. Every detail is yours to change." wide onClose={() => setModal(undefined)}>
-      <div className="template-grid">{([
-        ['card', 'Cards', 'Characters, spells, a little intrigue.'], ['token', 'Tokens', 'Small pieces. Big possibilities.'],
-        ['board', 'Boards', 'Build a world to play in.'], ['dice', 'Dice', 'Leave a little to chance.'],
-        ['book', 'Books', 'Rules, journals and lore. Turn pages with Shift+Q/E.'], ['artwork', 'Artwork', 'Reusable vector art for nested components.'],
-        ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
-        ['bag', 'Bags', 'Pieces go in, a random one comes out; or an endless supply.'],
-      ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
-        <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
-        <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
-        <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh or a Unity asset bundle (.unity3d), turn it in 3D and take snapshots for image layers to show.</small></button>
-        <button className="template-card template-pdf" onClick={() => pdfInput.current?.click()}><div className="template-art"><BookOpen size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF books<ArrowRight size={15} /></strong><small>Import a PDF as a book, a page per row. Its pages can show on any image layer too.</small></button>
-        <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
+      {/* Predefined: ready-made bundles of parts; Basic: one component of a kind; Assets: files that layers use. */}
+      <div className="template-tabs" role="tablist" aria-label="Kinds of components">{([
+        ['predefined', 'Predefined', 'Ready-made pieces with their scripts'], ['basic', 'Basic', 'One component of a kind'], ['assets', 'Assets', 'Textures, fonts and 3D models'],
+      ] as const).map(([tab, title, hint]) => <button key={tab} role="tab" id={`template-tab-${tab}`} aria-controls="template-panel" aria-selected={addTab === tab} title={hint}
+        className={addTab === tab ? 'active' : ''} onClick={() => setAddTab(tab)}>{title}</button>)}</div>
+      <div className="template-grid" role="tabpanel" id="template-panel" aria-labelledby={`template-tab-${addTab}`}>
+        {addTab === 'predefined' && <>
+          <button className="template-card template-pdf" onClick={() => pdfInput.current?.click()}><div className="template-art"><BookOpen size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF book<ArrowRight size={15} /></strong><small>Import a PDF as a book, a page per row, with the PDF as an asset its pages come from.</small></button>
+          {PRESET_KINDS.map(kind => {
+            const preset = PRESETS[kind], plan = planPreset(project, kind);
+            const blocked = !!plan.script && !scriptEditor;
+            return <button key={kind} className={`template-card template-preset template-preset-${kind}`} disabled={blocked} title={blocked ? 'Only the host can add scripts in this room' : undefined} onClick={() => void addPreset(kind)}>
+              <div className="template-art">{presetIcon(kind)}</div><strong>{preset.title}<ArrowRight size={15} /></strong><small>{preset.description}</small>
+              <span className="template-parts">{preset.parts.map(part => {
+                const have = part.kind === 'script' ? project.scripts?.some(script => script.preset === part.key) : project.components.some(component => component.preset === part.key);
+                return <span key={part.key} className={have ? 'in-project' : undefined} title={have ? 'Already in this project: reused' : undefined}>{have && <Check size={11} />}{part.name} <em>{part.kind}{have ? ', in project' : ''}</em></span>;
+              })}</span>
+            </button>;
+          })}
+        </>}
+        {addTab === 'basic' && <>
+          {([
+            ['card', 'Cards', 'Characters, spells, a little intrigue.'], ['token', 'Tokens', 'Small pieces. Big possibilities.'],
+            ['board', 'Boards', 'Build a world to play in.'], ['dice', 'Dice', 'Leave a little to chance.'],
+            ['book', 'Books', 'Rules, journals and lore. Turn pages with Shift+Q/E.'], ['artwork', 'Artwork', 'Reusable vector art for nested components.'],
+            ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
+            ['bag', 'Bags', 'Pieces go in, a random one comes out; or an endless supply.'],
+          ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
+          <button className="template-card template-pdf-document" onClick={() => pdfDocumentInput.current?.click()}><div className="template-art"><FileText size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF<ArrowRight size={15} /></strong><small>Import a PDF document whose pages image layers can show. Embedded in your ZIP save.</small></button>
+          <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
+        </>}
+        {addTab === 'assets' && <>
+          <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
+          <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
+          <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh or a Unity asset bundle (.unity3d), turn it in 3D and take snapshots for image layers to show.</small></button>
+        </>}
       </div>
     </Modal>}
     {settingsOpen && <Modal title={settings.onboarded ? 'Make it yours.' : 'Welcome to Tablecraft.'} subtitle={settings.onboarded ? 'Preferences for you on this device. They stay in this browser and are never shared with other players.' : 'Before you start, tell the table who you are. Everything here stays in this browser, and you can change it any time in Settings.'} wide onClose={closeSettings}>
