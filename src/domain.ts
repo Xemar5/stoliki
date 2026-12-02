@@ -9,6 +9,7 @@ import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSche
 import { bindingValue, layerBindingsSchema, type Binding } from './bindings';
 import { converterSchema, isBuiltInConverter } from './converters';
 import { tooltipSchema } from './tooltips';
+import { combinedMembers, defaultReference, partOf, routeCombined, syncCombined } from './combinedGroups';
 
 const id = z.string().min(1).max(100);
 const num = z.number().finite();
@@ -360,7 +361,16 @@ export type PersistentStack = z.infer<typeof persistentStackSchema>;
  */
 export const pieceGroupSchema = z.object({ id, name: z.string().trim().min(1).max(100), parent: id.nullable(),
   locked: z.boolean().optional(), lockPlayers: z.array(id).max(100).optional(), orderLocked: z.boolean().optional(), orderLockPlayers: z.array(id).max(100).optional(),
-  hidden: z.boolean().optional(), hidePlayers: z.array(id).max(100).optional() });
+  hidden: z.boolean().optional(), hidePlayers: z.array(id).max(100).optional(),
+  /**
+   * Combined into one object (see src/combinedGroups.ts): `reference` is the piece whose settings are the object's,
+   * `parts` where each other piece sits around it, and `stowed` the parts riding along while it's in a hand or a stack.
+   */
+  combined: z.object({
+    reference: id,
+    parts: z.array(z.object({ id, x: num, y: num, rotation: num, scale: num.positive(), flipped: z.boolean() })).max(1000),
+    stowed: z.array(instanceSchema).max(1000).optional(),
+  }).optional() });
 export type PieceGroup = z.infer<typeof pieceGroupSchema>;
 export type Instance = z.infer<typeof instanceSchema>;
 export const playerSchema = z.object({
@@ -490,6 +500,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('createGroup'), id, name: pieceGroupSchema.shape.name, parent: id.nullable().default(null),
     ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]) }),
   z.object({ type: z.literal('renameGroup'), id, name: pieceGroupSchema.shape.name }),
+  /**
+   * Combines a group's pieces into one object around `reference` (by default its topmost piece), changes the reference
+   * of a combined group, or (`combined` false) makes its pieces separate again.
+   */
+  z.object({ type: z.literal('combineGroup'), id, combined: z.boolean(), reference: id.optional() }),
   /**
    * Locks or unlocks groups: their pieces' places on the table, with `order` their places in the hierarchy, or with `hide`
    * whether their pieces show. `locked` is the switch for everyone and `players` the seat list (see src/access.ts).
@@ -1100,7 +1115,10 @@ function normalizeGroups(p: Project) {
   let remaining = groups;
   for (let previous = -1; previous !== remaining.length;) {
     previous = remaining.length;
-    const used = new Set([...p.instances.flatMap(item => item.group ? [item.group] : []), ...remaining.flatMap(group => group.parent ? [group.parent] : [])]);
+    // A combined group stays while its parts ride along with its reference in a hand or a stack.
+    const used = new Set([...p.instances.flatMap(item => item.group ? [item.group] : []), ...remaining.flatMap(group => group.parent ? [group.parent] : []),
+      ...remaining.flatMap(group => group.combined?.stowed?.length ? [group.id] : [])]);
+
     remaining = remaining.filter(group => used.has(group.id));
   }
   if (remaining.length) p.groups = remaining; else delete p.groups;
@@ -1195,7 +1213,8 @@ export { undoBaseOf } from './scripting';
 
 /** Applies one command to the table alone, without running scripts. Scripts' own actions go through here. */
 export function applyTableCommand(source: Project, raw: Command, actor?: string): Project {
-  const command = commandSchema.parse(raw);
+  // A combined object goes into hands and stacks as its reference (see src/combinedGroups.ts).
+  const command = routeCombined(source, commandSchema.parse(raw));
   // Only design commands change components. Other commands keep the source component objects, so memoized
   // faces skip re-rendering and callers can detect design changes by reference; validateProject still checks them.
   const p = designCommands.has(command.type) ? projectSchema.parse(source)
@@ -1596,7 +1615,20 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       for (const group of existingGroups(command.ids)) applyScope(group, kind, { all: command.locked, players: command.players ?? [] });
       break;
     }
+    case 'combineGroup': {
+      const [group] = existingGroups([command.id]);
+      if (group.combined?.stowed?.length) throw new Error('Put the combined piece back on the table first.');
+      if (!command.combined) { delete group.combined; break; }
+      const members = combinedMembers(p, group);
+      const reference = command.reference ? members.find(item => item.id === command.reference) : group.combined ? members[0] : defaultReference(p, group);
+      if (!reference) throw new Error(command.reference ? 'Choose one of the group’s pieces on the table as its reference.' : 'Put pieces on the table in the group first.');
+      if (members.length < 2) throw new Error('Combine a group of at least two pieces.');
+      members.forEach(editable);
+      group.combined = { reference: reference.id, parts: members.filter(item => item !== reference).map(item => partOf(reference, item)) };
+      break;
+    }
     case 'ungroup':
+      if (existingGroups(command.ids).some(group => group.combined?.stowed?.length)) throw new Error('Put the combined piece back on the table first.');
       keepOrder([], existingGroups(command.ids));
       for (const group of existingGroups(command.ids)) {
         p.instances.forEach(item => { if (item.group === group.id) { if (group.parent) item.group = group.parent; else delete item.group; } });
@@ -2143,6 +2175,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     const scope = scopeOf(group, kind);
     applyScope(group, kind, { all: scope.all, players: known(scope.players) });
   }
+  // Combined groups keep their pieces together, whichever moved (before held pieces leave their groups).
+  syncCombined(source, p, item => !!p.components.find(c => c.id === item.componentId)?.flippable);
   normalizeGroups(p);
   normalizeGridLayers(p);
   syncPersistentStacks(p);

@@ -24,11 +24,11 @@ test('a group locks separately from its pieces, and selecting locked pieces neve
   const ids = (await saved(page)).instances.filter((i: { group?: string }) => i.group).map((i: { id: string }) => i.id) as string[];
   expect(ids).toHaveLength(2);
 
-  // The group's Hide, Lock and Lock order buttons show only on hover or focus, and take no room while hidden.
+  // The group's Combine, Hide, Lock and Lock order buttons show only on hover or focus, and take no room while hidden.
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const locks = panel.locator('.piece-group .group-lock');
-  await expect(locks).toHaveCount(3);
+  await expect(locks).toHaveCount(4);
   for (const lock of await locks.all()) await expect(lock).toBeHidden();
   const name = panel.locator('.piece-group .layer-row'), wide = (await name.boundingBox())!.width;
   await groupRow.hover();

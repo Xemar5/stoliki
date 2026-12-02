@@ -88,6 +88,9 @@ export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expa
       else if (entry.group) {
         if (path.has(entry.group.id)) continue;
         const ids = groupMembers(p, entry.group.id), expanded = !collapsedGroups.has(entry.group.id);
+        // A combined group whose pieces are all off the table with its reference (in a hand or a stack) isn't listed.
+        if (!ids.length && entry.group.combined?.stowed?.length) continue;
+
         rows.push({ kind: 'group', key: entry.group.id, group: entry.group, depth, ids, count: ids.length, expanded });
         if (expanded) visit(entry.group.id, depth + 1, new Set([...path, entry.group.id]));
       } else {

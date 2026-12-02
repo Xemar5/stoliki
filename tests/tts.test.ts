@@ -600,4 +600,27 @@ end`;
     expect(result.notes[0]).toMatchObject({ level: 'unsupported', topic: 'Scripts that don\'t load' });
     expect(luaLiteral({ a: [1, 'x"\n'], 'b c': true, end: false })).toBe('{ a = { 1, "x\\"\\n" }, ["b c"] = true, ["end"] = false }');
   });
+  it('combine attached and jointed objects with the object they hang on', () => {
+    const save = sample();
+    const token = (GUID: string, posX: number, posZ: number, extra: Record<string, unknown> = {}) => ({ GUID, Name: 'Custom_Token', Nickname: GUID,
+      Transform: { posX, posY: 1, posZ, rotX: 0, rotY: 180, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }, CustomImage: { ImageURL: `https://example.com/${GUID}.png` }, ...extra });
+    // A shield with a badge attached one unit along its own x (turned with it), and a cart joined to a horse.
+    (save.ObjectStates as unknown[]).push(token('s00001', 2, 2, { ChildObjects: [{ ...token('s00002', 0, 0), Transform: { posX: 1, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 } }] }),
+      token('w00001', -4, 2), token('w00002', -5, 2, { JointFixed: { ConnectedBodyGUID: 'w00001' } }));
+    const { project, report } = importTts(save);
+    const shield = byId(project, 'tts-s00001'), badge = byId(project, 'tts-s00002');
+    const attached = project.groups!.find(group => group.id === shield.group)!;
+    expect(attached).toMatchObject({ name: 'Attached: s00001', combined: { reference: shield.id, parts: [{ id: badge.id }] } });
+    expect(badge.group).toBe(attached.id);
+    // Turned 180° in TTS, the shield's own +x points the other way on the table: the badge sits on its left.
+    expect(badge.x).toBeLessThan(shield.x);
+    expect(badge.y).toBeCloseTo(shield.y, 3);
+    const horse = byId(project, 'tts-w00001'), cart = byId(project, 'tts-w00002');
+    expect(project.groups!.find(group => group.id === horse.group)).toMatchObject({ name: 'Joined: w00001', combined: { reference: horse.id } });
+    expect(cart.group).toBe(horse.group);
+    expect(report.notes.map(note => note.topic)).toEqual(expect.arrayContaining(['Attached objects', 'Joints']));
+    // They move as one.
+    const moved = applyCommand(project, { type: 'transform', ids: [shield.id], dx: 30, dy: 0 });
+    expect(byId(moved, badge.id).x).toBeCloseTo(badge.x + 30, 4);
+  });
 });

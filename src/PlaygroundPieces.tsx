@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
 import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
 import { scopeSummary } from './AccessControls';
@@ -23,7 +23,8 @@ type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;
  * middle of a group puts it inside. Alt+Up/Down moves the focused row past its neighbour. A row whose order is locked
  * (its own lock or a group's around it) keeps its place: it can't be dragged, and the engine refuses to move it.
  * A Table grids row stands for the table's grids: pieces dropped below it (or moved past it with Alt+Down) are drawn
- * under the grid lines, and the ones above it over them.
+ * under the grid lines, and the ones above it over them. A group's Combine button makes its pieces one object (see
+ * src/combinedGroups.ts).
  *
  * Pieces and groups hidden from the seat looking (their own hiding or a group's around them) are left out, as on the
  * table, unless game master mode is on (then they show in red) or they're selected: a selected piece, or a picked group
@@ -192,13 +193,21 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
             setRenaming(undefined);
             if (next && next !== name) void dispatch({ type: 'renameGroup', id: row.group.id, name: next });
           }} /> : <button className={`layer-row ${active ? 'active' : ''}`} aria-pressed={active} title={`${name} · Double-click to rename${orderLocked ? ' · Its order is locked' : ''}`}
-            aria-label={`Group ${name}, ${row.count} piece${row.count === 1 ? '' : 's'}${hidden ? ', hidden' : ''}${row.group.locked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}`} {...dragProps}
+            aria-label={`Group ${name}, ${row.count} piece${row.count === 1 ? '' : 's'}${row.group.combined ? ', combined' : ''}${hidden ? ', hidden' : ''}${row.group.locked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}`} {...dragProps}
             onClick={event => select(row, event)} onDoubleClick={() => { if (!readOnly) setRenaming(row.group.id); }}
             data-row-key={row.key} onKeyDown={event => { if (event.key === 'F2' && !readOnly) { event.preventDefault(); setRenaming(row.group.id); } else keyDown(event, row); }}>
-            {row.expanded ? <FolderOpen size={14} /> : <Folder size={14} />}<span>{name}</span>
+            {row.group.combined ? <Combine size={14} /> : row.expanded ? <FolderOpen size={14} /> : <Folder size={14} />}<span>{name}</span>
             <small className="playground-piece-count">{row.count}</small>
           </button>}
+          {/* Combining makes its pieces one object: they move, turn, flip and go into hands and stacks together. */}
+          <button className={`group-lock group-combine${row.group.combined ? ' is-locked' : ''}`} aria-pressed={!!row.group.combined} disabled={readOnly}
+            aria-label={`${row.group.combined ? 'Separate' : 'Combine'} group ${name}`}
+            title={row.group.combined ? 'Separate: its pieces move on their own again' : 'Combine: move, turn, flip and put the group in a hand or a stack as one piece, around its topmost piece'}
+            onClick={() => void dispatch({ type: 'combineGroup', id: row.group.id, combined: !row.group.combined })}>
+            <Combine size={13} />
+          </button>
           {/* Hiding the group hides all its pieces without changing each piece's own hiding. */}
+
           <button className={`group-lock group-hide${scopeActive(scopeOf(row.group, 'hide')) ? ' is-locked' : ''}${row.group.hidden ? '' : ' partly'}`} aria-pressed={!!row.group.hidden} disabled={readOnly}
             aria-label={`${row.group.hidden ? 'Unhide' : 'Hide'} group ${name}`} aria-disabled={!!masterOnly('hide') || undefined}
             title={`${masterOnly('hide') || (row.group.hidden ? 'Unhide group: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide group: hide all its pieces from everyone')} · Hidden from: ${scopeSummary(scopeOf(row.group, 'hide'), p.players)}`}

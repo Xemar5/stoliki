@@ -26,6 +26,7 @@ import { prepareScripts, scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
 import { PieceTooltip } from './PieceTooltip';
 import { TOOLTIP_DELAY, tooltipData } from './tooltips';
+import { combinedMembers, withCombined } from './combinedGroups';
 import { MemoryBindings } from './memoryBindings';
 import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
@@ -82,13 +83,15 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
   // (visual privacy only), unless Visibility shows them or you have them selected (so hiding a piece from yourself
   // doesn't take it away while you're still setting it up: it stays, faded, until you select something else).
   const seat = viewer ? undefined : actor || undefined;
+  // Picking any piece of a combined group picks all of it (see src/combinedGroups.ts).
+  const setSelected = useCallback((ids: string[]) => setSelectedIds(withCombined(source, ids)), [source, setSelectedIds]);
   const showHidden = gameMaster;
   const p = useMemo(() => {
     const played = withGroupLocks(source, seat);
@@ -1086,7 +1089,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // On a stack, Shift swaps between taking its top piece and moving the whole stack (see the stackDragTakesTop setting).
     const takeTop = !viewer && !!item.stack && !e.ctrlKey && !e.metaKey && e.shiftKey !== stackDragTakesTop;
     const extracting = takeTop && e.shiftKey;
-    const group = extracting ? [item.id] : stackMembers(p, item).map(i => i.id);
+    const group = extracting ? [item.id] : withCombined(p, stackMembers(p, item).map(i => i.id));
     const extending = !extracting && (e.ctrlKey || e.metaKey || (e.shiftKey && !item.stack));
     const ids = press ? [item.id] : extracting ? group : extending ? selected.includes(item.id) ? selected.filter(id => !group.includes(id)) : [...new Set([...selected, ...group])] : selected.includes(item.id) ? selected : group;
     if (!press) setSelected(ids);
@@ -2182,6 +2185,18 @@ function PieceIds({ ids, stack, notify }: { ids: string[]; stack?: string; notif
  * or down among its neighbours (up is towards the front) or out of its parent group, locks or hides it, ungroups it, or
  * selects every piece in it.
  */
+/** A combined group's pieces as reference choices, numbered where names repeat (in table order, bottom first). */
+function referenceOptions(p: Project, group: NonNullable<Project['groups']>[number]) {
+  const members = combinedMembers(p, group).sort((a, b) => p.instances.indexOf(a) - p.instances.indexOf(b));
+  const name = (item: Instance) => p.components.find(component => component.id === item.componentId)?.name ?? 'Piece';
+  const seen = new Map<string, number>();
+  return members.map(item => {
+    const label = name(item), count = members.filter(other => name(other) === label).length, index = (seen.get(label) ?? 0) + 1;
+    seen.set(label, index);
+    return { id: item.id, label: count > 1 ? `${label} ${index}${item === members.at(-1) ? ' (top)' : ''}` : label };
+  });
+}
+
 function GroupInspector({ groups, project: p, viewer, seat, available, masterOnly, onClose, onSelectPieces, onRename, onLock, onOrderLock, onHide, onScope, move, dispatch, onOut, onUngroup }: {
   groups: NonNullable<Project['groups']>; project: Project; viewer: boolean; seat?: string;
   /** Sets who the groups are hidden from, locked for or order locked for. */
@@ -2225,6 +2240,18 @@ function GroupInspector({ groups, project: p, viewer, seat, available, masterOnl
       <button {...available(readOnly || masterOnly('hide'), () => onHide(!hidden), hidden ? 'Unhide: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide from everyone (choose seats below): hide all its pieces')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}</span></button>
       <button {...available(readOnly || kept, onUngroup, 'Remove the group; its pieces stay where they are')}><Ungroup size={17} /><span>Ungroup<kbd>Shift G</kbd></span></button>
     </div>
+    {/* Combined, its pieces are one object around the reference (see src/combinedGroups.ts). */}
+    {group && <div className="combine-settings">
+      <Toggle label="Combine" description="Move, turn, flip and put it in a hand or a stack as one piece" checked={!!group.combined} disabled={!!readOnly || !!group.combined?.stowed?.length}
+        onChange={combined => void dispatch({ type: 'combineGroup', id: group.id, combined })} />
+      {group.combined && <>
+        <Field label="Reference piece"><select aria-label="Reference piece" value={group.combined.reference} disabled={!!readOnly}
+          onChange={event => void dispatch({ type: 'combineGroup', id: group.id, combined: true, reference: event.target.value })}>
+          {referenceOptions(p, group).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select></Field>
+        <p className="help-text">The reference’s place, turn, flip, hand and stack are the combined piece’s: the other pieces keep their places around it, and ride along when it goes into a hand or a stack.</p>
+      </>}
+    </div>}
     {/* Hiding, locks and order locks of the group, for everyone or some seats; they cover its subgroups and pieces. */}
     {p.players.length > 0 && <AccessControls name="group" kinds={['hide', 'lock', 'orderLock']} players={p.players} seat={seat} scopes={scopes}
       disabled={readOnly || masterOnly} onChange={onScope} />}

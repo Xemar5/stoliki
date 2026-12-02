@@ -23,6 +23,7 @@ import { pdfAsset, pdfBookComponent } from './pdfBook';
 import { bytesToBase64 } from './assets';
 import { objVertices, quaternionOf, ttsView, viewSize, type Quaternion } from './modelMath';
 import type { BundleModel } from './unityImport';
+import { partOf } from './combinedGroups';
 
 export type TtsJson = Record<string, unknown>;
 const isObject = (value: unknown): value is TtsJson => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -850,7 +851,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (textOf(object.LuaScript).trim() || textOf(object.XmlUI).trim()) scriptObjects.push({ id, guid, name: named(object), kind: textOf(object.Name), lua: textOf(object.LuaScript), state: textOf(object.LuaScriptState), xml: textOf(object.XmlUI) });
     const states = Object.keys(objectOf(object.States)).length;
     if (states) notes.add('approximated', 'objects', 'Object states', 'Objects with several states keep only the state they were saved in.', label(object), states);
-    if (objectsOf(object.ChildObjects).length) notes.add('unsupported', 'objects', 'Attached objects', 'Objects attached to other objects were left out.', label(object), objectsOf(object.ChildObjects).length);
+    if (objectsOf(object.ChildObjects).length && (!pieceOf.has(object) || pieceOf.get(object)!.holder)) notes.add('unsupported', 'objects', 'Attached objects', 'Objects attached to decks, stacks, bags or pieces in hands were left out.', label(object), objectsOf(object.ChildObjects).length);
     if (objectsOf(object.AttachedDecals).length) notes.add('unsupported', 'objects', 'Decals', 'Decals on objects were left out.', label(object));
   };
   /** The piece each top-level object became, for the snap points objects carry. */
@@ -949,6 +950,43 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const piece = held ? addPiece(look, object, at, { holder: held.player.id, order: held.along, locked: false }) : addPiece(look, object, at);
     if (piece) pieceOf.set(object, piece);
     collect(object, piece?.id ?? freshId(textOf(object.GUID)));
+    if (piece && !held) attach(object, piece);
+  };
+  /** Where an attached object is on the table: TTS keeps it in its parent's space (turned and scaled with it). */
+  const worldOf = (parent: TtsJson, child: TtsJson): TtsJson => {
+    const pt = transform(parent), ct = transform(child), turn = numberOf(pt.rotY) * Math.PI / 180;
+    const sx = numberOf(pt.scaleX, 1), sy = numberOf(pt.scaleY, 1), sz = numberOf(pt.scaleZ, 1);
+    const lx = numberOf(ct.posX) * sx, lz = numberOf(ct.posZ) * sz;
+    // A turn about y takes +x towards -z (Unity is left-handed).
+    return { ...child, Transform: { ...ct,
+      posX: numberOf(pt.posX) + lx * Math.cos(turn) + lz * Math.sin(turn), posY: numberOf(pt.posY) + numberOf(ct.posY) * sy, posZ: numberOf(pt.posZ) - lx * Math.sin(turn) + lz * Math.cos(turn),
+      rotX: numberOf(pt.rotX) + numberOf(ct.rotX), rotY: numberOf(pt.rotY) + numberOf(ct.rotY), rotZ: numberOf(pt.rotZ) + numberOf(ct.rotZ),
+      scaleX: sx * numberOf(ct.scaleX, 1), scaleY: sy * numberOf(ct.scaleY, 1), scaleZ: sz * numberOf(ct.scaleZ, 1) } };
+  };
+  /**
+   * Objects attached to a piece (TTS ChildObjects, their own attachments included) are placed where they are on the
+   * table and combined with it into one object (see src/combinedGroups.ts): they move, turn, flip and go into hands
+   * and stacks with it, as attachments do in TTS.
+   */
+  const attach = (object: TtsJson, piece: Instance) => {
+    const children: Instance[] = [];
+    const visit = (parent: TtsJson, child: TtsJson) => {
+      const world = worldOf(parent, child), from = instances.length;
+      addObject({ ...world, ChildObjects: [] }, place(world));
+      children.push(...instances.slice(from).filter(item => !item.holder));
+      for (const grandchild of objectsOf(child.ChildObjects)) visit(world, grandchild);
+    };
+    for (const child of objectsOf(object.ChildObjects)) visit(object, child);
+    if (!children.length) return;
+    combine([piece, ...children], piece, `Attached: ${named(object)}`);
+    notes.add('approximated', 'objects', 'Attached objects', 'Objects attached to other objects are combined groups: they move, turn, flip and go into hands and stacks with the object they are attached to.', label(object), children.length);
+  };
+  /** Groups pieces into one combined group around `reference`. */
+  const combine = (members: Instance[], reference: Instance, name: string) => {
+    const group: PieceGroup = { id: `tts-combined-${groups.length + 1}`, name: name.slice(0, 100), parent: null,
+      combined: { reference: reference.id, parts: members.filter(item => item !== reference).map(item => partOf(reference, item)) } };
+    groups.push(group);
+    for (const item of members) item.group = group.id;
   };
 
   // A custom table is a board under everything else, locked in place and in the order.
@@ -965,6 +1003,31 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (target) addPiece({ target, row: 0 }, { GUID: 'table' }, { x: toX(0), y: toY(0), rotation: 0, scale: 1, faceDown: false, locked: true, height: -1e9 }, { orderLocked: true });
   }
   for (const object of top) addObject(object, place(object));
+  // Objects joined to each other (fixed, hinge or spring joints) are combined groups too, around the object most of
+  // them are joined to; loose pieces only, outside other groups.
+  {
+    const byGuid = new Map(top.flatMap(object => textOf(object.GUID) && pieceOf.has(object) ? [[textOf(object.GUID), object] as const] : []));
+    const links = top.flatMap(object => Object.entries(object).flatMap(([key, value]) => {
+      const to = key.startsWith('Joint') && isObject(value) ? byGuid.get(textOf(objectOf(value).ConnectedBodyGUID)) : undefined;
+      return to && to !== object && pieceOf.has(object) ? [{ from: object, to, kind: key }] : [];
+    }));
+    const root = new Map<TtsJson, TtsJson>();
+    const find = (object: TtsJson): TtsJson => { let at = object; while (root.has(at)) at = root.get(at)!; return at; };
+    for (const { from, to } of links) { const a = find(from), b = find(to); if (a !== b) root.set(a, b); }
+    const sets = new Map<TtsJson, TtsJson[]>();
+    for (const object of new Set(links.flatMap(link => [link.from, link.to]))) sets.set(find(object), [...sets.get(find(object)) ?? [], object]);
+    for (const objects of sets.values()) {
+      const pieces = objects.map(object => pieceOf.get(object)!).filter(piece => !piece.group && !piece.stack && !piece.holder);
+      if (pieces.length < 2) continue;
+      const joinedTo = (object: TtsJson) => links.filter(link => link.to === object).length;
+      const main = [...objects].sort((a, b) => joinedTo(b) - joinedTo(a))[0];
+      const reference = pieces.includes(pieceOf.get(main)!) ? pieceOf.get(main)! : pieces[0];
+      combine(pieces, reference, `Joined: ${named(main)}`);
+      const kinds = [...new Set(links.filter(link => objects.includes(link.from)).map(link => link.kind))];
+      notes.add(kinds.every(kind => kind === 'JointFixed') ? 'approximated' : 'unsupported', 'objects', 'Joints', 'Objects joined together are combined groups that move as one; hinges and springs are held rigid.', label(main), pieces.length);
+    }
+  }
+
   if (dropped) notes.add('unsupported', 'limits', 'Too many pieces', `A project holds at most ${MAX_PIECES} pieces; the rest were left out.`, undefined, dropped);
 
   // Decks and bags hold their pieces in order; hands by where they lay; the rest of the table bottom up, boards first.
