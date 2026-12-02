@@ -123,7 +123,10 @@ describe('Tabletop Simulator saves', () => {
     expect(points[1].rotation).toBe(90);
     const board = componentOf(project, byId(project, 'tts-b00001'));
     expect(board.grids?.[0].points).toHaveLength(2);
+    // A grid a component carries imports hidden (TTS doesn't draw a board's snap points), still taking pieces.
+    expect(board.grids?.[0]).toMatchObject({ visible: false, snap: true });
   });
+
 
   it('read the grid as saves keep it: snapping flags, line colour and opacity', () => {
     const gridOf = (grid: TtsJson) => importTts({ ...sample(), Grid: { Type: 0, xSize: 2, ySize: 2, PosOffset: { x: 0, y: 1, z: 0 }, ...grid } });

@@ -1054,7 +1054,10 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       const kx = board ? look.width / BOARD : frame.px / (scales.get(look) ?? 1), kz = board ? look.height / BOARD : kx;
       return { id: `p${index + 1}`, x: round(look.width / 2 - numberOf(p.x) * kx), y: round(look.height / 2 + numberOf(p.z) * kz) };
     });
-    const carried: ComponentGrid = { id: 'tts-snap-points', name: 'TTS snap points', shape: 'points', visible: true, snap: true, size: 25, offsetX: 0, offsetY: 0, points,
+    // Hidden, as in TTS, where a board's snap points don't show over its picture: pieces still snap to them, and the
+    // designer (or the grid's eye in its Layers panel) shows them.
+    const carried: ComponentGrid = { id: 'tts-snap-points', name: 'TTS snap points', shape: 'points', visible: false, snap: true, size: 25, offsetX: 0, offsetY: 0, points,
+
       radius: round(frame.px * 0.75 / piece.scale), bounds: { x: 0, y: 0, width: look.width, height: look.height } };
     look.grids = [carried];
   }
