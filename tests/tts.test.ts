@@ -383,6 +383,20 @@ describe('Tabletop Simulator saves', () => {
     // A mesh at a file path can't be read again later, so too large to import it stays a placeholder.
     expect(componentOf(project, byId(project, 'tts-m00009'))).toMatchObject({ kind: 'token', name: '3D model' });
     expect(report.notes.find(note => note.level === 'unsupported' && note.topic === '3D models')?.examples).toEqual(['Castle (m00009)']);
+    // That mesh was read, so it isn't one to fetch by opening the mod in TTS.
+    expect(report.notes.find(note => note.topic === 'Open the mod in Tabletop Simulator first')?.examples ?? []).not.toContain('Castle (m00009)');
+  });
+
+  it('say to open the mod in TTS first when models\' meshes weren\'t cached and their hosts don\'t let other sites download them', () => {
+    const save = sample();
+    (save.ObjectStates as TtsJson[]).push(
+      { GUID: 'p00001', Name: 'Custom_Model', Nickname: 'Dwarf', Transform: { posX: 4, posZ: 4, scaleX: 1, scaleZ: 1 }, CustomMesh: { MeshURL: 'https://pastebin.com/raw/xAbABVf9' } },
+      { GUID: 'p00002', Name: 'Custom_Model', Nickname: 'Dog', Transform: { posX: 5, posZ: 4, scaleX: 1, scaleZ: 1 }, CustomMesh: { MeshURL: 'https://pastebin.com/raw/R39hZSSZ' } });
+    const { report } = importTts(save, { now: 0, meshes: new Map([['https://example.com/ship.obj', 'v 0 0 0\nv 1 1 1\nv 1 0 1\nf 1 2 3\n']]) });
+    const note = report.notes.find(item => item.topic === 'Open the mod in Tabletop Simulator first')!;
+    expect(note).toMatchObject({ level: 'unsupported', count: 2, examples: ['Dwarf (p00001)', 'Dog (p00002)'] });
+    expect(note.detail).toContain('their host, pastebin.com, doesn\'t let other sites download them');
+    expect(note.detail).toContain('Open the mod in Tabletop Simulator once');
   });
 
   it('make asset bundles 3D models with their materials\' textures, and tokens showing them from above and below', () => {

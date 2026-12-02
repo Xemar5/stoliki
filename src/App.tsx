@@ -1438,7 +1438,7 @@ export default function App() {
         projects.splice(projects.findIndex(p => p.id === targetId) + (after ? 1 : 0), 0, moving);
         return { ...current, archive: { ...current.archive, projects } };
       })} />}
-    {home && ttsImport && <Suspense fallback={null}><TtsImport projects={archive.projects} profile={{ name: settings.name.trim() || 'Player 1', color: settings.color }}
+    {home && ttsImport && <Suspense fallback={null}><TtsImport projects={archive.projects} profile={{ name: settings.name.trim() || 'Player 1', color: settings.color }} server={{ uri, database }}
       onImport={addImportedProject} onLoad={loadProject} onClose={() => setTtsImport(false)} /></Suspense>}
     <main className={`main-layout${backstage ? ' backstage' : ''}`} ref={panels.container} style={home && !backstage ? { display: 'none' } : undefined}>
       <aside id="component-library-panel" className="library-panel" style={{ width: panels.sizes.library, minWidth: 0, flex: `0 0 ${panels.sizes.library}px` }} hidden={!libraryVisible}>

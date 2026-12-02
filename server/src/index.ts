@@ -5,6 +5,7 @@ import { scriptsMention } from '../../src/scripting';
 import { gameMasterOnly } from '../../src/tableRules';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, playgroundHistorySchema, redoPlayground, undoPlayground } from '../../src/playgroundHistory';
 import { upgradeLegacyArtworkProject } from '../../src/templates';
+import { PASTEBIN_LIMIT, pastebinRaw } from '../../src/pastebin';
 
 const migrationNotice = 'Undo history cleared because legacy component artwork was upgraded.';
 
@@ -529,5 +530,23 @@ export const agent_api = db.httpHandler((ctx, req) => guarded(() => {
   return reply(apiReply(name, raw, agentCall(ctx, keyOf(req))));
 }));
 export const agent_openapi = db.httpHandler((_ctx, req) => guarded(() => reply({ status: 200, body: openApiSpec(routesBase(req)) })));
+
+/**
+ * A pastebin paste's raw file, for the Tabletop Simulator import (src/pastebin.ts): many mods keep their 3D models' meshes
+ * as pastes, and pastebin doesn't let other sites read them, so a browser can't. It reads only pastebin's raw files, given
+ * by any address of the paste (?url=…), up to PASTEBIN_LIMIT, and answers with the text for any site to read.
+ */
+export const pastebin_file = db.httpHandler((ctx, req) => guarded(() => {
+  const query = /[?&]url=([^&#]*)/.exec(req.uri)?.[1] ?? '';
+  let address = '';
+  try { address = decodeURIComponent(query); } catch { /* not an address */ }
+  const raw = pastebinRaw(address);
+  if (!raw) return reply({ status: 400, body: { error: 'Give a pastebin.com paste\'s address as ?url=.' } });
+  const response = ctx.http.fetch(raw, { headers: { accept: 'text/plain' } });
+  if (response.status !== 200) return reply({ status: response.status === 404 ? 404 : 502, body: { error: `pastebin.com answered ${response.status}.` } });
+  const text = response.text();
+  if (text.length > PASTEBIN_LIMIT) return reply({ status: 413, body: { error: 'That paste is too large.' } });
+  return new SyncResponse(text, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400' } });
+}));
 export const agent_routes = db.httpRouter(AGENT_TOOLS.reduce((router, tool) => router.post(`/api/${tool.name}`, agent_api),
-  new Router().any('/mcp', agent_mcp).get('/openapi', agent_openapi)));
+  new Router().any('/mcp', agent_mcp).get('/openapi', agent_openapi).get('/pastebin', pastebin_file)));

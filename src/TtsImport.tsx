@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, Download, FileJson, FolderOpen, Info, Layers,
 import { assetUrl, uid, validateProject, type Project } from './domain';
 import type { BundleModel, PictureCache } from './unityImport';
 import { download } from './storage';
+import { pastebinRaw, pastebinRoute } from './pastebin';
 import { importTts, parseTtsSave, reportMarkdown, summarizeTts, ttsCacheNames, ttsImageUrls, ttsModelUrls, ttsPdfUrls, type TtsJson, type TtsModelView, type TtsReport, type TtsSummary } from './tts';
 import {
   canPickFolders, folderPermission, forgetFolder, importState, loadImportRecords, pickFolder, rememberedFolder, saveImportRecords, scanFiles, scanHandle,
@@ -91,15 +92,18 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 15000) => Promise.race([promi
 
 /**
  * The meshes of the save's custom models: from TTS's cache (Mods\Models) when the folder has them, otherwise from the web,
- * which works where the host lets other sites read them. Models without one stay placeholders.
+ * which works where the host lets other sites read them. Pastebin doesn't, so its pastes (any address of one, read as its
+ * raw file) come through the Tablecraft `server`'s /route/pastebin. Models without one stay placeholders.
  */
-async function readMeshes(save: TtsJson, folder: TtsFolder | undefined, tick: Tick = () => {}) {
+async function readMeshes(save: TtsJson, folder: TtsFolder | undefined, server: { uri: string; database: string } | undefined, tick: Tick = () => {}) {
   const found = new Map<string, string>();
   await Promise.all(ttsModelUrls(save).meshes.slice(0, MAX_MESHES).map(async ({ original, url }) => {
     try {
       const file = await cachedFile(folder, 'Models', original);
+      const paste = pastebinRaw(url);
+      const from = paste && server?.uri.trim() && server.database.trim() ? pastebinRoute(server.uri, server.database, paste) : paste ?? (/^https:\/\//i.test(url) ? url : undefined);
       const text = file ? file.size <= MAX_MESH_FILE ? await file.text() : undefined
-        : /^https:\/\//i.test(url) ? await withTimeout(fetch(url).then(response => response.ok ? response.text() : Promise.reject(new Error(String(response.status))))) : undefined;
+        : from ? await withTimeout(fetch(from).then(response => response.ok ? response.text() : Promise.reject(new Error(String(response.status))))) : undefined;
       if (text && text.length <= MAX_MESH_FILE && /^[ \t]*v[ \t]/m.test(text)) found.set(url, text);
     } catch { /* a placeholder stands in */ }
     tick();
@@ -216,8 +220,10 @@ const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle:
  * Home's Tabletop Simulator window: the saves and workshop mods in the player's TTS folder, whether each was imported
  * (and changed since), and importing one as a new project, with the report of what TTS has that Tablecraft can't keep.
  */
-export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
+export function TtsImport({ projects, profile, server, onImport, onLoad, onClose }: {
   projects: Project[]; profile: { name: string; color: string };
+  /** The Tablecraft server (its address and database), which reads pastebin's pastes for the import. */
+  server?: { uri: string; database: string };
   /** Adds the imported project to the workspace; false when it couldn't be added (the reason is shown by the app). */
   onImport: (project: Project) => boolean;
   onLoad: (id: string) => void; onClose: () => void;
@@ -322,7 +328,7 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
       const tick: Tick = (weight = 1) => { read += weight; show('Loading pictures, PDFs and 3D models', 0.05 + 0.65 * (total ? read / total : 1)); };
       tick(0);
       const [imageSizes, cover, pdfs, meshes, bundles] = await Promise.all([measureImages(imageUrls, tick), file.thumbnail ? readCover(file.thumbnail) : undefined,
-        readPdfs(save, folder, tick), readMeshes(save, folder, tick), readBundles(save, folder, tick)]);
+        readPdfs(save, folder, tick), readMeshes(save, folder, server, tick), readBundles(save, folder, tick)]);
       show('Building the project', 0.72);
       await nextFrame();
       const summary = summarizeTts(save);

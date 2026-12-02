@@ -24,6 +24,7 @@ import { bytesToBase64 } from './assets';
 import { objVertices, quaternionOf, ttsView, viewSize, type Quaternion } from './modelMath';
 import type { BundleModel } from './unityImport';
 import { partOf } from './combinedGroups';
+import { pastebinRaw } from './pastebin';
 
 export type TtsJson = Record<string, unknown>;
 const isObject = (value: unknown): value is TtsJson => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -585,7 +586,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const placeholder = (object: TtsJson, kind: TtsKind) => {
     const name = textOf(object.Name);
     const title = kind === 'model' ? '3D model' : kind === 'pdf' ? 'PDF' : kind === 'tool' ? name.replace(/_/g, ' ') : prettyPieceName(name);
-    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models and asset bundles whose mesh couldn\'t be read (it wasn\'t in TTS\'s cache, Mods\\Models or Mods\\Assetbundles, and its host doesn\'t let other sites read it, or the bundle has nothing Tablecraft can show) are round placeholder tokens with their name, in their place.', label(object));
+    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models and asset bundles whose mesh couldn\'t be read (see Open the mod in Tabletop Simulator first), or whose bundle has nothing Tablecraft can show, are round placeholder tokens with their name, in their place.', label(object));
     else if (kind === 'pdf') notes.add('unsupported', 'objects', 'PDFs', 'PDFs can\'t be shown; each is a placeholder token with its name (its address is in its description).', label(object));
     else if (kind === 'tool') notes.add('unsupported', 'objects', 'Tools', 'Counters, calculators, clocks, tablets and built-in game boards are placeholder tokens.', label(object));
     else notes.add('approximated', 'objects', 'Built-in pieces', 'TTS\'s built-in 3D pieces (chess and checkers pieces, pawns, blocks, coins…) are flat round tokens in their colour, labelled with their type.', label(object));
@@ -653,7 +654,8 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const known = byKey.get(key);
     if (known) return known;
     const bytes = new TextEncoder().encode(text);
-    const linkable = /^https:\/\/\S+$/i.test(url) && url.length <= 2000;
+    // Pastebin's pastes can't be read again from the designer (only the import reads them, through the server).
+    const linkable = /^https:\/\/\S+$/i.test(url) && url.length <= 2000 && !pastebinRaw(url);
     // A mesh that can be linked leaves room for the bundles' textures still to come (texturesDue).
     const fits = () => bytes.length <= MAX_ASSET_BYTES && meshBytes + bytes.length + (linkable ? dueBytes : 0) <= MESH_BUDGET;
     if (!linkable && !fits()) return undefined;
@@ -681,11 +683,19 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   };
   /** A tilt (rotX or rotZ) to the nearest 5°, so pieces that settled a little askew share their pictures. */
   const tilt = (degrees: number) => { const turned = Math.round(angle(degrees) / 5) * 5; return turned === -180 ? 180 : turned; };
+  // Models whose mesh (or bundle) couldn't be read at all, with its host: TTS hadn't cached it, and the host doesn't let
+  // other sites download it (pastebin.com doesn't, say). Reported after the objects, naming the hosts.
+  const unreadModels: { host: string; label: string }[] = [];
   const modelPiece = (object: TtsJson) => {
     const isBundle = /^Custom_Assetbundle/i.test(textOf(object.Name));
     const url = ttsUrl(textOf(isBundle ? objectOf(object.CustomAssetbundle).AssetbundleURL : objectOf(object.CustomMesh).MeshURL));
     const bundle = isBundle && url ? options.bundles?.get(url) : undefined;
     const text = !url ? undefined : isBundle ? bundle?.obj : options.meshes?.get(url);
+    if (url && (isBundle ? !bundle : !options.meshes?.has(url))) {
+      let host = '';
+      try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* not a web address */ }
+      unreadModels.push({ host, label: label(object) });
+    }
     const model = text ? modelAsset(object, url, text, bundle) : undefined;
     if (!text || !model) return placeholder(object, 'model');
     let vertices = vertexCache.get(url);
@@ -1146,6 +1156,15 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   if (notebook) {
     components.push(notebook);
     notes.add('approximated', 'table', 'Notes', 'The save\'s notes and notebook pages are a Notes book in the library, a page per note: drag it onto the table to read it (Shift+Q and Shift+E turn its pages).', pages.map(page => page.title).join(', ').slice(0, 200));
+  }
+
+  if (unreadModels.length) {
+    const hosts = [...new Set(unreadModels.map(item => item.host).filter(Boolean))];
+    const named = hosts.length > 3 ? `${hosts.slice(0, 3).join(', ')} and ${hosts.length - 3} more` : hosts.length === 2 ? hosts.join(' and ') : hosts.join(', ');
+    const where = !hosts.length ? 'they can\'t be downloaded from where they are'
+      : hosts.length === 1 ? `their host, ${named}, doesn't let other sites download them` : `their hosts (${named}) don't let other sites download them`;
+    const detail = `These 3D models' meshes weren't in Tabletop Simulator's cache, and ${where}. Open the mod in Tabletop Simulator once, so it saves them in Mods\\Models and Mods\\Assetbundles, then import it again from your Tabletop Simulator folder.`;
+    for (const item of unreadModels) notes.add('unsupported', 'objects', 'Open the mod in Tabletop Simulator first', detail, item.label);
   }
 
   // ---- Scripts ----
