@@ -13,6 +13,7 @@ import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog } 
 import { addDraftEdit, clearDesignDraft, loadDesignDraft, recoverDesignDraft, saveDesignDraft, withDraft, type DesignDraft } from './designDraft';
 import { createPortableZip, downloadZip, projectZip, readPortableZip } from './portable';
 import { FONT_ACCEPT, importAsset, MODEL_ACCEPT, TEXTURE_ACCEPT } from './assets';
+import { bundleComponents, isBundleFile } from './unityImport';
 import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
@@ -858,11 +859,19 @@ export default function App() {
   const importAssets = async (files: FileList | null, kind: 'texture' | 'font' | 'model') => {
     if (!files?.length) return;
     try {
-      const components = withUniqueAssetNames(await Promise.all(Array.from(files, file => importAsset(file, kind))), project.components);
+      // A Unity asset bundle is a model and the textures its materials use (the model first).
+      const left: string[] = [];
+      const imported = (await Promise.all(Array.from(files, async file => {
+        if (kind !== 'model' || !await isBundleFile(file)) return [await importAsset(file, kind)];
+        const { components, notes } = await bundleComponents(file);
+        left.push(...notes);
+        return components;
+      }))).flat();
+      const components = withUniqueAssetNames(imported, project.components);
       validateProject({ ...project, components: [...project.components, ...components] });
       if (await dispatch({ type: 'addComponents', components })) {
         edit(components[0].id); setModal(undefined);
-        notify(`Imported ${components.length} asset${components.length === 1 ? '' : 's'}.`);
+        notify(`Imported ${components.length} asset${components.length === 1 ? '' : 's'}.${left.length ? ` ${[...new Set(left)].join(' ')}` : ''}`);
       }
     } catch (error) { notify(`Asset import failed: ${error instanceof Error ? error.message : String(error)}`, true); }
   };
@@ -1441,7 +1450,7 @@ export default function App() {
       ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
         <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
         <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
-        <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh, turn it in 3D and take snapshots for image layers to show.</small></button>
+        <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh or a Unity asset bundle (.unity3d), turn it in 3D and take snapshots for image layers to show.</small></button>
         <button className="template-card template-pdf" onClick={() => pdfInput.current?.click()}><div className="template-art"><BookOpen size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF books<ArrowRight size={15} /></strong><small>Import a PDF as a book, a page per row. Its pages can show on any image layer too.</small></button>
         <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
       </div>

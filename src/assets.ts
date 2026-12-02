@@ -10,7 +10,8 @@ export const GOOGLE_FONTS = [
 ];
 export const TEXTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif';
 export const FONT_ACCEPT = '.ttf,.otf,.woff,.woff2';
-export const MODEL_ACCEPT = '.obj';
+/** OBJ meshes, and Unity asset bundles (as TTS uses them), whose meshes and textures are read (see src/unityImport.ts). */
+export const MODEL_ACCEPT = '.obj,.unity3d';
 export const ASSET_ACCEPT = `${TEXTURE_ACCEPT},${FONT_ACCEPT}`;
 /** Whether bytes read as a Wavefront OBJ mesh: text (no NUL bytes) with vertex lines (`v x y z`). */
 export function isObjMesh(bytes: Uint8Array): boolean {

@@ -36,9 +36,12 @@ export interface TtsFolder {
   /** How it was picked: a remembered handle, or files from an input (which must be picked again next time). */
   source: 'handle' | 'input';
   files: TtsFile[];
-  /** A file TTS downloaded into its cache (Mods\PDF, Mods\Images, Mods\Models), by its cache name (see ttsCacheName), when the folder has it. */
-  cached?: (folder: 'PDF' | 'Images' | 'Models', name: string) => Promise<File | undefined>;
+  /** A file TTS downloaded into its cache (Mods\PDF, Mods\Images, Mods\Models, Mods\Assetbundles), by its cache name (see ttsCacheName), when the folder has it. */
+  cached?: (folder: TtsCacheFolder, name: string) => Promise<File | undefined>;
 }
+/** TTS's cache folders in Mods. */
+export type TtsCacheFolder = 'PDF' | 'Images' | 'Models' | 'Assetbundles';
+const CACHE_FOLDERS: readonly string[] = ['PDF', 'Images', 'Models', 'Assetbundles'];
 /** Finds a cached file by name, whatever its extension (TTS adds .pdf, .png, .jpg…), case-insensitively. */
 const cacheKey = (name: string) => name.replace(/\.[A-Za-z0-9]+$/, '').toLowerCase();
 
@@ -135,7 +138,7 @@ export async function scanHandle(handle: DirectoryHandle): Promise<TtsFolder> {
   // TTS's cache sits in Mods, beside Workshop: listed once, when something is looked up.
   const mods = root ? () => handle.getDirectoryHandle('Mods') as Promise<DirectoryHandle> : handle.name === 'Mods' ? async () => handle : undefined;
   const listings = new Map<string, Promise<Map<string, FileSystemFileHandle>>>();
-  const cached = mods && (async (folder: 'PDF' | 'Images' | 'Models', name: string) => {
+  const cached = mods && (async (folder: TtsCacheFolder, name: string) => {
     let listing = listings.get(folder);
     if (!listing) {
       listing = (async () => {
@@ -162,11 +165,11 @@ export async function scanFiles(list: FileList | File[]): Promise<TtsFolder> {
   const kept = top && entries.some(entry => entry.path[1] === 'Saves' || entry.path[1] === 'Mods')
     ? entries.filter(entry => entry.path[1] === 'Saves' || (entry.path[1] === 'Mods' && entry.path[2] === 'Workshop')).map(entry => ({ ...entry, path: entry.path.slice(1) }))
     : entries;
-  // Files in TTS's cache folders (Mods/PDF, Mods/Images, Mods/Models), or picked beside the saves.
+  // Files in TTS's cache folders (Mods/PDF, Mods/Images, Mods/Models, Mods/Assetbundles), or picked beside the saves.
   const cache = new Map(files.flatMap(file => {
     const path = (file.webkitRelativePath || file.name).split('/');
-    const folder = path.length > 1 ? path.at(-2)! : /\.pdf$/i.test(file.name) ? 'PDF' : /\.obj$/i.test(file.name) ? 'Models' : 'Images';
-    return folder === 'PDF' || folder === 'Images' || folder === 'Models' ? [[`${folder}/${cacheKey(file.name)}`, file] as const] : [];
+    const folder = path.length > 1 ? path.at(-2)! : /\.pdf$/i.test(file.name) ? 'PDF' : /\.obj$/i.test(file.name) ? 'Models' : /\.unity3d$/i.test(file.name) ? 'Assetbundles' : 'Images';
+    return CACHE_FOLDERS.includes(folder) ? [[`${folder}/${cacheKey(file.name)}`, file] as const] : [];
   }));
   return { name: top || `${files.length} file${files.length === 1 ? '' : 's'}`, source: 'input', files: await describe(kept),
     cached: async (folder, name) => cache.get(`${folder}/${name.toLowerCase()}`) };

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { choose } from './searchSelect';
+import { pawnBundle } from '../unityFixture';
 
 const HOUSE = readFileSync(new URL('../fixtures-models/house.obj', import.meta.url));
 type Stored = { components: { name: string; kind: string; id: string; model?: { materials: { name: string; color?: string }[]; snapshots: { name: string; mime: string; width: number; height: number; data: string }[] } }[] };
@@ -97,4 +98,24 @@ test('An OBJ mesh is a 3D model: turned in the designer, recoloured, and its sna
   await expect(page.locator('.designer-canvas .node-image img').last()).toHaveAttribute('src', /^data:image\/png;base64,/);
   stored = await storedProject(page);
   expect(stored.components.find(item => item.name === 'House')!.kind).toBe('model');
+});
+
+test('A Unity asset bundle imports as a 3D model with its materials and their textures', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add component', exact: true }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('button', { name: /^3D models/ }).click();
+  await (await chooser).setFiles({ name: 'pawn.unity3d', mimeType: 'application/octet-stream', buffer: Buffer.from(pawnBundle({ compression: 2 })) });
+  await expect(page.getByRole('img', { name: '3D view of pawn: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();
+  const settings = page.getByRole('complementary', { name: 'Model settings', exact: true });
+  await expect(settings).toContainText('pawn.obj · OBJ · 6 vertices');
+  await expect(settings.locator('.model-material summary')).toHaveText(['Wood']);
+  // The material uses the bundle's texture, imported beside the model.
+  await expect(page.getByRole('button', { name: 'Edit Wood grain', exact: true })).toBeVisible();
+  const stored = await storedProject(page);
+  const pawn = stored.components.find(item => item.name === 'pawn')!, grain = stored.components.find(item => item.name === 'Wood grain')!;
+  expect(pawn.kind).toBe('model');
+  expect(pawn.model!.materials).toEqual([expect.objectContaining({ name: 'Wood', color: '#ff8000', texture: grain.id })]);
+  await settings.getByRole('button', { name: 'Save snapshot', exact: true }).click();
+  await expect(settings.getByRole('textbox', { name: 'Name of snapshot View 1', exact: true })).toBeVisible();
 });

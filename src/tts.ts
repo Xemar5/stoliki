@@ -22,6 +22,7 @@ import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScri
 import { pdfAsset, pdfBookComponent } from './pdfBook';
 import { bytesToBase64 } from './assets';
 import { objVertices, quaternionOf, ttsView, viewSize, type Quaternion } from './modelMath';
+import type { BundleModel } from './unityImport';
 
 export type TtsJson = Record<string, unknown>;
 const isObject = (value: unknown): value is TtsJson => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -34,7 +35,8 @@ const numberOf = (value: unknown, fallback = 0): number => {
   return fallback;
 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const round = (value: number, step = 0.01) => Math.round(value / step) * step;
+/** A value to the nearest `step`, without the binary fractions multiplying leaves (6195.9, not 6195.900000000001). */
+const round = (value: number, step = 0.01) => Number((Math.round(value / step) * step).toFixed(10));
 /** An angle in degrees, from -180 (exclusive) to 180. */
 const angle = (degrees: number) => { const turned = ((degrees % 360) + 540) % 360 - 180; return round(turned === -180 ? 180 : turned, 0.1) || 0; };
 
@@ -154,6 +156,11 @@ export function ttsImageUrls(save: TtsJson): string[] {
 
 /** The name TTS gives a downloaded file in its cache (Mods\PDF, Mods\Images…): the address as the save has it, letters and digits only. */
 export const ttsCacheName = (url: string) => url.replace(/[^A-Za-z0-9]/g, '');
+/**
+ * The names TTS may have cached an address's file under: as the save has it, and as its current address (TTS fetches
+ * old cloud-3.steamusercontent.com files from Steam's current backend, and caches most under that address).
+ */
+export const ttsCacheNames = (url: string) => [...new Set([ttsCacheName(url.trim()), ttsCacheName(ttsUrl(url))])];
 
 /** The PDFs a save shows (Custom_PDF objects): each one's address as the save has it and as Tablecraft uses it. */
 export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
@@ -169,19 +176,23 @@ export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
   return [...found.values()];
 }
 
-/** The meshes and textures of a save's custom models (Custom_Model objects): each address as the save has it and as Tablecraft uses it. */
-export function ttsModelUrls(save: TtsJson): { meshes: { original: string; url: string }[]; textures: { original: string; url: string }[] } {
-  const meshes = new Map<string, { original: string; url: string }>(), textures = new Map<string, { original: string; url: string }>();
+/**
+ * The meshes and textures of a save's custom models (Custom_Model objects) and its asset bundles (Custom_AssetBundle):
+ * each address as the save has it and as Tablecraft uses it.
+ */
+export function ttsModelUrls(save: TtsJson): { meshes: { original: string; url: string }[]; textures: { original: string; url: string }[]; bundles: { original: string; url: string }[] } {
+  const meshes = new Map<string, { original: string; url: string }>(), textures = new Map<string, { original: string; url: string }>(), bundles = new Map<string, { original: string; url: string }>();
   const add = (into: typeof meshes, value: unknown) => { const original = textOf(value).trim(); if (original) into.set(ttsUrl(original), { original, url: ttsUrl(original) }); };
   const visit = (object: TtsJson) => {
     if (/^Custom_Model(?:_Stack)?$/.test(textOf(object.Name))) {
       const mesh = objectOf(object.CustomMesh);
       add(meshes, mesh.MeshURL); add(textures, mesh.DiffuseURL);
     }
+    if (/^Custom_Assetbundle(?:_Stack)?$/i.test(textOf(object.Name))) add(bundles, objectOf(object.CustomAssetbundle).AssetbundleURL);
     objectsOf(object.ContainedObjects).forEach(visit);
   };
   objectsOf(save.ObjectStates).forEach(visit);
-  return { meshes: [...meshes.values()], textures: [...textures.values()] };
+  return { meshes: [...meshes.values()], textures: [...textures.values()], bundles: [...bundles.values()] };
 }
 
 /** One line of the import report: something TTS has that the project leaves out or only approximates. */
@@ -235,6 +246,11 @@ export interface TtsImportOptions {
    * components and tokens showing them from above and below, whose pictures the caller takes (see TtsImport.views).
    */
   meshes?: ReadonlyMap<string, string>;
+  /**
+   * The asset bundles (Custom_AssetBundle) the caller could read, by address (after ttsUrl): each one's model as an OBJ
+   * mesh with its materials and their textures (see src/unityImport.ts). They become 3D models as custom models do.
+   */
+  bundles?: ReadonlyMap<string, BundleModel>;
   /** The thumbnail TTS keeps beside the save (base64), to stand for the project on Home. */
   cover?: { mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; width?: number; height?: number };
   now?: number;
@@ -568,7 +584,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const placeholder = (object: TtsJson, kind: TtsKind) => {
     const name = textOf(object.Name);
     const title = kind === 'model' ? '3D model' : kind === 'pdf' ? 'PDF' : kind === 'tool' ? name.replace(/_/g, ' ') : prettyPieceName(name);
-    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Asset bundles, and custom 3D models whose mesh couldn\'t be read (it wasn\'t in TTS\'s cache, Mods\\Models, and its host doesn\'t let other sites read it), are round placeholder tokens with their name, in their place.', label(object));
+    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models and asset bundles whose mesh couldn\'t be read (it wasn\'t in TTS\'s cache, Mods\\Models or Mods\\Assetbundles, and its host doesn\'t let other sites read it, or the bundle has nothing Tablecraft can show) are round placeholder tokens with their name, in their place.', label(object));
     else if (kind === 'pdf') notes.add('unsupported', 'objects', 'PDFs', 'PDFs can\'t be shown; each is a placeholder token with its name (its address is in its description).', label(object));
     else if (kind === 'tool') notes.add('unsupported', 'objects', 'Tools', 'Counters, calculators, clocks, tablets and built-in game boards are placeholder tokens.', label(object));
     else notes.add('approximated', 'objects', 'Built-in pieces', 'TTS\'s built-in 3D pieces (chess and checkers pieces, pawns, blocks, coins…) are flat round tokens in their colour, labelled with their type.', label(object));
@@ -589,17 +605,35 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const views: TtsModelView[] = [];
   const vertexCache = new Map<string, Float64Array>();
   const plannedViews = new Map<Component, Set<string>>();
-  const modelNames = new Set<string>();
+  /** Names of the models and textures the import made (asset names are unique). */
+  const assetNames = new Set<string>();
+  const assetName = (stem: string) => { let name = stem; for (let n = 2; assetNames.has(name.toLowerCase()); n++) name = `${stem.slice(0, 95)} ${n}`; assetNames.add(name.toLowerCase()); return name; };
   let meshBytes = 0;
   /** TTS's materials (CustomMesh.MaterialIndex): plastic, wood, metal and cardboard. */
   const FINISHES: Record<number, { roughness: number; metalness?: number }> = { 0: { roughness: 0.4 }, 1: { roughness: 0.75 }, 2: { roughness: 0.35, metalness: 0.7 }, 3: { roughness: 0.9 } };
-  const modelAsset = (object: TtsJson, url: string, text: string): Component | undefined => {
+  /** An asset bundle's materials, their textures imported (as texture components) while there's room. */
+  const bundleMaterials = (object: TtsJson, bundle: BundleModel) => bundle.materials.map(({ texture, ...settings }) => {
+    if (!texture) return settings;
+    const bytes = texture.data.length * 3 / 4;
+    if (meshBytes + bytes > MESH_BUDGET || components.length >= MAX_COMPONENTS - 1) {
+      notes.add('approximated', 'objects', 'Model textures', `Asset bundles' textures beyond the ${MESH_BUDGET / 1024 / 1024} MiB an import keeps for models were left out: their materials keep their colour.`, label(object));
+      return settings;
+    }
+    meshBytes += bytes;
+    const name = assetName(texture.name.trim().slice(0, 90) || 'Texture');
+    const made: Component = { id: uid('asset'), name, kind: 'texture', width: 200, height: 200, color: 'transparent', front: [], back: [], csv: '', rows: [],
+      flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
+      asset: { name: `${name}.${texture.mime === 'image/webp' ? 'webp' : 'png'}`, mime: texture.mime, data: texture.data } };
+    components.push(made);
+    return { ...settings, texture: made.id };
+  });
+  const modelAsset = (object: TtsJson, url: string, text: string, bundle?: BundleModel): Component | undefined => {
     const mesh = objectOf(object.CustomMesh);
     const diffuse = textOf(mesh.DiffuseURL).trim() ? art(textOf(mesh.DiffuseURL), object, 'Model texture') : '';
     const tint = colorOf(object, '#ffffff');
     const finishIndex = Math.round(numberOf(mesh.MaterialIndex));
     const finish = FINISHES[finishIndex] ?? FINISHES[0];
-    const key = `model|${url}|${diffuse}|${tint}|${finishIndex}`;
+    const key = bundle ? `bundle|${url}` : `model|${url}|${diffuse}|${tint}|${finishIndex}`;
     const known = byKey.get(key);
     if (known) return known;
     const bytes = new TextEncoder().encode(text);
@@ -610,17 +644,16 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       if (embed) meshBytes += bytes.length;
       else notes.add('approximated', 'objects', 'Large 3D models', `Meshes over 5 MiB, or beyond the ${MESH_BUDGET / 1024 / 1024} MiB of meshes an import keeps, aren't imported: the designer reads them from their address (where their host lets other sites read them). Their tokens' pictures are imported.`, label(object));
       // Named apart from its tokens (which take the object's name) in the library.
-      const stem = named(object) === textOf(object.Name) ? '3D model' : `${named(object).slice(0, 90)} model`;
-      let name = stem;
-      for (let n = 2; modelNames.has(name.toLowerCase()); n++) name = `${stem} ${n}`;
-      modelNames.add(name.toLowerCase());
+      const stem = named(object) !== textOf(object.Name) ? `${named(object).slice(0, 90)} model` : bundle?.name.trim() ? `${bundle.name.trim().slice(0, 90)} model` : '3D model';
+      const name = assetName(stem);
       return {
         id: uid('asset'), name, kind: 'model', width: 200, height: 200, color: 'transparent', front: [], back: [], csv: '', rows: [],
         flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
         ...(embed ? { asset: { name: `${name}.obj`, mime: 'model/obj' as const, data: bytesToBase64(bytes) } } : {}),
         model: {
           ...(linkable ? { url } : {}),
-          materials: [{ name: '', color: tint, ...(diffuse && safeImage(diffuse) ? { texture: diffuse } : {}), roughness: finish.roughness, ...(finish.metalness ? { metalness: finish.metalness } : {}) }],
+          materials: bundle ? bundleMaterials(object, bundle)
+            : [{ name: '', color: tint, ...(diffuse && safeImage(diffuse) ? { texture: diffuse } : {}), roughness: finish.roughness, ...(finish.metalness ? { metalness: finish.metalness } : {}) }],
           snapshots: [],
         },
       };
@@ -629,9 +662,11 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   /** A tilt (rotX or rotZ) to the nearest 5°, so pieces that settled a little askew share their pictures. */
   const tilt = (degrees: number) => { const turned = Math.round(angle(degrees) / 5) * 5; return turned === -180 ? 180 : turned; };
   const modelPiece = (object: TtsJson) => {
-    const url = textOf(object.Name).startsWith('Custom_Model') ? ttsUrl(textOf(objectOf(object.CustomMesh).MeshURL)) : '';
-    const text = url ? options.meshes?.get(url) : undefined;
-    const model = text ? modelAsset(object, url, text) : undefined;
+    const isBundle = /^Custom_Assetbundle/i.test(textOf(object.Name));
+    const url = ttsUrl(textOf(isBundle ? objectOf(object.CustomAssetbundle).AssetbundleURL : objectOf(object.CustomMesh).MeshURL));
+    const bundle = isBundle && url ? options.bundles?.get(url) : undefined;
+    const text = !url ? undefined : isBundle ? bundle?.obj : options.meshes?.get(url);
+    const model = text ? modelAsset(object, url, text, bundle) : undefined;
     if (!text || !model) return placeholder(object, 'model');
     let vertices = vertexCache.get(url);
     if (!vertices) vertexCache.set(url, vertices = objVertices(text));
@@ -647,6 +682,8 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     }
     const top = ttsView(rotX, rotZ, 'top'), extent = viewSize(vertices, top);
     if (!extent || !(extent.width > 0) || !(extent.height > 0)) return placeholder(object, 'model');
+    if (bundle) notes.add('approximated', 'objects', 'Asset bundles', 'Asset bundles are 3D models made from their meshes and their materials\' colours, smoothness and main textures (custom shaders are drawn as standard materials); what else they hold, given with each, was left out.',
+      bundle.notes.length ? `${label(object)}: ${bundle.notes.join(' ')}`.slice(0, 300) : label(object));
     notes.add('approximated', 'objects', '3D models', 'Custom 3D models are flat tokens showing the model from above (their front) and from below (their back) as it lay on the table. Their meshes are 3D models in the library, where you can turn them, change their materials and take other pictures.', label(object));
     const suffix = suffixOf(rotX, rotZ);
     const target = component(`model-piece|${model.id}|${rotX}|${rotZ}`, () => {

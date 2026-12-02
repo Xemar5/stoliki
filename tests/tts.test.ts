@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, type Command, type Instance, type Project } from '../src/domain';
-import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsKind, ttsModelUrls, ttsUrl, type TtsJson } from '../src/tts';
+import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsCacheNames, ttsKind, ttsModelUrls, ttsUrl, type TtsJson } from '../src/tts';
 import { quaternionOf, ttsView } from '../src/modelMath';
+import { unityModel } from '../src/unityModel';
+import { pawnBundle } from './unityFixture';
 import { analyzeTtsLua, convertTtsScripts, luaLiteral, moonSharpToLua } from '../src/ttsScripts';
 import { SCRIPT_HANDLERS, scriptsMention } from '../src/scripting';
 
@@ -19,6 +21,10 @@ describe('Tabletop Simulator saves', () => {
     expect(ttsUrl('https://cloud-3.steamusercontent.com/ugc/1/2/')).toBe('https://steamusercontent-a.akamaihd.net/ugc/1/2/');
     expect(ttsUrl('{verifycache}http://cloud-3.steampowered.com/ugc/9/X/')).toBe('https://steamusercontent-a.akamaihd.net/ugc/9/X/');
     expect(ttsUrl(' https://i.imgur.com/abc.png ')).toBe('https://i.imgur.com/abc.png');
+    // TTS caches files under the address the save has, or (for retired Steam addresses, mostly) the current one.
+    expect(ttsCacheNames('http://cloud-3.steamusercontent.com/ugc/123/ABC/')).toEqual(['httpcloud3steamusercontentcomugc123ABC', 'httpssteamusercontentaakamaihdnetugc123ABC']);
+    expect(ttsCacheNames('http://i.imgur.com/a.png')).toEqual(['httpiimgurcomapng', 'httpsiimgurcomapng']);
+    expect(ttsCacheNames('https://example.com/a.obj')).toEqual(['httpsexamplecomaobj']);
   });
 
   it('read only TTS saves', () => {
@@ -358,7 +364,7 @@ describe('Tabletop Simulator saves', () => {
     const topics = report.notes.map(note => `${note.level}: ${note.topic}`);
     expect(topics).toContain('approximated: 3D models');
     expect(topics).not.toContain('unsupported: 3D models');
-    expect(ttsModelUrls(save)).toEqual({ meshes: [{ original: 'https://example.com/ship.obj', url: 'https://example.com/ship.obj' }], textures: [{ original: 'https://example.com/ship.png', url: 'https://example.com/ship.png' }] });
+    expect(ttsModelUrls(save)).toEqual({ meshes: [{ original: 'https://example.com/ship.obj', url: 'https://example.com/ship.obj' }], textures: [{ original: 'https://example.com/ship.png', url: 'https://example.com/ship.png' }], bundles: [] });
   });
 
   it('read meshes too large to import from their address, and keep placeholders for models without a mesh', () => {
@@ -374,6 +380,30 @@ describe('Tabletop Simulator saves', () => {
     // A mesh at a file path can't be read again later, so too large to import it stays a placeholder.
     expect(componentOf(project, byId(project, 'tts-m00009'))).toMatchObject({ kind: 'token', name: '3D model' });
     expect(report.notes.find(note => note.level === 'unsupported' && note.topic === '3D models')?.examples).toEqual(['Castle (m00009)']);
+  });
+
+  it('make asset bundles 3D models with their materials\' textures, and tokens showing them from above and below', () => {
+    const save = sample();
+    const BUNDLE = 'http://cloud-3.steamusercontent.com/ugc/5/PAWN/', url = 'https://steamusercontent-a.akamaihd.net/ugc/5/PAWN/';
+    (save.ObjectStates as TtsJson[]).push({ GUID: 'a00001', Name: 'Custom_Assetbundle', Transform: { posX: 3, posZ: -3, rotY: 180, scaleX: 1, scaleY: 1, scaleZ: 1 },
+      CustomAssetbundle: { AssetbundleURL: BUNDLE, TypeIndex: 0 } });
+    expect(ttsModelUrls(save).bundles).toEqual([{ original: BUNDLE, url }]);
+    const model = unityModel(pawnBundle());
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhAH/1RTV0wAAAABJRU5ErkJggg==';
+    const bundles = new Map([[url, { name: model.name, obj: model.obj, notes: ['Its lights were left out.'],
+      materials: model.materials.map(({ picture: _, ...material }) => ({ ...material, texture: { name: 'Wood grain', mime: 'image/png' as const, data: PNG, width: 1, height: 1 } })) }]]);
+    const { project, report, views } = importTts(save, { now: 0, bundles });
+    const pawn = project.components.find(item => item.kind === 'model')!;
+    const texture = project.components.find(item => item.kind === 'texture' && item.name === 'Wood grain')!;
+    expect(pawn).toMatchObject({ name: 'Pawn model', asset: { mime: 'model/obj' }, model: { url, materials: [{ name: 'Wood', color: '#ff8000', texture: texture.id, metalness: 0.25, roughness: 0.25 }] } });
+    expect(texture.asset).toMatchObject({ name: 'Wood grain.png', mime: 'image/png', data: PNG });
+    expect(componentOf(project, byId(project, 'tts-a00001'))).toMatchObject({ kind: 'token', name: '3D model', front: [expect.objectContaining({ textureId: pawn.id, snapshot: 'Top' })] });
+    expect(views.filter(view => view.componentId === pawn.id).map(view => [view.snapshot, view.mesh])).toEqual([['Top', url], ['Bottom', url]]);
+    // What the bundle held that didn't come along is listed with it.
+    expect(report.notes.find(item => item.topic === 'Asset bundles')).toMatchObject({ level: 'approximated', examples: ['Custom_Assetbundle (a00001): Its lights were left out.'] });
+    // Without the bundle it stays a placeholder.
+    const without = importTts(save, { now: 0 }).project;
+    expect(componentOf(without, byId(without, 'tts-a00001'))).toMatchObject({ kind: 'token', name: '3D model', front: [expect.objectContaining({ type: 'shape' }), expect.anything()] });
   });
 
   it('import an empty save as a table with one seat', () => {

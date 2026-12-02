@@ -29,13 +29,18 @@ type ViewState = { rotation: Quaternion; zoom: number };
 const HISTORY = 100;
 const sameView = (a: ViewState, b: ViewState) => a.zoom === b.zoom && a.rotation.every((value, index) => Math.abs(value - b.rotation[index]) < 1e-9);
 
-/** The mesh's OBJ text: imported, or read from its web address. */
+/** The mesh's OBJ text: imported, or read from its web address (an OBJ file, or a Unity asset bundle whose meshes it reads). */
 async function meshText(component: Component): Promise<string> {
   if (component.asset) return new TextDecoder().decode(base64ToBytes(component.asset.data));
   if (!component.model?.url) throw new Error('This model has no mesh.');
   const response = await fetch(component.model.url);
   if (!response.ok) throw new Error(`Its mesh couldn't be read (${response.status}).`);
-  return response.text();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (new TextDecoder('latin1').decode(bytes.subarray(0, 8)) === 'UnityFS\0') {
+    const { unityModel } = await import('./unityModel');
+    return unityModel(bytes, { pictures: false }).obj;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /**

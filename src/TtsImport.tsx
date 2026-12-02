@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Download, FileJson, FolderOpen, Info, Layers, Play, RefreshCw, Search, X } from 'lucide-react';
-import { uid, validateProject, type Project } from './domain';
+import { assetUrl, uid, validateProject, type Project } from './domain';
+import type { BundleModel } from './unityImport';
 import { download } from './storage';
-import { importTts, parseTtsSave, reportMarkdown, summarizeTts, ttsCacheName, ttsImageUrls, ttsModelUrls, ttsPdfUrls, type TtsJson, type TtsModelView, type TtsReport, type TtsSummary } from './tts';
+import { importTts, parseTtsSave, reportMarkdown, summarizeTts, ttsCacheNames, ttsImageUrls, ttsModelUrls, ttsPdfUrls, type TtsJson, type TtsModelView, type TtsReport, type TtsSummary } from './tts';
 import {
   canPickFolders, folderPermission, forgetFolder, importState, loadImportRecords, pickFolder, rememberedFolder, saveImportRecords, scanFiles, scanHandle,
-  TTS_DEFAULT_PATH, type ImportRecord, type TtsFile, type TtsFolder,
+  TTS_DEFAULT_PATH, type ImportRecord, type TtsCacheFolder, type TtsFile, type TtsFolder,
 } from './ttsFolder';
 import { Modal } from './ui';
 import './tts.css';
@@ -45,6 +46,15 @@ async function readCover(read: () => Promise<File>) {
   } catch { return undefined; }
 }
 
+/** A file TTS cached for an address (under the address as the save has it, or its current one), if the folder has it. */
+async function cachedFile(folder: TtsFolder | undefined, kind: TtsCacheFolder, original: string) {
+  for (const name of ttsCacheNames(original)) {
+    const file = await folder?.cached?.(kind, name);
+    if (file) return file;
+  }
+  return undefined;
+}
+
 /**
  * The save's PDFs: from TTS's cache (Mods\PDF) when the folder has them, then imported with the project; otherwise from
  * the web, which works where the host lets other sites read them. Their page counts size the books.
@@ -57,7 +67,7 @@ async function readPdfs(save: TtsJson, folder: TtsFolder | undefined) {
   const timeout = <T,>(promise: Promise<T>) => Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), 15000))]);
   await Promise.all(urls.map(async ({ original, url }) => {
     try {
-      const file = await folder?.cached?.('PDF', ttsCacheName(original));
+      const file = await cachedFile(folder, 'PDF', original);
       if (file) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         found.set(url, { ...await timeout(pdfInfo({ key: url, bytes })), bytes });
@@ -78,12 +88,38 @@ async function readMeshes(save: TtsJson, folder: TtsFolder | undefined) {
   const found = new Map<string, string>();
   await Promise.all(ttsModelUrls(save).meshes.slice(0, 200).map(async ({ original, url }) => {
     try {
-      const file = await folder?.cached?.('Models', ttsCacheName(original));
+      const file = await cachedFile(folder, 'Models', original);
       const text = file ? file.size <= MAX_MESH_FILE ? await file.text() : undefined
         : /^https:\/\//i.test(url) ? await withTimeout(fetch(url).then(response => response.ok ? response.text() : Promise.reject(new Error(String(response.status))))) : undefined;
       if (text && text.length <= MAX_MESH_FILE && /^[ \t]*v[ \t]/m.test(text)) found.set(url, text);
     } catch { /* a placeholder stands in */ }
   }));
+  return found;
+}
+
+/**
+ * The save's asset bundles, read as models (meshes, materials and textures): from TTS's cache (Mods\Assetbundles) when
+ * the folder has them, otherwise from the web where the host allows it. Bundles that can't be read stay placeholders.
+ */
+async function fetchBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(String(response.status));
+  return new Uint8Array(await response.arrayBuffer());
+}
+async function readBundles(save: TtsJson, folder: TtsFolder | undefined) {
+  const found = new Map<string, BundleModel>();
+  const urls = ttsModelUrls(save).bundles.slice(0, 200);
+  if (!urls.length) return found;
+  const { readBundleModel, MAX_BUNDLE_BYTES } = await import('./unityImport');
+  // One at a time: a bundle unpacks to several times its size.
+  for (const { original, url } of urls) {
+    try {
+      const file = await cachedFile(folder, 'Assetbundles', original);
+      const bytes = file ? file.size <= MAX_BUNDLE_BYTES ? new Uint8Array(await file.arrayBuffer()) : undefined
+        : /^https:\/\//i.test(url) ? await withTimeout(fetchBytes(url), 30000) : undefined;
+      if (bytes) found.set(url, await readBundleModel(bytes));
+    } catch { /* a placeholder stands in */ }
+  }
   return found;
 }
 
@@ -104,7 +140,7 @@ async function drawModelViews(project: Project, report: TtsReport, views: TtsMod
   const textures = new Map<string, string>();
   await Promise.all(ttsModelUrls(save).textures.map(async ({ original, url }) => {
     try {
-      const file = await folder?.cached?.('Images', ttsCacheName(original));
+      const file = await cachedFile(folder, 'Images', original);
       if (file) { const blob = URL.createObjectURL(file); urls.push(blob); textures.set(url, blob); }
     } catch { /* read from the web */ }
   }));
@@ -120,7 +156,11 @@ async function drawModelViews(project: Project, report: TtsReport, views: TtsMod
       const target = project.components.find(item => item.id === componentId);
       const text = meshes.get(list[0].mesh);
       if (!target?.model || !text) continue;
-      const model = await loadModel(text, target.model.materials, reference => textures.get(reference) ?? reference);
+      // Textures: TTS's cached copies of web addresses, and the textures imported with asset bundles.
+      const model = await loadModel(text, target.model.materials, reference => {
+        const imported = project.components.find(item => item.id === reference && item.kind === 'texture');
+        return imported ? assetUrl(imported) : textures.get(reference) ?? reference;
+      });
       try {
         for (const view of list) {
           let picture = snapshotModel(model, view.rotation, view.longSide, 'image/webp');
@@ -248,10 +288,11 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
     setImporting(file.key); setError(undefined);
     try {
       const save = parseTtsSave(await (await file.read()).text());
-      const [imageSizes, cover, pdfs, meshes] = await Promise.all([measureImages(ttsImageUrls(save)), file.thumbnail ? readCover(file.thumbnail) : undefined, readPdfs(save, folder), readMeshes(save, folder)]);
+      const [imageSizes, cover, pdfs, meshes, bundles] = await Promise.all([measureImages(ttsImageUrls(save)), file.thumbnail ? readCover(file.thumbnail) : undefined, readPdfs(save, folder), readMeshes(save, folder), readBundles(save, folder)]);
       const summary = summarizeTts(save);
-      const { project, report, views } = importTts(save, { name: file.kind === 'workshop' ? file.name : summary.name, imageSizes, profile, cover, pdfs, meshes });
-      await drawModelViews(project, report, views, meshes, save, folder);
+      const { project, report, views } = importTts(save, { name: file.kind === 'workshop' ? file.name : summary.name, imageSizes, profile, cover, pdfs, meshes, bundles });
+      // Views name their mesh by address: an OBJ file's, or an asset bundle's (whose meshes were read as OBJ).
+      await drawModelViews(project, report, views, new Map([...meshes, ...[...bundles].map(([url, bundle]) => [url, bundle.obj] as const)]), save, folder);
       if (!onImport(project)) return;
       const record: ImportRecord = { key: file.key, name: file.name, modified: file.modified, ...(summary.epochTime ? { epochTime: summary.epochTime } : {}), projectId: project.id, importedAt: report.importedAt, report };
       const next = [...records, record];

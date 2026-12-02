@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { samplePdf } from '../pdf-fixture';
+import { pawnBundle } from '../unityFixture';
 
 // A Tabletop Simulator folder as the File System Access API hands it over: Saves (with a thumbnail and a saved object,
 // which isn't a game), Mods/Workshop with its index of names, and TTS's PDF cache holding the rulebook the save shows.
@@ -13,8 +14,9 @@ const mod = JSON.stringify({ ...JSON.parse(sample), SaveName: 'Workshop Treasure
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhAH/1RTV0wAAAABJRU5ErkJggg==';
 const PDF = Buffer.from(samplePdf(2)).toString('base64');
 
-async function fakeFolder(page: Page, models: Record<string, string> = {}) {
-  await page.addInitScript(({ save, mod, png, pdf, models }) => {
+/** The fake TTS folder; `models` and `bundles` (base64) are files in TTS's Mods/Models and Mods/Assetbundles caches. */
+async function fakeFolder(page: Page, models: Record<string, string> = {}, { bundles = {}, saveText = save }: { bundles?: Record<string, string>; saveText?: string } = {}) {
+  await page.addInitScript(({ save, mod, png, pdf, models, bundles }) => {
     const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
     const pdfBytes = Uint8Array.from(atob(pdf), c => c.charCodeAt(0));
     const times: Record<string, number> = { 'TS_Save_1.json': Date.UTC(2024, 9, 27), '123456.json': Date.UTC(2024, 9, 20) };
@@ -27,14 +29,15 @@ async function fakeFolder(page: Page, models: Record<string, string> = {}) {
       dir('Saves', [file('TS_Save_1.json', save, 'application/json'), file('TS_Save_1.png', bytes, 'image/png'), dir('Saved Objects', [file('Chest.json', '{"ObjectStates":[]}', 'application/json')])]),
       dir('Mods', [dir('Workshop', [file('WorkshopFileInfos.json', JSON.stringify([{ Directory: 'C:\\Users\\x\\Documents\\My Games\\Tabletop Simulator\\Mods\\Workshop\\123456.json', Name: 'Pirate Treasure', UpdateTime: 1 }]), 'application/json'),
         file('123456.json', mod, 'application/json')]), dir('Images', []),
-        dir('Models', Object.entries(models).map(([name, text]) => file(name, text, 'text/plain'))), dir('PDF', [file('httpcloud3steamusercontentcomugc9RULES.PDF', pdfBytes, 'application/pdf')])]),
+        dir('Models', Object.entries(models).map(([name, text]) => file(name, text, 'text/plain'))),
+        dir('Assetbundles', Object.entries(bundles).map(([name, data]) => file(name, Uint8Array.from(atob(data), c => c.charCodeAt(0)), 'application/octet-stream'))), dir('PDF', [file('httpcloud3steamusercontentcomugc9RULES.PDF', pdfBytes, 'application/pdf')])]),
     ]);
     Object.assign(window, {
       showDirectoryPicker: async () => root,
       // TTS saved the game again.
       touchSave: () => { times['TS_Save_1.json'] = Date.UTC(2025, 0, 1); },
     });
-  }, { save, mod, png: PNG, pdf: PDF, models });
+  }, { save: saveText, mod, png: PNG, pdf: PDF, models, bundles });
 }
 // Art addresses in the sample answer with a tiny picture instead of going out to the web.
 const quietImages = (page: Page) => page.route(/^https:\/\/(?:example\.com|steamusercontent-a\.akamaihd\.net)\//, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') }));
@@ -168,4 +171,34 @@ test('Custom models whose mesh TTS cached are 3D models, with tokens showing the
   await page.getByRole('button', { name: 'Edit Ship model', exact: true }).click();
   await expect(page.getByRole('img', { name: '3D view of Ship model: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Name of snapshot Bottom', exact: true })).toBeVisible();
+});
+
+test('Asset bundles TTS cached are 3D models with their textures, and tokens showing them from above and below', async ({ page }) => {
+  // A save with an asset bundle, which TTS keeps in Mods/Assetbundles, named after its address.
+  const BUNDLE = 'http://cloud-3.steamusercontent.com/ugc/5/PAWN/';
+  const withBundle = JSON.stringify({ ...JSON.parse(save), ObjectStates: [...JSON.parse(save).ObjectStates,
+    { GUID: 'a00001', Name: 'Custom_Assetbundle', Transform: { posX: 3, posY: 1, posZ: -3, rotX: 0, rotY: 180, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }, CustomAssetbundle: { AssetbundleURL: BUNDLE } }] });
+  await fakeFolder(page, {}, { saveText: withBundle, bundles: { 'httpcloud3steamusercontentcomugc5PAWN.unity3d': Buffer.from(pawnBundle({ compression: 2 })).toString('base64') } });
+  await quietImages(page);
+  const dialog = await openTtsWindow(page);
+  await dialog.getByRole('button', { name: 'Choose folder…', exact: true }).click();
+  await dialog.getByRole('listitem', { name: 'TS_Save_1', exact: true }).getByRole('button', { name: 'Import TS_Save_1', exact: true }).click();
+  const report = page.getByRole('dialog', { name: 'Imported Sample Treasure Hunt', exact: true });
+  await expect(report.getByRole('region', { name: 'Approximated', exact: true })).toContainText('Asset bundles');
+  await page.getByRole('button', { name: 'Load project', exact: true }).click();
+
+  await expect(page.locator('.project-heading h1')).toHaveText('Sample Treasure Hunt');
+  type Stored = { components: { id: string; kind: string; name: string; front: { textureId?: string; snapshot?: string }[];
+    asset?: { mime: string }; model?: { url?: string; materials: { name: string; texture?: string }[]; snapshots: { name: string; mime: string }[] } }[];
+    instances: { id: string; componentId: string }[] };
+  const stored: Stored = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects
+    .find((project: { name: string }) => project.name === 'Sample Treasure Hunt'));
+  const pawn = stored.components.find(component => component.kind === 'model' && component.name === 'Pawn model')!;
+  const grain = stored.components.find(component => component.kind === 'texture' && component.name === 'Wood grain')!;
+  expect(pawn).toMatchObject({ asset: { mime: 'model/obj' }, model: { url: 'https://steamusercontent-a.akamaihd.net/ugc/5/PAWN/', materials: [{ name: 'Wood', texture: grain.id }] } });
+  expect(grain.asset!.mime).toBe('image/webp');
+  expect(pawn.model!.snapshots.map(snapshot => [snapshot.name, snapshot.mime])).toEqual([['Top', 'image/webp'], ['Bottom', 'image/webp']]);
+  const piece = stored.instances.find(item => item.id === 'tts-a00001')!;
+  expect(stored.components.find(component => component.id === piece.componentId)!.front[0]).toMatchObject({ textureId: pawn.id, snapshot: 'Top' });
+  await expect(page.locator('[data-piece-id="tts-a00001"] .node-image img')).toHaveAttribute('src', /^data:image\/webp;base64,/);
 });
