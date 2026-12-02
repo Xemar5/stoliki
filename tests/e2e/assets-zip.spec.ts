@@ -24,6 +24,12 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await expect(page.getByRole('heading', { name: 'Imported texture', exact: true })).toBeVisible();
   await importFrom(/^Fonts/, { name: 'Custom font.ttf', mimeType: 'font/ttf', buffer: font });
   await expect(page.getByRole('heading', { name: 'Imported font', exact: true })).toBeVisible();
+  // Its preview has a box to type in the font, at a size of your choosing.
+  const sample = page.getByRole('textbox', { name: 'Sample text in Custom font', exact: true });
+  await sample.fill('Hello table');
+  await page.getByRole('slider', { name: 'Sample text size', exact: true }).fill('60');
+  expect(await sample.evaluate(element => [getComputedStyle(element).fontFamily, getComputedStyle(element).fontSize, (element as HTMLTextAreaElement).value]))
+    .toEqual([expect.stringMatching(/^"?tablecraft-/), '60px', 'Hello table']);
   await expect(page.locator('.library-item').filter({ hasText: 'Custom texture' })).toContainText('texture');
   await expect(page.locator('.library-item').filter({ hasText: 'Custom font' })).toContainText('font');
   await expect(page.getByRole('button', { name: 'Drag Custom texture onto the table', exact: true })).toHaveCount(0);

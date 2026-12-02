@@ -277,6 +277,12 @@
 .asset-name-field small{font-size:9px;color:#a1ad95}
 .asset-name-field.invalid input{border-color:#d98b78;background:#fff8f4}
 .asset-name-field.invalid small{color:#b5523b;font-weight:600}
+/* An imported font's sample box, to type in it. */
+.font-sample{width:min(560px,100%);display:flex;flex-direction:column;gap:8px}
+.font-sample textarea{width:100%;min-height:120px;resize:vertical;line-height:1.25;padding:12px 14px;color:#293d36;background:#fff}
+.font-sample-size{display:flex;align-items:center;gap:10px;font-size:10px;color:#8a938c}
+.font-sample-size input{flex:1;accent-color:#6f9440}
+.font-sample-size output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 /* Designer tool menus list their items left-aligned. */
 .designer-toolbar-popover button,.designer-popover button{justify-content:flex-start}
 /* Pen paths are edited on an overlay that keeps anchors and handles the same size at any zoom. */

@@ -30,6 +30,9 @@ export function AssetFonts({ components, notify }: { components: Component[]; no
   return null;
 }
 
+/** What a font's sample box starts with: every letter and digit, and some punctuation. */
+const FONT_SAMPLE = 'The quick brown fox jumps over the lazy dog.\nTHE QUICK BROWN FOX JUMPS OVER THE LAZY DOG\n0123456789 & ? ! @ ( ) “ ” %';
+
 export function AssetInspector({ component, components, onChange, onDelete, notify }: {
   component: Component; components: Component[]; onChange: (component: Component) => Promise<boolean>;
   onDelete: () => Promise<void>; notify: (message: string, error?: boolean) => void;
@@ -37,6 +40,9 @@ export function AssetInspector({ component, components, onChange, onDelete, noti
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState(component.name);
   useEffect(() => setName(component.name), [component.name]);
+  // Text to try a font with, kept while switching between fonts.
+  const [sample, setSample] = useState(FONT_SAMPLE);
+  const [sampleSize, setSampleSize] = useState(28);
   // Names select assets in {{bindings}}, so every texture and font needs its own.
   const clash = components.find(other => other.id !== component.id && isAsset(other) && other.name.trim().toLowerCase() === name.trim().toLowerCase());
   const commitName = () => {
@@ -58,6 +64,13 @@ export function AssetInspector({ component, components, onChange, onDelete, noti
         ? <>Select this PDF on an image layer in the designer and choose the page it shows (bind it to a column, as in <code>{'{{page}}'}</code>, to show a page per row).</>
         : <>Select this texture on an image layer in the designer, or use its name as the image source, directly or through a binding such as <code>{'{{art}}'}</code>.</>} This asset is embedded in ZIP saves and cannot be spawned as a piece.</p>
     <ComponentThumbnail component={component} components={components} width={280} />
+    {component.kind === 'font' && <div className="font-sample">
+      <label className="field"><span>Try it</span>
+        <textarea aria-label={`Sample text in ${component.name}`} rows={4} spellCheck={false} value={sample} placeholder="Type to see this font"
+          style={{ fontFamily: `"${assetFontFamily(component)}", "DM Sans", sans-serif`, fontSize: sampleSize }} onChange={event => setSample(event.target.value)} /></label>
+      <label className="font-sample-size"><span>Size</span>
+        <input type="range" min={10} max={96} value={sampleSize} aria-label="Sample text size" onChange={event => setSampleSize(Number(event.target.value))} /><output>{sampleSize} px</output></label>
+    </div>}
     <div className="button-row">
       <button className="button" onClick={() => {
         try { downloadZip(`${component.name}.component.zip`, componentZip(component, components)); }
