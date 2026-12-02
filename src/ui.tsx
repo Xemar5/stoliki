@@ -177,25 +177,27 @@ export function Notice({ message, children, className = 'error-banner', role = '
     <button type="button" className="icon-button notice-close" aria-label="Dismiss notification" title="Dismiss notification" onClick={() => setDismissed(true)}><X size={16} /></button>
   </div>;
 }
-export function ColorField({ label, value: committed, onChange, deferred = false, alpha = true }: {
+export function ColorField({ label, value: committed, onChange, deferred = false, alpha = true, onPreview }: {
   label: string; value: string; onChange: (value: string) => void;
   /** Offer an alpha slider; without it the color is always opaque. */
   alpha?: boolean;
   /** Report the color only when an edit finishes (slider release, picker close, text blur or Enter). */
   deferred?: boolean;
+  /** With `deferred`: each color while it's being changed, to show it before it's reported; undefined once the edit ends. */
+  onPreview?: (value: string | undefined) => void;
 }) {
   const [draft, setDraft] = useState(committed);
   const latest = useRef(committed);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => { setDraft(committed); latest.current = committed; }, [committed]);
   const value = deferred ? draft : committed;
-  const report = (next: string) => { if (deferred) { latest.current = next; setDraft(next); } else onChange(next); };
+  const report = (next: string) => { if (deferred) { latest.current = next; setDraft(next); onPreview?.(next); } else onChange(next); };
   useEffect(() => {
     const element = container.current; if (!deferred || !element) return;
-    const change = () => { if (latest.current !== committed) onChange(latest.current); };
+    const change = () => { if (latest.current !== committed) onChange(latest.current); onPreview?.(undefined); };
     element.addEventListener('change', change);
     return () => element.removeEventListener('change', change);
-  }, [deferred, committed, onChange]);
+  }, [deferred, committed, onChange, onPreview]);
   const parsed = useMemo(() => {
     if (!CSS.supports('color', value)) return null;
     const context = document.createElement('canvas').getContext('2d');
@@ -228,10 +230,15 @@ export function ColorField({ label, value: committed, onChange, deferred = false
 }
 /** Shows at most two decimals, without trailing zeros or floating-point noise. */
 const shown = (value: number) => String(Number(value.toFixed(2)));
-export function NumberField({ label, value, onChange, min, max, step = 1, icon, deferred = false, disabled = false, title, mixed = false, hint, placeholder = '–' }: {
+export function NumberField({ label, value, onChange, min, max, step = 1, icon, deferred = false, disabled = false, title, mixed = false, hint, placeholder = '–', onPreview }: {
   label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; icon?: ReactNode; disabled?: boolean; title?: string;
   /** Report the value only when typing, stepping or scrubbing finishes. */
   deferred?: boolean;
+  /**
+   * With `deferred`: each value while it's being typed, stepped or scrubbed, to show it before it's reported (as the
+   * designer's canvas does); undefined once the edit ends, after `onChange`.
+   */
+  onPreview?: (value: number | undefined) => void;
   /** The selection has different values: show “–” until a new value is entered for all of them. */
   mixed?: boolean;
   hint?: string;
@@ -251,7 +258,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
   useEffect(() => { committed.current = undefined; if (!editing && !drag.current?.scrubbing) setDraft(mixed ? '' : shown(value)); }, [value, editing, mixed]);
   useEffect(() => () => { window.clearTimeout(drag.current?.repeat); if (drag.current?.scrubbing) document.documentElement.classList.remove('number-scrubbing'); }, []);
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number(n.toFixed(10))));
-  const report = (next: number) => { if (drag.current) drag.current.next = next; setDraft(shown(next)); if (!deferred) onChange(next); };
+  const report = (next: number) => { if (drag.current) drag.current.next = next; setDraft(shown(next)); if (!deferred) onChange(next); else onPreview?.(next); };
   const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
     // A number typed but not entered yet is where stepping starts.
     const typed = Number(draft);
@@ -279,6 +286,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
     window.clearTimeout(press.repeat);
     if (press.scrubbing) { document.documentElement.classList.remove('number-scrubbing'); setScrubbing(false); }
     if (deferred && press.next !== undefined && press.next !== value) { committed.current = press.next; onChange(press.next); }
+    if (deferred && press.next !== undefined) onPreview?.(undefined);
   };
   const arrow = (direction: 1 | -1) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
@@ -304,7 +312,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
     onChange={e => {
       setDraft(e.target.value);
       const n = e.target.valueAsNumber;
-      if (!deferred && Number.isFinite(n) && n >= (min ?? -Infinity) && n <= (max ?? Infinity)) onChange(n);
+      if (Number.isFinite(n) && n >= (min ?? -Infinity) && n <= (max ?? Infinity)) { if (!deferred) onChange(n); else onPreview?.(n); }
     }}
     onBlur={() => {
       const n = Number(draft);
@@ -313,7 +321,9 @@ export function NumberField({ label, value, onChange, min, max, step = 1, icon, 
       const next = typed && !(draft === shown(value) && !mixed) ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)) : value;
       setDraft(mixed && !typed ? '' : shown(next)); setEditing(false);
       if ((next !== value || (mixed && typed)) && next !== committed.current) onChange(next);
+      if (deferred) onPreview?.(undefined);
     }}
+
     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
     {/* Mouse arrows in place of the browser's: the keyboard's Up and Down arrows step the field. */}
     {!disabled && <span className={`number-steppers${scrubbing ? ' active' : ''}`} aria-hidden="true">

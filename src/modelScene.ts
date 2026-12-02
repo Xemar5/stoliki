@@ -96,6 +96,27 @@ export function modelScene(model: LoadedModel): { scene: THREE.Scene; camera: TH
 }
 
 /**
+ * Sets a loaded model's materials' colour, roughness, metalness and opacity as `settings` say (by name, '' for the rest,
+ * as loadModel does), without loading it again; their textures stay. For previews while a material is being changed.
+ */
+export function tuneModel(model: LoadedModel, settings: ModelMaterial[]) {
+  model.pivot.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+      const own = settings.find(item => item.name === material.name) ?? settings.find(item => item.name === '');
+      const opacity = own?.opacity ?? 1;
+      material.color.set(own?.color && /^#[0-9a-f]{6}/i.test(own.color) ? own.color.slice(0, 7) : material.map || own?.texture ? '#ffffff' : PLAIN);
+      material.roughness = own?.roughness ?? ROUGHNESS;
+      material.metalness = own?.metalness ?? 0;
+      material.opacity = opacity;
+      material.transparent = opacity < 1;
+      material.needsUpdate = true;
+    }
+  });
+}
+
+/**
  * Turns the model (a quaternion on its own axes) about its centre, which sits at the origin. `precise` measures the turned
  * vertices (slower) instead of the turned boxes around its meshes, which can reach beyond it.
  */

@@ -37,7 +37,7 @@ export type GridActions<G extends Grid> = {
  * `bounds` settings (from `boundsEditor`). Without `list` it's only the selected grid's settings, with its show, snap
  * and delete buttons in its title: the designer lists a component's grids in its Layers panel instead.
  */
-export function GridEditor<G extends Grid>({ grids, selected, onSelect, point, onSelectPoint, actions, disabled, tags, onDone, intro, boundsEditor, pointsList, list = true, surface = 'the table' }: {
+export function GridEditor<G extends Grid>({ grids, selected, onSelect, point, onSelectPoint, actions, disabled, tags, onDone, intro, boundsEditor, pointsList, list = true, surface = 'the table', onPreview }: {
   grids: G[]; selected?: G; onSelect: (id: string) => void; point?: string; onSelectPoint: (id: string | undefined) => void;
   actions: GridActions<G>; disabled: boolean; tags: string[]; onDone: () => void;
   /** The panel's explanation under its title (the table grid tool's by default). */
@@ -49,9 +49,16 @@ export function GridEditor<G extends Grid>({ grids, selected, onSelect, point, o
   list?: boolean;
   /** Where the grid is dragged and points are added: the table (with the grid tool), or the designer's canvas. */
   surface?: string;
+  /** The selected grid as a field being changed would leave it (sizes, offsets, points, colour), shown before it's saved; undefined once saved. */
+  onPreview?: (grid: G | undefined) => void;
 }) {
   const save = actions.save;
   const update = (patch: Partial<Grid>) => { if (selected) save({ ...selected, ...patch }); };
+  /** A field's preview: the selected grid with the value being changed, or undefined once the edit ends. */
+  const previewWith = <V,>(patch: (value: V) => Partial<Grid>) => onPreview && selected
+    ? (value: V | undefined) => onPreview(value === undefined ? undefined : { ...selected, ...patch(value) } as G) : undefined;
+  const previewPoint = <V,>(patch: (value: V) => Partial<NonNullable<Grid['points']>[number]>) => previewWith((value: V) =>
+    ({ points: selected!.points!.map(item => item.id === point ? { ...item, ...patch(value) } : item) }));
   const add = async (shape: Grid['shape']) => {
     const grid = actions.create ? actions.create(shape, grids) : newGrid(shape, grids) as G;
     if (await actions.add(grid)) { onSelect(grid.id); onSelectPoint(undefined); }
@@ -104,45 +111,52 @@ export function GridEditor<G extends Grid>({ grids, selected, onSelect, point, o
       {/* Linked square cells have no height of their own (sizeY), so the height follows the width either way it's edited. */}
       {selected.shape === 'square' && <>
         <div className="field-grid">
-          <NumberField deferred label="Cell width (px)" value={selected.size} min={5} max={2000} onChange={size => update({ size })} />
+          <NumberField deferred label="Cell width (px)" value={selected.size} min={5} max={2000} onChange={size => update({ size })} onPreview={previewWith((size: number) => ({ size }))} />
           <NumberField deferred label="Cell height (px)" value={selected.sizeY ?? selected.size} min={5} max={2000}
-            onChange={sizeY => update(selected.sizeY === undefined ? { size: sizeY } : { sizeY })} />
+            onChange={sizeY => update(selected.sizeY === undefined ? { size: sizeY } : { sizeY })} onPreview={previewWith((sizeY: number) => selected.sizeY === undefined ? { size: sizeY } : { sizeY })} />
         </div>
         <Toggle label="Link width and height" description="Square cells: changing one changes the other" checked={selected.sizeY === undefined} disabled={disabled}
           onChange={linked => { const { sizeY: _height, ...rest } = selected; save((linked ? rest : { ...rest, sizeY: selected.size }) as G); }} />
       </>}
       {selected.shape === 'hex' && <>
-        <NumberField deferred label="Cell size (px)" hint="The distance between the centres of neighbouring cells (a cell's width across its flat sides)." value={selected.size} min={5} max={2000} onChange={size => update({ size })} />
+        <NumberField deferred label="Cell size (px)" hint="The distance between the centres of neighbouring cells (a cell's width across its flat sides)." value={selected.size} min={5} max={2000} onChange={size => update({ size })}
+          onPreview={previewWith((size: number) => ({ size }))} />
         <Field label="Cells"><select value={selected.orientation ?? 'pointy'} onChange={event => update({ orientation: event.target.value as 'pointy' | 'flat' })}>
           <option value="pointy">Pointy tops (in rows)</option><option value="flat">Flat tops (in columns)</option></select></Field>
       </>}
       {selected.shape !== 'points' && <div className="field-grid">
-        <NumberField deferred label="Offset X (px)" hint={`Where the grid's points sit; drag ${surface === 'the table' ? 'the table with the grid tool' : surface} to move it.`} value={selected.offsetX} min={-100000} max={100000} onChange={offsetX => update({ offsetX })} />
-        <NumberField deferred label="Offset Y (px)" value={selected.offsetY} min={-100000} max={100000} onChange={offsetY => update({ offsetY })} />
+        <NumberField deferred label="Offset X (px)" hint={`Where the grid's points sit; drag ${surface === 'the table' ? 'the table with the grid tool' : surface} to move it.`} value={selected.offsetX} min={-100000} max={100000} onChange={offsetX => update({ offsetX })}
+          onPreview={previewWith((offsetX: number) => ({ offsetX }))} />
+        <NumberField deferred label="Offset Y (px)" value={selected.offsetY} min={-100000} max={100000} onChange={offsetY => update({ offsetY })} onPreview={previewWith((offsetY: number) => ({ offsetY }))} />
       </div>}
       {selected.shape === 'points' && <>
-        <NumberField deferred label="Snap distance (px)" hint="How close a piece's centre must come to a point to snap to it." value={selected.radius ?? DEFAULT_POINT_RADIUS} min={1} max={2000} onChange={radius => update({ radius })} />
+        <NumberField deferred label="Snap distance (px)" hint="How close a piece's centre must come to a point to snap to it." value={selected.radius ?? DEFAULT_POINT_RADIUS} min={1} max={2000} onChange={radius => update({ radius })}
+          onPreview={previewWith((radius: number) => ({ radius }))} />
         <p className="help-text">{(selected.points ?? []).length} points. Click {surface} to add one, drag points to move them, and select one to edit it (Delete removes it).</p>
         {pointsList && <Collapsible name="grid-points" title="Points" summary={`${(selected.points ?? []).length} point${(selected.points ?? []).length === 1 ? '' : 's'}`}>{pointsList}</Collapsible>}
         {selectedPoint && <div className="grid-point-editor" role="group" aria-label="Selected point">
           <div className="section-title"><h3>Point {selectedPoint.label || ''}</h3><button className="icon-button" aria-label="Deselect point" onClick={() => onSelectPoint(undefined)}><X size={13} /></button></div>
           <div className="field-grid">
-            <NumberField deferred label="X (px)" value={selectedPoint.x} min={-100000} max={100000} onChange={x => updatePoint({ x })} />
-            <NumberField deferred label="Y (px)" value={selectedPoint.y} min={-100000} max={100000} onChange={y => updatePoint({ y })} />
+            <NumberField deferred label="X (px)" value={selectedPoint.x} min={-100000} max={100000} onChange={x => updatePoint({ x })} onPreview={previewPoint((x: number) => ({ x }))} />
+            <NumberField deferred label="Y (px)" value={selectedPoint.y} min={-100000} max={100000} onChange={y => updatePoint({ y })} onPreview={previewPoint((y: number) => ({ y }))} />
           </div>
           <Field label="Label"><input key={`label-${selectedPoint.id}`} defaultValue={selectedPoint.label ?? ''} maxLength={60} placeholder="None"
             onBlur={event => { const label = event.target.value.trim(); if (label !== (selectedPoint.label ?? '')) updatePoint({ label: label || undefined }); }}
             onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></Field>
           <Toggle label="Turn pieces here" description="Pieces snapped to this point take its rotation" checked={selectedPoint.rotation !== undefined}
             onChange={on => updatePoint({ rotation: on ? selected.rotation ?? 0 : undefined })} />
-          {selectedPoint.rotation !== undefined && <NumberField deferred label="Point rotation (°)" value={selectedPoint.rotation} min={-360} max={360} onChange={rotation => updatePoint({ rotation })} />}
+          {selectedPoint.rotation !== undefined && <NumberField deferred label="Point rotation (°)" value={selectedPoint.rotation} min={-360} max={360} onChange={rotation => updatePoint({ rotation })}
+            onPreview={previewPoint((rotation: number) => ({ rotation }))} />}
           <button className="button danger full" onClick={() => { update({ points: selected.points!.filter(item => item.id !== selectedPoint.id) }); onSelectPoint(undefined); }}><Trash2 size={13} /> Delete point</button>
         </div>}
       </>}
       <Toggle label="Turn snapped pieces" description="Pieces that snap to this grid take a fixed rotation" checked={selected.rotation !== undefined}
         onChange={on => update({ rotation: on ? 0 : undefined })} />
-      {selected.rotation !== undefined && <NumberField deferred label="Rotation (°)" value={selected.rotation} min={-360} max={360} onChange={rotation => update({ rotation })} />}
-      <ColorField deferred label="Colour" value={selected.color || gridColor(selected, grids.indexOf(selected))} onChange={color => update({ color })} />
+      {selected.rotation !== undefined && <NumberField deferred label="Rotation (°)" value={selected.rotation} min={-360} max={360} onChange={rotation => update({ rotation })}
+        onPreview={previewWith((rotation: number) => ({ rotation }))} />}
+      <ColorField deferred label="Colour" value={selected.color || gridColor(selected, grids.indexOf(selected))} onChange={color => update({ color })}
+        onPreview={previewWith((color: string) => ({ color }))} />
+
       <TagFilterEditor collapsible="grid-filter" label="Snaps pieces" filter={selected.filter ?? ANY_TAGS} suggestions={tags} disabled={disabled}
         hint="Which pieces snap to this grid, by their components' grid tags (Behavior tab). Components can also turn snapping off."
         anything="Every piece snaps here." untagged="Pieces without grid tags snap to every grid."

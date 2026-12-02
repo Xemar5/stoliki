@@ -322,6 +322,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
   // dragged in the Layers panel to another place in the list.
   const [gridEdit, setGridEdit] = useState<{ grid: string; point?: string }>();
   const [gridDraft, setGridDraft] = useState<ComponentGrid>();
+  const [gridPreview, setGridPreview] = useState<ComponentGrid>();
   const [gridDrag, setGridDrag] = useState<string>();
   const [gridDrop, setGridDrop] = useState<{ id: string; mode: 'before' | 'after' }>();
   const imageDragging = useRef<ImageDrag>(null);
@@ -348,8 +349,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
   }, []);
   const nodes = component[face];
   const componentGrids = component.grids ?? [];
-  const shownGrids = gridDraft ? componentGrids.map(grid => grid.id === gridDraft.id ? gridDraft : grid) : componentGrids;
-  const editedGrid = gridEdit ? shownGrids.find(grid => grid.id === gridEdit.grid) : undefined;
+  // A grid being dragged on the canvas (gridDraft) shows in its settings too; one whose settings are being changed
+  // (gridPreview, from a field being scrubbed or typed) shows on the canvas only, until the field reports it.
+  const draftedGrids = gridDraft ? componentGrids.map(grid => grid.id === gridDraft.id ? gridDraft : grid) : componentGrids;
+  const shownGrids = gridPreview ? draftedGrids.map(grid => grid.id === gridPreview.id ? gridPreview : grid) : draftedGrids;
+  const editedGrid = gridEdit ? draftedGrids.find(grid => grid.id === gridEdit.grid) : undefined;
+  const previewedGrid = gridEdit ? shownGrids.find(grid => grid.id === gridEdit.grid) : undefined;
   const selectedNodes = selected.map(id => nodes.find(item => item.id === id)).filter((item): item is DesignNode => !!item);
   const node = selectedNodes[0];
   // Which of X/Y, Width/Height and the margins apply to the selection, per axis (src/layoutRules.ts): a field is
@@ -503,6 +508,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
   // Selecting a layer deselects the grid, and so does the grid going away (deleted, or undone).
   useEffect(() => { if (selected.length && gridEdit) { setGridEdit(undefined); setGridDraft(undefined); } }, [selected.length]);
   useEffect(() => { if (gridEdit && !componentGrids.some(grid => grid.id === gridEdit.grid)) setGridEdit(undefined); }, [componentGrids, gridEdit]);
+  useEffect(() => setGridPreview(undefined), [gridEdit?.grid]);
   /** Moves a dragged grid row before or after another one; the first grid takes pieces first. */
   const dropGrid = (target: string, mode: 'before' | 'after') => {
     if (!gridDrag || gridDrag === target) return;
@@ -1317,8 +1323,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
             {(editedGrid ? shownGrids.length > 0 : shownGrids.some(grid => grid.visible)) && <ComponentGrids grids={shownGrids} width={component.width} height={component.height}
               idPrefix="designer-grid" editing={!!editedGrid} selected={editedGrid?.id} style={{ '--grid-zoom': zoom } as React.CSSProperties} />}
           </div>
-          {gridEdit && editedGrid && <ComponentGridCanvas grid={editedGrid} zoom={zoom} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))}
-            point={gridEdit.point} onSelectPoint={point => setGridEdit({ grid: editedGrid.id, point })} onDraft={setGridDraft}
+          {gridEdit && previewedGrid && <ComponentGridCanvas grid={previewedGrid} zoom={zoom} color={opaqueColor(gridColor(previewedGrid, shownGrids.indexOf(previewedGrid)))}
+            point={gridEdit.point} onSelectPoint={point => setGridEdit({ grid: previewedGrid.id, point })} onDraft={setGridDraft}
             onCommit={grid => { gridActions.save(grid); }} />}
           {editedImage && editedBox && editedBase && (() => {
             const placed = imagePlacement(editedImage);
@@ -1439,7 +1445,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               catch (error) { notify(`Export failed: ${String(error)}`, true); }
             }}><Download size={15} /> Export component</button>
             <button className="button full danger" style={{ marginTop: 10 }} onClick={() => setDeleteOpen(true)}><Trash2 size={14} /> Delete component</button></div>
-        </> : gridEdit && editedGrid ? <GridEditor grids={shownGrids} selected={editedGrid} list={false} onSelect={grid => setGridEdit({ grid })} point={gridEdit.point}
+        </> : gridEdit && editedGrid ? <GridEditor grids={draftedGrids} selected={editedGrid} list={false} onSelect={grid => setGridEdit({ grid })} point={gridEdit.point} onPreview={setGridPreview}
           onSelectPoint={point => setGridEdit({ ...gridEdit, point })} actions={gridActions} disabled={false} tags={gridTags} onDone={() => setGridEdit(undefined)} surface="the canvas"
           intro={<>This component carries the grid: each of its pieces takes it along on the table as it moves, turns and scales, and pieces snap to it before the table’s grids (the topmost piece’s first, then the first grid in the Layers panel). Drag the canvas to move it{editedGrid.shape === 'points' ? ', click it to add a snap point' : ''}, and drag the dashed frame’s handles to set its bounds.</>}
           pointsList={<div className="grid-points-list"><PointsPanel grid={editedGrid} point={gridEdit.point} readOnly={false} surface="the canvas" grouped={false}
@@ -1453,7 +1459,9 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <div className="field-grid">
                 {(['x', 'y', 'width', 'height'] as const).map(key => <NumberField key={key} deferred label={`Bounds ${key === 'x' || key === 'y' ? key.toUpperCase() : key} (px)`}
                   value={grid.bounds[key]} min={key === 'width' || key === 'height' ? 1 : -100000} max={100000}
-                  onChange={value => gridActions.save({ ...grid, bounds: { ...grid.bounds, [key]: value } })} />)}
+                  onChange={value => gridActions.save({ ...grid, bounds: { ...grid.bounds, [key]: value } })}
+                  onPreview={value => setGridPreview(value === undefined ? undefined : { ...grid, bounds: { ...grid.bounds, [key]: value } })} />)}
+
               </div>
               <p className="help-text grid-reach">{grid.shape === 'points'
                 ? <>Only points inside the bounds take pieces: a piece snaps when its centre comes within the snap distance ({grid.radius ?? DEFAULT_POINT_RADIUS} px, scaled with the piece) of one, shown by the dashed circles.</>

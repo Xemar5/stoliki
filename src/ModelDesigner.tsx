@@ -4,7 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { Camera, FlipHorizontal2, Redo2, RotateCcw, RotateCw, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { assetUrl, isAsset, uid, type Component, type ModelMaterial, type ModelSnapshot } from './domain';
 import { base64ToBytes } from './assets';
-import { loadModel, modelScene, snapshotModel, turnModel, type LoadedModel } from './modelScene';
+import { loadModel, modelScene, snapshotModel, tuneModel, turnModel, type LoadedModel } from './modelScene';
 import type { Quaternion } from './modelMath';
 import { componentZip, downloadZip } from './portable';
 import { ColorField, Field, Modal, NumberField } from './ui';
@@ -198,7 +198,20 @@ export function ModelDesigner({ component, components, onChange, onDelete, notif
     current.renderer.render(current.scene, current.camera);
   }, [frame, model, zoom, radius]);
 
+  // Fields being scrubbed or typed show on the model at once, without a view step or a save until they're set.
+  const previewTurn = (next: THREE.Quaternion | undefined) => {
+    const current = view.current;
+    if (!current || !model) return;
+    turnModel(model, (next ?? rotation.current).toArray() as Quaternion);
+    current.renderer.render(current.scene, current.camera);
+  };
+  const previewMaterials = (materials: ModelMaterial[] | undefined) => {
+    if (!model) return;
+    tuneModel(model, materials ?? settings.materials);
+    redraw(value => value + 1);
+  };
   const turn = (axis: Axis, degrees: number) => changeView({
+
     rotation: new THREE.Quaternion().setFromAxisAngle(AXES[axis], degrees * Math.PI / 180).multiply(rotation.current).normalize().toArray() as Quaternion });
   const zoomTo = (value: number) => changeView({ zoom: Math.min(20, Math.max(0.05, value)) });
   const steps = useRef(step);
@@ -240,11 +253,11 @@ export function ModelDesigner({ component, components, onChange, onDelete, notif
       <ModelName component={component} components={components} onChange={onChange} />
       <p className="subtle">{component.asset ? `${component.asset.name} · OBJ` : component.model?.url}{model ? ` · ${model.vertices.toLocaleString('en-US')} vertices` : ''}</p>
       <Turning rotation={rotation.current} space={space} snapping={snapping} onSpace={setSpace}
-        onChange={next => changeView({ rotation: next.toArray() as Quaternion })} />
+        onChange={next => changeView({ rotation: next.toArray() as Quaternion })} onPreview={previewTurn} />
       <Snapshots component={component} model={model} mesh={mesh} texture={texture} rotation={rotation} zoom={zoom} notify={notify}
         onShow={snapshot => changeView({ rotation: snapshot.rotation, zoom: snapshot.zoom ?? 1 })}
         onSave={snapshots => save({ snapshots })} />
-      <Materials names={model?.materials ?? []} materials={settings.materials} components={components} onSave={materials => save({ materials })} />
+      <Materials names={model?.materials ?? []} materials={settings.materials} components={components} onSave={materials => save({ materials })} onPreview={previewMaterials} />
       <ModelActions component={component} components={components} onDelete={onDelete} notify={notify} />
     </aside>
   </section>;
@@ -254,21 +267,24 @@ export function ModelDesigner({ component, components, onChange, onDelete, notif
  * The model's turn as angles in degrees (about X, then Y, then Z: three.js's XYZ order, as Blender's XYZ Euler), and the
  * gizmo's axes. Typing an angle keeps the other two.
  */
-function Turning({ rotation, space, snapping, onSpace, onChange }: {
+function Turning({ rotation, space, snapping, onSpace, onChange, onPreview }: {
   rotation: THREE.Quaternion; space: 'local' | 'world'; snapping?: keyof typeof SNAP;
   onSpace: (space: 'local' | 'world') => void; onChange: (rotation: THREE.Quaternion) => void;
+  /** The turn an angle being scrubbed or typed would give, shown before it's set; undefined once it is. */
+  onPreview?: (rotation: THREE.Quaternion | undefined) => void;
 }) {
   const euler = new THREE.Euler().setFromQuaternion(rotation, 'XYZ');
   const angles = [euler.x, euler.y, euler.z].map(radians => THREE.MathUtils.radToDeg(radians));
-  const set = (index: number, degrees: number) => {
+  const turned = (index: number, degrees: number) => {
     const next = angles.map((value, n) => THREE.MathUtils.degToRad(n === index ? degrees : value));
-    onChange(new THREE.Quaternion().setFromEuler(new THREE.Euler(next[0], next[1], next[2], 'XYZ')));
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(next[0], next[1], next[2], 'XYZ'));
   };
+  const set = (index: number, degrees: number) => onChange(turned(index, degrees));
   return <div className="inspector-section">
     <h3>Turn</h3>
     <div className="model-angles">
       {(['X', 'Y', 'Z'] as const).map((axis, index) => <NumberField key={axis} deferred label={`${axis} angle (°)`} value={Math.round(angles[index] * 10) / 10 || 0}
-        min={-360} max={360} step={1} onChange={degrees => set(index, degrees)} />)}
+        min={-360} max={360} step={1} onChange={degrees => set(index, degrees)} onPreview={degrees => onPreview?.(degrees === undefined ? undefined : turned(index, degrees))} />)}
     </div>
     <div className="model-gizmo-space">
       <span id="model-gizmo-axes">Rings turn about</span>
@@ -356,7 +372,11 @@ function SnapshotRow({ snapshot, snapshots, onShow, onRename, onDelete }: {
 }
 
 /** The mesh's materials: colour (multiplied with the texture), texture, roughness, metalness and opacity. */
-function Materials({ names, materials, components, onSave }: { names: string[]; materials: ModelMaterial[]; components: Component[]; onSave: (materials: ModelMaterial[]) => Promise<boolean> }) {
+function Materials({ names, materials, components, onSave, onPreview }: {
+  names: string[]; materials: ModelMaterial[]; components: Component[]; onSave: (materials: ModelMaterial[]) => Promise<boolean>;
+  /** The materials as a colour or slider being changed would leave them, shown before they're saved; undefined once saved. */
+  onPreview?: (materials: ModelMaterial[] | undefined) => void;
+}) {
   const shown = names.length ? names : [''];
   const textures = components.filter(item => item.kind === 'texture' && item.asset?.mime.startsWith('image/'));
   // A material without settings of its own looks as the settings for all of them ('') say.
@@ -367,13 +387,16 @@ function Materials({ names, materials, components, onSave }: { names: string[]; 
     const next = { ...of(name), ...patch };
     void onSave([...materials.filter(item => item.name !== name), next]);
   };
+  const preview = <V,>(name: string, patch: (value: V) => Partial<ModelMaterial>) => (value: V | undefined) =>
+    onPreview?.(value === undefined ? undefined : [...materials.filter(item => item.name !== name), { ...of(name), ...patch(value) }]);
   return <div className="inspector-section">
     <h3>Materials</h3>
     {shown.map(name => {
       const material = of(name), chosen = material.texture && textures.find(item => item.id === material.texture);
       return <details key={name || 'all'} className="model-material" open={shown.length === 1}>
         <summary>{name || 'Material'}</summary>
-        <ColorField deferred alpha={false} label="Colour" value={material.color ?? (material.texture ? '#ffffff' : '#d4d8cc')} onChange={color => set(name, { color })} />
+        <ColorField deferred alpha={false} label="Colour" value={material.color ?? (material.texture ? '#ffffff' : '#d4d8cc')} onChange={color => set(name, { color })}
+          onPreview={preview(name, (color: string) => ({ color }))} />
         <SearchSelect label="Texture" value={chosen ? chosen.id : material.texture || addressing.includes(name) ? 'url' : ''} placeholder="None"
           options={[{ value: '', label: 'None' }, ...textures.map(item => ({ value: item.id, label: item.name })), { value: 'url', label: 'Web address…' }]}
           onChange={value => {
@@ -383,9 +406,9 @@ function Materials({ names, materials, components, onSave }: { names: string[]; 
         {(addressing.includes(name) || material.texture && !chosen) && <Field label="Texture address" hint="A picture's https:// address; its host must let other sites use it.">
           <input defaultValue={chosen ? '' : material.texture ?? ''} placeholder="https://…" onBlur={event => { const value = event.target.value.trim(); if (value !== (material.texture ?? '')) set(name, { texture: value || undefined }); }} /></Field>}
         <div className="field-grid">
-          <NumberField deferred label="Roughness" value={material.roughness ?? 0.6} min={0} max={1} step={0.05} onChange={roughness => set(name, { roughness })} />
-          <NumberField deferred label="Metalness" value={material.metalness ?? 0} min={0} max={1} step={0.05} onChange={metalness => set(name, { metalness })} />
-          <NumberField deferred label="Opacity" value={material.opacity ?? 1} min={0} max={1} step={0.05} onChange={opacity => set(name, { opacity })} />
+          <NumberField deferred label="Roughness" value={material.roughness ?? 0.6} min={0} max={1} step={0.05} onChange={roughness => set(name, { roughness })} onPreview={preview(name, (roughness: number) => ({ roughness }))} />
+          <NumberField deferred label="Metalness" value={material.metalness ?? 0} min={0} max={1} step={0.05} onChange={metalness => set(name, { metalness })} onPreview={preview(name, (metalness: number) => ({ metalness }))} />
+          <NumberField deferred label="Opacity" value={material.opacity ?? 1} min={0} max={1} step={0.05} onChange={opacity => set(name, { opacity })} onPreview={preview(name, (opacity: number) => ({ opacity }))} />
         </div>
       </details>;
     })}
