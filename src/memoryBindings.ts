@@ -1,5 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Component, Memory, MemoryValue } from './domain';
+import { bindingTexts } from './bindings';
+import type { Converter } from './converters';
 
 /**
  * Memory values as binding fields for component layers: `{{memory.score.red}}`, with list positions from 1 as in Lua
@@ -25,7 +27,7 @@ const readsMemory = new WeakMap<Component, boolean>();
 export function usesMemory(component: Component): boolean {
   let known = readsMemory.get(component);
   if (known === undefined) {
-    known = [...component.front, ...component.back].some(node => [node.text, node.font, node.visibilityField, node.visibilityValue].some(text => text.includes('memory.')));
+    known = [...component.front, ...component.back].some(node => [node.text, node.font, node.visibilityField, node.visibilityValue, ...bindingTexts(node)].some(text => text.includes('memory.')));
     readsMemory.set(component, known);
   }
   return known;
@@ -57,3 +59,6 @@ export function useMemoryFields(component: Component): Record<string, string> {
   const snapshot = active ? store.get : () => none;
   return useSyncExternalStore(active ? store.subscribe : idle, snapshot, snapshot);
 }
+
+/** The project's own converters, for layer bindings (see src/bindings.ts); the built-in ones need none. */
+export const ProjectConverters = createContext<readonly Converter[] | undefined>(undefined);

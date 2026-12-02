@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, validateProject } from '../src/domain';
+import { applyBindings } from '../src/bindings';
 import { gridAccepts, placedGrids, placedPointPosition } from '../src/grids';
 import { gridColor } from '../src/GridLayers';
 import { templateBundle } from '../src/templates';
@@ -100,7 +101,16 @@ describe('Wildwood sample', () => {
     expect(p.memory).toMatchObject({ supplyEmpty: false });
   });
 
+  it('fills the Amber tally’s milestone bar through a bound width and the project’s own converter', () => {
+    const project = wildwoodProject();
+    const bar = project.components.find(component => component.name === 'Amber tally')!.front.find(node => node.name === 'Milestone bar')!;
+    const width = (gathered: number) => applyBindings(bar, { 'memory.gathered': String(gathered) }, project.converters).width;
+    expect(project.converters?.map(converter => converter.name)).toEqual(['towardsMilestone']);
+    expect([0, 1, 4, 5, 7].map(width)).toEqual([1, 9.6, 38.4, 1, 19.2]);
+  });
+
   it('carries the path stones on the path board, snapping wanderers (only) onto them wherever the board goes', () => {
+
     const project = wildwoodProject();
     const byName = (name: string) => project.components.find(component => component.name === name)!;
     const stones = byName('Wanderer’s path').grids![0], label = stones.points![2].label;

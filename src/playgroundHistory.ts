@@ -63,8 +63,9 @@ export function applyPlaygroundCommand(
     return { project: next, history: { entries: [], notice: 'Undo history cleared because a seat was added.' } };
   }
   if (command.type === 'removePlayer') return { project: next, history: { entries: [], notice: 'Undo history cleared because a seat was removed.' } };
-  // Popups open and close outside undo, like pings (entries don't record them, so undo leaves them as they are).
-  if (['rename', 'reorderComponent', 'handSettings', 'reorderPlayers', 'ping', 'openPopup', 'closePopup'].includes(command.type)) return { project: next, history };
+  // Popups open and close outside undo, like pings (entries don't record them, so undo leaves them as they are), and so
+  // do converters, which change how designs look, not the table.
+  if (['rename', 'reorderComponent', 'handSettings', 'reorderPlayers', 'ping', 'openPopup', 'closePopup', 'converter', 'removeConverter'].includes(command.type)) return { project: next, history };
   // A turn pass waiting to be taken is outside undo too: asking for one, or declining it, is no undo step (taking it is).
   if (command.type === 'passTurn' || command.type === 'answerPass' && !command.accept) return { project: next, history };
   // A script may keep some changes out of undo: undo then goes back to its base rather than to the table before.

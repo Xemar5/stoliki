@@ -10,7 +10,9 @@ import { ComponentGrids, gridColor, opaqueColor } from './GridLayers';
 import { GRID_SHAPES, GridEditor, gridShapeIcon, newGrid, type GridActions } from './GridEditor';
 import { PointsPanel } from './GridPoints';
 import { PopupSettingsEditor } from './PopupSettingsEditor';
-import { MemoryBindings } from './memoryBindings';
+import { MemoryBindings, ProjectConverters } from './memoryBindings';
+import { BindingEditor, bindingSummary, shownValue } from './BindingEditor';
+import { bindableFor, bindableProperty, bindingValue, propertyValue, type Binding } from './bindings';
 import { ComponentGridCanvas } from './ComponentGridCanvas';
 import { normalizeTags } from './tags';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
@@ -214,7 +216,7 @@ function transformBox(node: DesignNode, nodes: DesignNode[]) {
   return center && { ...center, angle: nodeAngle(node, nodes) + node.rotation * Math.PI / 180 };
 }
 
-export function Designer({ component: incoming, components, functions = [], onChange, onDelete, notify, tab, setTab, panels, layersVisible = true, inspectorVisible = true, flushRef }: {
+export function Designer({ component: incoming, components, functions = [], onChange, onDelete, notify, tab, setTab, panels, layersVisible = true, inspectorVisible = true, flushRef, onEditConverters }: {
   component: Component; components: Component[];
   /** Global functions in the project's scripts, for the component's script action. */
   functions?: string[]; onChange: (c: Component, removedDataRow?: number) => Promise<boolean>; onDelete: () => void; notify: (message: string, error?: boolean) => void;
@@ -223,6 +225,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
   inspectorVisible?: boolean;
   /** Set to a function that hands any held edit to `onChange` at once (the app calls it before its own commands). */
   flushRef?: { current: (() => void) | undefined };
+  /** Opens the project's converters (Lua functions bindings can run their values through). */
+  onEditConverters?: () => void;
 }) {
   const [component, setComponent] = useState(incoming);
   const pending = useRef(0);
@@ -308,6 +312,9 @@ export function Designer({ component: incoming, components, functions = [], onCh
   // Where a new layer visibility condition reads from, until it has a field (one with a field says so itself).
   const [visibilitySource, setVisibilitySource] = useState<'csv' | 'memory'>('csv');
   const memoryFields = useContext(MemoryBindings);
+  const projectConverters = useContext(ProjectConverters) ?? [];
+  // The layer property whose binding is being edited under its field (see bindable below).
+  const [bindingOpen, setBindingOpen] = useState<string>();
   // Double-clicking an image layer edits where its picture sits inside the layer's frame.
   const [imageEdit, setImageEdit] = useState<string>();
   // The component's grid selected in the Layers panel (its settings in the inspector, its bounds and points on the
@@ -394,6 +401,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
       ...sizingOf(item, 'x') === 'hug' ? { widthMode: 'fixed' as const, width: Math.max(1, shown.width) } : {},
       ...sizingOf(item, 'y') === 'hug' ? { heightMode: 'fixed' as const, height: Math.max(1, shown.height) } : {} };
   });
+  const [listBinding, setListBinding] = useState<string>();
+  useEffect(() => { setBindingOpen(undefined); setListBinding(undefined); }, [node?.id]);
   useEffect(() => {
     if (pointSelectionNode.current !== node?.id) { pointSelectionNode.current = node?.id; setSelectedPoint(-1); return; }
     if (node?.type === 'shape' && node.shapeKind === 'path' && node.points.length) setSelectedPoint(index => Math.min(index, node.points.length - 1));
@@ -912,6 +921,42 @@ export function Designer({ component: incoming, components, functions = [], onCh
   /** Edited sheet data; removing one book page or dice face keeps pieces on the pages they showed. */
   const updateData = (text: string, rows: Component['rows']) => update({ csv: text, rows }, hasPages(component) ? removedRowIndex(component.rows, rows) : undefined);
   const openData = (view: 'sheet' | 'csv' | 'link' = dataView) => { setCsv(component.csv); setDataView(view); setDataOpen(true); };
+  // Bindings: any property of the selected layer can take its value from the data (see src/bindings.ts). Each field gets
+  // a link button that opens its binding under it; a bound field keeps its own value as the fallback.
+  const previewData = { ...memoryFields?.get() ?? {}, ...component.rows[row] ?? {} };
+  const memoryPaths = Object.keys(memoryFields?.get() ?? {}).map(key => key.slice('memory.'.length)).filter(key => !key.endsWith('#'));
+  const dataColumns = [...new Set(component.rows.flatMap(item => Object.keys(item)))];
+  const setBinding = (key: string, binding: Binding | undefined) => {
+    if (!node) return;
+    const { [key]: _old, ...rest } = node.bindings ?? {};
+    const bindings = binding ? { ...rest, [key]: binding } : rest;
+    void updateNode({ bindings: Object.keys(bindings).length ? bindings : undefined });
+  };
+  const bindingPanel = (key: string) => {
+    const property = node && bindableProperty(node.type, key);
+    if (!node || !property || bindingOpen !== key) return null;
+    return <BindingEditor property={property} binding={node.bindings?.[key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
+      converters={projectConverters} fallback={(node as Record<string, unknown>)[key]} onChange={binding => setBinding(key, binding)}
+      onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} />;
+  };
+  /** A field of the selected layer with its bind button, and its binding editor when open. */
+  const bindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
+    const property = node && selected.length === 1 ? bindableProperty(node.type, key) : undefined;
+    if (!node || !property) return field;
+    const binding = node.bindings?.[key];
+    const bound = binding && propertyValue(property, bindingValue(binding, previewData, projectConverters).value);
+    return <div className={`bindable${binding ? ' is-bound' : ''}${variant ? ` bindable-${variant}` : ''}${bindingOpen === key ? ' binding-open' : ''}`} key={`bind-${key}`}>
+      {field}
+      {/* Named by its title, not aria-label, so the field's own label stays the only one that says e.g. "Vector shape". */}
+      <button type="button" className="bind-button" aria-pressed={!!binding} aria-expanded={bindingOpen === key}
+        title={binding ? `Edit the binding of ${property.label} (${bindingSummary(binding)})` : `Bind ${property.label}`}
+ onClick={() => { setListBinding(undefined); setBindingOpen(open => open === key ? undefined : key); }}><Link2 size={11} /></button>
+      {binding && bindingOpen !== key && <button type="button" className="binding-chip" title="Edit the binding" onClick={() => { setListBinding(undefined); setBindingOpen(key); }}>
+
+        <Link2 size={10} aria-hidden="true" /><span>{bindingSummary(binding)}</span>{bound !== undefined && <em>= {shownValue(property.percent && typeof bound === 'number' ? bound * 100 : bound)}</em>}</button>}
+      {bindingPanel(key)}
+    </div>;
+  };
   const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
     const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
     const dragClass = dropTarget?.id === item.id ? ` drop-${dropTarget.mode}` : '';
@@ -1439,16 +1484,16 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <button className="icon-button" title="Bring forward (Ctrl/Cmd+]; with Shift, to the front)" aria-label="Bring forward" onClick={() => orderLayers('forward')}><BringToFront size={14} /></button>
               <button className="icon-button" title="Send backward (Ctrl/Cmd+[; with Shift, to the back)" aria-label="Send backward" onClick={() => orderLayers('backward')}><SendToBack size={14} /></button>
             </SectionTitle>
-            <div className="field-grid transform-grid"><NumberField label="X" icon={<span className="axis-glyph">X</span>} value={node.x} onChange={x => updateNode({ x })}
-                disabled={!positionsX} title={ignoredBecause(xRules[0], 'position', 'x') ?? 'Where the pivot sits, across the parent'} />
-              <NumberField label="Y" icon={<span className="axis-glyph">Y</span>} value={node.y} onChange={y => updateNode({ y })}
-                disabled={!positionsY} title={ignoredBecause(yRules[0], 'position', 'y') ?? 'Where the pivot sits, down the parent'} />
-              <NumberField label="Width" icon={<MoveHorizontal size={14} />} value={shownSize('x')} min={1} max={MAX_SIZE} onChange={width => updateNode({ width })}
-                disabled={!sizesX} title={ignoredBecause(xRules[0], 'size', 'x')} />
-              <NumberField label="Height" icon={<MoveVertical size={14} />} value={shownSize('y')} min={1} max={MAX_SIZE} onChange={height => updateNode({ height })}
-                disabled={!sizesY} title={ignoredBecause(yRules[0], 'size', 'y')} />
-              <NumberField label="Rotation" icon={<RotateCw size={14} />} value={node.rotation} onChange={rotation => updateNode({ rotation })} />
-              {selected.length === 1 && node.type === 'frame' && <NumberField label="Radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />}</div>
+            <div className="field-grid transform-grid">{bindable('x', <NumberField label="X" icon={<span className="axis-glyph">X</span>} value={node.x} onChange={x => updateNode({ x })}
+                disabled={!positionsX} title={ignoredBecause(xRules[0], 'position', 'x') ?? 'Where the pivot sits, across the parent'} />)}
+              {bindable('y', <NumberField label="Y" icon={<span className="axis-glyph">Y</span>} value={node.y} onChange={y => updateNode({ y })}
+                disabled={!positionsY} title={ignoredBecause(yRules[0], 'position', 'y') ?? 'Where the pivot sits, down the parent'} />)}
+              {bindable('width', <NumberField label="Width" icon={<MoveHorizontal size={14} />} value={shownSize('x')} min={1} max={MAX_SIZE} onChange={width => updateNode({ width })}
+                disabled={!sizesX} title={ignoredBecause(xRules[0], 'size', 'x')} />)}
+              {bindable('height', <NumberField label="Height" icon={<MoveVertical size={14} />} value={shownSize('y')} min={1} max={MAX_SIZE} onChange={height => updateNode({ height })}
+                disabled={!sizesY} title={ignoredBecause(yRules[0], 'size', 'y')} />)}
+              {bindable('rotation', <NumberField label="Rotation" icon={<RotateCw size={14} />} value={node.rotation} onChange={rotation => updateNode({ rotation })} />)}
+              {selected.length === 1 && node.type === 'frame' && bindable('radius', <NumberField label="Radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />)}</div>
             <div className="pivot-editor">
               <div className="field"><span>Pivot<InfoTip text="The point X/Y place and the layer turns about, like a pivot in game engines. A layer that hugs its contents grows around it. Changing it keeps the layer where it is; you can also drag the pivot marker on the canvas." /></span>
                 <div className="pivot-picker" role="radiogroup" aria-label="Pivot">
@@ -1458,10 +1503,10 @@ export function Designer({ component: incoming, components, functions = [], onCh
                       className={active ? 'active' : ''} onClick={() => setPivot(preset.x, preset.y)}><span /></button>;
                   })}
                 </div></div>
-              <NumberField label="Pivot X" value={pivot?.x ?? 0} mixed={selectedNodes.some(item => pivotOf(item).x !== pivot?.x)} min={0} max={1} step={.05}
-                hint="0 is the left edge, 0.5 the centre, 1 the right edge." onChange={x => setPivot(x, undefined)} />
-              <NumberField label="Pivot Y" value={pivot?.y ?? 0} mixed={selectedNodes.some(item => pivotOf(item).y !== pivot?.y)} min={0} max={1} step={.05}
-                hint="0 is the top edge, 0.5 the centre, 1 the bottom edge." onChange={y => setPivot(undefined, y)} />
+              {bindable('pivotX', <NumberField label="Pivot X" value={pivot?.x ?? 0} mixed={selectedNodes.some(item => pivotOf(item).x !== pivot?.x)} min={0} max={1} step={.05}
+                hint="0 is the left edge, 0.5 the centre, 1 the right edge." onChange={x => setPivot(x, undefined)} />)}
+              {bindable('pivotY', <NumberField label="Pivot Y" value={pivot?.y ?? 0} mixed={selectedNodes.some(item => pivotOf(item).y !== pivot?.y)} min={0} max={1} step={.05}
+                hint="0 is the top edge, 0.5 the centre, 1 the bottom edge." onChange={y => setPivot(undefined, y)} />)}
             </div>
             <div className="field-grid sizing-grid">
               {(['x', 'y'] as const).map(axis => {
@@ -1483,60 +1528,61 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </div>
             {(marginsX || marginsY) && <div className="padding-editor margin-editor"><span>Margins per edge</span><div className="field-grid">
               {([['top', 'marginTop', marginsY], ['right', 'marginRight', marginsX], ['bottom', 'marginBottom', marginsY], ['left', 'marginLeft', marginsX]] as const).map(([edge, key, applies]) =>
-                <NumberField key={key} label={`Margin ${edge}`} value={node[key] ?? 0} min={0} max={MAX_SIZE} onChange={value => updateNode({ [key]: value })}
-                  disabled={!applies} title={applies ? undefined : `Ignored: in an absolute parent, margins only inset a Fill parent axis (X/Y place it ${edge === 'top' || edge === 'bottom' ? 'vertically' : 'horizontally'})`} />)}
+                bindable(key, <NumberField key={key} label={`Margin ${edge}`} value={node[key] ?? 0} min={0} max={MAX_SIZE} onChange={value => updateNode({ [key]: value })}
+                  disabled={!applies} title={applies ? undefined : `Ignored: in an absolute parent, margins only inset a Fill parent axis (X/Y place it ${edge === 'top' || edge === 'bottom' ? 'vertically' : 'horizontally'})`} />))}
             </div></div>}
           </div>
           {selected.length === 1 && node.type === 'frame' && <div className="inspector-section design-section">
             <SectionTitle title="Layout" hint="Absolute places children by X/Y. Horizontal and vertical stacks arrange them in order with a gap, like auto layout." />
-            <Field label="Child layout"><select value={node.layout} onChange={event => updateNode({ layout: event.target.value as DesignNode['layout'] })}><option value="absolute">Absolute</option><option value="row">Horizontal stack</option><option value="column">Vertical stack</option></select></Field>
-            <div className="field-grid"><NumberField label="Gap" value={node.gap} min={0} max={200} onChange={gap => updateNode({ gap })} />
-              <Field label="Align children"><select value={node.align === 'justify' ? 'start' : node.align} onChange={event => updateNode({ align: event.target.value as DesignNode['align'] })}><option value="start">Start</option><option value="center">Center</option><option value="end">End</option></select></Field></div>
-            {node.layout !== 'absolute' && <Toggle label="Wrap children" checked={node.wrap ?? false} onChange={wrap => updateNode({ wrap })} />}
+            {bindable('layout', <Field label="Child layout"><select value={node.layout} onChange={event => updateNode({ layout: event.target.value as DesignNode['layout'] })}><option value="absolute">Absolute</option><option value="row">Horizontal stack</option><option value="column">Vertical stack</option></select></Field>, 'wide')}
+            <div className="field-grid">{bindable('gap', <NumberField label="Gap" value={node.gap} min={0} max={200} onChange={gap => updateNode({ gap })} />)}
+              {bindable('align', <Field label="Align children"><select value={node.align === 'justify' ? 'start' : node.align} onChange={event => updateNode({ align: event.target.value as DesignNode['align'] })}><option value="start">Start</option><option value="center">Center</option><option value="end">End</option></select></Field>)}</div>
+            {node.layout !== 'absolute' && bindable('wrap', <Toggle label="Wrap children" checked={node.wrap ?? false} onChange={wrap => updateNode({ wrap })} />, 'toggle')}
             <div className="padding-editor"><span>Padding per edge</span><div className="field-grid">
-              <NumberField label="Top" value={node.paddingTop ?? node.padding} min={0} max={200} onChange={paddingTop => updateNode({ paddingTop })} />
-              <NumberField label="Right" value={node.paddingRight ?? node.padding} min={0} max={200} onChange={paddingRight => updateNode({ paddingRight })} />
-              <NumberField label="Bottom" value={node.paddingBottom ?? node.padding} min={0} max={200} onChange={paddingBottom => updateNode({ paddingBottom })} />
-              <NumberField label="Left" value={node.paddingLeft ?? node.padding} min={0} max={200} onChange={paddingLeft => updateNode({ paddingLeft })} />
+              {bindable('paddingTop', <NumberField label="Top" value={node.paddingTop ?? node.padding} min={0} max={200} onChange={paddingTop => updateNode({ paddingTop })} />)}
+              {bindable('paddingRight', <NumberField label="Right" value={node.paddingRight ?? node.padding} min={0} max={200} onChange={paddingRight => updateNode({ paddingRight })} />)}
+              {bindable('paddingBottom', <NumberField label="Bottom" value={node.paddingBottom ?? node.padding} min={0} max={200} onChange={paddingBottom => updateNode({ paddingBottom })} />)}
+              {bindable('paddingLeft', <NumberField label="Left" value={node.paddingLeft ?? node.padding} min={0} max={200} onChange={paddingLeft => updateNode({ paddingLeft })} />)}
             </div></div>
           </div>}
           {selected.length === 1 && node.type === 'text' && <>
             <div className="inspector-section design-section">
               <SectionTitle title="Text" hint="Mix static text with {{column_name}} bindings to the component's CSV data." />
-              <Field label="Text / binding"><textarea value={node.text} onChange={event => updateNode({ text: event.target.value })} rows={3} /></Field>
+              {bindable('text', <Field label="Text / binding"><textarea value={node.text} onChange={event => updateNode({ text: event.target.value })} rows={3} /></Field>, 'wide')}
+
             </div>
             <div className="inspector-section design-section typography-section">
               <SectionTitle title="Typography" hint="Pick a Google font, type an imported font's name, or bind a column such as {{font}}; values that match an imported font's name use it." />
               <SearchSelect label="Imported font" value={node.fontId ?? ''} onChange={value => updateNode({ fontId: value || undefined })}
                 options={[{ value: '', label: 'Use Google font or binding' }, ...components.filter(item => item.kind === 'font').map(item => ({ value: item.id, label: item.name }))]} />
-              <FontPicker key={node.id} label="Google font / binding" value={node.font} disabled={!!node.fontId} onChange={font => updateNode({ font })} />
-              <Toggle label="Auto font size" description="Shrinks the text to fit its box, from the max size down to the min size." checked={!!node.autoFontSize} onChange={setAutoFontSize} />
+              {bindable('font', <FontPicker key={node.id} label="Google font / binding" value={node.font} disabled={!!node.fontId} onChange={font => updateNode({ font })} />, 'wide')}
+              {bindable('autoFontSize', <Toggle label="Auto font size" description="Shrinks the text to fit its box, from the max size down to the min size." checked={!!node.autoFontSize} onChange={setAutoFontSize} />, 'toggle')}
               <div className="field-grid">
-                <NumberField label={node.autoFontSize ? 'Max font size' : 'Font size'} value={node.fontSize} min={4} max={MAX_FONT_SIZE} onChange={fontSize => updateNode({ fontSize })} />
-                {node.autoFontSize && <NumberField label="Min font size" hint="The smallest the text shrinks to; text that still doesn’t fit overflows its box."
-                  value={Math.min(node.fontSize, node.minFontSize ?? 8)} min={4} max={node.fontSize} onChange={minFontSize => updateNode({ minFontSize })} />}
-                <Field label="Weight"><select value={node.fontWeight ?? 400} onChange={event => updateNode({ fontWeight: Number(event.target.value) })}>
+                {bindable('fontSize', <NumberField label={node.autoFontSize ? 'Max font size' : 'Font size'} value={node.fontSize} min={4} max={MAX_FONT_SIZE} onChange={fontSize => updateNode({ fontSize })} />)}
+                {node.autoFontSize && bindable('minFontSize', <NumberField label="Min font size" hint="The smallest the text shrinks to; text that still doesn’t fit overflows its box."
+                  value={Math.min(node.fontSize, node.minFontSize ?? 8)} min={4} max={node.fontSize} onChange={minFontSize => updateNode({ minFontSize })} />)}
+                {bindable('fontWeight', <Field label="Weight"><select value={node.fontWeight ?? 400} onChange={event => updateNode({ fontWeight: Number(event.target.value) })}>
                   {FONT_WEIGHTS.map(([weight, name]) => <option key={weight} value={weight}>{name}</option>)}
-                </select></Field>
-                <NumberField label="Line height" hint="A multiple of the font size; empty uses the font's normal spacing." value={node.lineHeight ?? 1.2} mixed={node.lineHeight === undefined} placeholder="Auto"
-                  min={.5} max={5} step={.05} onChange={lineHeight => updateNode({ lineHeight })} />
-                <NumberField label="Letter spacing" value={node.letterSpacing ?? 0} min={-50} max={200} step={.1} onChange={letterSpacing => updateNode({ letterSpacing })} />
+                </select></Field>)}
+                {bindable('lineHeight', <NumberField label="Line height" hint="A multiple of the font size; empty uses the font's normal spacing." value={node.lineHeight ?? 1.2} mixed={node.lineHeight === undefined} placeholder="Auto"
+                  min={.5} max={5} step={.05} onChange={lineHeight => updateNode({ lineHeight })} />)}
+                {bindable('letterSpacing', <NumberField label="Letter spacing" value={node.letterSpacing ?? 0} min={-50} max={200} step={.1} onChange={letterSpacing => updateNode({ letterSpacing })} />)}
               </div>
               <div className="field-grid">
-                <div className="field"><span>Style</span><div className="icon-choice" role="group" aria-label="Text style">
+                {bindable('italic', <div className="field"><span>Style</span><div className="icon-choice" role="group" aria-label="Text style">
                   <button type="button" aria-label="Italic" title="Italic" aria-pressed={!!node.italic} className={node.italic ? 'active' : ''} onClick={() => updateNode({ italic: !node.italic })}><Italic size={15} /></button>
                   <button type="button" aria-label="Underline" title="Underline" aria-pressed={node.textDecoration === 'underline'} className={node.textDecoration === 'underline' ? 'active' : ''}
                     onClick={() => updateNode({ textDecoration: node.textDecoration === 'underline' ? 'none' : 'underline' })}><Underline size={15} /></button>
                   <button type="button" aria-label="Strikethrough" title="Strikethrough" aria-pressed={node.textDecoration === 'line-through'} className={node.textDecoration === 'line-through' ? 'active' : ''}
                     onClick={() => updateNode({ textDecoration: node.textDecoration === 'line-through' ? 'none' : 'line-through' })}><Strikethrough size={15} /></button>
-                </div></div>
-                <IconChoice label="Case" value={node.textTransform ?? 'none'} options={TEXT_CASES} onChange={textTransform => updateNode({ textTransform })} />
+                </div></div>)}
+                {bindable('textTransform', <IconChoice label="Case" value={node.textTransform ?? 'none'} options={TEXT_CASES} onChange={textTransform => updateNode({ textTransform })} />)}
               </div>
               <div className="field-grid">
-                <IconChoice label="Alignment" value={node.align} options={TEXT_ALIGNS} onChange={align => updateNode({ align })} />
-                <IconChoice label="Vertical alignment" value={node.verticalAlign ?? 'center'} options={VERTICAL_ALIGNS} onChange={verticalAlign => updateNode({ verticalAlign })} />
+                {bindable('align', <IconChoice label="Alignment" value={node.align} options={TEXT_ALIGNS} onChange={align => updateNode({ align })} />)}
+                {bindable('verticalAlign', <IconChoice label="Vertical alignment" value={node.verticalAlign ?? 'center'} options={VERTICAL_ALIGNS} onChange={verticalAlign => updateNode({ verticalAlign })} />)}
               </div>
-              <ColorField label="Text color" value={node.color} onChange={color => updateNode({ color })} />
+              {bindable('color', <ColorField label="Text color" value={node.color} onChange={color => updateNode({ color })} />, 'wide')}
             </div>
           </>}
           {selected.length === 1 && node.type === 'image' && <div className="inspector-section design-section">
@@ -1548,23 +1594,23 @@ export function Designer({ component: incoming, components, functions = [], onCh
               const model = node.textureId ? components.find(item => item.id === node.textureId && item.kind === 'model') : undefined;
               if (!model) return null;
               const names = (model.model?.snapshots ?? []).map(snapshot => snapshot.name);
-              return <Field label="Snapshot" hint={names.length ? `A snapshot's name (${names.join(', ')}) or a binding such as {{pose}}; the first when empty. Take snapshots in ${model.name}.` : `${model.name} has no snapshots yet: open it in the designer, turn it and save one.`}>
+              return bindable('snapshot', <Field label="Snapshot" hint={names.length ? `A snapshot's name (${names.join(', ')}) or a binding such as {{pose}}; the first when empty. Take snapshots in ${model.name}.` : `${model.name} has no snapshots yet: open it in the designer, turn it and save one.`}>
                 <input value={node.snapshot ?? ''} placeholder={names[0] ?? 'No snapshots yet'} maxLength={100} list={`snapshots-${model.id}`} onChange={event => updateNode({ snapshot: event.target.value || undefined })} />
                 <datalist id={`snapshots-${model.id}`}>{names.map(name => <option key={name} value={name} />)}</datalist>
-              </Field>;
+              </Field>, 'wide');
             })()}
-            <Field label="Image URL / binding"><textarea rows={2} disabled={!!node.textureId} value={node.text} onChange={event => updateNode({ text: event.target.value })} placeholder="https://..., a texture name or {{image}}" /></Field>
+            {bindable('text', <Field label="Image URL / binding"><textarea rows={2} disabled={!!node.textureId} value={node.text} onChange={event => updateNode({ text: event.target.value })} placeholder="https://..., a texture name or {{image}}" /></Field>, 'wide')}
             {/* A PDF (an imported PDF, or a link to one) shows one page; the page can be bound, as books do with {{page}}. */}
             {(() => {
               const texture = node.textureId ? components.find(item => item.id === node.textureId) : undefined;
               const pdf = texture?.asset?.mime === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(node.text) || node.pdfPage !== undefined;
-              return pdf && <Field label="PDF page" hint="The page it shows, from 1: a number or a binding such as {{page}}. Clear it to show a picture again.">
+              return pdf && bindable('pdfPage', <Field label="PDF page" hint="The page it shows, from 1: a number or a binding such as {{page}}. Clear it to show a picture again.">
                 <input value={node.pdfPage ?? ''} placeholder="1" maxLength={100} onChange={event => updateNode({ pdfPage: event.target.value || (texture?.asset?.mime === 'application/pdf' ? '1' : undefined) })} />
-              </Field>;
+              </Field>, 'wide');
             })()}
-            <Field label="Picture fit"><select value={node.imageFit ?? 'cover'} onChange={event => updateNode({ imageFit: event.target.value as DesignNode['imageFit'] })}>
+            {bindable('imageFit', <Field label="Picture fit"><select value={node.imageFit ?? 'cover'} onChange={event => updateNode({ imageFit: event.target.value as DesignNode['imageFit'] })}>
               {IMAGE_FITS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></Field>
+            </select></Field>, 'wide')}
             <SectionTitle title="Picture placement" hint="Double-click the image on the canvas to move, rotate and resize the picture inside its frame; the layer crops it. Corners keep proportions (Shift stretches).">
               <button className="icon-button" title={imageEdit === node.id ? 'Finish editing the picture' : 'Edit the picture on the canvas'} aria-label={imageEdit === node.id ? 'Finish editing' : 'Edit picture'} aria-pressed={imageEdit === node.id}
                 onClick={() => imageEdit === node.id ? setImageEdit(undefined) : startImageEdit(node.id)}><Crop size={14} /></button>
@@ -1572,11 +1618,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 onClick={() => updateNode({ imageOffsetX: undefined, imageOffsetY: undefined, imageScaleX: undefined, imageScaleY: undefined, imageRotation: undefined })}><RotateCcw size={14} /></button>
             </SectionTitle>
             <div className="field-grid image-placement-grid">
-              <NumberField label="Picture X" value={roundTo(node.imageOffsetX ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetX => updateNode({ imageOffsetX })} />
-              <NumberField label="Picture Y" value={roundTo(node.imageOffsetY ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetY => updateNode({ imageOffsetY })} />
-              <NumberField label="Scale X %" value={roundTo((node.imageScaleX ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleX: value / 100 })} />
-              <NumberField label="Scale Y %" value={roundTo((node.imageScaleY ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleY: value / 100 })} />
-              <NumberField label="Picture rotation" value={roundTo(node.imageRotation ?? 0, 1)} min={-360} max={360} onChange={imageRotation => updateNode({ imageRotation })} />
+              {bindable('imageOffsetX', <NumberField label="Picture X" value={roundTo(node.imageOffsetX ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetX => updateNode({ imageOffsetX })} />)}
+              {bindable('imageOffsetY', <NumberField label="Picture Y" value={roundTo(node.imageOffsetY ?? 0, 2)} min={-50 * MAX_SIZE} max={50 * MAX_SIZE} onChange={imageOffsetY => updateNode({ imageOffsetY })} />)}
+              {bindable('imageScaleX', <NumberField label="Scale X %" value={roundTo((node.imageScaleX ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleX: value / 100 })} />)}
+              {bindable('imageScaleY', <NumberField label="Scale Y %" value={roundTo((node.imageScaleY ?? 1) * 100, 2)} min={1} max={10000} step={5} onChange={value => updateNode({ imageScaleY: value / 100 })} />)}
+              {bindable('imageRotation', <NumberField label="Picture rotation" value={roundTo(node.imageRotation ?? 0, 1)} min={-360} max={360} onChange={imageRotation => updateNode({ imageRotation })} />)}
             </div>
           </div>}
           {selected.length === 1 && node.type === 'shape' && (node.shapeKind === 'path' ? <div className="inspector-section design-section">
@@ -1604,20 +1650,20 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <button className="button danger" onClick={() => deletePoint()}>Delete point</button></div>
           </div> : <div className="inspector-section design-section">
             <SectionTitle title="Shape" />
-            <Field label="Vector shape"><select value={node.shapeKind} onChange={event => updateNode({ shapeKind: event.target.value as DesignNode['shapeKind'] })}>
+            {bindable('shapeKind', <Field label="Vector shape"><select value={node.shapeKind} onChange={event => updateNode({ shapeKind: event.target.value as DesignNode['shapeKind'] })}>
               <option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="polygon">Polygon</option><option value="star">Star</option>
-            </select></Field>
+            </select></Field>, 'wide')}
             {(node.shapeKind === 'polygon' || node.shapeKind === 'star') && <div className="field-grid">
-              <NumberField label={node.shapeKind === 'star' ? 'Points' : 'Sides'} value={node.sides} min={3} max={100} onChange={sides => updateNode({ sides })} />
-              {node.shapeKind === 'star' && <NumberField label="Inner radius ratio" value={node.innerRadius} min={.05} max={.95} step={.05} onChange={innerRadius => updateNode({ innerRadius })} />}
+              {bindable('sides', <NumberField label={node.shapeKind === 'star' ? 'Points' : 'Sides'} value={node.sides} min={3} max={100} onChange={sides => updateNode({ sides })} />)}
+              {node.shapeKind === 'star' && bindable('innerRadius', <NumberField label="Inner radius ratio" value={node.innerRadius} min={.05} max={.95} step={.05} onChange={innerRadius => updateNode({ innerRadius })} />)}
             </div>}
-            {node.shapeKind === 'rectangle' && <NumberField label="Corner radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />}
+            {node.shapeKind === 'rectangle' && bindable('radius', <NumberField label="Corner radius" value={node.radius} min={0} max={MAX_SIZE} onChange={radius => updateNode({ radius })} />, 'wide')}
           </div>)}
           {selected.length === 1 && node.type === 'compound' && <div className="inspector-section design-section">
             <SectionTitle title="Boolean group" hint="Source layers stay editable in the layer tree. Edit a source, change the operation, uncombine to separate them, or convert the group to a path." />
-            <Field label="Live boolean operation"><select value={node.compoundOperation} onChange={event => updateNode({ compoundOperation: event.target.value as DesignNode['compoundOperation'] })}>
+            {bindable('compoundOperation', <Field label="Live boolean operation"><select value={node.compoundOperation} onChange={event => updateNode({ compoundOperation: event.target.value as DesignNode['compoundOperation'] })}>
               <option value="union">Union</option><option value="subtract">Subtract</option><option value="intersect">Intersect</option><option value="exclude">Exclude (XOR)</option>
-            </select></Field>
+            </select></Field>, 'wide')}
             <div className="button-row"><button className="button" onClick={uncombine}>Uncombine source shapes</button>
               <button className="button" onClick={convertSelection}><Spline size={14} /> Convert to path</button></div>
           </div>}
@@ -1629,16 +1675,16 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 const linked = components.find(item => item.id === id);
                 if (linked) updateNode({ componentId: linked.id, name: linked.name, width: linked.width, height: linked.height, dataRow: 0 });
               }} />
-            <Field label="Nested fitting" hint="Stretch fills both dimensions. Fit inside shows the whole artwork; Fill / crop covers the box and crops overflow. Both keep the artwork centered.">
+            {bindable('nestedFit', <Field label="Nested fitting" hint="Stretch fills both dimensions. Fit inside shows the whole artwork; Fill / crop covers the box and crops overflow. Both keep the artwork centered.">
               <select value={node.nestedFit ?? 'stretch'} onChange={event => updateNode({ nestedFit: event.target.value as DesignNode['nestedFit'] })}>
                 <option value="stretch">Stretch</option><option value="contain">Fit inside</option><option value="cover">Fill / crop (envelope)</option>
-              </select></Field>
+              </select></Field>, 'wide')}
             <Field label="Nested data"><select value={node.dataSource} onChange={event => updateNode({ dataSource: event.target.value as DesignNode['dataSource'] })}>
               <option value="inherit">Inherit parent row</option><option value="row">Use this component’s row</option><option value="field">Choose row from parent CSV field</option>
             </select></Field>
-            {node.dataSource === 'row' && <NumberField label={`Own row (0–${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)})`}
+            {node.dataSource === 'row' && bindable('dataRow', <NumberField label={`Own row (0–${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)})`}
               value={node.dataRow} min={0} max={Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)}
-              onChange={dataRow => updateNode({ dataRow })} />}
+              onChange={dataRow => updateNode({ dataRow })} />, 'wide')}
             {node.dataSource === 'field' && <>
               <Field label="Parent CSV field (zero-based row index)" hint={`The parent row must hold an integer from 0 to ${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)}. Invalid or missing values show an error instead of silently choosing another row.`}>
                 <input value={node.dataField} list="nested-data-fields" placeholder="e.g. portraitRow" onChange={event => updateNode({ dataField: event.target.value })} /></Field>
@@ -1647,27 +1693,50 @@ export function Designer({ component: incoming, components, functions = [], onCh
           </div>}
           <div className="inspector-section design-section appearance-section" key={`appearance-${node.id}`}>
             <SectionTitle title={node.type === 'text' && selected.length === 1 ? 'Background' : 'Fill'} />
-            <ColorField label="Fill color" value={node.fill} onChange={fill => updateNode({ fill })} />
-            <NumberField label="Opacity" value={node.opacity} min={0} max={1} step={.05} onChange={opacity => updateNode({ opacity })} />
+            {bindable('fill', <ColorField label="Fill color" value={node.fill} onChange={fill => updateNode({ fill })} />, 'wide')}
+            {bindable('opacity', <NumberField label="Opacity" value={node.opacity} min={0} max={1} step={.05} onChange={opacity => updateNode({ opacity })} />, 'wide')}
           </div>
           {selected.length === 1 && (node.type === 'shape' || node.type === 'compound') && <div className="inspector-section design-section">
             <SectionTitle title="Stroke" />
             <div className="field-grid">
-              <ColorField label="Stroke color" value={node.stroke} onChange={stroke => updateNode({ stroke })} />
-              <NumberField label="Stroke weight" value={node.strokeWidth} min={0} max={200} step={.5} onChange={strokeWidth => updateNode({ strokeWidth })} />
+              {bindable('stroke', <ColorField label="Stroke color" value={node.stroke} onChange={stroke => updateNode({ stroke })} />)}
+              {bindable('strokeWidth', <NumberField label="Stroke weight" value={node.strokeWidth} min={0} max={200} step={.5} onChange={strokeWidth => updateNode({ strokeWidth })} />)}
             </div>
           </div>}
           {selected.length === 1 && node.type === 'text' && <div className="inspector-section design-section">
             <SectionTitle title="Effects" hint="The outline is drawn around each letter, outside its fill. A transparent color turns an effect off." />
             <div className="field-grid">
-              <ColorField label="Outline color" value={node.textStroke ?? 'transparent'} onChange={textStroke => updateNode({ textStroke, textStrokeWidth: node.textStrokeWidth || (textStroke === 'transparent' ? 0 : 1) })} />
-              <NumberField label="Outline width" value={node.textStrokeWidth ?? 0} min={0} max={50} step={.5} onChange={textStrokeWidth => updateNode({ textStrokeWidth })} />
-              <ColorField label="Shadow color" value={node.textShadow ?? 'transparent'} onChange={textShadow => updateNode({ textShadow })} />
-              <NumberField label="Shadow X" value={node.textShadowX ?? 0} min={-200} max={200} onChange={textShadowX => updateNode({ textShadowX })} />
-              <NumberField label="Shadow Y" value={node.textShadowY ?? 0} min={-200} max={200} onChange={textShadowY => updateNode({ textShadowY })} />
-              <NumberField label="Shadow blur" value={node.textShadowBlur ?? 0} min={0} max={200} onChange={textShadowBlur => updateNode({ textShadowBlur })} />
+              {bindable('textStroke', <ColorField label="Outline color" value={node.textStroke ?? 'transparent'} onChange={textStroke => updateNode({ textStroke, textStrokeWidth: node.textStrokeWidth || (textStroke === 'transparent' ? 0 : 1) })} />)}
+              {bindable('textStrokeWidth', <NumberField label="Outline width" value={node.textStrokeWidth ?? 0} min={0} max={50} step={.5} onChange={textStrokeWidth => updateNode({ textStrokeWidth })} />)}
+              {bindable('textShadow', <ColorField label="Shadow color" value={node.textShadow ?? 'transparent'} onChange={textShadow => updateNode({ textShadow })} />)}
+              {bindable('textShadowX', <NumberField label="Shadow X" value={node.textShadowX ?? 0} min={-200} max={200} onChange={textShadowX => updateNode({ textShadowX })} />)}
+              {bindable('textShadowY', <NumberField label="Shadow Y" value={node.textShadowY ?? 0} min={-200} max={200} onChange={textShadowY => updateNode({ textShadowY })} />)}
+              {bindable('textShadowBlur', <NumberField label="Shadow blur" value={node.textShadowBlur ?? 0} min={0} max={200} onChange={textShadowBlur => updateNode({ textShadowBlur })} />)}
             </div>
           </div>}
+          {selected.length === 1 && (() => {
+            // Every binding of the layer in one place, and the properties without a field of their own (text decoration).
+            const all = bindableFor(node.type);
+            const bound = all.filter(property => node.bindings?.[property.key]);
+            const sections = [...new Set(all.map(property => property.section))];
+            const open = listBinding ? all.find(property => property.key === listBinding) : undefined;
+            return <div className="inspector-section design-section bindings-section">
+              <SectionTitle title="Bindings" hint="Any property of a layer can take its value from the data row or the scripts’ memory, through converters. Use the link button beside a field, or pick a property here. A bound field keeps its own value for when the bound value doesn’t fit." />
+              {bound.length ? <ul className="binding-list" aria-label="Bound properties">{bound.map(property => <li key={property.key}>
+                <button type="button" className={`binding-list-item${listBinding === property.key ? ' active' : ''}`} aria-expanded={listBinding === property.key}
+                  onClick={() => { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }}>
+                  <strong>{property.label}</strong><span>{bindingSummary(node.bindings![property.key]!)}</span></button>
+              </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
+              <select aria-label="Bind a property" value="" onChange={event => { if (event.target.value) { setBindingOpen(undefined); setListBinding(event.target.value); } }}>
+                <option value="">Bind a property…</option>
+                {sections.map(section => <optgroup key={section} label={section}>{all.filter(property => property.section === section).map(property =>
+                  <option key={property.key} value={property.key}>{property.label}{node.bindings?.[property.key] ? ' (bound)' : ''}</option>)}</optgroup>)}
+              </select>
+              {open && <BindingEditor property={open} binding={node.bindings?.[open.key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
+                converters={projectConverters} fallback={(node as Record<string, unknown>)[open.key]} onChange={binding => setBinding(open.key, binding)}
+                onClose={() => setListBinding(undefined)} onEditConverters={onEditConverters} />}
+            </div>;
+          })()}
           {selected.length === 1 && (() => {
             // A memory condition is stored as the field "memory.<path>", which reads script memory like {{memory.<path>}}.
             const fromMemory = node.visibilityField ? node.visibilityField.startsWith('memory.') : visibilitySource === 'memory';
@@ -1675,7 +1744,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
             const setPath = (next: string) => updateNode({ visibilityField: next ? `${fromMemory ? 'memory.' : ''}${next}` : '' });
             const memoryPaths = Object.keys(memoryFields?.get() ?? {}).map(key => key.slice('memory.'.length)).filter(key => !key.endsWith('#'));
             return <div className="inspector-section design-section visibility-rules">
-              <SectionTitle title="Conditional visibility" hint="Show this layer only when a CSV field of the data row, or a value in the scripts’ memory, equals a value. Memory conditions follow memory as it changes, on every piece. Leave the field empty to always show it." />
+              <SectionTitle title="Conditional visibility" hint="Show this layer only when a CSV field of the data row, or a value in the scripts’ memory, equals a value. Memory conditions follow memory as it changes, on every piece. Leave the field empty to always show it. For any other rule, bind Visible under Bindings, with converters such as Greater than or Is not empty." />
+
               <Field label="Condition reads"><select aria-label="Condition reads" value={fromMemory ? 'memory' : 'csv'} onChange={event => {
                 const source = event.target.value as 'csv' | 'memory';
                 setVisibilitySource(source);

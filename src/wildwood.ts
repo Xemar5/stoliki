@@ -429,6 +429,12 @@ function amberTally(artId: string): Component {
       makeNode('text', { name: 'Count', x: 66, y: 32, width: 76, height: 40, text: '{{memory.gathered}}', fontSize: 30, font: 'Lora', color: '#24413a', align: 'start', verticalAlign: 'center' }),
       // Shown only while the script's memory says the supply is empty (a memory condition, so it follows memory).
       makeNode('text', { name: 'Supply empty', x: 66, y: 74, width: 80, height: 12, text: 'SUPPLY EMPTY', fontSize: 7, letterSpacing: 1.2, color: '#a8463a', align: 'start', ...when('memory.supplyEmpty', 'true') }),
+      // A bar that fills towards the next milestone: its width is bound to memory, through the project's own
+      // towardsMilestone converter (Lua: the count since the last fifth) and the built-in Map range (0–5 onto 0–48 px).
+      makeNode('shape', { name: 'Milestone track', x: 12, y: 78, width: 48, height: 4, fill: '#e6dcc2', radius: 2 }),
+      makeNode('shape', { name: 'Milestone bar', x: 12, y: 78, width: 1, height: 4, fill: '#d39b3a', radius: 2, bindings: {
+        width: { value: '{{memory.gathered}}', converters: [{ name: 'towardsMilestone', args: [] }, { name: 'scale', args: ['0', '5', '0', '48'] }] },
+      } }),
     ],
   });
 }
@@ -513,6 +519,9 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     ],
     settings: { grid: true, snap: false, gridSize: 25, hands: true, turns: false, turn: 0 },
     scripts: [{ id: 'wildwood-script', name: 'Wildwood', source: WILDWOOD_SCRIPT }],
+    converters: [{ id: 'wildwood-milestone', name: 'towardsMilestone', description: 'Amber gathered since the last milestone (every fifth): 0 to 4, for the Amber tally’s bar.',
+      source: '-- value is memory.gathered, as text.\nlocal gathered = math.floor(tonumber(value) or 0)\nreturn gathered % 5\n' }],
     memory: { gathered: 0 },
+
   };
 }

@@ -1,0 +1,163 @@
+/**
+ * Layer bindings: any property of a design layer (text, colours, sizes, positions, visibility, pictures…) can take its
+ * value from the component's data instead of the designer. A binding is text with `{{column}}` (or `{{memory.path}}`)
+ * placeholders, filled in from the piece's data row, then run through converters (src/converters.ts). The layer's own
+ * value stays as the fallback: a bound value that doesn't fit the property (a word or nothing where a number, colour or
+ * choice belongs) leaves the layer's own value in place; numbers are clamped to the property's limits. Text properties
+ * take any value, empty included, and true/false ones read words (yes, on, 1, visible… or no, off, 0, empty…).
+ */
+import { z } from 'zod';
+import { convert, converterStepSchema, numberOf, truthy, type Converter, type ConverterStep } from './converters';
+import type { DesignNode } from './domain';
+
+type Kind = 'number' | 'integer' | 'color' | 'text' | 'boolean' | 'enum';
+export type BindableProperty = {
+  key: string; label: string; kind: Kind; section: string;
+  /** The layer types that have it (all when absent). */
+  types?: DesignNode['type'][];
+  min?: number; max?: number;
+  /** Shown and bound in percent, stored as a fraction (image scale). */
+  percent?: boolean;
+  /** Allowed values, and words that mean them (as in "left" for start). */
+  options?: readonly string[]; aliases?: Record<string, string>;
+};
+
+const MAX = 100_000;
+const align = { left: 'start', right: 'end', middle: 'center', centre: 'center', top: 'start', bottom: 'end' };
+/** Every layer property a binding can set, by section of the designer's Design panel. */
+export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
+  { key: 'x', label: 'X', kind: 'number', section: 'Position and size', min: -10 * MAX, max: 10 * MAX },
+  { key: 'y', label: 'Y', kind: 'number', section: 'Position and size', min: -10 * MAX, max: 10 * MAX },
+  { key: 'width', label: 'Width', kind: 'number', section: 'Position and size', min: 1, max: MAX },
+  { key: 'height', label: 'Height', kind: 'number', section: 'Position and size', min: 1, max: MAX },
+  { key: 'rotation', label: 'Rotation', kind: 'number', section: 'Position and size', min: -36000, max: 36000 },
+  { key: 'pivotX', label: 'Pivot X', kind: 'number', section: 'Position and size', min: 0, max: 1 },
+  { key: 'pivotY', label: 'Pivot Y', kind: 'number', section: 'Position and size', min: 0, max: 1 },
+  { key: 'marginTop', label: 'Margin top', kind: 'number', section: 'Position and size', min: 0, max: MAX },
+  { key: 'marginRight', label: 'Margin right', kind: 'number', section: 'Position and size', min: 0, max: MAX },
+  { key: 'marginBottom', label: 'Margin bottom', kind: 'number', section: 'Position and size', min: 0, max: MAX },
+  { key: 'marginLeft', label: 'Margin left', kind: 'number', section: 'Position and size', min: 0, max: MAX },
+  { key: 'radius', label: 'Corner radius', kind: 'number', section: 'Position and size', types: ['frame', 'shape'], min: 0, max: MAX },
+  { key: 'visible', label: 'Visible', kind: 'boolean', section: 'Visibility' },
+  { key: 'layout', label: 'Child layout', kind: 'enum', section: 'Layout', types: ['frame'], options: ['absolute', 'row', 'column'], aliases: { horizontal: 'row', vertical: 'column', none: 'absolute' } },
+  { key: 'gap', label: 'Gap', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
+  { key: 'wrap', label: 'Wrap children', kind: 'boolean', section: 'Layout', types: ['frame'] },
+  { key: 'paddingTop', label: 'Padding top', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
+  { key: 'paddingRight', label: 'Padding right', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
+  { key: 'paddingBottom', label: 'Padding bottom', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
+  { key: 'paddingLeft', label: 'Padding left', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
+  { key: 'text', label: 'Text', kind: 'text', section: 'Text', types: ['text'] },
+  { key: 'font', label: 'Font', kind: 'text', section: 'Typography', types: ['text'] },
+  { key: 'fontSize', label: 'Font size', kind: 'number', section: 'Typography', types: ['text'], min: 4, max: 10_000 },
+  { key: 'autoFontSize', label: 'Auto font size', kind: 'boolean', section: 'Typography', types: ['text'] },
+  { key: 'minFontSize', label: 'Min font size', kind: 'number', section: 'Typography', types: ['text'], min: 4, max: 10_000 },
+  { key: 'fontWeight', label: 'Weight', kind: 'integer', section: 'Typography', types: ['text'], min: 100, max: 900 },
+  { key: 'lineHeight', label: 'Line height', kind: 'number', section: 'Typography', types: ['text'], min: .5, max: 5 },
+  { key: 'letterSpacing', label: 'Letter spacing', kind: 'number', section: 'Typography', types: ['text'], min: -50, max: 200 },
+  { key: 'italic', label: 'Italic', kind: 'boolean', section: 'Typography', types: ['text'] },
+  { key: 'textDecoration', label: 'Decoration', kind: 'enum', section: 'Typography', types: ['text'], options: ['none', 'underline', 'line-through'], aliases: { strikethrough: 'line-through', strike: 'line-through' } },
+  { key: 'textTransform', label: 'Case', kind: 'enum', section: 'Typography', types: ['text'], options: ['none', 'uppercase', 'lowercase', 'capitalize'], aliases: { upper: 'uppercase', lower: 'lowercase', title: 'capitalize' } },
+  { key: 'align', label: 'Alignment', kind: 'enum', section: 'Typography', types: ['text', 'frame'], options: ['start', 'center', 'end', 'justify'], aliases: align },
+  { key: 'verticalAlign', label: 'Vertical alignment', kind: 'enum', section: 'Typography', types: ['text'], options: ['start', 'center', 'end'], aliases: align },
+  { key: 'color', label: 'Text color', kind: 'color', section: 'Typography', types: ['text'] },
+  { key: 'text', label: 'Image URL or texture name', kind: 'text', section: 'Image', types: ['image'] },
+  { key: 'pdfPage', label: 'PDF page', kind: 'text', section: 'Image', types: ['image'] },
+  { key: 'snapshot', label: 'Snapshot', kind: 'text', section: 'Image', types: ['image'] },
+  { key: 'imageFit', label: 'Picture fit', kind: 'enum', section: 'Image', types: ['image'], options: ['cover', 'contain', 'stretch', 'original', 'tile'], aliases: { fill: 'cover', crop: 'cover', fit: 'contain', inside: 'contain' } },
+  { key: 'imageOffsetX', label: 'Picture X', kind: 'number', section: 'Image', types: ['image'], min: -50 * MAX, max: 50 * MAX },
+  { key: 'imageOffsetY', label: 'Picture Y', kind: 'number', section: 'Image', types: ['image'], min: -50 * MAX, max: 50 * MAX },
+  { key: 'imageScaleX', label: 'Picture scale X %', kind: 'number', section: 'Image', types: ['image'], min: 1, max: 10000, percent: true },
+  { key: 'imageScaleY', label: 'Picture scale Y %', kind: 'number', section: 'Image', types: ['image'], min: 1, max: 10000, percent: true },
+  { key: 'imageRotation', label: 'Picture rotation', kind: 'number', section: 'Image', types: ['image'], min: -360, max: 360 },
+  { key: 'shapeKind', label: 'Vector shape', kind: 'enum', section: 'Shape', types: ['shape'], options: ['rectangle', 'ellipse', 'polygon', 'star'], aliases: { circle: 'ellipse', oval: 'ellipse', square: 'rectangle', rect: 'rectangle' } },
+  { key: 'sides', label: 'Sides / points', kind: 'integer', section: 'Shape', types: ['shape'], min: 3, max: 100 },
+  { key: 'innerRadius', label: 'Inner radius ratio', kind: 'number', section: 'Shape', types: ['shape'], min: .05, max: .95 },
+  { key: 'compoundOperation', label: 'Boolean operation', kind: 'enum', section: 'Shape', types: ['compound'], options: ['union', 'subtract', 'intersect', 'exclude'] },
+  { key: 'nestedFit', label: 'Nested fitting', kind: 'enum', section: 'Linked component', types: ['component'], options: ['stretch', 'contain', 'cover'] },
+  { key: 'dataRow', label: 'Own row', kind: 'integer', section: 'Linked component', types: ['component'], min: 0, max: 9999 },
+  { key: 'fill', label: 'Fill color', kind: 'color', section: 'Fill' },
+  { key: 'opacity', label: 'Opacity', kind: 'number', section: 'Fill', min: 0, max: 1 },
+  { key: 'stroke', label: 'Stroke color', kind: 'color', section: 'Stroke', types: ['shape', 'compound'] },
+  { key: 'strokeWidth', label: 'Stroke weight', kind: 'number', section: 'Stroke', types: ['shape', 'compound'], min: 0, max: 200 },
+  { key: 'textStroke', label: 'Outline color', kind: 'color', section: 'Effects', types: ['text'] },
+  { key: 'textStrokeWidth', label: 'Outline width', kind: 'number', section: 'Effects', types: ['text'], min: 0, max: 50 },
+  { key: 'textShadow', label: 'Shadow color', kind: 'color', section: 'Effects', types: ['text'] },
+  { key: 'textShadowX', label: 'Shadow X', kind: 'number', section: 'Effects', types: ['text'], min: -200, max: 200 },
+  { key: 'textShadowY', label: 'Shadow Y', kind: 'number', section: 'Effects', types: ['text'], min: -200, max: 200 },
+  { key: 'textShadowBlur', label: 'Shadow blur', kind: 'number', section: 'Effects', types: ['text'], min: 0, max: 200 },
+];
+export const BINDABLE_KEYS = [...new Set(BINDABLE_PROPERTIES.map(property => property.key))] as [string, ...string[]];
+export type BindableKey = typeof BINDABLE_KEYS[number];
+
+/** The properties a layer of this type can bind (the image layer's `text` is its picture's address or name). */
+export const bindableFor = (type: DesignNode['type']) => BINDABLE_PROPERTIES.filter(property => !property.types || property.types.includes(type));
+export const bindableProperty = (type: DesignNode['type'], key: string) => bindableFor(type).find(property => property.key === key);
+
+/** A layer property's binding: text with {{column}} placeholders, and the converters its value runs through. */
+export const bindingSchema = z.object({
+  value: z.string().max(10_000),
+  converters: z.array(converterStepSchema).max(8).optional(),
+});
+export type Binding = z.infer<typeof bindingSchema>;
+export const layerBindingsSchema = z.partialRecord(z.enum(BINDABLE_KEYS), bindingSchema);
+export type LayerBindings = z.infer<typeof layerBindingsSchema>;
+
+/** Fills a binding's placeholders from a data row (`{{name}}`; a missing field reads as empty), then runs its converters. */
+export function bindingValue(binding: Binding, data: Record<string, string>, custom?: readonly Pick<Converter, 'name' | 'source'>[]) {
+  const filled = binding.value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, key: string) => data[key] ?? '');
+  return convert(filled, binding.converters as ConverterStep[] | undefined, custom);
+}
+
+const SAFE_COLOR = /^[#(),.%\s\w-]{1,80}$/;
+/**
+ * What a bound text means for a property: a number (clamped to its limits), a colour, true/false, one of its choices,
+ * or text. Undefined when it doesn't fit (the layer then keeps its own value).
+ */
+export function propertyValue(property: BindableProperty, text: string): unknown {
+  const trimmed = text.trim();
+  switch (property.kind) {
+    case 'number': case 'integer': {
+      let number = property.key === 'fontWeight' ? fontWeight(trimmed) : numberOf(trimmed);
+      if (number === undefined) return undefined;
+      if (property.percent) number /= 100;
+      const min = property.percent ? (property.min ?? 0) / 100 : property.min ?? -Infinity, max = property.percent ? (property.max ?? 0) / 100 : property.max ?? Infinity;
+      number = Math.max(min, Math.min(max, number));
+      return property.kind === 'integer' ? Math.round(number) : number;
+    }
+    case 'boolean': return truthy(trimmed);
+    case 'color': return trimmed && SAFE_COLOR.test(trimmed) ? trimmed : undefined;
+    case 'enum': {
+      const key = trimmed.toLowerCase(), value = property.aliases?.[key] ?? key;
+      return property.options?.includes(value) ? value : undefined;
+    }
+    default: return text;
+  }
+}
+const WEIGHTS: Record<string, number> = { thin: 100, hairline: 100, extralight: 200, light: 300, normal: 400, regular: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900, heavy: 900 };
+function fontWeight(text: string) {
+  const named = WEIGHTS[text.toLowerCase().replace(/[\s-]/g, '')];
+  return named ?? numberOf(text);
+}
+
+/**
+ * The layer as its data shows it: each bound property set from its binding, where the bound value fits. Returns the
+ * layer itself when it has no bindings (so memoized faces don't re-render).
+ */
+export function applyBindings(node: DesignNode, data: Record<string, string>, custom?: readonly Pick<Converter, 'name' | 'source'>[]): DesignNode {
+  const bindings = node.bindings;
+  if (!bindings) return node;
+  let bound: DesignNode | undefined;
+  for (const [key, binding] of Object.entries(bindings)) {
+    if (!binding) continue;
+    const property = bindableProperty(node.type, key);
+    if (!property) continue;
+    const value = propertyValue(property, bindingValue(binding, data, custom).value);
+    if (value === undefined) continue;
+    bound ??= { ...node };
+    (bound as Record<string, unknown>)[key] = value;
+  }
+  return bound ?? node;
+}
+
+/** The binding texts of a layer (for what they read, such as memory). */
+export const bindingTexts = (node: Pick<DesignNode, 'bindings'>) => Object.values(node.bindings ?? {}).flatMap(binding => binding ? [binding.value] : []);

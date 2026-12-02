@@ -1,8 +1,9 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { pivotOf } from './layerGeometry';
 import { sizingOf } from './layoutRules';
 import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
-import { useMemoryFields } from './memoryBindings';
+import { ProjectConverters, useMemoryFields } from './memoryBindings';
+import { applyBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { isPdf, pdfPagePicture } from './pdfPages';
 
@@ -26,6 +27,8 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
   const nodes = hidden ? c.back : back && c.flippable ? c.back : c.front;
   // Layers can also bind script memory ({{memory.score}}); a row's own fields win over memory fields.
   const memory = useMemoryFields(c);
+  // Bound layer properties run through the built-in converters and the project's own (see src/bindings.ts).
+  const converters = useContext(ProjectConverters);
   const rowData = inheritedData ?? c.rows[row] ?? {};
   const data = Object.keys(memory).length ? { ...memory, ...rowData } : rowData;
   const catalog = new Map(components.map(item => [item.id, item]));
@@ -40,7 +43,8 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
     }
     if (current?.type === 'compound') compoundEditing.add(current.id);
   });
-  const render = (node: DesignNode, parent?: DesignNode, contextData = data, sourceOutline = false): React.ReactNode => {
+  const render = (layer: DesignNode, parent?: DesignNode, contextData = data, sourceOutline = false): React.ReactNode => {
+    const node = applyBindings(layer, contextData, converters);
     if (node.visible === false) return null;
     if (node.visibilityField && (node.visibilityField.includes('{{') ? bind(node.visibilityField, contextData) : contextData[node.visibilityField]) !== node.visibilityValue) return null;
     const flow = !!parent && parent.layout !== 'absolute';

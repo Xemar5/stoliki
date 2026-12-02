@@ -1,0 +1,77 @@
+/* Layer bindings in the designer inspector (BindingEditor.tsx, Designer.tsx): the bind button on each field, the chip under a bound field, the editor and the Bindings section. */
+.bindable { position: relative; min-width: 0; }
+.bindable-wide, .bindable.binding-open { grid-column: 1 / -1; }
+.bind-button { position: absolute; top: -3px; right: 0; z-index: 1; width: 18px; height: 16px; padding: 0; border-radius: 4px; color: #a9b69c; opacity: 0; transition: opacity .12s, background .12s, color .12s; }
+.bindable:hover > .bind-button, .bind-button:focus-visible, .bindable.binding-open > .bind-button { opacity: 1; }
+.bind-button:hover { background: #eef3e6; color: #4e6f3d; }
+.bindable.is-bound > .bind-button { opacity: 1; background: #e3eed3; color: #3d6130; }
+.bindable.is-bound > .field input, .bindable.is-bound > .field select, .bindable.is-bound > .field textarea { border-color: #c4d8aa; background: #fafcf5; }
+/* Position and size fields put their label (an icon) beside the input, so the button sits inside the input's right edge. */
+.transform-grid .bindable > .bind-button { top: 8px; right: 5px; }
+.transform-grid .bindable > .field input { padding-right: 24px; }
+/* A toggle has its switch on the right: the button sits before it, and the chip and editor wrap below. */
+.bindable-toggle { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.bindable-toggle > .toggle-row { flex: 1; min-width: 0; }
+.bindable-toggle > .bind-button { position: static; order: -1; flex: none; }
+.bindable-toggle > .binding-chip, .bindable-toggle > .binding-editor { flex-basis: 100%; }
+@media (hover: none) { .bind-button { opacity: 1; } }
+
+.binding-chip { display: flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; margin: -7px 0 11px; padding: 3px 6px; border-radius: 5px; background: #eef5e2; color: #4e6f3d; font-size: 9px; text-align: left; overflow: hidden; }
+.binding-chip span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.binding-chip em { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: #86977a; }
+.binding-chip:hover { background: #e3eed3; }
+
+.binding-editor { margin: -4px 0 12px; padding: 10px 10px 8px; border: 1px solid #d3e1c1; border-radius: 8px; background: #fbfdf7; box-shadow: 0 4px 14px #2d43300f; }
+.binding-editor .field, .transform-grid .binding-editor .field { flex-direction: column; align-items: stretch; margin-bottom: 8px; }
+.binding-editor .help-text { margin: -2px 0 8px; line-height: 1.6; }
+.binding-editor-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.binding-editor-header strong { font-size: 11px; color: #3d5a34; }
+.binding-steps { display: flex; flex-direction: column; gap: 6px; }
+.binding-step { padding: 6px; border: 1px solid #e4ebda; border-radius: 6px; background: #fff; }
+.binding-step-row { display: flex; align-items: center; gap: 2px; }
+.binding-step-row select { flex: 1; min-width: 0; padding: 5px 6px; font-size: 11px; }
+.binding-step-row .icon-button { width: 22px; height: 22px; color: #93a383; }
+.binding-step-row .icon-button.danger:hover { color: #b5523b; }
+.binding-step-help { display: block; margin: 4px 2px 0; color: #95a387; font-size: 9px; line-height: 1.5; }
+.binding-step-args { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 0 6px; margin-top: 6px; }
+.binding-step-args .field { margin-bottom: 2px; }
+.binding-step-args input { padding: 5px 6px; font-size: 11px; }
+.binding-add { display: flex; align-items: center; gap: 5px; color: #86a06b; }
+.binding-add select { padding: 5px 6px; font-size: 11px; color: #6f8a5c; border-style: dashed; }
+.binding-preview { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 8px; margin-top: 8px; padding: 7px 8px; border-radius: 6px; background: #f1f6ea; font-size: 10px; }
+.binding-preview > span { color: #8e9d80; font-size: 9px; }
+.binding-preview output { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; color: #2f4f3b; }
+.binding-preview small { grid-column: 1 / -1; color: #7f8f73; font-size: 9px; line-height: 1.5; }
+.binding-preview.has-error { background: #fbefea; }
+.binding-preview.has-error small { color: #b5523b; font-weight: 600; }
+.binding-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.binding-actions:empty { display: none; }
+.binding-actions .text-link { font-size: 10px; color: #4e6f3d; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+.binding-actions .danger { margin-left: auto; }
+
+.bindings-section > select { margin: 2px 0 10px; font-size: 11px; }
+.binding-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.binding-list-item { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; padding: 5px 7px; border-radius: 6px; background: #f4f8ec; text-align: left; font-size: 10px; }
+.binding-list-item strong { flex: none; color: #3d5a34; font-weight: 600; }
+.binding-list-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6f8160; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 9px; }
+.binding-list-item:hover, .binding-list-item.active { background: #e6efd8; }
+
+/* The converters window (ConverterManager.tsx). */
+.converter-manager { display: grid; grid-template-columns: 200px 1fr; gap: 16px; padding: 20px 26px 24px; min-height: 380px; }
+.converter-list { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.converter-list > button.converter-item { justify-content: flex-start; padding: 7px 9px; border-radius: 7px; text-align: left; font-size: 11px; color: #3f5a3a; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.converter-list > button.converter-item:hover { background: #f4f8ec; }
+.converter-list > button.converter-item.active { background: #e6efd8; font-weight: 600; }
+.converter-list .help-text { margin-top: 4px; }
+.converter-editor { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.converter-editor .field { margin-bottom: 0; }
+.converter-editor textarea.converter-source { min-height: 190px; font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; tab-size: 2; white-space: pre; }
+.converter-test { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.converter-result { padding: 8px 10px; border-radius: 7px; background: #f1f6ea; font-size: 11px; overflow-wrap: anywhere; }
+.converter-result output { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; color: #2f4f3b; }
+.converter-result.has-error { background: #fbefea; color: #b5523b; font-weight: 600; }
+.converter-editor-actions { display: flex; align-items: center; gap: 8px; }
+.converter-editor-actions .danger { margin-left: auto; }
+.converter-builtins { margin-top: 12px; font-size: 10px; color: #8e9d80; line-height: 1.6; }
+@media (max-width: 700px) { .converter-manager { grid-template-columns: 1fr; padding: 16px; } }
+.converter-editor .field-error { margin-top: -6px; color: #b5523b; font-size: 10px; font-weight: 600; }

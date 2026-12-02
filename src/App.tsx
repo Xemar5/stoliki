@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Box, Bot, Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+import { Armchair, Box, Bot, Braces,
+ Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -32,10 +33,11 @@ import { LinkedComponent } from './LinkedComponent';
 import { linkComponent, localComponentCopy, refreshProjectLinks } from './projectLinks';
 import { LibraryVariants } from './LibraryVariants';
 import { PrintDialog } from './PrintProject';
+import { ConverterManager } from './ConverterManager';
 import { startLibraryDrag } from './libraryDrag';
 import { FloatingWindow } from './FloatingWindow';
 import { HeaderMenu } from './HeaderMenu';
-import { createMemoryStore, MemoryBindings } from './memoryBindings';
+import { createMemoryStore, MemoryBindings, ProjectConverters } from './memoryBindings';
 import { scriptFunctions, scriptsMention } from './scripting';
 import { appStorage, onAppStorageFailure } from './appStorage';
 import { cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, saveSettings, validName, watchTheme, type UserSettings } from './settings';
@@ -251,7 +253,7 @@ export default function App() {
   }, []);
   // A popup component previewed over the table on this screen only (clicking it in the library while playing).
   const [popupPreview, setPopupPreview] = useState<LocalPopup>();
-  const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print' | 'project'>();
+  const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print' | 'project' | 'converters'>();
   // Home's Tabletop Simulator import window.
   const [ttsImport, setTtsImport] = useState(false);
   // The script editor and memory windows float over the workspace and stay open while you play.
@@ -1269,7 +1271,7 @@ export default function App() {
           </>}
         </div>), [visible, selectedComponentId, libraryDrag, libraryDrop, openVariants, mode, libraryView, project.id, project.components]);
   const settingsButton = <button className="profile-button" aria-label="Settings" title="Settings" onClick={() => setModal('settings')}>{settings.name.trim() ? settings.name.trim()[0].toUpperCase() : <Settings size={15} />}</button>;
-  return <MemoryBindings.Provider value={memoryStore}><div className={`app-shell ${mode === 'playground' ? 'playground-shell' : ''}`}>
+  return <MemoryBindings.Provider value={memoryStore}><ProjectConverters.Provider value={project.converters}><div className={`app-shell ${mode === 'playground' ? 'playground-shell' : ''}`}>
     <AssetFonts components={fontCatalog} notify={notify} />
     <header className="app-header">
       <div className="header-start"><a className="brand" href="#" aria-label="Tablecraft home" onClick={e => { e.preventDefault(); showHome(); }}><span className="brand-mark"><Layers size={23} strokeWidth={1.8} /></span>tablecraft<span className="brand-beta">BETA</span></a>
@@ -1283,6 +1285,7 @@ export default function App() {
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
         { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
         { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF' },
+        { label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' },
         { label: 'Project settings', icon: <SlidersHorizontal size={16} />, onToggle: () => setModal('project'), divider: true,
           hint: 'Name, description and icon, draft or finished, and the table’s and scripts’ settings' },
         ...mode === 'playground' ? [
@@ -1421,7 +1424,7 @@ export default function App() {
         activeComponent && isAsset(activeComponent) ? <AssetInspector key={activeComponent.id} component={activeComponent} components={project.components} notify={notify} onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} /> :
-        activeComponent ? <Designer key={activeComponent.id} flushRef={designerFlush} component={activeComponent} components={project.components} functions={functions} tab={designerTab} setTab={setDesignerTab} panels={panels} layersVisible={layersVisible} inspectorVisible={designerInspectorVisible} onChange={editDesign} onDelete={async () => {
+        activeComponent ? <Designer key={activeComponent.id} flushRef={designerFlush} onEditConverters={() => setModal('converters')} component={activeComponent} components={project.components} functions={functions} tab={designerTab} setTab={setDesignerTab} panels={panels} layersVisible={layersVisible} inspectorVisible={designerInspectorVisible} onChange={editDesign} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} notify={notify} /> : <div className="no-component"><Palette size={40} /><h2>A blank page is a beautiful thing.</h2><button className="button primary" onClick={() => setModal('templates')}>Create your first component</button></div>)}</div>
     </main>
@@ -1583,6 +1586,7 @@ export default function App() {
       </>}</div>
     </Modal>}
     {modal === 'print' && <PrintDialog project={project} onClose={() => setModal(undefined)} />}
+    {modal === 'converters' && <ConverterManager converters={project.converters ?? []} components={project.components} canEdit={!viewer} dispatch={dispatch} onClose={() => setModal(undefined)} />}
     {modal === 'project' && open && <ProjectSettings project={project} history={histories[open.projectId] ?? emptyHistory()} locked={tableSettingsLocked}
       onSave={saveProjectSettings} onStatus={historyProps(open.projectId).onStatus} onClose={() => setModal(undefined)} />}
     {modal === 'save' && open && <SaveDialog project={project} history={histories[open.projectId] ?? emptyHistory()} open={open} onClose={() => setModal(undefined)}
@@ -1618,6 +1622,6 @@ export default function App() {
     </Modal>}
     {loadingScreen && <LoadingScreen name={loadingScreen.name} detail={loadingScreen.detail} drawn={loadingScreen.drawn} onDone={() => setLoadingScreen(undefined)} />}
     {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
-  </div></MemoryBindings.Provider>;
+  </div></ProjectConverters.Provider></MemoryBindings.Provider>;
 }
 function CopyIcon() { return <Square size={14} />; }

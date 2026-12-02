@@ -6,6 +6,8 @@ import { commonTags, describeFilter, filterFromTags, matchesTags, normalizeTags,
 import { withPivot } from './layerGeometry';
 import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
+import { bindingValue, layerBindingsSchema, type Binding } from './bindings';
+import { converterSchema, isBuiltInConverter } from './converters';
 
 const id = z.string().min(1).max(100);
 const num = z.number().finite();
@@ -124,6 +126,11 @@ const nodeFields = z.object({
   /** A text layer's font shrinks to fit its box, from `fontSize` down to `minFontSize` (8 when absent). */
   autoFontSize: z.boolean().optional(),
   minFontSize: num.min(4).max(MAX_FONT_SIZE).optional(),
+  /**
+   * Properties set from the component's data rather than the designer (see src/bindings.ts): text with {{column}}
+   * placeholders run through converters. The layer's own values are the fallbacks.
+   */
+  bindings: layerBindingsSchema.optional(),
 });
 export const nodeSchema = nodeFields.transform(node => withPivot(node));
 export type DesignNode = z.infer<typeof nodeSchema>;
@@ -267,10 +274,17 @@ export function namedAssetReferences(component: Component, catalog: Iterable<Com
     const values = new Set([...(text.includes('{{') ? rows.map(row => bind(text, row).trim()) : [text.trim()]), ...(key ? [key] : [])]);
     for (const value of values) { const asset = assetByName(assets, kind, value); if (asset) ids.add(asset.id); }
   };
+  // A bound picture or font names its asset through the binding, with each row's data (and built-in converters).
+  const addBound = (kind: 'texture' | 'font', binding: Binding | undefined) => {
+    if (!binding) return;
+    add(kind, binding.value);
+    for (const row of rows) add(kind, bindingValue(binding, row).value);
+  };
   for (const node of [...component.front, ...component.back]) {
-    if (node.type === 'image' && !node.textureId) add('texture', node.text);
-    if (node.type === 'text' && !node.fontId) add('font', node.font);
+    if (node.type === 'image' && !node.textureId) { add('texture', node.text); addBound('texture', node.bindings?.text); }
+    if (node.type === 'text' && !node.fontId) { add('font', node.font); addBound('font', node.bindings?.font); }
   }
+
   return [...ids];
 }
 // `{{name}}` where `name` is not a data column but names an asset directly.
@@ -398,6 +412,8 @@ export const projectSchema = z.object({
   /** Stacks that stay on the table when they're down to one piece or none. */
   stacks: z.array(persistentStackSchema).max(2000).optional(),
   scripts: z.array(scriptSchema).max(50).optional(),
+  /** The project's own converters, Lua functions layer bindings run their values through (see src/converters.ts). */
+  converters: z.array(converterSchema).max(100).optional(),
   /** Grid layers, first = highest priority (see src/grids.ts). Absent in older projects, which have one grid from their settings. */
   grids: z.array(gridSchema).max(50).optional(),
   /** JSON values shared by scripts and players (absent when empty). */
@@ -535,6 +551,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('script'), script: scriptSchema }),
   z.object({ type: z.literal('removeScript'), id }),
   z.object({ type: z.literal('reorderScripts'), ids: z.array(id).max(50) }),
+  /** Adds a converter (a Lua function layer bindings use), or replaces the one with its id in place. */
+  z.object({ type: z.literal('converter'), converter: converterSchema }),
+  z.object({ type: z.literal('removeConverter'), id }),
   /** Runs the scripts' onUnload and onLoad again, as if they had just been saved. */
   z.object({ type: z.literal('reloadScripts') }),
   /** Sets values in memory (or removes them, without a value). An empty path replaces all of memory. */
@@ -738,6 +757,9 @@ export function validateProject(project: Project): Project {
 
 function validateScripting(project: Project) {
   if (new Set((project.scripts ?? []).map(script => script.id)).size !== (project.scripts ?? []).length) throw new Error('Duplicate script identifiers.');
+  const converters = project.converters ?? [];
+  if (new Set(converters.map(converter => converter.id)).size !== converters.length) throw new Error('Duplicate converter identifiers.');
+  if (new Set(converters.map(converter => converter.name.toLowerCase())).size !== converters.length) throw new Error('Two converters have the same name.');
   if (project.memory) {
     const depth = (value: MemoryValue, level: number): void => {
       if (level > 64) throw new Error('Memory nests more than 64 levels deep.');
@@ -1940,6 +1962,20 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (scripts.length) p.scripts = scripts as Script[];
       break;
     }
+    case 'converter': {
+      const converters = p.converters ?? [];
+      const index = converters.findIndex(converter => converter.id === command.converter.id);
+      if (index < 0 && converters.length >= 100) throw new Error('A project can have at most 100 converters.');
+      if (isBuiltInConverter(command.converter.name)) throw new Error(`${command.converter.name} is a built-in converter: choose another name.`);
+      if (converters.some(converter => converter.id !== command.converter.id && converter.name.toLowerCase() === command.converter.name.toLowerCase())) throw new Error(`There is already a converter called ${command.converter.name}.`);
+      p.converters = index < 0 ? [...converters, command.converter] : converters.map(converter => converter.id === command.converter.id ? command.converter : converter);
+      break;
+    }
+    case 'removeConverter':
+      if (!p.converters?.some(converter => converter.id === command.id)) throw new Error('Converter no longer exists.');
+      p.converters = p.converters.filter(converter => converter.id !== command.id);
+      if (!p.converters.length) delete p.converters;
+      break;
     case 'memory':
       for (const change of command.changes) p.memory = setMemory(p.memory, change.path, change.value);
       if (!p.memory) delete p.memory;
