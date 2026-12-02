@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
 import { MIN_PIECE_SCALE, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
-import { createGroupCommand, groupMembers, nudgeCommand, pieceTree, selectedGroups } from './pieceGroups';
+import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
 import { ColorField, Field, HorizontalScroll, Modal, NumberField, Toggle } from './ui';
@@ -1445,7 +1445,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             // What the table shows: a bag's own component, turn and size, not the piece on top of what it holds.
             const shown = bag ? { component: bag.component, rotation: bag.rotation, scale: bag.scale } : { component: comp, rotation: item.rotation, scale: item.scale };
             return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count} bag={bag}
-              zIndex={comp.kind === 'board' ? 0 : table.order.get(item.id)! + 2} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
+              zIndex={pieceDepth(table.order.get(item.id)!, p.instances.length, comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}

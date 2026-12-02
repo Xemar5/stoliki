@@ -2,7 +2,19 @@ import { groupAncestors, uid, type Command, type Instance, type PieceGroup, type
 
 export type PieceTreeRow =
   | { kind: 'group'; key: string; group: PieceGroup; depth: number; ids: string[]; count: number; expanded: boolean }
-  | { kind: 'piece'; key: string; item: Instance; depth: number; ids: string[]; count: number; expanded: boolean; member?: boolean };
+  | { kind: 'piece'; key: string; item: Instance; depth: number; ids: string[]; count: number; expanded: boolean; member?: boolean }
+  /** The table's grids, at the top level: the rows below it are drawn under them. `count` is how many grids. */
+  | { kind: 'grids'; key: 'grids'; depth: 0; ids: string[]; count: number; expanded: false };
+
+/**
+ * A table piece's z-index, which the Pieces panel lists rows by too: pieces in table order with boards under them, and
+ * the pieces moved under the table's grids (`underGrids`) the same way below the grids, which the table draws at 0.
+ */
+export function pieceDepth(index: number, count: number, board: boolean, under = false) {
+  return under ? board ? -count - 2 : index - count - 1 : board ? 0 : index + 2;
+}
+/** Where the Table grids row sits in that order: between the pieces under the grids and the others. */
+export const GRIDS_DEPTH = -1;
 
 /** Table pieces that represent a stack or a single piece (the visible top of each stack). */
 function topPieces(p: Project) {
@@ -42,23 +54,24 @@ export function groupMembers(p: Project, groupId: string): string[] {
 
 /**
  * The Pieces panel tree: groups and table pieces, topmost first at every level. Groups sort by their topmost piece;
- * expanded stacks list their members from the top down.
+ * expanded stacks list their members from the top down. With `grids` (how many the table has), a Table grids row sits
+ * at the top level between the pieces drawn over the grids and those under them.
  */
-export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expandedStacks: ReadonlySet<string>): PieceTreeRow[] {
+export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expandedStacks: ReadonlySet<string>, grids?: number): PieceTreeRow[] {
   const groups = p.groups ?? [];
   const { tops, stacks } = topPieces(p);
   const kinds = new Map(p.components.map(component => [component.id, component.kind]));
   const index = new Map(p.instances.map((item, position) => [item.id, position]));
-  const rank = (item: Instance) => kinds.get(item.componentId) === 'board' ? 0 : index.get(item.id)! + 2;
+  const rank = (item: Instance) => pieceDepth(index.get(item.id)!, p.instances.length, kinds.get(item.componentId) === 'board', item.underGrids);
   const pieces = new Map<string | null, Instance[]>(), children = new Map<string | null, PieceGroup[]>();
   for (const item of tops) pieces.set(item.group ?? null, [...pieces.get(item.group ?? null) ?? [], item]);
   for (const group of groups) children.set(group.parent, [...children.get(group.parent) ?? [], group]);
   const groupRank = new Map<string, number>();
   const rankGroup = (group: PieceGroup, seen = new Set<string>()): number => {
     if (groupRank.has(group.id)) return groupRank.get(group.id)!;
-    if (seen.has(group.id)) return -1;
+    if (seen.has(group.id)) return -Infinity;
     seen.add(group.id);
-    const value = Math.max(-1, ...(pieces.get(group.id) ?? []).map(rank), ...(children.get(group.id) ?? []).map(child => rankGroup(child, seen)));
+    const value = Math.max(-Infinity, ...(pieces.get(group.id) ?? []).map(rank), ...(children.get(group.id) ?? []).map(child => rankGroup(child, seen)));
     groupRank.set(group.id, value);
     return value;
   };
@@ -67,9 +80,12 @@ export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expa
     const entries = [
       ...(children.get(parent) ?? []).map(group => ({ rank: rankGroup(group), group, item: undefined })),
       ...(pieces.get(parent) ?? []).map(item => ({ rank: rank(item), group: undefined, item })),
-    ].sort((a, b) => b.rank - a.rank || (a.group ? -1 : 1));
+      ...grids !== undefined && parent === null ? [{ rank: GRIDS_DEPTH, group: undefined, item: undefined }] : [],
+    ].sort((a, b) => (b.rank - a.rank) || (a.group ? -1 : 1));
     for (const entry of entries) {
-      if (entry.group) {
+      if (!entry.group && !entry.item) rows.push({ kind: 'grids', key: 'grids', depth: 0, ids: [], count: grids ?? 0, expanded: false });
+
+      else if (entry.group) {
         if (path.has(entry.group.id)) continue;
         const ids = groupMembers(p, entry.group.id), expanded = !collapsedGroups.has(entry.group.id);
         rows.push({ kind: 'group', key: entry.group.id, group: entry.group, depth, ids, count: ids.length, expanded });
@@ -129,17 +145,20 @@ export function createGroupCommand(p: Project, selected: string[], name = nextGr
 
 /**
  * Moves a row of the Pieces panel past the previous (direction -1, towards the front) or next row at its own level, as
- * an arrangePieces command: `units` are the pieces and groups that move with it. Undefined when there is no such row.
+ * an arrangePieces command (or, past the Table grids row, a gridLayer one): `units` are the pieces and groups that move
+ * with it. Undefined when there is no such row.
  */
-export function nudgeCommand(p: Project, rows: PieceTreeRow[], row: PieceTreeRow, units: { ids: string[]; groups: string[] }, direction: -1 | 1): Extract<Command, { type: 'arrangePieces' }> | undefined {
+export function nudgeCommand(p: Project, rows: PieceTreeRow[], row: PieceTreeRow, units: { ids: string[]; groups: string[] }, direction: -1 | 1): Extract<Command, { type: 'arrangePieces' | 'gridLayer' }> | undefined {
   let neighbour: PieceTreeRow | undefined;
   for (let at = rows.indexOf(row) + direction; at >= 0 && at < rows.length; at += direction) {
     const candidate = rows[at];
     if (candidate.depth < row.depth) break;
     if (candidate.depth === row.depth && !(candidate.kind === 'piece' && candidate.member)) { neighbour = candidate; break; }
   }
-  if (!neighbour) return undefined;
+  if (!neighbour || row.kind === 'grids') return undefined;
+  if (neighbour.kind === 'grids') return { type: 'gridLayer', ids: units.ids, groups: units.groups, under: direction > 0 };
   const parent = neighbour.kind === 'group' ? neighbour.group.parent : neighbour.item.group ?? null;
+
   if (units.groups.some(id => groupAncestors(p.groups ?? [], parent).includes(id))) return undefined;
   return { type: 'arrangePieces', parent, ids: units.ids, groups: units.groups, target: neighbour.ids, position: direction < 0 ? 'above' : 'below' };
 }

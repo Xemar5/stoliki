@@ -325,6 +325,11 @@ export const instanceSchema = z.object({
   hiddenFrom: z.array(id).max(100).optional(),
   /** The Pieces panel group this table piece belongs to. Stacks share one group; held pieces have none. */
   group: id.optional(),
+  /**
+   * Drawn under the table's grids (it sits below the Table grids row in the Pieces panel), so their lines show over it.
+   * Stacks share their bottom piece's; held pieces have none.
+   */
+  underGrids: z.boolean().optional(),
   /** The filter of the (ordinary) stack this piece is in, shared by every piece in it. Persistent stacks keep theirs on their record. */
   stackFilter: tagFilterSchema.optional(),
 });
@@ -507,10 +512,16 @@ export const commandSchema = z.discriminatedUnion('type', [
   /**
    * Moves pieces (with their stacks) and groups (with everything in them) into `parent`, and in render order as one
    * block just above or below the pieces of `target` (a Pieces-panel row). Without target pieces on the table, only
-   * the grouping changes.
+   * the grouping changes. They join the target's layer, under or over the table's grids.
    */
   z.object({ type: z.literal('arrangePieces'), parent: id.nullable(), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]),
     target: z.array(id).max(10000), position: z.enum(['above', 'below']) }),
+  /**
+   * Moves pieces (with their stacks) and groups (with everything in them) under the table's grids (`under`), on top of
+   * the pieces already there, or back over them, under the other pieces: where the Table grids row of the Pieces panel
+   * takes a drop. Their grouping stays.
+   */
+  z.object({ type: z.literal('gridLayer'), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]), under: z.boolean() }),
   z.object({ type: z.literal('releaseMany'), ids: z.array(id).min(1), x: num, y: num, snap: z.boolean().optional() }),
   z.object({ type: z.literal('dropManyFromHand'), ids: z.array(id).min(1), targetId: id, stackId: id }),
   z.object({ type: z.literal('transferToHand'), ids: z.array(id).min(1), playerId: id, faceUp: z.boolean().optional(), index: z.number().int().min(0).optional() }),
@@ -1088,8 +1099,20 @@ function normalizeGroups(p: Project) {
   if (remaining.length) p.groups = remaining; else delete p.groups;
 }
 
+/** Stacks take their bottom piece's layer, under or over the table's grids (see `underGrids`); held pieces have none. */
+function normalizeGridLayers(p: Project) {
+  if (!p.instances.some(item => item.underGrids)) return;
+  const bottoms = new Map<string, Instance>();
+  for (const item of p.instances) if (item.stack && !item.holder && (!bottoms.has(item.stack) || item.order < bottoms.get(item.stack)!.order)) bottoms.set(item.stack, item);
+  for (const item of p.instances) {
+    if (!item.holder && (item.stack ? bottoms.get(item.stack)?.underGrids : item.underGrids)) item.underGrids = true;
+    else delete item.underGrids;
+  }
+}
+
 /**
  * Table order in which every group's pieces sit next to each other, the way the Pieces panel lists them: each group
+
  * (and each loose stack or piece) takes the place of its topmost piece, and so does every subgroup inside its parent.
  * Boards and held pieces keep their places first; they don't take part in table order.
  */
@@ -1247,6 +1270,12 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     pieces.forEach(item => { if (parent) item.group = parent; else delete item.group; });
     moving.forEach(group => { group.parent = parent; });
   };
+  // Whether a piece moves with these pieces and groups (everything inside the groups, their subgroups' included).
+  const inBlock = (pieces: Instance[], moving: PieceGroup[]) => {
+    const chosen = new Set(pieces);
+    return (item: Instance) => chosen.has(item) || (!!item.group && moving.some(group => groupAncestors(p.groups ?? [], item.group).includes(group.id)));
+  };
+  const setUnderGrids = (items: Instance[], under: boolean) => items.forEach(item => { if (under) item.underGrids = true; else delete item.underGrids; });
   // Table render order works on units: a stack or a single piece. Held pieces and boards (always drawn underneath)
   // are not ordered and keep their places at the start of the array.
   const tableUnits = () => {
@@ -1581,8 +1610,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       keepOrder(pieces, moving);
       const target = new Set(command.target.map(key => get(key).id));
       regroup(pieces, moving, command.parent);
-      const inMoving = (item: Instance) => pieces.includes(item) ||
-        (!!item.group && moving.some(group => groupAncestors(p.groups ?? [], item.group).includes(group.id)));
+      const inMoving = inBlock(pieces, moving);
+      // They join the layer of the pieces they're placed next to: under the table's grids, or over them.
+      const beside = p.instances.filter(item => target.has(item.id) && !item.holder);
+      if (beside.length) setUnderGrids(p.instances.filter(inMoving), command.position === 'above' ? beside.every(item => item.underGrids) : beside.some(item => item.underGrids));
       const { rest, units } = tableUnits();
       const block = units.filter(members => members.some(inMoving)), others = units.filter(members => !block.includes(members));
       block.flat().forEach(editable);
@@ -1590,6 +1621,19 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (!block.length || !targets.length) break;
       const at = command.position === 'above' ? targets.at(-1)! + 1 : targets[0];
       p.instances = [...rest, ...[...others.slice(0, at), ...block, ...others.slice(at)].flat()];
+      break;
+    }
+    case 'gridLayer': {
+      const pieces = groupedPieces(command.ids), moving = existingGroups(command.groups);
+      if (!pieces.length && !moving.length) throw new Error('Select pieces or groups to move.');
+      const moved = p.instances.filter(inBlock(pieces, moving));
+      keepOrder(moved, moving);
+      moved.forEach(editable);
+      setUnderGrids(moved, command.under);
+      // Next to the grids: on top of the pieces under them, or under the pieces over them (boards stay first).
+      const chosen = new Set(moved), { rest, units } = tableUnits();
+      const block = units.filter(members => members.some(item => chosen.has(item))), others = units.filter(members => !block.includes(members));
+      p.instances = [...rest, ...(command.under ? [...others, ...block] : [...block, ...others]).flat()];
       break;
     }
     case 'releaseMany': {
@@ -2091,10 +2135,11 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     applyScope(group, kind, { all: scope.all, players: known(scope.players) });
   }
   normalizeGroups(p);
+  normalizeGridLayers(p);
   syncPersistentStacks(p);
   // Commands that change table order or grouping keep each group's pieces together (see gatherGroups), so raising a
   // grouped piece raises its whole group and the Pieces panel always lists pieces in table order.
-  if (['front', 'zOrder', 'arrangePieces', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn'].includes(command.type)) p.instances = gatherGroups(p);
+  if (['front', 'zOrder', 'arrangePieces', 'gridLayer', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn'].includes(command.type)) p.instances = gatherGroups(p);
   if (p.popups && ['component', 'removeComponent', 'removePlayer'].includes(command.type)) keepOpenPopups(p);
   return validateProject(p);
 }

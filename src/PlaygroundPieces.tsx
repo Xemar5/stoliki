@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Folder, FolderOpen, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
 import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
 import { scopeSummary } from './AccessControls';
 import { variantLabels } from './csv';
+import { projectGrids } from './grids';
 import { groupSelection, nudgeCommand, pieceTree, type PieceTreeRow } from './pieceGroups';
 
 const kindIcon = (component?: Component) => component?.kind === 'card' ? <Layers size={14} /> : component?.kind === 'token' ? <Circle size={14} />
@@ -11,6 +12,7 @@ const kindIcon = (component?: Component) => component?.kind === 'card' ? <Layers
 const DRAG_TYPE = 'application/x-tablecraft-pieces';
 
 type DropMode = 'above' | 'below' | 'inside';
+type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;
 
 /**
  * Lists the pieces on the table, topmost first, inside their (nestable) groups. Stacks expand into their members.
@@ -20,6 +22,8 @@ type DropMode = 'above' | 'below' | 'inside';
  * below that row, in the same group and in render order on the table (a group moves as one block); dropping on the
  * middle of a group puts it inside. Alt+Up/Down moves the focused row past its neighbour. A row whose order is locked
  * (its own lock or a group's around it) keeps its place: it can't be dragged, and the engine refuses to move it.
+ * A Table grids row stands for the table's grids: pieces dropped below it (or moved past it with Alt+Down) are drawn
+ * under the grid lines, and the ones above it over them.
  *
  * Pieces and groups hidden from the seat looking (their own hiding or a group's around them) are left out, as on the
  * table, unless game master mode is on (then they show in red) or they're selected: a selected piece, or a picked group
@@ -62,19 +66,22 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
     for (const item of instances) if (!item.holder) groupAncestors(all, item.group).forEach(id => keep.add(id));
     return { ...p, instances, groups: all.filter(group => keep.has(group.id)) };
   }, [p, gameMaster, seat, chosen, groups]);
-  const rows = useMemo(() => pieceTree(shown, collapsedGroups, expandedStacks), [shown, collapsedGroups, expandedStacks]);
+  // The Table grids row shows while there are table pieces and grids (or pieces still under grids that were removed).
+  const gridCount = projectGrids(p).length;
+  const gridRow = shown.instances.some(item => !item.holder) && (gridCount > 0 || p.instances.some(item => item.underGrids)) ? gridCount : undefined;
+  const rows = useMemo(() => pieceTree(shown, collapsedGroups, expandedStacks, gridRow), [shown, collapsedGroups, expandedStacks, gridRow]);
   const components = useMemo(() => new Map(p.components.map(component => [component.id, component])), [p.components]);
   // Whether hiding covers anyone at all (a seat, or viewers and scripts), for the eye icon.
   const watchers = useMemo(() => [undefined, ...p.players.map(player => player.id)], [p.players]);
-  const hiddenFromAnyone = (row: PieceTreeRow) => watchers.some(watcher => row.kind === 'group'
+  const hiddenFromAnyone = (row: ItemRow) => watchers.some(watcher => row.kind === 'group'
     ? groupCovers(p.groups ?? [], row.group.id, 'hide', watcher) : covers(row.item, p.groups ?? [], 'hide', watcher));
   // Hiding a group in the panel picks it, so (out of game master mode) it stays, faded, until something else is picked.
   const hideGroup = (id: string, hidden: boolean) => void dispatch({ type: 'lockGroups', ids: [id], locked: hidden, hide: true }).then(ok => {
     if (ok && hidden && !gameMaster && !groups.includes(id)) onSelect([], [id]);
   });
-  const isActive = (row: PieceTreeRow) => row.kind === 'group' ? groups.includes(row.group.id) : row.ids.length > 0 && row.ids.every(id => chosen.has(id));
+  const isActive = (row: PieceTreeRow) => row.kind === 'group' ? groups.includes(row.group.id) : row.kind === 'piece' && row.ids.length > 0 && row.ids.every(id => chosen.has(id));
   useEffect(() => { list.current?.querySelector('.layer-row.active')?.scrollIntoView({ block: 'nearest' }); }, [selected, groups]);
-  const select = (row: PieceTreeRow, event: MouseEvent) => {
+  const select = (row: ItemRow, event: MouseEvent) => {
     const toggle = event.ctrlKey || event.metaKey;
     const from = event.shiftKey ? rows.findIndex(item => item.key === anchor.current) : -1;
     if (from >= 0) {
@@ -94,19 +101,22 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   const toggle = (set: (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => void, key: string) =>
     set(current => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next; });
   // A selected row drags the whole selection (its fully selected groups and loose pieces); otherwise just that row.
-  const dragUnits = (row: PieceTreeRow) => {
+  const dragUnits = (row: ItemRow) => {
     if (isActive(row)) { const plan = groupSelection(p, selected, groups); if (plan) return { ids: plan.ids, groups: plan.groups }; }
     return row.kind === 'group' ? { ids: [], groups: [row.group.id] } : { ids: row.ids, groups: [] };
   };
   const canDrop = (units: { groups: string[] } | undefined, parent: string | null) => !!units && !units.groups.some(id => groupAncestors(p.groups ?? [], parent).includes(id));
-  const parentOf = (row: PieceTreeRow) => row.kind === 'group' ? row.group.parent : row.item.group ?? null;
+  const parentOf = (row: PieceTreeRow) => row.kind === 'group' ? row.group.parent : row.kind === 'piece' ? row.item.group ?? null : null;
   // Groups take drops in their middle; the outer quarters (or halves, on pieces) place the drop above or below.
   const modeAt = (event: DragEvent, row: PieceTreeRow): DropMode => {
     const box = event.currentTarget.getBoundingClientRect(), at = (event.clientY - box.top) / Math.max(1, box.height);
     return row.kind === 'group' ? at < .28 ? 'above' : at > .72 ? 'below' : 'inside' : at < .5 ? 'above' : 'below';
   };
   const dropParent = (row: PieceTreeRow, mode: DropMode) => mode === 'inside' && row.kind === 'group' ? row.group.id : parentOf(row);
-  const place = (units: { ids: string[]; groups: string[] }, row: PieceTreeRow, mode: DropMode) => mode === 'inside' && row.kind === 'group'
+  // On the Table grids row, the drop goes under the grids (below it) or over them (above it), keeping its groups.
+  const place = (units: { ids: string[]; groups: string[] }, row: PieceTreeRow, mode: DropMode) => row.kind === 'grids'
+    ? dispatch({ type: 'gridLayer', ids: units.ids, groups: units.groups, under: mode === 'below' })
+    : mode === 'inside' && row.kind === 'group'
     ? dispatch({ type: 'moveToGroup', parent: row.group.id, ids: units.ids, groups: units.groups })
     : dispatch({ type: 'arrangePieces', parent: parentOf(row), ids: units.ids, groups: units.groups, target: row.ids, position: mode === 'below' ? 'below' : 'above' });
   const over = (event: DragEvent, row?: PieceTreeRow) => {
@@ -123,14 +133,14 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
     setDragging(undefined); setDropTarget(undefined);
   };
   // Alt+Up/Down: past the previous or next row at the same level (topmost first, so up is towards the front).
-  const nudge = (row: PieceTreeRow, direction: -1 | 1) => {
+  const nudge = (row: ItemRow, direction: -1 | 1) => {
     const command = nudgeCommand(p, rows, row, dragUnits(row), direction);
     if (!command) return;
     void dispatch(command).then(ok => {
       if (ok) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(row.key)}"]`)?.focus());
     });
   };
-  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, row: PieceTreeRow) => {
+  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, row: ItemRow) => {
     if (readOnly || !event.altKey || event.ctrlKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     if (row.kind === 'piece' && row.member) return;
     event.preventDefault(); event.stopPropagation();
@@ -140,6 +150,18 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
     onDragOver={event => over(event)} onDrop={event => drop(event)}
     onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(undefined); }}>
     {rows.map(row => {
+      if (row.kind === 'grids') {
+        const target = dropTarget?.key === row.key ? dropTarget.mode : undefined;
+        const label = `${row.count} grid${row.count === 1 ? '' : 's'}`;
+        return <div key="grids" role="treeitem" aria-level={1} aria-selected={false} aria-label={`Table grids, ${label}: the pieces below are drawn under them`}
+          className={`layer-tree-row playground-piece table-grids-row${target ? ` piece-drop-${target}` : ''}`} style={{ paddingLeft: 8 }}
+          onDragOver={event => over(event, row)} onDrop={event => drop(event, row)}>
+          <span className="tree-disclosure-spacer" aria-hidden="true" />
+          <div className="layer-row table-grids-label" title={`The table's grids (${label}). Pieces below this row are drawn under the grid lines; drag a piece or group below it to put it under them, or above it to draw it on top again.`}>
+            <Grid3x3 size={14} aria-hidden="true" /><span>Table grids</span><small className="playground-piece-count">{row.count}</small>
+          </div>
+        </div>;
+      }
       const active = isActive(row);
       // The saved project: whether a row's order lock (or lock) covers this seat, by its own setting or a group around it.
       const orderLocked = row.kind === 'group' ? groupOrderLocked(p.groups ?? [], row.group.id, seat) : covers(row.item, p.groups ?? [], 'orderLock', seat);
@@ -211,11 +233,13 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
           {row.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </button> : <span className="tree-disclosure-spacer" aria-hidden="true" />}
         <button className={`layer-row ${active ? 'active' : ''}`} aria-pressed={active} title={`${name}${orderLocked ? ' · Its order is locked' : ''}`} {...dragProps}
-          aria-label={`${name}${row.count > 1 ? `, stack of ${row.count}` : ''}${hidden ? ', hidden' : ''}${pieceLocked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}`} onClick={event => select(row, event)}
+          aria-label={`${name}${row.count > 1 ? `, stack of ${row.count}` : ''}${hidden ? ', hidden' : ''}${pieceLocked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}${row.item.underGrids ? ', under the grids' : ''}`} onClick={event => select(row, event)}
           data-row-key={row.key} onKeyDown={event => keyDown(event, row)}>
           {kindIcon(component)}<span>{name}</span>
           {row.count > 1 && <small className="playground-piece-count">{row.count}</small>}
+          {row.item.underGrids && <Grid3x3 size={11} className="playground-piece-lock playground-piece-under" aria-hidden="true" />}
           {hidden && <EyeOff size={11} className="playground-piece-lock playground-piece-hidden" aria-hidden="true" />}
+
           {orderLocked && <ListOrdered size={11} className="playground-piece-lock" aria-hidden="true" />}
           {pieceLocked && <LockKeyhole size={11} className="playground-piece-lock" aria-hidden="true" />}
         </button>

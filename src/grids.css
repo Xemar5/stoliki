@@ -77,3 +77,10 @@
 /* The selected points grid's points in the designer's inspector (the Points panel, GridPoints.tsx). */
 .grid-points-list { margin: 0 0 12px; border: 1px solid #e1e8d8; border-radius: 8px; max-height: 300px; overflow: auto; }
 .grid-points-list .panel-heading { position: sticky; top: 0; z-index: 1; background: inherit; }
+
+/* Pieces moved under the table's grids draw at negative z-indexes (see pieceDepth): the watermark stays under them. */
+.table-watermark { z-index: -30000; }
+/* The Table grids row of the Pieces panel: a marker, not a piece; drops above or below it move pieces over or under. */
+.table-grids-label { cursor: default; border: 1px dashed #b9c6a9; border-radius: 5px; height: 28px; margin: 3px 0; color: #6f8460; }
+.table-grids-label svg { color: #819f61; }
+.playground-piece-under { color: #819f61; }
