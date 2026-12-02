@@ -51,7 +51,8 @@ describe('layer pivots', () => {
     expect(withPivot({ ...saved, rotation: 360 })).toMatchObject({ x: 10, pivotX: 0 });
     expect(nodeSchema.parse({ ...saved, rotation: 30, pivotX: 1, pivotY: 0 })).toMatchObject({ x: 10, y: 20, pivotX: 1, pivotY: 0 });
     expect(withPivot({ ...saved, rotation: 30, pivotX: .5 })).toMatchObject({ x: 10, pivotX: .5, pivotY: 0 });
-    expect(() => nodeSchema.parse({ ...saved, pivotX: 1.5 })).toThrow();
+    expect(() => nodeSchema.parse({ ...saved, pivotX: 101 })).toThrow();
+
     // Made in code with a turn but no pivot, the same.
     expect(makeNode('shape', { x: 10, y: 20, width: 100, height: 60, rotation: 30 })).toMatchObject({ x: 60, y: 50, pivotX: .5, pivotY: .5 });
   });
@@ -69,7 +70,25 @@ describe('layer pivots', () => {
     expect(styleOf(markup, 'Filled')).toContain('transform:translate(0%, -100%)');
   });
 
+  it('takes a pivot outside the layer, to turn it about a point beside it', () => {
+    // Pivot a width to the left of a 40 × 20 box: X/Y place that point, and a quarter turn swings the box below it.
+    const node = makeNode('shape', { x: 100, y: 50, width: 40, height: 20, pivotX: -1, pivotY: .5 });
+    expect(nodeSchema.parse(node)).toMatchObject({ pivotX: -1, pivotY: .5 });
+    expect(nodeSchema.parse({ ...node, pivotX: 3, pivotY: -2.5 })).toMatchObject({ pivotX: 3, pivotY: -2.5 });
+    expect(toParent(node, 0, 10)).toEqual({ x: 140, y: 50 });
+    expect(parentBounds({ ...node, rotation: 90 })).toMatchObject({ left: 90, top: 90, right: 110, bottom: 130 });
+    // Moving the pivot out keeps the layer where it is.
+    const inside = makeNode('shape', { x: 60, y: 40, width: 80, height: 30, rotation: 30, pivotX: 0, pivotY: 0 });
+    const moved = { ...inside, ...repivoted(inside, 2, -1.5) };
+    corners(moved).forEach((corner, n) => { expect(corner.x).toBeCloseTo(corners(inside)[n].x, 1); expect(corner.y).toBeCloseTo(corners(inside)[n].y, 1); });
+
+    const text = makeNode('text', { text: 'Orbit', x: 200, y: 100, width: 80, height: 20, pivotX: -1, pivotY: 2, rotation: 30 });
+    const markup = renderToStaticMarkup(<ComponentView component={{ ...starterTable().components[0], front: [text] }} />);
+    expect(styleOf(markup, 'Orbit')).toContain('transform:translate(100%, -200%) rotate(30deg);transform-origin:-100% 200%');
+  });
+
   it('groups and combines turned layers by the box they cover', () => {
+
     const a = makeNode('shape', { x: 50, y: 50, width: 40, height: 20, rotation: 90, pivotX: 0, pivotY: 0 });
     expect(parentBounds(a)).toMatchObject({ left: 30, top: 50, right: 50, bottom: 90 });
     const b = makeNode('shape', { x: 100, y: 100, width: 10, height: 10, pivotX: 1, pivotY: 1 });

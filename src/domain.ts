@@ -15,6 +15,9 @@ const num = z.number().finite();
 export const MIN_PIECE_SCALE = 0.01;
 /** The largest a component or layer can be, in pixels a side: room for any picture at its pixel size. */
 export const MAX_SIZE = 100_000;
+/** How far a layer's pivot may sit, in layer sizes: 0 to 1 is inside its box, beyond that a point beside it to turn about. */
+export const PIVOT_LIMIT = 100;
+
 /** The largest font size: big enough for titles on the largest components. */
 export const MAX_FONT_SIZE = 10_000;
 const color = z.string().max(80);
@@ -122,7 +125,7 @@ const nodeFields = z.object({
    * The layer's pivot, as fractions of its size (0,0 top-left, 0.5,0.5 centre): X/Y place it, the layer turns about it
    * and grows around it (see src/layerGeometry.ts). Older saves have none and get the one that keeps them in place.
    */
-  pivotX: num.min(0).max(1).optional(), pivotY: num.min(0).max(1).optional(),
+  pivotX: num.min(-PIVOT_LIMIT).max(PIVOT_LIMIT).optional(), pivotY: num.min(-PIVOT_LIMIT).max(PIVOT_LIMIT).optional(),
   /** A text layer's font shrinks to fit its box, from `fontSize` down to `minFontSize` (8 when absent). */
   autoFontSize: z.boolean().optional(),
   minFontSize: num.min(4).max(MAX_FONT_SIZE).optional(),

@@ -64,7 +64,42 @@ test('a pivot is placed by X/Y, the layer grows and turns around it, and it move
   expect(near(await centre(page, layer), middle)).toBeGreaterThan(5);
 });
 
+test('a pivot can sit outside its layer, typed or dragged there, and the layer turns about it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Component designer', exact: true }).click();
+  await page.getByRole('button', { name: 'Card name', exact: true }).click();
+  const layer = '.artboard .design-node[style*="box-shadow"]';
+  const middle = await settled(page, layer);
+  const box = (await page.locator(layer).first().boundingBox())!;
+  // From the centre (at the top-left corner, the marker sits under the corner's resize handle).
+  await page.getByRole('radio', { name: 'Pivot center', exact: true }).click();
+
+  // Dragged a layer's height above its top edge, the pivot leaves the box; the layer stays where it is.
+
+  const marker = await centre(page, '.transform-pivot');
+  await page.mouse.move(marker.x, marker.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y - box.height, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await field(page, 'Pivot Y').inputValue())).toBeLessThan(-.5);
+  expect(near(await centre(page, layer), middle)).toBeLessThan(1);
+  expect((await centre(page, '.transform-pivot')).y).toBeLessThan(box.y);
+
+  // Typed below the box, 2 heights down, and turned: the pivot stays put while the layer swings around it.
+  await field(page, 'Pivot Y').fill('2');
+  await field(page, 'Pivot Y').blur();
+  await expect(field(page, 'Pivot Y')).toHaveValue('2');
+  expect(near(await centre(page, layer), middle)).toBeLessThan(1);
+  const pivot = await centre(page, '.transform-pivot');
+  expect(pivot.y).toBeGreaterThan(box.y + box.height);
+  await field(page, 'Rotation').fill('90');
+  await field(page, 'Rotation').blur();
+  await expect.poll(async () => near(await centre(page, layer), middle)).toBeGreaterThan(20);
+  expect(near(await centre(page, '.transform-pivot'), pivot)).toBeLessThan(1.5);
+});
+
 test('auto font size shrinks text to fit its box, and a box that hugs its text is grayed out', async ({ page }) => {
+
   await page.goto('/');
   await page.getByRole('button', { name: 'Component designer', exact: true }).click();
   await page.getByRole('button', { name: 'Type', exact: true }).click();

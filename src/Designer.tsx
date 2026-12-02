@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Maximize, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
-import { MAX_FONT_SIZE, MAX_SIZE, componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
 import { TagListField } from './TagEditors';
 import { boundsReach, componentGridTags, DEFAULT_POINT_RADIUS, type ComponentGrid } from './grids';
 import { ComponentGrids, gridColor, opaqueColor } from './GridLayers';
@@ -1047,7 +1047,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
     const dx = cssPx(clientX - drag.centerX) / zoom, dy = cssPx(clientY - drag.centerY) / zoom;
     const along = (offset: number, size: number) => {
       const stop = [0, .5, 1].find(fraction => Math.abs(size / 2 + offset - fraction * size) <= 8 / zoom);
-      return stop ?? Math.round(Math.max(0, Math.min(1, (size / 2 + offset) / size)) * 100) / 100;
+      return stop ?? Math.round(Math.max(-PIVOT_LIMIT, Math.min(PIVOT_LIMIT, (size / 2 + offset) / size)) * 100) / 100;
     };
     return repivoted(drag.start, along(dx * cos + dy * sin, drag.start.width), along(-dx * sin + dy * cos, drag.start.height));
   };
@@ -1503,10 +1503,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
                       className={active ? 'active' : ''} onClick={() => setPivot(preset.x, preset.y)}><span /></button>;
                   })}
                 </div></div>
-              {bindable('pivotX', <NumberField label="Pivot X" value={pivot?.x ?? 0} mixed={selectedNodes.some(item => pivotOf(item).x !== pivot?.x)} min={0} max={1} step={.05}
-                hint="0 is the left edge, 0.5 the centre, 1 the right edge." onChange={x => setPivot(x, undefined)} />)}
-              {bindable('pivotY', <NumberField label="Pivot Y" value={pivot?.y ?? 0} mixed={selectedNodes.some(item => pivotOf(item).y !== pivot?.y)} min={0} max={1} step={.05}
-                hint="0 is the top edge, 0.5 the centre, 1 the bottom edge." onChange={y => setPivot(undefined, y)} />)}
+              {bindable('pivotX', <NumberField label="Pivot X" value={pivot?.x ?? 0} mixed={selectedNodes.some(item => pivotOf(item).x !== pivot?.x)} min={-PIVOT_LIMIT} max={PIVOT_LIMIT} step={.05}
+                hint="0 is the left edge, 0.5 the centre, 1 the right edge. Below 0 or above 1 puts it outside the layer, to turn it about a point beside it (-1 is a width to the left)." onChange={x => setPivot(x, undefined)} />)}
+              {bindable('pivotY', <NumberField label="Pivot Y" value={pivot?.y ?? 0} mixed={selectedNodes.some(item => pivotOf(item).y !== pivot?.y)} min={-PIVOT_LIMIT} max={PIVOT_LIMIT} step={.05}
+                hint="0 is the top edge, 0.5 the centre, 1 the bottom edge. Below 0 or above 1 puts it outside the layer, to turn it about a point beside it (2 is a height below it)." onChange={y => setPivot(undefined, y)} />)}
+
             </div>
             <div className="field-grid sizing-grid">
               {(['x', 'y'] as const).map(axis => {

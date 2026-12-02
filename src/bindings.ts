@@ -23,6 +23,8 @@ export type BindableProperty = {
 };
 
 const MAX = 100_000;
+/** domain's PIVOT_LIMIT (this module only imports types from domain, which imports it). */
+const PIVOT = 100;
 const align = { left: 'start', right: 'end', middle: 'center', centre: 'center', top: 'start', bottom: 'end' };
 /** Every layer property a binding can set, by section of the designer's Design panel. */
 export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
@@ -31,8 +33,8 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'width', label: 'Width', kind: 'number', section: 'Position and size', min: 1, max: MAX },
   { key: 'height', label: 'Height', kind: 'number', section: 'Position and size', min: 1, max: MAX },
   { key: 'rotation', label: 'Rotation', kind: 'number', section: 'Position and size', min: -36000, max: 36000 },
-  { key: 'pivotX', label: 'Pivot X', kind: 'number', section: 'Position and size', min: 0, max: 1 },
-  { key: 'pivotY', label: 'Pivot Y', kind: 'number', section: 'Position and size', min: 0, max: 1 },
+  { key: 'pivotX', label: 'Pivot X', kind: 'number', section: 'Position and size', min: -PIVOT, max: PIVOT },
+  { key: 'pivotY', label: 'Pivot Y', kind: 'number', section: 'Position and size', min: -PIVOT, max: PIVOT },
   { key: 'marginTop', label: 'Margin top', kind: 'number', section: 'Position and size', min: 0, max: MAX },
   { key: 'marginRight', label: 'Margin right', kind: 'number', section: 'Position and size', min: 0, max: MAX },
   { key: 'marginBottom', label: 'Margin bottom', kind: 'number', section: 'Position and size', min: 0, max: MAX },
