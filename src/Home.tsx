@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react';
+import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, RadioTower, Search, Trash2, Upload, Users, X } from 'lucide-react';
 import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
@@ -9,7 +9,7 @@ import './home.css';
 import { Field, Modal } from './ui';
 import { DescriptionField, ProjectPreview } from './projectLook';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
-import { RoomList } from './RoomList';
+import { RoomsWindow } from './RoomList';
 import { browserStorage, formatSize, projectStorageSize } from './storageUsage';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
@@ -88,8 +88,8 @@ function StorageMeter({ projects, histories }: { projects: Project[]; histories:
 
 /**
  * The workshop: the loaded project (continue or close it) apart from the projects that can be loaded. Loading another
- * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Below
- * them, the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
+ * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Your
+ * rooms opens a window of the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
  */
 export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
@@ -104,6 +104,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ id: string; after: boolean }>();
   const [deleting, setDeleting] = useState<Project>();
+  const [roomsOpen, setRoomsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -137,6 +138,7 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
   const heading = <div className="home-heading"><div><p>YOUR WORKSHOP</p><h1>Projects</h1><p>Design, collect, and play.</p></div>
       <div className="home-actions"><ImportButton onImport={onImport} onImportTts={onImportTts} />
         <button className="button" onClick={onExportAll} disabled={!projects.length}><Download size={16} /> Export all projects</button>
+        <button className="button" title="The live rooms you opened that are still open, to rejoin or close" onClick={() => setRoomsOpen(true)}><RadioTower size={16} /> Your rooms</button>
         <button className="button" onClick={onJoin}><Users size={16} /> Join a table</button>
         <button className="button primary" onClick={() => { setName(blankName); setDescription(''); setStart(''); setTouched({ name: false, description: false }); setCreating(true); }}><Plus size={16} /> New project</button></div>
     </div>;
@@ -211,7 +213,9 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
     {searching && !shownLoaded && !shownOthers.length && <p className="empty-note">No projects match “{query.trim()}”.</p>}
     {loaded && !others.length && !searching && <p className="empty-note">No other projects. Create a project or import a Tablecraft export.</p>}
     <div className={listClass} aria-label={searching ? 'Matching projects' : undefined}>{shownOthers.map((project, index) => card(project, index))}</div>
-    <RoomList uri={rooms.uri} database={rooms.database} onRejoin={onRejoin} notify={notify} />
+    {/* Rejoining closes the window first: joining may ask to save the loaded project's changes in a window of its own. */}
+    {roomsOpen && <RoomsWindow uri={rooms.uri} database={rooms.database} notify={notify} onClose={() => setRoomsOpen(false)}
+      onRejoin={code => { setRoomsOpen(false); onRejoin(code); }} />}
     {deleting && <Modal title={`Delete ${deleting.name}?`} subtitle="This removes the project from this browser. Export it first to keep a backup. Other projects keep their last linked snapshots." onClose={() => setDeleting(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setDeleting(undefined)}>Cancel</button><button className="button danger" onClick={() => { onDelete(deleting.id); setDeleting(undefined); }}>Delete project</button></div>
     </Modal>}

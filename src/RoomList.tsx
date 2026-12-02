@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle, LogIn, Trash2, X } from 'lucide-react';
+import { LoaderCircle, LogIn, RotateCw, Trash2, X } from 'lucide-react';
 import type { HostedRoom, RoomWatch } from './multiplayer';
+import { Modal } from './ui';
 import './roomList.css';
 
 type State = { status: 'idle' } | { status: 'loading' } | { status: 'open'; rooms: HostedRoom[] } | { status: 'error'; message: string };
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /**
- * Home's list of the rooms this browser opened on a server and hasn't closed, to rejoin or close. Nothing connects until
- * asked (the list needs a connection of its own), and another server or database starts over.
+ * The window Home's Your rooms button opens: the rooms this browser opened on a server and hasn't closed, to rejoin or
+ * close. The list needs a connection of its own, so it connects when the window opens and disconnects when it closes;
+ * another server or database starts over.
  */
-export function RoomList({ uri, database, onRejoin, notify }: {
-  uri: string; database: string; onRejoin: (code: string) => void; notify: (message: string, error?: boolean) => void;
+export function RoomsWindow({ uri, database, onRejoin, notify, onClose }: {
+  uri: string; database: string; onRejoin: (code: string) => void; notify: (message: string, error?: boolean) => void; onClose: () => void;
 }) {
   const [state, setState] = useState<State>({ status: 'idle' });
   const watch = useRef<RoomWatch>(undefined);
   // Each show (or change of server) starts a new generation, so a slow answer for an older one is dropped.
   const generation = useRef(0);
   const stop = () => { generation.current++; watch.current?.disconnect(); watch.current = undefined; };
-  useEffect(() => { stop(); setState({ status: 'idle' }); return stop; }, [uri, database]);
-  const show = async () => {
+  useEffect(() => { void show(); return stop; }, [uri, database]);
+  async function show() {
     stop();
     const mine = generation.current;
     if (!/^(?:https?|wss?):\/\//.test(uri)) { setState({ status: 'error', message: 'Use an http(s) or ws(s) SpaceTimeDB address.' }); return; }
@@ -34,28 +36,24 @@ export function RoomList({ uri, database, onRejoin, notify }: {
     } catch (error) {
       if (mine === generation.current) setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
     }
-  };
+  }
   const close = async (room: HostedRoom) => {
     try {
       await watch.current?.close(room.code);
       notify(`Closed ${room.name ? `${room.name} (${room.code})` : room.code}. It's deleted from the server.`);
     } catch (error) { notify(error instanceof Error ? error.message : String(error), true); }
   };
-  return <section className="home-rooms" aria-label="Your open rooms">
-    <div className="home-rooms-header">
-      <div>
-        <h2 className="home-section-title">Your open rooms</h2>
-        <p>Live rooms you opened from this browser on <strong>{database}</strong> at <strong>{uri}</strong> (the server in <strong>Join a table</strong>) that are still open. Closing one deletes it for everyone in it.</p>
-      </div>
-      {state.status === 'loading' ? <LoaderCircle className="spin" size={16} aria-label="Loading your rooms" />
-        : state.status === 'open' ? <button type="button" className="icon-button" aria-label="Hide your open rooms" title="Hide" onClick={() => { stop(); setState({ status: 'idle' }); }}><X size={16} /></button>
-        : <button type="button" className="button" onClick={() => void show()}>Show</button>}
+  return <Modal title="Your open rooms" subtitle="Live rooms you opened from this browser that are still open. Closing one deletes it for everyone in it." onClose={onClose}>
+    <div className="rooms-window">
+      <p className="room-list-server">On <strong>{database}</strong> at <strong>{uri}</strong>, the server in <strong>Join a table</strong>.</p>
+      {(state.status === 'idle' || state.status === 'loading') && <p className="room-list-loading"><LoaderCircle className="spin" size={15} aria-hidden="true" /> Loading your rooms…</p>}
+      {state.status === 'error' && <div className="room-list-error" role="alert"><span>{state.message}</span>
+        <button type="button" className="button" onClick={() => void show()}><RotateCw size={13} /> Try again</button></div>}
+      {state.status === 'open' && (state.rooms.length
+        ? <ul className="room-list">{state.rooms.map(room => <RoomRow key={room.code} room={room} onRejoin={onRejoin} onClose={() => close(room)} />)}</ul>
+        : <p className="room-list-empty">No open rooms on this server.</p>)}
     </div>
-    {state.status === 'error' && <p className="room-list-error" role="alert">{state.message}</p>}
-    {state.status === 'open' && (state.rooms.length
-      ? <ul className="room-list">{state.rooms.map(room => <RoomRow key={room.code} room={room} onRejoin={onRejoin} onClose={() => close(room)} />)}</ul>
-      : <p className="room-list-empty">No open rooms on this server.</p>)}
-  </section>;
+  </Modal>;
 }
 
 function RoomRow({ room, onRejoin, onClose }: { room: HostedRoom; onRejoin: (code: string) => void; onClose: () => Promise<void> }) {

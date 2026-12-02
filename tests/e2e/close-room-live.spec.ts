@@ -31,18 +31,23 @@ const join = async (page: Page, code: string) => {
   await page.getByRole('button', { name: 'Join room', exact: true }).click();
   await pickSeat(page);
 };
-/** Goes Home (which leaves a live room) and shows the rooms this browser opened. */
+/** Goes Home (which leaves a live room) and opens the window of the rooms this browser opened. */
 const homeRooms = async (page: Page) => {
   await page.getByRole('link', { name: 'Tablecraft home' }).click();
-  const list = page.getByRole('region', { name: 'Your open rooms' });
+  // Home itself doesn't list rooms: its Your rooms button opens them in a window, which connects as it opens.
+  await expect(page.locator('.room-list, .room-list-empty')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Your rooms', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Your open rooms' });
   await expect(list).toContainText(database);
-  await list.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(list.locator('.room-list, .room-list-empty')).toBeVisible({ timeout: 20000 });
   return list;
 };
 
 /** Rejoins a listed room from Home, saving the loaded table first when asked, and takes Alice's seat back. */
 const rejoin = async (page: Page, row: ReturnType<Page['locator']>) => {
   await row.getByRole('button', { name: 'Rejoin' }).click();
+  // Rejoining closes the rooms window.
+  await expect(page.getByRole('dialog', { name: 'Your open rooms' })).toHaveCount(0);
   // Joining a table closes the loaded project, so Home asks to keep its changes first, as Join a table does.
   const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
   await expect(unsaved.or(page.getByRole('dialog').filter({ hasText: 'Pick your seat' })).or(page.locator('.connection-badge').filter({ hasText: 'Live session' }))).toBeVisible({ timeout: 20000 });
@@ -79,8 +84,8 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await expect(dialog.getByRole('button', { name: 'Leave & close the room' })).toBeVisible();
     await toggle.uncheck({ force: true });
     await expect(dialog.getByRole('button', { name: 'Leave session & keep local copy' })).toBeVisible();
-    // The list of rooms lives on Home, not in the dialog.
-    await expect(dialog.getByRole('region', { name: 'Your open rooms' })).toHaveCount(0);
+    // The list of rooms opens from Home, not from the live dialog.
+    await expect(dialog.locator('.room-list')).toHaveCount(0);
     // Closing asks once more, then drops everyone; both keep the table.
     await dialog.getByRole('button', { name: 'Close the room for everyone' }).click();
     await dialog.getByRole('group', { name: 'Close the room for everyone?' }).getByRole('button', { name: 'Close room', exact: true }).click();
@@ -122,8 +127,11 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await expect(a.getByText(/^Closed .*\(KEEP-\d+\)\. It's deleted from the server\.$/)).toBeVisible();
     await expect(rooms.getByText('No open rooms on this server.')).toBeVisible();
     await expect(b.getByText('The host closed the room. Your latest table is saved locally.')).toBeVisible();
-    // Bob opened neither room: his list is empty.
-    await expect((await homeRooms(b)).getByText('No open rooms on this server.')).toBeVisible();
+    // Bob opened neither room: his list is empty. Closing the window disconnects it.
+    const empty = await homeRooms(b);
+    await expect(empty.getByText('No open rooms on this server.')).toBeVisible();
+    await empty.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await expect(b.getByRole('dialog', { name: 'Your open rooms' })).toHaveCount(0);
   } finally {
     await first.close(); await second.close();
   }
