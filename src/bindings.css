@@ -1,14 +1,18 @@
 /* Layer bindings in the designer inspector (BindingEditor.tsx, Designer.tsx): the bind button on each field, the chip under a bound field, the editor and the Bindings section. */
 .bindable { position: relative; min-width: 0; }
 .bindable-wide, .bindable.binding-open { grid-column: 1 / -1; }
-.bind-button { position: absolute; top: -3px; right: 0; z-index: 1; width: 18px; height: 16px; padding: 0; border-radius: 4px; color: #a9b69c; opacity: 0; transition: opacity .12s, background .12s, color .12s; }
+.bind-button { position: absolute; top: -2px; right: 0; z-index: 1; width: 18px; height: 16px; padding: 0; border-radius: 4px; color: #a9b69c; opacity: 0; transition: opacity .12s, background .12s, color .12s; }
 .bindable:hover > .bind-button, .bind-button:focus-visible, .bindable.binding-open > .bind-button { opacity: 1; }
 .bind-button:hover { background: #eef3e6; color: #4e6f3d; }
 .bindable.is-bound > .bind-button { opacity: 1; background: #e3eed3; color: #3d6130; }
 .bindable.is-bound > .field input, .bindable.is-bound > .field select, .bindable.is-bound > .field textarea { border-color: #c4d8aa; background: #fafcf5; }
-/* Position and size fields put their label (an icon) beside the input, so the button sits inside the input's right edge. */
-.transform-grid .bindable > .bind-button { top: 8px; right: 5px; }
+/* Position and size fields put their label (an icon) beside the input, so the button sits inside the input's right edge,
+   as tall as its inside (like a number field's arrows), with the icon in the middle. */
+.transform-grid .bindable > .bind-button { top: 3px; right: 5px; height: 23px; }
 .transform-grid .bindable > .field input { padding-right: 24px; }
+/* A number field's up and down arrows take the input's right edge, so there the button sits just before them. */
+.transform-grid .bindable:has(.number-input) > .bind-button { right: 19px; }
+.transform-grid .bindable .number-input input { padding-right: 38px !important; }
 /* A toggle has its switch on the right: the button sits before it, and the chip and editor wrap below. */
 .bindable-toggle { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
 .bindable-toggle > .toggle-row { flex: 1; min-width: 0; }
