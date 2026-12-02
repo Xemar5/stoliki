@@ -38,6 +38,7 @@ import CloseRoomReducer from "./close_room_reducer";
 import DispatchReducer from "./dispatch_reducer";
 import JoinRoomReducer from "./join_room_reducer";
 import LeaveRoomReducer from "./leave_room_reducer";
+import MoveCursorReducer from "./move_cursor_reducer";
 import RedoReducer from "./redo_reducer";
 import SetAgentKeyReducer from "./set_agent_key_reducer";
 import SetCloseOnLeaveReducer from "./set_close_on_leave_reducer";
@@ -48,6 +49,7 @@ import UndoReducer from "./undo_reducer";
 
 // Import all table schema definitions
 import MyRoomsRow from "./my_rooms_table";
+import RoomCursorsRow from "./room_cursors_table";
 import RoomStateRow from "./room_state_table";
 
 /** Type-only namespace exports for generated type groups. */
@@ -61,6 +63,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyRoomsRow),
+  roomCursors: __table({
+    name: 'room_cursors',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomCursorsRow),
   roomState: __table({
     name: 'room_state',
     indexes: [
@@ -76,6 +85,7 @@ const reducersSchema = __reducers(
   __reducerSchema("dispatch", DispatchReducer),
   __reducerSchema("join_room", JoinRoomReducer),
   __reducerSchema("leave_room", LeaveRoomReducer),
+  __reducerSchema("move_cursor", MoveCursorReducer),
   __reducerSchema("redo", RedoReducer),
   __reducerSchema("set_agent_key", SetAgentKeyReducer),
   __reducerSchema("set_close_on_leave", SetCloseOnLeaveReducer),
@@ -91,6 +101,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
   tables: typeof tablesSchema.schemaType.tables & {
     /** @deprecated Use `myRooms` instead. This alias will be removed in the next major version. */
     readonly "my_rooms": Omit<typeof tablesSchema.schemaType.tables["myRooms"], "accessorName"> & { readonly accessorName: "my_rooms" };
+    /** @deprecated Use `roomCursors` instead. This alias will be removed in the next major version. */
+    readonly "room_cursors": Omit<typeof tablesSchema.schemaType.tables["roomCursors"], "accessorName"> & { readonly accessorName: "room_cursors" };
     /** @deprecated Use `roomState` instead. This alias will be removed in the next major version. */
     readonly "room_state": Omit<typeof tablesSchema.schemaType.tables["roomState"], "accessorName"> & { readonly accessorName: "room_state" };
   };
@@ -112,6 +124,7 @@ const REMOTE_MODULE = {
 
 const tableAccessorAliases = {
   "my_rooms": "myRooms",
+  "room_cursors": "roomCursors",
   "room_state": "roomState",
 } as const;
 
@@ -137,6 +150,8 @@ type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
   /** @deprecated Use `myRooms` instead. This alias will be removed in the next major version. */
   readonly "my_rooms": __TablesBase["myRooms"];
+  /** @deprecated Use `roomCursors` instead. This alias will be removed in the next major version. */
+  readonly "room_cursors": __TablesBase["roomCursors"];
   /** @deprecated Use `roomState` instead. This alias will be removed in the next major version. */
   readonly "room_state": __TablesBase["roomState"];
 };

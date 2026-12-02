@@ -10,6 +10,19 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const Cursor = __t.object("Cursor", {
+  identity: __t.string(),
+  code: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  visible: __t.bool(),
+  cameraX: __t.f64(),
+  cameraY: __t.f64(),
+  zoom: __t.f64(),
+  rotation: __t.f64(),
+});
+export type Cursor = __Infer<typeof Cursor>;
+
 export const HostedRoom = __t.object("HostedRoom", {
   code: __t.string(),
   name: __t.string(),
@@ -72,6 +85,21 @@ export const RoomClosing = __t.object("RoomClosing", {
   code: __t.string(),
 });
 export type RoomClosing = __Infer<typeof RoomClosing>;
+
+export const RoomCursor = __t.object("RoomCursor", {
+  identity: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  visible: __t.bool(),
+  cameraX: __t.f64(),
+  cameraY: __t.f64(),
+  zoom: __t.f64(),
+  rotation: __t.f64(),
+});
+export type RoomCursor = __Infer<typeof RoomCursor>;
+
+export const RoomCursors = __t.object("RoomCursors", {});
+export type RoomCursors = __Infer<typeof RoomCursors>;
 
 export const RoomHost = __t.object("RoomHost", {
   code: __t.string(),

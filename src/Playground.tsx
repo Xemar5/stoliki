@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
+import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
 import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
@@ -28,6 +28,7 @@ import { PieceTooltip } from './PieceTooltip';
 import { TOOLTIP_DELAY, tooltipData } from './tooltips';
 import { combinedMembers, withCombined } from './combinedGroups';
 import { MemoryBindings } from './memoryBindings';
+import { cursorSender, panFor, seatCamera, seatedCursors, viewCentre, type CursorLink, type RemoteCursor } from './cursors';
 import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
@@ -66,6 +67,10 @@ type Props = {
   popupPreview?: LocalPopup; onClosePopupPreview?: () => void;
   /** A transient table message (such as why undo history was cleared), shown as a dismissible toast. */
   notice?: string; onDismissNotice?: () => void;
+  /** A live room's cursors: this screen sends its own and shows the other players' (see src/cursors.ts). */
+  cursors?: CursorLink;
+  /** Whether other players' cursors show their names (Actions → Visibility → Player names on cursors). */
+  cursorNames?: boolean;
 };
 const ROLL_MS = 650;
 const SHUFFLE_MS = 700;
@@ -83,7 +88,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -644,6 +649,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
    * point of the table stays where it is on screen. Pieces or a seat being dragged stay under the pointer.
    */
   const changeZoom = (next: number, cursor?: { x: number; y: number }) => {
+    ownCamera();
     const z = Math.max(.15, Math.min(MAX_ZOOM, next));
     const rect = viewport.current?.getBoundingClientRect();
     if (rect) {
@@ -665,6 +671,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const focusSelection = () => focusOn(selected);
   /** Centres and zooms the camera on these pieces (with their whole stacks). */
   const focusOn = (ids: string[]) => {
+    ownCamera();
     const rect = viewport.current?.getBoundingClientRect();
     const stacks = new Set(p.instances.filter(i => ids.includes(i.id) && i.stack).map(i => i.stack));
     const targets = p.instances.filter(i => !i.holder && (ids.includes(i.id) || (i.stack && stacks.has(i.stack))));
@@ -716,6 +723,55 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Players edit their own seat (offline, the active one) and, online, empty seats (viewers can't, though the host can).
   // Any other seat, someone else's or another hotseat seat, can be changed only in game master mode, marked as an override.
   const online = owner !== 'local';
+  // Live cursors: this screen's pointer and camera go to the others (throttled), and theirs come back. Following a
+  // player's camera shows what they see until they leave or this screen moves its own camera.
+  const [remoteCursors, setRemoteCursors] = useState<RemoteCursor[]>([]);
+  const [following, setFollowing] = useState<string>();
+  const cursorPointer = useRef<{ x: number; y: number }>(undefined);
+  const sender = useMemo(() => cursors ? cursorSender(cursors.send) : undefined, [cursors]);
+  useEffect(() => () => sender?.stop(), [sender]);
+  useEffect(() => {
+    if (!cursors) { setRemoteCursors([]); return; }
+    return cursors.watch(setRemoteCursors);
+  }, [cursors]);
+  const sendCursor = (visible = !!cursorPointer.current) => {
+    const element = viewport.current;
+    if (!sender || !element?.clientWidth) return;
+    const centre = viewCentre({ pan, zoom, camera }, { width: element.clientWidth, height: element.clientHeight });
+    const at = cursorPointer.current ? worldPoint(cursorPointer.current.x, cursorPointer.current.y) : centre;
+    sender.update({ x: at.x, y: at.y, visible: visible && !!cursorPointer.current, cameraX: centre.x, cameraY: centre.y, zoom, rotation: camera });
+  };
+  const cursorEvents = useRef({ sendCursor });
+  cursorEvents.current.sendCursor = sendCursor;
+  useEffect(() => { cursorEvents.current.sendCursor(); }, [sender, zoom, pan, camera, viewArea]);
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || !sender) return;
+    const move = (event: PointerEvent) => { cursorPointer.current = { x: event.clientX, y: event.clientY }; cursorEvents.current.sendCursor(true); };
+    const leave = () => { cursorPointer.current = undefined; cursorEvents.current.sendCursor(false); };
+    element.addEventListener('pointermove', move);
+    element.addEventListener('pointerleave', leave);
+    return () => { element.removeEventListener('pointermove', move); element.removeEventListener('pointerleave', leave); };
+  }, [sender]);
+  const followedPlayer = p.players.find(player => player.id === following);
+  const followedCamera = seatCamera(followedPlayer, remoteCursors);
+  useEffect(() => {
+    if (!following) return;
+    // They left the room (or their seat): stop, and say so.
+    if (!followedPlayer || !followedCamera) {
+      setFollowing(undefined);
+      notify(`${followedPlayer?.name ?? 'That player'} left, so you're no longer following their camera.`);
+      return;
+    }
+    const element = viewport.current;
+    if (!element?.clientWidth) return;
+    const z = Math.max(.15, Math.min(MAX_ZOOM, followedCamera.zoom));
+    setZoom(z); setCamera(followedCamera.rotation);
+    setPan(panFor({ x: followedCamera.cameraX, y: followedCamera.cameraY }, z, followedCamera.rotation, { width: element.clientWidth, height: element.clientHeight }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following, !!followedPlayer, followedCamera?.cameraX, followedCamera?.cameraY, followedCamera?.zoom, followedCamera?.rotation, viewArea]);
+  /** Moving the camera yourself stops following another player's. */
+  const ownCamera = () => { if (following) setFollowing(undefined); };
   const ownSeat = (player: Player) => online ? player.owner === owner : player.id === actor;
   const gameMasterOverride = (player: Player) => gameMaster && !ownSeat(player) && !(online && !player.owner);
   const canEditSeat = (player: Player) => ownSeat(player) || (online && !player.owner && (!viewer || host)) || gameMasterOverride(player);
@@ -726,6 +782,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (canEditSeat(player) && player.tableHandUnlocked) void dispatch({ type: 'player', player: { ...player, rotation: ((player.rotation + degrees) % 360 + 360) % 360 } });
   };
   const rotateCamera = (degrees: number) => {
+    ownCamera();
     const rect = viewport.current?.getBoundingClientRect();
     if (!rect) return;
     const center = worldPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -1296,6 +1353,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           const g = gesture.current;
           if (!g || g.pointer !== e.pointerId) return;
           if (g.pan) {
+            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) ownCamera();
             setPan({ x: g.pan.x + cssPx(e.clientX - g.x), y: g.pan.y + cssPx(e.clientY - g.y) });
             if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) { setHovered(undefined); setPreviewItem(undefined); }
           }
@@ -1323,6 +1381,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': zoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><Layers size={34} strokeWidth={1.4} /></span><p>TABLECRAFT</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
           <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
+          {remoteCursors.length > 0 && <PlayerCursors cursors={seatedCursors(p, remoteCursors)} zoom={zoom} camera={camera} names={cursorNames} />}
           {p.settings.hands && p.players.map(player => {
             const seatSpot = seatPosition?.id === player.id ? seatPosition : player;
             const playerHeld = p.instances.filter(i => i.holder === player.id).sort((a, b) => a.order - b.order);
@@ -1519,6 +1578,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <span className="turn-pill-name"><span className="turn-pill-label"><strong>{turnPlayer.name}</strong>'s turn</span>{turnPlayer.id === actor && <YouTag />}</span>
           <button className="button primary" {...available(turnLock, endTurn, `Pass the turn to ${nextTurnPlayer?.name}`)} disabled={viewer}>End turn <ChevronRight size={13} /></button>
         </div>}
+        {followedPlayer && followedCamera && <div className="follow-frame" style={{ '--follow-color': followedPlayer.color } as React.CSSProperties} role="status">
+          <span className="follow-label"><span className="mini-avatar" style={{ background: followedPlayer.color }}>{followedPlayer.name[0]}</span>Following {followedPlayer.name}'s camera
+            <button onPointerDown={e => e.stopPropagation()} onClick={() => setFollowing(undefined)}>Stop</button></span>
+        </div>}
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
         {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
           data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}
@@ -1705,6 +1768,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 if (target) movePlayer(player.id, target.id, e.key === 'ArrowUp' ? 'before' : 'after');
               }}><GripVertical size={14} /></button>}
             <button onClick={() => onSwitch(player)}><span className="mini-avatar" style={{ background: player.color }}>{player.name[0]}</span><span><span className="player-row-name">{player.name}{actor === player.id && <YouTag />}{online && player.gameMaster && <span className="gm-tag" title="Game master: may use game master mode">GM</span>}</span><small>{p.settings.turns && turnPlayer?.id === player.id ? 'Current turn · ' : ''}{seatStatus(player)}</small></span></button>
+            {online && player.owner && player.owner !== owner && seatCamera(player, remoteCursors) && <button className={`icon-button follow-camera${following === player.id ? ' active' : ''}`}
+              aria-pressed={following === player.id} aria-label={following === player.id ? `Stop following ${player.name}'s camera` : `Follow ${player.name}'s camera`}
+              title={following === player.id ? 'Stop following: move the camera yourself again' : `See what ${player.name} sees: your camera follows theirs until you move it`}
+              onClick={() => setFollowing(following === player.id ? undefined : player.id)}><Video size={14} /></button>}
             {canEditSeat(player) && <button className={`icon-button${seatOverride(player) ? ' gm-override' : ''}`} title={seatOverride(player) ? `Edit ${player.name} (game master override)` : `Edit ${player.name}`} aria-label={`Edit ${player.name}`} onClick={() => selectSeat(player)}><Settings2 size={14} /></button>}
           </div>)}</div>
           {(!viewer || host) && <button className="button full" onClick={() => {
@@ -1973,6 +2040,27 @@ type TablePieceProps = {
   compactLabel?: boolean;
   badgeIndex: number; badgeTotal: number; badgeError?: string; events: React.RefObject<PieceEvents>;
 };
+/** Other players' cursors on the table, in their seats' colours (a viewer's in grey), the same size at any zoom. */
+const PlayerCursors = memo(function PlayerCursors({ cursors, zoom, camera, names }: {
+  cursors: ReturnType<typeof seatedCursors>; zoom: number; camera: number; names: boolean;
+}) {
+  return <div className="player-cursors" aria-hidden="true">{cursors.map(({ cursor, player }) => {
+    const color = player?.color ?? '#8a9286', name = player?.name ?? 'Viewer';
+    return <div key={cursor.identity} className="player-cursor" data-cursor-player={player?.id ?? ''}
+      style={{ left: cursor.x, top: cursor.y, transform: `rotate(${-camera}deg) scale(${1 / zoom})`, '--cursor-color': color, '--cursor-ink': readableInk(color) } as React.CSSProperties}>
+      <svg width="20" height="22" viewBox="0 0 20 22"><path d="M2 1.5 L2 18 L6.6 13.8 L9.6 20.5 L12.6 19.2 L9.7 12.6 L16 12.4 Z" /></svg>
+      {names && <span className="player-cursor-name">{name}</span>}
+    </div>;
+  })}</div>;
+});
+/** Black or white, whichever reads better on a colour (#rrggbb, with or without alpha). */
+function readableInk(color: string) {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(color);
+  if (!match) return '#ffffff';
+  const [r, g, b] = match.slice(1).map(part => parseInt(part, 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
+}
+
 const TablePiece = memo(function TablePiece({ item, component: piece, components, x, y, zIndex, count, bag, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.

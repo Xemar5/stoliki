@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Armchair, Box, Bot, Braces, FileText, Hash, RotateCw,
+import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
  Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
 import { planPreset, PRESETS, type PresetKind } from './presets';
+import type { CursorLink } from './cursors';
 import { gameProject, type GameProjectId } from './gameProjects';
 import { download, loadWorkspace, remapComponentBundle, saveWorkspace } from './storage';
 import { addSnapshot, assignLegacySnapshots, baseSnapshot, cloneSession, deleteSession, deleteSnapshot, DRAFT_LIMIT, emptyHistory, findSession, findSnapshot, hasUnsavedChanges, LEGACY_SNAPSHOTS_KEY, latestSnapshot,
@@ -220,6 +221,8 @@ export default function App() {
   const [handVisible, setHandVisible] = useState(true);
   // Whether this screen draws the table's grids (and those pieces carry); a view setting, not the table's.
   const [gridsVisible, setGridsVisible] = useState(true);
+  // Names beside the other players' cursors in a live room (Visibility → Player names on cursors), on this screen.
+  const [cursorNames, setCursorNames] = useState(true);
   // The panels showing before Shift+0 hid them all, to bring back with it.
   const panelsBeforeHiding = useRef<{ library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean }>(undefined);
   // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
@@ -272,6 +275,7 @@ export default function App() {
   const [removeLink, setRemoveLink] = useState<Component>();
   const [toast, setToast] = useState<{ message: string; error: boolean; warning?: boolean; id: number } | undefined>(() => initial.draftNotice ? { message: initial.draftNotice, error: false, id: Date.now() } : undefined);
   const [session, setSession] = useState<LiveSession>();
+  const cursorLink = useMemo<CursorLink | undefined>(() => session ? { send: session.moveCursor, watch: session.watchCursors } : undefined, [session]);
   const [liveUndo, setLiveUndo] = useState({ count: 0, notice: '', redo: 0 });
   const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false, agentKey: '' });
   // Whether a room hosted from here closes when its host leaves: on unless the host turns it off.
@@ -1346,7 +1350,9 @@ export default function App() {
           ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible), shortcut: 'Shift 3' },
             { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' },
             { label: 'Grids', icon: <Grid3x3 size={16} />, checked: gridsVisible, onToggle: () => setGridsVisible(!gridsVisible),
-              hint: 'On your screen only: the table’s grids and the grids pieces carry. Snapping still works, and the grid tool shows them.' }]
+              hint: 'On your screen only: the table’s grids and the grids pieces carry. Snapping still works, and the grid tool shows them.' },
+            { label: 'Player names on cursors', icon: <MousePointer2 size={16} />, checked: cursorNames, onToggle: () => setCursorNames(!cursorNames),
+              hint: 'In a live room, the other players’ cursors show on the table in their colours; this shows their names beside them.' }]
             : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible), shortcut: 'Shift 4' }],
           { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0',
             hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
@@ -1456,7 +1462,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :

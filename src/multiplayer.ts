@@ -1,5 +1,6 @@
 import { DbConnection } from './module_bindings';
 import { projectSchema, shareComponents, upgradeBagContents, validateProject, type Command, type Component, type Project } from './domain';
+import type { CursorState, RemoteCursor } from './cursors';
 
 /**
  * `playerId` is the seat a host keeps when creating a room; guests join as viewers. `closeOnLeave` (for a room opened
@@ -27,6 +28,10 @@ export interface LiveSession {
   setCloseOnLeave: (closeOnLeave: boolean) => Promise<void>;
   /** The host gives AI tools access with this key (a new one replaces the old), or takes it away with ''. */
   setAgentKey: (key: string) => Promise<void>;
+  /** Sends where this player points on the table and what their camera shows (throttle it; see src/cursors.ts). */
+  moveCursor: (cursor: CursorState) => void;
+  /** Hears the other players' cursors (now, and whenever one changes) until the returned function is called. */
+  watchCursors: (listener: (cursors: RemoteCursor[]) => void) => () => void;
   disconnect: () => void;
 }
 /** A room this browser opened on a server and hasn't closed yet. `online` counts the other players connected to it. */
@@ -66,6 +71,7 @@ export function connectRoom(options: ConnectionOptions,
     // Only a session that was opened can be lost: a failed join disconnects too, but that's said by its own error.
     let opened = false;
     let previousComponents: Component[] = [];
+    const cursorListeners = new Set<(cursors: RemoteCursor[]) => void>();
     const timeout = setTimeout(() => {
       if (!settled) { settled = true; connection.disconnect(); reject(new Error('Connection timed out. Check the SpaceTimeDB address and database.')); }
     }, 12000);
@@ -113,6 +119,13 @@ export function connectRoom(options: ConnectionOptions,
                   },
                   setCloseOnLeave: closeOnLeave => conn.reducers.setCloseOnLeave({ closeOnLeave }),
                   setAgentKey: key => conn.reducers.setAgentKey({ key }),
+                  // A lost cursor update only delays the next; it never shows as an error.
+                  moveCursor: cursor => { conn.reducers.moveCursor(cursor).catch(() => undefined); },
+                  watchCursors: listener => {
+                    cursorListeners.add(listener);
+                    listener(cursorsNow());
+                    return () => { cursorListeners.delete(listener); };
+                  },
                   disconnect: () => { intentional = true; conn.disconnect(); },
                 });
               }
@@ -120,6 +133,11 @@ export function connectRoom(options: ConnectionOptions,
           };
           conn.db.roomState.onInsert(receive);
           conn.db.roomState.onUpdate(receive);
+          const cursorsNow = (): RemoteCursor[] => [...conn.db.roomCursors.iter()].map(row => ({ ...row }));
+          const cursorsChanged = () => { if (cursorListeners.size) { const cursors = cursorsNow(); cursorListeners.forEach(listener => listener(cursors)); } };
+          conn.db.roomCursors.onInsert(cursorsChanged);
+          conn.db.roomCursors.onUpdate(cursorsChanged);
+          conn.db.roomCursors.onDelete(cursorsChanged);
           // The room's row goes only when the room closes (its rows are keyed by code, so changes are updates).
           conn.db.roomState.onDelete((_ctx, row) => {
             if (row.code !== options.code || !opened || intentional) return;
@@ -129,6 +147,8 @@ export function connectRoom(options: ConnectionOptions,
           });
           conn.subscriptionBuilder().onApplied(receive).onError(ctx => fail(new Error(String(ctx.event))))
             .subscribe('SELECT * FROM room_state');
+          // Cursors come separately: a server without them (published before they were added) still opens the room.
+          conn.subscriptionBuilder().onApplied(cursorsChanged).onError(() => undefined).subscribe('SELECT * FROM room_cursors');
           await conn.reducers.joinRoom({
             code: options.code, initialState: options.host ? JSON.stringify(options.project) : '',
             playerId: options.playerId, name: options.name, color: options.color, closeOnLeave: !!options.closeOnLeave,

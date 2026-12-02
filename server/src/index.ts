@@ -45,7 +45,14 @@ const room_closing = table({ name: 'room_closing' }, {
 const room_agent = table({ name: 'room_agent' }, {
   key: t.string().primaryKey(), code: t.string().unique(),
 });
-const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing, room_agent });
+// Where each player in a room points on the table and what their camera shows, for the others to see their cursor and
+// follow their view (see src/cursors.ts). Not part of the room's state: a row goes when its player leaves the room, joins
+// another or loses their last connection, and with the room.
+const cursor = table({ name: 'cursor' }, {
+  identity: t.string().primaryKey(), code: t.string(), x: t.f64(), y: t.f64(), visible: t.bool(),
+  cameraX: t.f64(), cameraY: t.f64(), zoom: t.f64(), rotation: t.f64(),
+});
+const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing, room_agent, cursor });
 export default db;
 type Ctx = ReducerCtx<InferSchema<typeof db>>;
 
@@ -60,6 +67,7 @@ function closeRoom(ctx: Ctx, code: string) {
   ctx.db.room_tick.code.delete(code);
   ctx.db.room_closing.code.delete(code);
   ctx.db.room_agent.code.delete(code);
+  for (const row of [...ctx.db.cursor.iter()]) if (row.code === code) ctx.db.cursor.identity.delete(row.identity);
   // Memberships go too, so a later room with the same code isn't shown to this one's players.
   for (const member of [...ctx.db.membership.iter()]) if (member.code === code) ctx.db.membership.identity.delete(member.identity);
 }
@@ -122,6 +130,25 @@ export const my_rooms = db.view({ public: true }, t.array(t.row('HostedRoom', {
   return rooms.sort((a, b) => Number((b.openedAt?.microsSinceUnixEpoch ?? 0n) - (a.openedAt?.microsSinceUnixEpoch ?? 0n)));
 });
 
+/**
+ * The other players' cursors and cameras in the sender's room, by identity (their seats are the ones they own). Each
+ * player sends theirs with move_cursor while their pointer or camera moves.
+ */
+export const room_cursors = db.view({ public: true }, t.array(t.row('RoomCursor', {
+  identity: t.string().primaryKey(), x: t.f64(), y: t.f64(), visible: t.bool(), cameraX: t.f64(), cameraY: t.f64(), zoom: t.f64(), rotation: t.f64(),
+})), ctx => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  if (!member) return [];
+  const me = ctx.sender.toHexString();
+  const rows = [];
+  for (const row of ctx.db.cursor.iter()) {
+    if (row.code !== member.code || row.identity === me) continue;
+    const { code: _, ...cursor } = row;
+    rows.push(cursor);
+  }
+  return rows;
+});
+
 /** Online seats are owned by at most one identity at a time; an empty owner marks a seat anyone may take. */
 function claimSeat(seat: Player, identity: string, name: string) {
   seat.owner = identity;
@@ -178,6 +205,7 @@ export const join_room = db.reducer({
     const previous = ctx.db.membership.identity.find(ctx.sender);
     if (previous && previous.code !== args.code && closesOnLeave(ctx, previous.code, identity)) closeRoom(ctx, previous.code);
     const member = { identity: ctx.sender, code: args.code };
+    ctx.db.cursor.identity.delete(identity);
     if (ctx.db.membership.identity.find(ctx.sender)) ctx.db.membership.identity.update(member);
     else ctx.db.membership.insert(member);
     syncUpdates(ctx, args.code, project);
@@ -251,8 +279,23 @@ export const close_room = db.reducer({ code: t.string() }, (ctx, args) => {
 
 /** Leaves the sender's room on purpose (they disconnect next): a room that closes when its host leaves closes now. */
 export const leave_room = db.reducer({}, ctx => {
+  ctx.db.cursor.identity.delete(ctx.sender.toHexString());
   const member = ctx.db.membership.identity.find(ctx.sender);
   if (member && closesOnLeave(ctx, member.code, ctx.sender.toHexString())) closeRoom(ctx, member.code);
+});
+
+/**
+ * Where the sender points on the table (`visible` is false once the pointer leaves it) and what their camera shows: its
+ * centre in table coordinates, zoom and turn. Only for a room they're in; it isn't saved with the room or undone.
+ */
+export const move_cursor = db.reducer({ x: t.f64(), y: t.f64(), visible: t.bool(), cameraX: t.f64(), cameraY: t.f64(), zoom: t.f64(), rotation: t.f64() }, (ctx, args) => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  if (!member || !ctx.db.room.code.find(member.code)) return;
+  const values = [args.x, args.y, args.cameraX, args.cameraY, args.zoom, args.rotation];
+  if (!values.every(Number.isFinite) || values.some(value => Math.abs(value) > 1e7) || args.zoom <= 0) throw new SenderError('A cursor needs finite coordinates and a positive zoom.');
+  const identity = ctx.sender.toHexString();
+  const row = { identity, code: member.code, x: args.x, y: args.y, visible: args.visible, cameraX: args.cameraX, cameraY: args.cameraY, zoom: args.zoom, rotation: args.rotation };
+  if (ctx.db.cursor.identity.find(identity)) ctx.db.cursor.identity.update(row); else ctx.db.cursor.insert(row);
 });
 
 /** Lets the host of the sender's room choose again whether it closes when they leave. */
@@ -389,6 +432,7 @@ export const on_disconnect = db.clientDisconnected(ctx => {
   if (ctx.connectionId) ctx.db.live_connection.connection.delete(ctx.connectionId.toHexString());
   const identity = ctx.sender.toHexString();
   for (const other of ctx.db.live_connection.iter()) if (other.identity === identity) return;
+  ctx.db.cursor.identity.delete(identity);
   const member = ctx.db.membership.identity.find(ctx.sender);
   const current = member && ctx.db.room.code.find(member.code);
   if (!current) return;
