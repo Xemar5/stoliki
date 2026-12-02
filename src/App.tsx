@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
- Sheet, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+ Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -51,6 +51,7 @@ const ScriptEditor = lazy(() => import('./ScriptEditor').then(module => ({ defau
 const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiBridge })));
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
 const DataSources = lazy(() => import('./DataSources').then(module => ({ default: module.DataSources })));
+const ExternalAssets = lazy(() => import('./ExternalAssetsWindow').then(module => ({ default: module.ExternalAssets })));
 const TtsImport = lazy(() => import('./TtsImport').then(module => ({ default: module.TtsImport })));
 const ModelDesigner = lazy(() => import('./ModelDesigner').then(module => ({ default: module.ModelDesigner })));
 const loadingWindow = <div className="script-empty" role="status">Loading…</div>;
@@ -268,6 +269,8 @@ export default function App() {
   const [memoryWindow, setMemoryWindow] = useState(false);
   const [aiWindow, setAiWindow] = useState(false);
   const [dataWindow, setDataWindow] = useState(false);
+  // The designer's External assets window: what the project loads from the internet, to download into it.
+  const [assetsWindow, setAssetsWindow] = useState(false);
   const memoryStore = useMemo(createMemoryStore, []);
   // Asks the script editor to show a script (from the component library); `n` makes repeated requests count.
   const [scriptFocus, setScriptFocus] = useState<{ id: string; n: number }>();
@@ -1331,7 +1334,9 @@ export default function App() {
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
         { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
         { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF' },
-        ...mode === 'designer' ? [{ label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' }] : [],
+        ...mode === 'designer' ? [{ label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' },
+          { label: 'External assets', icon: <Globe size={16} />, checked: assetsWindow, onToggle: () => setAssetsWindow(!assetsWindow),
+            hint: 'Pictures, PDFs, fonts and models the project loads from the internet; download them into it to work offline' }] : [],
 
         { label: 'Project settings', icon: <SlidersHorizontal size={16} />, onToggle: () => setModal('project'), divider: true,
           hint: 'Name, description and icon, draft or finished, and the table’s and scripts’ settings' },
@@ -1494,6 +1499,10 @@ export default function App() {
     {!home && dataWindow && <FloatingWindow id="data-sources" title="Data sources" icon={<Sheet size={15} />} onClose={() => setDataWindow(false)} minWidth={560} minHeight={320}
       initial={page => ({ width: Math.min(980, page.width - 80), height: Math.min(620, page.height - 140), x: Math.max(16, (page.width - Math.min(980, page.width - 80)) / 2), y: 80 })}>
       <Suspense fallback={loadingWindow}><DataSources components={project.components} dispatch={dispatch} onOpen={edit} notify={notify} focus={mode === 'designer' ? activeComponent?.id : undefined} /></Suspense>
+    </FloatingWindow>}
+    {!home && assetsWindow && <FloatingWindow id="external-assets" title="External assets" icon={<Globe size={15} />} onClose={() => setAssetsWindow(false)} minWidth={420} minHeight={280}
+      initial={page => ({ width: Math.min(860, page.width - 80), height: Math.min(580, page.height - 140), x: Math.max(16, (page.width - Math.min(860, page.width - 80)) / 2), y: 90 })}>
+      <Suspense fallback={loadingWindow}><ExternalAssets components={project.components} dispatch={dispatch} notify={notify} onOpen={edit} canEdit={!viewer} /></Suspense>
     </FloatingWindow>}
     {!home && memoryWindow && <FloatingWindow id="memory" title="Memory" icon={<Database size={15} />} onClose={() => setMemoryWindow(false)} minWidth={380} minHeight={220}
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(440, page.height - 160), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 40), y: 130 })}>

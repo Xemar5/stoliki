@@ -1,0 +1,46 @@
+/* The External assets window (ExternalAssetsWindow.tsx). Night mode is derived from these colours by the dark theme plugin. */
+.external-assets { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: hidden; font-size: 12px; color: var(--ink); }
+.external-empty { align-items: center; justify-content: center; text-align: center; gap: 8px; color: #5f7457; }
+.external-empty strong { font-size: 14px; color: var(--ink); }
+.external-empty span { max-width: 320px; color: var(--muted); }
+.external-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.external-summary { color: var(--muted); }
+.external-summary strong { color: var(--ink); }
+.external-kinds { display: inline-flex; gap: 3px; flex-wrap: wrap; margin-left: auto; }
+.external-kinds button { padding: 3px 8px; border-radius: 12px; font-size: 11px; color: #6d8063; border: 1px solid transparent; }
+.external-kinds button span { color: #9aa68e; font-size: 10px; }
+.external-kinds button:hover { background: #edf2e7; }
+.external-kinds button.active { background: #e8efdf; color: #365d46; border-color: #d3dfc4; }
+.external-toolbar .button { min-height: 28px; padding: 5px 10px; }
+
+.external-grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-content: start; padding: 2px; }
+.external-card { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.external-card .external-preview { width: 100%; height: 104px; margin-bottom: 4px; }
+.external-card .external-actions { margin-top: auto; padding-top: 6px; }
+.external-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.external-details { color: #7d8b74; }
+.external-used { color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+.external-preview { display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; flex-shrink: 0; color: #7d906f;
+  background: #f3f6ee repeating-conic-gradient(#eaeee4 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
+.external-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.external-preview.font { background: #f6f8f2; font-size: 22px; color: #2e4337; white-space: nowrap; }
+.external-preview.icon { background: #f3f6ee; }
+.external-preview.failed { color: #b0705c; background: #fbf1ec; }
+.external-list .external-preview { width: 40px; height: 32px; }
+.external-list .external-preview.font { font-size: 14px; }
+
+.external-list { flex: 1; min-height: 0; display: block; overflow: auto; border-collapse: collapse; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.external-list thead th { position: sticky; top: 0; z-index: 1; background: #f6f8f2; color: #7d8b74; font-size: 10px; font-weight: 600; letter-spacing: .3px; text-align: left; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.external-list td { padding: 5px 8px; border-bottom: 1px solid #eef1ea; vertical-align: middle; }
+.external-list tr:last-child td { border-bottom: 0; }
+.external-list .external-name { max-width: 180px; }
+.external-list .external-details { white-space: nowrap; }
+.external-address { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+
+.external-uses .link-button { padding: 0; border: 0; background: none; color: #48633e; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; display: inline; }
+.external-uses small { font-size: inherit; color: #93a08a; }
+.external-actions { display: flex; align-items: center; gap: 2px; }
+.external-actions .icon-button { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; color: #5f7457; }
+.external-local { margin-left: auto; min-height: 26px; padding: 4px 9px; gap: 5px; }
+.external-list .external-local { margin-left: 6px; }
