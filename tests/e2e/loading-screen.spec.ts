@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { chooseHeader } from './headerMenus';
 
 const save = readFileSync(new URL('../tts/sample-save.json', import.meta.url), 'utf8');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhAH/1RTV0wAAAABJRU5ErkJggg==', 'base64');
@@ -50,4 +51,32 @@ test('projects load behind a loading screen that counts the table\'s pictures, a
   await screen.getByRole('button', { name: 'Show the table now', exact: true }).click();
   await expect(screen).toHaveCount(0);
   await expect(page.locator('.table-viewport')).toBeVisible();
+});
+
+test('closing a project shows a closing screen with its progress until Home is drawn', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.table-viewport')).toBeVisible();
+  // Recorded as it happens: a small table clears in a moment, so the screen is up only briefly (and its last step can
+  // come and go within one render), so the texts are read from the mutation records too.
+  await page.evaluate(() => {
+    const record = { screens: [] as string[], texts: [] as string[] };
+    (window as unknown as { closingScreen: typeof record }).closingScreen = record;
+    new MutationObserver(mutations => {
+      for (const mutation of mutations)
+        for (const node of mutation.type === 'characterData' ? [mutation.target] : [...mutation.addedNodes]) if (node.textContent) record.texts.push(node.textContent);
+      const screen = document.querySelector('.loading-screen.closing');
+      const text = screen ? `${screen.getAttribute('aria-label')}: ${screen.textContent} ${screen.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')}%` : '';
+      if (text && record.screens.at(-1) !== text) record.screens.push(text);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+  });
+  await chooseHeader(page, 'Close project');
+  const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
+  await expect(page.getByRole('region', { name: 'Project home' }).or(unsaved)).toBeVisible();
+  if (await unsaved.isVisible()) await unsaved.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Project home' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load project Wildwood', exact: true })).toBeVisible();
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  const { screens, texts } = await page.evaluate(() => (window as unknown as { closingScreen: { screens: string[]; texts: string[] } }).closingScreen);
+  expect(screens[0]).toMatch(/^Closing Wildwood: CLOSINGWildwoodBack to your projects.*Saving and clearing the table… 30%$/);
+  expect(texts.some(text => /^(Opening your projects…|Loading pictures: \d+ of \d+)$/.test(text))).toBe(true);
 });

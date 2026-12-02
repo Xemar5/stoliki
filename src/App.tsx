@@ -183,7 +183,7 @@ export default function App() {
   const [home, setHome] = useState(!initial.open);
   // The project loading behind the loading screen; `drawn` once its table has rendered (see behindLoadingScreen). A project
   // still open from last time loads behind it too, after index.html's start-up screen.
-  const [loadingScreen, setLoadingScreen] = useState<{ name: string; detail?: string; drawn: boolean } | undefined>(() => initial.open ? { name: initialProject.name, drawn: true } : undefined);
+  const [loadingScreen, setLoadingScreen] = useState<{ name: string; detail?: string; drawn: boolean; closing?: boolean } | undefined>(() => initial.open ? { name: initialProject.name, drawn: true } : undefined);
   // Project histories (snapshots and sessions) and the loaded project. Handlers read the refs, which change at once, so
   // a step that runs right after saving a snapshot (closing, loading another project) sees it.
   const [histories, setHistories] = useState(initial.histories);
@@ -1050,8 +1050,8 @@ export default function App() {
    * Runs a project load behind the loading screen: the screen paints first (a big project's first render takes a while),
    * then `load` runs. The screen stays until the table's pictures have loaded (see LoadingScreen), or goes if it failed.
    */
-  const behindLoadingScreen = (name: string, detail: string, load: () => boolean) => {
-    setLoadingScreen({ name, detail, drawn: false });
+  const behindLoadingScreen = (name: string, detail: string, load: () => boolean, closing = false) => {
+    setLoadingScreen({ name, detail, drawn: false, ...closing ? { closing } : {} });
     let ran = false;
     const run = () => {
       if (ran) return;
@@ -1122,7 +1122,11 @@ export default function App() {
   const closeProject = () => {
     const current = openRef.current, head = current && archive.projects.find(p => p.id === current.projectId);
     if (!current) return;
-    leaveProject(`close ${head?.name ?? 'it'}`, () => { unloadProject(); setHome(true); setModal(undefined); notify(`Closed ${head?.name ?? 'the project'}.`); });
+    // Clearing a big table (and drawing Home) takes a while, so it happens behind the closing screen.
+    leaveProject(`close ${head?.name ?? 'it'}`, () => behindLoadingScreen(head?.name ?? 'the project', 'Back to your projects', () => {
+      unloadProject(); setHome(true); setModal(undefined); notify(`Closed ${head?.name ?? 'the project'}.`);
+      return true;
+    }, true));
   };
   /** Props shared by the snapshot manager on Home and in the Load dialog. */
   const historyProps = (id: string) => ({
@@ -1285,7 +1289,8 @@ export default function App() {
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
         { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
         { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF' },
-        { label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' },
+        ...mode === 'designer' ? [{ label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' }] : [],
+
         { label: 'Project settings', icon: <SlidersHorizontal size={16} />, onToggle: () => setModal('project'), divider: true,
           hint: 'Name, description and icon, draft or finished, and the table’s and scripts’ settings' },
         ...mode === 'playground' ? [
@@ -1620,7 +1625,9 @@ export default function App() {
       <p className="help-links"><a href={SCRIPTING_GUIDE_URL} target="_blank" rel="noreferrer">Scripting guide <ExternalLink size={12} aria-hidden="true" /></a> How Lua scripts run, every event and game function, and examples: for you, or to give your AI assistant.</p>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
-    {loadingScreen && <LoadingScreen name={loadingScreen.name} detail={loadingScreen.detail} drawn={loadingScreen.drawn} onDone={() => setLoadingScreen(undefined)} />}
+    {loadingScreen && <LoadingScreen key={loadingScreen.closing ? 'closing' : 'loading'} name={loadingScreen.name} detail={loadingScreen.detail} drawn={loadingScreen.drawn} closing={loadingScreen.closing}
+      onDone={() => setLoadingScreen(undefined)} />}
+
     {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></ProjectConverters.Provider></MemoryBindings.Provider>;
 }
