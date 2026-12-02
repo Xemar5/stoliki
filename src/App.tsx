@@ -13,7 +13,7 @@ import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog } 
 import { addDraftEdit, clearDesignDraft, loadDesignDraft, recoverDesignDraft, saveDesignDraft, withDraft, type DesignDraft } from './designDraft';
 import { createPortableZip, downloadZip, projectZip, readPortableZip } from './portable';
 import { FONT_ACCEPT, importAsset, MODEL_ACCEPT, TEXTURE_ACCEPT } from './assets';
-import { bundleComponents, isBundleFile } from './unityImport';
+import { bundleBatch, bundleComponents, isBundleFile } from './unityImport';
 import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
@@ -859,11 +859,13 @@ export default function App() {
   const importAssets = async (files: FileList | null, kind: 'texture' | 'font' | 'model') => {
     if (!files?.length) return;
     try {
-      // A Unity asset bundle is a model and the textures its materials use (the model first).
+      // A Unity asset bundle is a model and the textures its materials use (the model first), each texture once across
+      // the bundles and the project's own textures.
       const left: string[] = [];
+      const batch = bundleBatch(project.components);
       const imported = (await Promise.all(Array.from(files, async file => {
         if (kind !== 'model' || !await isBundleFile(file)) return [await importAsset(file, kind)];
-        const { components, notes } = await bundleComponents(file);
+        const { components, notes } = await bundleComponents(file, batch);
         left.push(...notes);
         return components;
       }))).flat();

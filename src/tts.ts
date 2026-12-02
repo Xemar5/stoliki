@@ -611,12 +611,26 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   let meshBytes = 0;
   /** TTS's materials (CustomMesh.MaterialIndex): plastic, wood, metal and cardboard. */
   const FINISHES: Record<number, { roughness: number; metalness?: number }> = { 0: { roughness: 0.4 }, 1: { roughness: 0.75 }, 2: { roughness: 0.35, metalness: 0.7 }, 3: { roughness: 0.9 } };
-  /** An asset bundle's materials, their textures imported (as texture components) while there's room. */
+  /** Texture components made for bundles' textures, by their file's data: bundles of a set often share textures. */
+  const bundleTextures = new Map<string, Component>();
+  /**
+   * Bundles' textures not imported yet (each picture once), which meshes that can be linked leave room for: the designer
+   * can read such a mesh again from its address (Steam's lets other sites read it), but a bundle's textures only as
+   * imported.
+   */
+  const texturesDue = new Map<string, number>();
+  for (const bundle of options.bundles?.values() ?? []) for (const { texture } of bundle.materials) if (texture) texturesDue.set(texture.data, texture.data.length * 3 / 4);
+  let dueBytes = [...texturesDue.values()].reduce((sum, bytes) => sum + bytes, 0);
+  const settle = (data: string) => { dueBytes -= texturesDue.get(data) ?? 0; texturesDue.delete(data); };
+  /** An asset bundle's materials, their textures imported (as texture components, each once) while there's room. */
   const bundleMaterials = (object: TtsJson, bundle: BundleModel) => bundle.materials.map(({ texture, ...settings }) => {
     if (!texture) return settings;
+    const known = bundleTextures.get(texture.data);
+    if (known) return { ...settings, texture: known.id };
+    settle(texture.data);
     const bytes = texture.data.length * 3 / 4;
     if (meshBytes + bytes > MESH_BUDGET || components.length >= MAX_COMPONENTS - 1) {
-      notes.add('approximated', 'objects', 'Model textures', `Asset bundles' textures beyond the ${MESH_BUDGET / 1024 / 1024} MiB an import keeps for models were left out: their materials keep their colour.`, label(object));
+      notes.add('approximated', 'objects', 'Model textures', `Asset bundles' textures beyond the ${MESH_BUDGET / 1024 / 1024} MiB an import keeps for models were left out of the library's models: their materials keep their colour. Their tokens' pictures show them.`, label(object));
       return settings;
     }
     meshBytes += bytes;
@@ -625,6 +639,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
       asset: { name: `${name}.${texture.mime === 'image/webp' ? 'webp' : 'png'}`, mime: texture.mime, data: texture.data } };
     components.push(made);
+    bundleTextures.set(texture.data, made);
     return { ...settings, texture: made.id };
   });
   const modelAsset = (object: TtsJson, url: string, text: string, bundle?: BundleModel): Component | undefined => {
@@ -637,12 +652,16 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const known = byKey.get(key);
     if (known) return known;
     const bytes = new TextEncoder().encode(text);
-    const embed = bytes.length <= MAX_ASSET_BYTES && meshBytes + bytes.length <= MESH_BUDGET;
     const linkable = /^https:\/\/\S+$/i.test(url) && url.length <= 2000;
-    if (!embed && !linkable) return undefined;
+    // A mesh that can be linked leaves room for the bundles' textures still to come (texturesDue).
+    const fits = () => bytes.length <= MAX_ASSET_BYTES && meshBytes + bytes.length + (linkable ? dueBytes : 0) <= MESH_BUDGET;
+    if (!linkable && !fits()) return undefined;
+    // So a linked bundle's own textures come before its mesh.
+    const linkedBundle = bundle && linkable ? bundleMaterials(object, bundle) : undefined;
+    const embed = fits();
     return component(key, () => {
       if (embed) meshBytes += bytes.length;
-      else notes.add('approximated', 'objects', 'Large 3D models', `Meshes over 5 MiB, or beyond the ${MESH_BUDGET / 1024 / 1024} MiB of meshes an import keeps, aren't imported: the designer reads them from their address (where their host lets other sites read them). Their tokens' pictures are imported.`, label(object));
+      else notes.add('approximated', 'objects', 'Large 3D models', `Meshes over 5 MiB, or beyond the ${MESH_BUDGET / 1024 / 1024} MiB of meshes and textures an import keeps for models, aren't imported: the designer reads them from their address (where their host lets other sites read them). Their tokens' pictures are imported.`, label(object));
       // Named apart from its tokens (which take the object's name) in the library.
       const stem = named(object) !== textOf(object.Name) ? `${named(object).slice(0, 90)} model` : bundle?.name.trim() ? `${bundle.name.trim().slice(0, 90)} model` : '3D model';
       const name = assetName(stem);
@@ -652,7 +671,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
         ...(embed ? { asset: { name: `${name}.obj`, mime: 'model/obj' as const, data: bytesToBase64(bytes) } } : {}),
         model: {
           ...(linkable ? { url } : {}),
-          materials: bundle ? bundleMaterials(object, bundle)
+          materials: bundle ? linkedBundle ?? bundleMaterials(object, bundle)
             : [{ name: '', color: tint, ...(diffuse && safeImage(diffuse) ? { texture: diffuse } : {}), roughness: finish.roughness, ...(finish.metalness ? { metalness: finish.metalness } : {}) }],
           snapshots: [],
         },

@@ -42,10 +42,14 @@ export async function loadModel(obj: string, settings: ModelMaterial[], texture:
   const materialFor = (name: string) => {
     names.add(name);
     const own = settings.find(item => item.name === name) ?? settings.find(item => item.name === '');
+    const opacity = own?.opacity ?? 1;
     const material = new THREE.MeshStandardMaterial({
       name, color: new THREE.Color(own?.color && /^#[0-9a-f]{6}/i.test(own.color) ? own.color.slice(0, 7) : own?.texture ? '#ffffff' : PLAIN),
       roughness: own?.roughness ?? ROUGHNESS, metalness: own?.metalness ?? 0,
-      transparent: (own?.opacity ?? 1) < 1, opacity: own?.opacity ?? 1, side: THREE.DoubleSide,
+      transparent: opacity < 1, opacity, side: THREE.DoubleSide,
+      // A texture's clear parts are cut away (as Tabletop Simulator does, and leaves' and fences' textures need); a
+      // see-through material keeps its faint parts, as this tests its opacity times the texture's.
+      alphaTest: own?.texture ? opacity < 1 ? 0.01 : 0.5 : 0,
     });
     const src = own?.texture ? texture(own.texture) : undefined;
     if (src) pending.push(loadTexture(src).then(map => { if (map) { material.map = map; material.needsUpdate = true; } }));

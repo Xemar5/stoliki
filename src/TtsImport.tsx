@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Download, FileJson, FolderOpen, Info, Layers, Play, RefreshCw, Search, X } from 'lucide-react';
 import { assetUrl, uid, validateProject, type Project } from './domain';
-import type { BundleModel } from './unityImport';
+import type { BundleModel, PictureCache } from './unityImport';
 import { download } from './storage';
 import { importTts, parseTtsSave, reportMarkdown, summarizeTts, ttsCacheNames, ttsImageUrls, ttsModelUrls, ttsPdfUrls, type TtsJson, type TtsModelView, type TtsReport, type TtsSummary } from './tts';
 import {
@@ -121,6 +121,8 @@ async function readBundles(save: TtsJson, folder: TtsFolder | undefined, tick: T
   const urls = ttsModelUrls(save).bundles.slice(0, MAX_BUNDLES);
   if (!urls.length) return found;
   const { readBundleModel, MAX_BUNDLE_BYTES } = await import('./unityImport');
+  // Textures the bundles share are encoded once, and come out as the same pictures.
+  const pictures: PictureCache = new Map();
   // One at a time: a bundle unpacks to several times its size.
   for (const { original, url } of urls) {
     try {
@@ -128,7 +130,7 @@ async function readBundles(save: TtsJson, folder: TtsFolder | undefined, tick: T
       const bytes = file ? file.size <= MAX_BUNDLE_BYTES ? new Uint8Array(await file.arrayBuffer()) : undefined
         : /^https:\/\//i.test(url) ? await withTimeout(fetchBytes(url), 30000) : undefined;
       await nextFrame();
-      if (bytes) found.set(url, await readBundleModel(bytes));
+      if (bytes) found.set(url, await readBundleModel(bytes, 1024, pictures));
     } catch { /* a placeholder stands in */ }
     tick(BUNDLE_WEIGHT);
   }
@@ -140,8 +142,8 @@ async function readBundles(save: TtsJson, folder: TtsFolder | undefined, tick: T
  * when the folder has them. Pictures that would take the project past its 20 MiB of imported files are drawn smaller,
  * or left out; what couldn't be drawn is added to the report.
  */
-async function drawModelViews(project: Project, report: TtsReport, views: TtsModelView[], meshes: ReadonlyMap<string, string>, save: TtsJson, folder: TtsFolder | undefined,
-  drawn: (done: number, total: number) => void = () => {}) {
+async function drawModelViews(project: Project, report: TtsReport, views: TtsModelView[], meshes: ReadonlyMap<string, string>, bundles: ReadonlyMap<string, BundleModel>,
+  save: TtsJson, folder: TtsFolder | undefined, drawn: (done: number, total: number) => void = () => {}) {
   if (!views.length) return;
   const note = (topic: string, detail: string, example: string) => {
     let item = report.notes.find(entry => entry.topic === topic && entry.level === 'unsupported');
@@ -170,8 +172,12 @@ async function drawModelViews(project: Project, report: TtsReport, views: TtsMod
       const target = project.components.find(item => item.id === componentId);
       const text = meshes.get(list[0].mesh);
       if (!target?.model || !text) { finished += list.length; drawn(finished, views.length); continue; }
-      // Textures: TTS's cached copies of web addresses, and the textures imported with asset bundles.
-      const model = await loadModel(text, target.model.materials, reference => {
+      // Textures: TTS's cached copies of web addresses, and an asset bundle's own (whether or not the project had room
+      // to keep them).
+      const bundle = bundles.get(list[0].mesh);
+      const materials = bundle ? bundle.materials.map(({ texture, ...material }) => ({ ...material, ...(texture ? { texture: `data:${texture.mime};base64,${texture.data}` } : {}) }))
+        : target.model.materials;
+      const model = await loadModel(text, materials, reference => {
         const imported = project.components.find(item => item.id === reference && item.kind === 'texture');
         return imported ? assetUrl(imported) : textures.get(reference) ?? reference;
       });
@@ -322,7 +328,7 @@ export function TtsImport({ projects, profile, onImport, onLoad, onClose }: {
       const summary = summarizeTts(save);
       const { project, report, views } = importTts(save, { name: file.kind === 'workshop' ? file.name : summary.name, imageSizes, profile, cover, pdfs, meshes, bundles });
       // Views name their mesh by address: an OBJ file's, or an asset bundle's (whose meshes were read as OBJ).
-      await drawModelViews(project, report, views, new Map([...meshes, ...[...bundles].map(([url, bundle]) => [url, bundle.obj] as const)]), save, folder,
+      await drawModelViews(project, report, views, new Map([...meshes, ...[...bundles].map(([url, bundle]) => [url, bundle.obj] as const)]), bundles, save, folder,
         (done, count) => show(`Drawing 3D models (${Math.min(done + 1, count)} of ${count})`, 0.75 + 0.23 * (count ? done / count : 1)));
       show('Adding the project', 1);
       await nextFrame();

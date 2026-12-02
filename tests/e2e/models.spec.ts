@@ -118,4 +118,13 @@ test('A Unity asset bundle imports as a 3D model with its materials and their te
   expect(pawn.model!.materials).toEqual([expect.objectContaining({ name: 'Wood', color: '#ff8000', texture: grain.id })]);
   await settings.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await expect(settings.getByRole('textbox', { name: 'Name of snapshot View 1', exact: true })).toBeVisible();
+  // Another bundle with the same texture (as a set's pieces share theirs) uses the texture the project has.
+  await page.getByRole('button', { name: 'Add component', exact: true }).click();
+  const again = page.waitForEvent('filechooser');
+  await page.getByRole('dialog').getByRole('button', { name: /^3D models/ }).click();
+  await (await again).setFiles({ name: 'rook.unity3d', mimeType: 'application/octet-stream', buffer: Buffer.from(pawnBundle()) });
+  await expect(page.getByRole('img', { name: '3D view of rook: drag its rings to turn it, scroll to zoom', exact: true })).toBeVisible();
+  const both = await storedProject(page);
+  expect(both.components.filter(item => item.kind === 'texture').map(item => item.name)).toEqual(['Wood grain']);
+  expect(both.components.find(item => item.name === 'rook')!.model!.materials).toEqual([expect.objectContaining({ texture: grain.id })]);
 });

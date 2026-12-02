@@ -1,8 +1,9 @@
 /**
  * A Unity asset bundle's model as Tablecraft keeps 3D models: its prefab's visible meshes as one OBJ mesh (placed by
  * their transforms, in OBJ's axes: Unity's x negated, as Tabletop Simulator reads OBJ files), its materials (colour,
- * main texture, metalness and smoothness) and their textures decoded to pictures. Pure (no browser): the caller turns
- * the pictures into files. Shaders, animations, particles, lights, sounds and scripts are left out.
+ * main texture, metalness and smoothness) and their textures decoded to pictures, their alpha as the material's shader
+ * uses it (none, cut out or blended; see alphaModeOf). Pure (no browser): the caller turns the pictures into files.
+ * Shaders, animations, particles, lights, sounds and scripts are left out.
  */
 import { readUnityAssets, unityVersionOf, type UnityAssets, type UnityObject, type UnitySerializedFile } from './unityBundle';
 
@@ -23,7 +24,7 @@ type Fields = Record<string, unknown>;
 type Vector = { x: number; y: number; z: number };
 type Matrix = number[]; // 4 × 4, column-major
 
-const CLASS = { gameObject: 1, transform: 4, material: 21, meshRenderer: 23, texture: 28, meshFilter: 33, mesh: 43, assetBundle: 142, skinned: 137, lodGroup: 205, rectTransform: 224 } as const;
+const CLASS = { gameObject: 1, transform: 4, material: 21, meshRenderer: 23, texture: 28, meshFilter: 33, mesh: 43, shader: 48, assetBundle: 142, skinned: 137, lodGroup: 205, rectTransform: 224 } as const;
 /** Classes whose presence means part of the prefab can't come along. */
 const LEFT_OUT: Record<number, string> = { 198: 'particle effects', 108: 'lights', 82: 'sounds', 95: 'animations', 111: 'animations', 114: 'scripts', 102: '3D text' };
 const MAX_TRIANGLES = 1_500_000;
@@ -184,13 +185,13 @@ function readMesh(mesh: Fields, assets: UnityAssets, version: [number, number, n
   return { positions, normals, uvs, groups };
 }
 
-const BLOCK = { 10: 8, 12: 16 } as Record<number, number>;
+const BLOCK = { 10: 8, 11: 16, 12: 16 } as Record<number, number>;
 const PIXEL: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 4, 7: 2, 13: 2, 14: 4, 63: 1 };
 /** The bytes a mip level of a texture takes. */
 const levelSize = (format: number, width: number, height: number) =>
   BLOCK[format] ? Math.max(1, Math.ceil(width / 4)) * Math.max(1, Math.ceil(height / 4)) * BLOCK[format] : width * height * (PIXEL[format] ?? 0);
 
-/** Decodes a mip level of a texture (DXT1, DXT5 or an uncompressed format) to RGBA rows from the top. */
+/** Decodes a mip level of a texture (DXT1, DXT3, DXT5 or an uncompressed format) to RGBA rows from the top. */
 export function decodeTexture(format: number, width: number, height: number, data: Uint8Array): Uint8Array {
   const rgba = new Uint8Array(width * height * 4);
   const put = (x: number, y: number, r: number, g: number, b: number, a: number) => {
@@ -199,23 +200,29 @@ export function decodeTexture(format: number, width: number, height: number, dat
     const at = ((height - 1 - y) * width + x) * 4;
     rgba[at] = r; rgba[at + 1] = g; rgba[at + 2] = b; rgba[at + 3] = a;
   };
-  if (format === 10 || format === 12) {
+  if (format === 10 || format === 11 || format === 12) {
     const blocks = Math.ceil(width / 4), size = BLOCK[format];
-    const colours = new Uint8Array(16), alphas = new Uint8Array(8);
+    const colours = new Uint8Array(16), alphas = new Uint8Array(8), alpha = new Uint8Array(16);
     for (let by = 0; by < Math.ceil(height / 4); by++) for (let bx = 0; bx < blocks; bx++) {
       let at = (by * blocks + bx) * size;
-      let alphaBits = 0n;
       if (format === 12) {
+        // DXT5: two alphas, six more between them, and a 3-bit choice per pixel (48 bits, read as two 24-bit halves).
         alphas[0] = data[at]; alphas[1] = data[at + 1];
         if (alphas[0] > alphas[1]) for (let i = 1; i < 7; i++) alphas[i + 1] = Math.round(((7 - i) * alphas[0] + i * alphas[1]) / 7);
         else { for (let i = 1; i < 5; i++) alphas[i + 1] = Math.round(((5 - i) * alphas[0] + i * alphas[1]) / 5); alphas[6] = 0; alphas[7] = 255; }
-        for (let i = 7; i >= 2; i--) alphaBits = (alphaBits << 8n) | BigInt(data[at + i]);
+        const low = data[at + 2] | (data[at + 3] << 8) | (data[at + 4] << 16), high = data[at + 5] | (data[at + 6] << 8) | (data[at + 7] << 16);
+        for (let p = 0; p < 16; p++) alpha[p] = alphas[((p < 8 ? low >> (p * 3) : high >> ((p - 8) * 3))) & 7];
+        at += 8;
+      } else if (format === 11) {
+        // DXT3: a 4-bit alpha per pixel, two to a byte (the first in the low bits).
+        for (let p = 0; p < 16; p++) alpha[p] = ((data[at + (p >> 1)] >> ((p & 1) * 4)) & 15) * 17;
         at += 8;
       }
       const c0 = data[at] | (data[at + 1] << 8), c1 = data[at + 2] | (data[at + 3] << 8);
       const rgb = (c: number, i: number) => { colours[i * 4] = ((c >> 11) & 31) * 255 / 31; colours[i * 4 + 1] = ((c >> 5) & 63) * 255 / 63; colours[i * 4 + 2] = (c & 31) * 255 / 31; colours[i * 4 + 3] = 255; };
       rgb(c0, 0); rgb(c1, 1);
-      const four = format === 12 || c0 > c1;
+      // DXT3 and DXT5 colour blocks always have four colours; DXT1's have three and transparency when c0 <= c1.
+      const four = format !== 10 || c0 > c1;
       for (let k = 0; k < 3; k++) {
         colours[8 + k] = four ? Math.round((2 * colours[k] + colours[4 + k]) / 3) : Math.round((colours[k] + colours[4 + k]) / 2);
         colours[12 + k] = four ? Math.round((colours[k] + 2 * colours[4 + k]) / 3) : 0;
@@ -224,8 +231,7 @@ export function decodeTexture(format: number, width: number, height: number, dat
       const bits = (data[at + 4] | (data[at + 5] << 8) | (data[at + 6] << 16) | (data[at + 7] << 24)) >>> 0;
       for (let p = 0; p < 16; p++) {
         const c = (bits >>> (p * 2)) & 3;
-        const a = format === 12 ? alphas[Number((alphaBits >> BigInt(p * 3)) & 7n)] : colours[c * 4 + 3];
-        put(bx * 4 + (p & 3), by * 4 + (p >> 2), colours[c * 4], colours[c * 4 + 1], colours[c * 4 + 2], a);
+        put(bx * 4 + (p & 3), by * 4 + (p >> 2), colours[c * 4], colours[c * 4 + 1], colours[c * 4 + 2], format === 10 ? colours[c * 4 + 3] : alpha[p]);
       }
     }
     return rgba;
@@ -247,6 +253,36 @@ export function decodeTexture(format: number, width: number, height: number, dat
     }
   }
   return rgba;
+}
+
+/**
+ * How a material uses its texture's alpha: not at all (Unity's opaque shaders often keep smoothness or a gloss mask
+ * there), as a cut-out, or blended. Read from its shader's name, else its keywords (Standard and URP set them), else its
+ * render queue (alpha test from 2450, transparent from 3000), else, for Standard and URP shaders (or one the bundle
+ * doesn't hold), their mode settings: other shaders keep those from shaders they had before, unused.
+ */
+export type AlphaMode = 'opaque' | 'cutout' | 'blend';
+export function alphaModeOf(shader: string, keywords: string, queue: number, setting: (name: string) => number | undefined = () => undefined): AlphaMode {
+  if (/cutout|alpha ?test/i.test(shader)) return 'cutout';
+  if (/transparent|\bfade\b|particle/i.test(shader)) return 'blend';
+  const has = (keyword: string) => keywords.split(/\s+/).includes(keyword);
+  if (has('_ALPHATEST_ON')) return 'cutout';
+  if (has('_ALPHABLEND_ON') || has('_ALPHAPREMULTIPLY_ON') || has('_SURFACE_TYPE_TRANSPARENT')) return 'blend';
+  if (queue >= 3000) return 'blend';
+  if (queue >= 2450) return 'cutout';
+  if (!shader || /^(Standard|Universal Render Pipeline\/)/.test(shader)) {
+    const mode = setting('_Mode') ?? 0;
+    if (mode >= 2 || setting('_Surface') === 1) return 'blend';
+    if (mode === 1 || setting('_AlphaClip') === 1) return 'cutout';
+  }
+  return 'opaque';
+}
+
+/** Sets a picture's alpha as its material uses it: fully opaque, or cut (at `cutoff`) to fully opaque or clear. */
+function applyAlpha(rgba: Uint8Array, mode: AlphaMode, cutoff: number) {
+  if (mode === 'blend') return;
+  const edge = Math.max(0, Math.min(255, cutoff * 255));
+  for (let at = 3; at < rgba.length; at += 4) rgba[at] = mode === 'opaque' || rgba[at] >= edge ? 255 : 0;
 }
 
 /** Turns a texture into a picture: the largest mip level no wider or taller than `maxSide`. */
@@ -328,7 +364,16 @@ export function unityModel(bytes: Uint8Array, { maxTexture = 1024, pictures: dec
   }
 
   const materials: UnityModelMaterial[] = [], pictures: UnityPicture[] = [];
-  const materialIndex = new Map<UnityObject, number>(), pictureIndex = new Map<UnityObject, number>();
+  // A texture's picture per way its materials use its alpha (each bakes that into the picture).
+  const materialIndex = new Map<UnityObject, number>(), pictureIndex = new Map<UnityObject, Partial<Record<AlphaMode, number>>>();
+  const shaderName = (file: UnitySerializedFile, pointer: unknown) => {
+    const found = resolve(file, pointer);
+    if (found?.object.classId !== CLASS.shader) return '';
+    try {
+      const shader = read(found.object), parsed = shader.m_ParsedForm as Fields | undefined;
+      return String(parsed?.m_Name || shader.m_Name || /Shader\s+"([^"]+)"/.exec(String(shader.m_Script ?? ''))?.[1] || '');
+    } catch { return ''; }
+  };
   const materialName = (found: { file: UnitySerializedFile; object: UnityObject } | undefined) => {
     if (!found) return 'default';
     let index = materialIndex.get(found.object);
@@ -338,23 +383,31 @@ export function unityModel(bytes: Uint8Array, { maxTexture = 1024, pictures: dec
       let name = (String(material.m_Name || 'Material').replace(/\s+/g, ' ').trim() || 'Material').slice(0, 90);
       for (let n = 2; taken.has(name); n++) name = `${String(material.m_Name).slice(0, 86)} ${n}`;
       const entry: UnityModelMaterial = { name };
+      // Keywords: one string before Unity 2021, valid and invalid lists after.
+      const keywords = String(material.m_ShaderKeywords ?? '') || [...(material.m_ValidKeywords as unknown[] | undefined) ?? []].join(' ');
+      const alpha = alphaModeOf(shaderName(found.file, material.m_Shader), keywords, Number(material.m_CustomRenderQueue ?? -1),
+        setting => { const value = property<number>(saved.m_Floats, setting); return value === undefined ? undefined : Number(value); });
       const colour = property<{ r: number; g: number; b: number; a: number }>(saved.m_Colors, '_Color') ?? property(saved.m_Colors, '_BaseColor');
       if (colour) {
         entry.color = hex(colour);
-        const mode = property<number>(saved.m_Floats, '_Mode') ?? property<number>(saved.m_Floats, '_Surface') ?? 0;
-        if (mode >= 1 && Number(colour.a) < 1) entry.opacity = Math.max(0, Math.min(1, Number(colour.a)));
+        if (alpha === 'blend' && Number(colour.a) < 1) entry.opacity = Math.max(0, Math.min(1, Number(colour.a)));
       }
       const metallic = property<number>(saved.m_Floats, '_Metallic'), gloss = property<number>(saved.m_Floats, '_Glossiness') ?? property<number>(saved.m_Floats, '_Smoothness');
       // Unity's specular setup (its specular map's keyword) leaves the metallic value unused.
-      if (metallic !== undefined && !/(?:^|\s)_SPECGLOSSMAP(?:\s|$)/.test(String(material.m_ShaderKeywords ?? ''))) entry.metalness = Math.max(0, Math.min(1, metallic));
+      if (metallic !== undefined && !keywords.split(/\s+/).includes('_SPECGLOSSMAP')) entry.metalness = Math.max(0, Math.min(1, metallic));
       if (gloss !== undefined) entry.roughness = Math.max(0, Math.min(1, 1 - gloss));
       const main = property<{ m_Texture?: unknown }>(saved.m_TexEnvs, '_MainTex') ?? property<{ m_Texture?: unknown }>(saved.m_TexEnvs, '_BaseMap');
       const texture = main && resolve(found.file, main.m_Texture);
       if (decode && texture?.object.classId === CLASS.texture) {
-        let picture = pictureIndex.get(texture.object);
+        const known = pictureIndex.get(texture.object) ?? {};
+        pictureIndex.set(texture.object, known);
+        let picture = known[alpha];
         if (picture === undefined) {
           const decoded = readPicture(read(texture.object), assets, maxTexture, notes);
-          if (decoded) { picture = pictures.push(decoded) - 1; pictureIndex.set(texture.object, picture); }
+          if (decoded) {
+            applyAlpha(decoded.rgba, alpha, Number(property<number>(saved.m_Floats, '_Cutoff') ?? 0.5));
+            picture = known[alpha] = pictures.push(decoded) - 1;
+          }
         }
         if (picture !== undefined) entry.picture = picture;
       }

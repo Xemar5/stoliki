@@ -154,12 +154,15 @@ export function unityFsBundle(files: { name: string; data: Uint8Array }[], { com
 const pointer = (pathId: number) => ({ m_FileID: 0, m_PathID: pathId });
 /** A DXT1 4 × 4 texture: its first stored row (the picture's bottom row) red, the others blue. */
 export const DXT1_BLOCK = Uint8Array.from([0x00, 0xf8, 0x1f, 0x00, 0x00, 0x55, 0x55, 0x55]);
+/** A DXT1 4 × 4 texture in its three-colour mode: its first stored row (the picture's bottom row) clear, the others blue. */
+export const DXT1_CLEAR_ROW = Uint8Array.from([0x1f, 0x00, 0x00, 0xf8, 0xff, 0x00, 0x00, 0x00]);
 
 /**
  * The test pawn: Pawn (at x 1) holds Body (at y 1, turned 90° about y, twice the size) showing a 1 × 1 square in the xz plane
- * with the material "Wood" (orange, metallic 0.25, smoothness 0.75, its main texture "Wood grain").
+ * with the material "Wood" (orange, metallic 0.25, smoothness 0.75, its main texture "Wood grain", DXT1 `texture`),
+ * its shader one the bundle doesn't hold.
  */
-export function pawnBundle(options?: { compression?: 0 | 2; infoAtEnd?: boolean; keywords?: string }): Uint8Array {
+export function pawnBundle(options?: { compression?: 0 | 2; infoAtEnd?: boolean; keywords?: string; texture?: Uint8Array; alpha?: number; mode?: number }): Uint8Array {
   const half = Math.SQRT1_2;
   const positions = [[-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]], uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
   const vertices = new DataView(new ArrayBuffer(4 * 32));
@@ -183,9 +186,9 @@ export function pawnBundle(options?: { compression?: 0 | 2; infoAtEnd?: boolean;
         m_Channels: [channel(0, 3), channel(12, 3), channel(0, 0), channel(24, 2), channel(0, 0), channel(0, 0), channel(0, 0), channel(0, 0)], m_DataSize: new Uint8Array(vertices.buffer) } } },
     { classId: 21, pathId: 40, fields: { m_Name: 'Wood', m_Shader: pointer(0), m_ShaderKeywords: options?.keywords ?? '', m_SavedProperties: {
       m_TexEnvs: [{ first: '_BumpMap', second: { m_Texture: pointer(0), m_Scale: { x: 1, y: 1 }, m_Offset: { x: 0, y: 0 } } }, { first: '_MainTex', second: { m_Texture: pointer(50), m_Scale: { x: 1, y: 1 }, m_Offset: { x: 0, y: 0 } } }],
-      m_Floats: [{ first: '_Glossiness', second: 0.75 }, { first: '_Metallic', second: 0.25 }, { first: '_Mode', second: 0 }],
-      m_Colors: [{ first: '_Color', second: { r: 1, g: 0.5, b: 0, a: 1 } }] } } },
-    { classId: 28, pathId: 50, fields: { m_Name: 'Wood grain', m_Width: 4, m_Height: 4, m_CompleteImageSize: 8, m_TextureFormat: 10, m_MipCount: 1, 'image data': DXT1_BLOCK, m_StreamData: { offset: 0, size: 0, path: '' } } },
+      m_Floats: [{ first: '_Glossiness', second: 0.75 }, { first: '_Metallic', second: 0.25 }, { first: '_Mode', second: options?.mode ?? 0 }],
+      m_Colors: [{ first: '_Color', second: { r: 1, g: 0.5, b: 0, a: options?.alpha ?? 1 } }] } } },
+    { classId: 28, pathId: 50, fields: { m_Name: 'Wood grain', m_Width: 4, m_Height: 4, m_CompleteImageSize: 8, m_TextureFormat: 10, m_MipCount: 1, 'image data': options?.texture ?? DXT1_BLOCK, m_StreamData: { offset: 0, size: 0, path: '' } } },
   ]);
   return unityFsBundle([{ name: 'CAB-0123456789abcdef0123456789abcdef', data: file }], options);
 }

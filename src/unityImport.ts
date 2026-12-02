@@ -34,11 +34,28 @@ export async function encodePicture(picture: UnityPicture): Promise<BundlePictur
   return { name: picture.name, mime: blob.type === 'image/webp' ? 'image/webp' : 'image/png', data: bytesToBase64(new Uint8Array(await blob.arrayBuffer())), width, height };
 }
 
-/** Reads an asset bundle's model, its textures at most `maxTexture` pixels a side. */
-export async function readBundleModel(bytes: Uint8Array, maxTexture = 1024): Promise<BundleModel> {
+/**
+ * Pictures already encoded, by their pixels: bundles of a set often each carry the same textures (a map's tiles their
+ * trees and ground), which then come out as the same picture object, encoded once.
+ */
+export type PictureCache = Map<string, Promise<BundlePicture>>;
+async function encodeOnce(picture: UnityPicture, cache: PictureCache): Promise<BundlePicture> {
+  if (!globalThis.crypto?.subtle) return encodePicture(picture);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', picture.rgba as Uint8Array<ArrayBuffer>));
+  const key = `${picture.width}x${picture.height}:${bytesToBase64(digest)}`;
+  let encoded = cache.get(key);
+  if (!encoded) {
+    cache.set(key, encoded = encodePicture(picture));
+    encoded.catch(() => cache.delete(key));
+  }
+  return encoded;
+}
+
+/** Reads an asset bundle's model, its textures at most `maxTexture` pixels a side (encoded once across a `cache`). */
+export async function readBundleModel(bytes: Uint8Array, maxTexture = 1024, cache: PictureCache = new Map()): Promise<BundleModel> {
   const { unityModel } = await import('./unityModel');
   const model = unityModel(bytes, { maxTexture });
-  const pictures = await Promise.all(model.pictures.map(encodePicture));
+  const pictures = await Promise.all(model.pictures.map(picture => encodeOnce(picture, cache)));
   return {
     name: model.name, obj: model.obj, notes: model.notes,
     materials: model.materials.map(({ picture, ...material }) => ({ ...material, ...(picture !== undefined ? { texture: pictures[picture] } : {}) })),
@@ -55,29 +72,41 @@ export async function isBundleFile(file: File) {
 export const MAX_BUNDLE_BYTES = 200 * 1024 * 1024;
 
 /**
- * An asset bundle file as library components: a 3D model (its meshes as OBJ, its materials) and a texture per picture its
- * materials use, the model first. What the bundle held that couldn't come along is in `notes`.
+ * Textures shared by the bundles imported together: pictures encoded so far, and the texture components (by their file's
+ * data, the project's own included) the models' materials can use instead of a copy.
  */
-export async function bundleComponents(file: File): Promise<{ components: Component[]; notes: string[] }> {
+export interface BundleBatch { pictures: PictureCache; textures: Map<string, string> }
+export const bundleBatch = (existing: readonly Component[] = []): BundleBatch => ({
+  pictures: new Map(),
+  textures: new Map(existing.filter(item => item.kind === 'texture' && item.asset).map(item => [item.asset!.data, item.id])),
+});
+
+/**
+ * An asset bundle file as library components: a 3D model (its meshes as OBJ, its materials) and a texture per picture its
+ * materials use that the `batch` doesn't have yet, the model first. What the bundle held that couldn't come along is in
+ * `notes`.
+ */
+export async function bundleComponents(file: File, batch: BundleBatch = bundleBatch()): Promise<{ components: Component[]; notes: string[] }> {
   if (file.size > MAX_BUNDLE_BYTES) throw new Error(`"${file.name}" is too large to read.`);
-  const model = await readBundleModel(new Uint8Array(await file.arrayBuffer()));
+  const model = await readBundleModel(new Uint8Array(await file.arrayBuffer()), 1024, batch.pictures);
   const mesh = new TextEncoder().encode(model.obj);
   if (mesh.length > MAX_ASSET_BYTES) throw new Error(`"${file.name}"'s model is larger than 5 MiB as a mesh, the limit for an imported file.`);
   const base = { width: 200, height: 200, color: 'transparent', front: [], back: [], csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '' };
-  const textures = new Map<BundlePicture, Component>();
-  for (const material of model.materials) if (material.texture && !textures.has(material.texture)) {
-    const picture = material.texture;
-    textures.set(picture, { ...base, id: uid('asset'), name: picture.name.slice(0, 100) || 'Texture', kind: 'texture',
-      asset: { name: `${picture.name.slice(0, 190) || 'texture'}.${picture.mime === 'image/webp' ? 'webp' : 'png'}`, mime: picture.mime, data: picture.data } });
+  const made: Component[] = [];
+  for (const { texture: picture } of model.materials) if (picture && !batch.textures.has(picture.data)) {
+    const texture: Component = { ...base, id: uid('asset'), name: picture.name.slice(0, 100) || 'Texture', kind: 'texture',
+      asset: { name: `${picture.name.slice(0, 190) || 'texture'}.${picture.mime === 'image/webp' ? 'webp' : 'png'}`, mime: picture.mime, data: picture.data } };
+    batch.textures.set(picture.data, texture.id);
+    made.push(texture);
   }
   const name = (file.name.replace(/\.[^.]+$/, '') || model.name).slice(0, 100);
   const component: Component = {
     ...base, id: uid('asset'), name, kind: 'model',
     asset: { name: `${name}.obj`, mime: 'model/obj', data: bytesToBase64(mesh) },
     model: {
-      materials: model.materials.map(({ texture, ...material }) => ({ ...material, ...(texture ? { texture: textures.get(texture)!.id } : {}) })),
+      materials: model.materials.map(({ texture, ...material }) => ({ ...material, ...(texture ? { texture: batch.textures.get(texture.data)! } : {}) })),
       snapshots: [],
     },
   };
-  return { components: [component, ...textures.values()], notes: model.notes };
+  return { components: [component, ...made], notes: model.notes };
 }

@@ -404,6 +404,41 @@ describe('Tabletop Simulator saves', () => {
     // Without the bundle it stays a placeholder.
     const without = importTts(save, { now: 0 }).project;
     expect(componentOf(without, byId(without, 'tts-a00001'))).toMatchObject({ kind: 'token', name: '3D model', front: [expect.objectContaining({ type: 'shape' }), expect.anything()] });
+    // Another bundle with the same texture (as a set's tiles share theirs) uses the same texture component.
+    const OTHER = 'http://cloud-3.steamusercontent.com/ugc/6/ROOK/';
+    (save.ObjectStates as TtsJson[]).push({ GUID: 'a00002', Name: 'Custom_Assetbundle', Transform: { posX: 6, posZ: -3, scaleX: 1, scaleY: 1, scaleZ: 1 },
+      CustomAssetbundle: { AssetbundleURL: OTHER, TypeIndex: 0 } });
+    bundles.set('https://steamusercontent-a.akamaihd.net/ugc/6/ROOK/', { ...bundles.get(url)!, name: 'Rook' });
+    const shared = importTts(save, { now: 0, bundles }).project;
+    const textures = shared.components.filter(item => item.kind === 'texture');
+    expect(textures.map(item => item.name)).toEqual(['Wood grain']);
+    expect(shared.components.filter(item => item.kind === 'model').map(item => [item.name, item.model!.materials[0].texture])).toEqual([['Pawn model', textures[0].id], ['Rook model', textures[0].id]]);
+  });
+
+  it('leave room for bundles\' textures before linked meshes, which the designer can read again from their address', () => {
+    const save = sample();
+    const MiB = 1024 * 1024;
+    const model = unityModel(pawnBundle());
+    // Pawn's mesh takes 4.5 of the 8 MiB and Knight's would take 3 more, but Rook's texture (1 MiB) comes later: Knight's
+    // mesh leaves room for it and is linked instead (the other way round, the texture would be left out).
+    const bundle = (name: string, meshMiB: number, texture: string) => ({ name, obj: `${model.obj}# ${'x'.repeat(Math.round(meshMiB * MiB))}\n`, notes: [],
+      materials: model.materials.map(({ picture: _, ...material }) => ({ ...material, texture: { name: `${name} wood`, mime: 'image/png' as const, data: texture, width: 1, height: 1 } })) });
+    const address = (path: string) => `https://steamusercontent-a.akamaihd.net/ugc/${path}/`;
+    const bundles = new Map([
+      [address('5/PAWN'), bundle('Pawn', 4.5, 'iVBORw0K')],
+      [address('6/KNIGHT'), bundle('Knight', 3, 'iVBORw0KAAAA')],
+      [address('7/ROOK'), bundle('Rook', 0, `iVBORw0K${'A'.repeat(Math.round(MiB / 3) * 4 - 8)}`)],
+    ]);
+    ['5/PAWN', '6/KNIGHT', '7/ROOK'].forEach((path, n) => (save.ObjectStates as TtsJson[]).push({ GUID: `a0000${n + 1}`, Name: 'Custom_Assetbundle',
+      Transform: { posX: 3 * n, posZ: -3, scaleX: 1, scaleY: 1, scaleZ: 1 }, CustomAssetbundle: { AssetbundleURL: `http://cloud-3.steamusercontent.com/ugc/${path}/`, TypeIndex: 0 } }));
+    const { project, report } = importTts(save, { now: 0, bundles });
+    const models = project.components.filter(item => item.kind === 'model');
+    const textures = project.components.filter(item => item.kind === 'texture');
+    expect(models.map(item => [item.name, !!item.asset, item.model!.url])).toEqual([['Pawn model', true, address('5/PAWN')], ['Knight model', false, address('6/KNIGHT')], ['Rook model', true, address('7/ROOK')]]);
+    expect(textures.map(item => item.name)).toEqual(['Pawn wood', 'Knight wood', 'Rook wood']);
+    expect(models.map(item => item.model!.materials[0].texture)).toEqual(textures.map(item => item.id));
+    expect(report.notes.find(item => item.topic === 'Large 3D models')?.examples).toEqual(['Custom_Assetbundle (a00002)']);
+    expect(report.notes.find(item => item.topic === 'Model textures')).toBeUndefined();
   });
 
   it('import an empty save as a table with one seat', () => {
