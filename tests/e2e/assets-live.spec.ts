@@ -26,7 +26,7 @@ test('imported assets and their references synchronize through authoritative liv
     await expect(guest.getByRole('button', { name: 'Edit Live texture', exact: true })).toBeVisible({ timeout: 20000 });
     await host.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
     await host.getByRole('button', { name: 'Add image', exact: true }).click();
-    await choose(host, host, 'Imported texture', 'Live texture');
+    await choose(host, host, 'Imported texture or model', 'Live texture');
     // Design edits reach the room when the host goes back to the playground.
     await host.getByRole('button', { name: 'Playground', exact: true }).click();
     await expect(guest.locator('.table-piece .node-image img').first()).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 20000 });

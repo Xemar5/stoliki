@@ -1115,6 +1115,8 @@ export default function App() {
       if (await dispatch({ type: 'addComponents', components: copy.components })) { edit(copy.rootId); notify('Created an editable local copy, including nested artwork.'); }
     } catch (error) { notify(`Unable to copy component: ${String(error)}`, true); }
   };
+  // The Models filter shows only while the project has a model; with the last one gone it shows everything again.
+  useEffect(() => { if (filter === 'model' && !project.components.some(item => item.kind === 'model')) setFilter('all'); }, [filter, project.components]);
   const visible = project.components.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter));
   // Scripts are listed after the components (under All and Scripts), and found by the library search too.
   const visibleScripts = filter === 'all' || filter === 'script' ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
@@ -1275,7 +1277,7 @@ export default function App() {
             onClick={e => { setSearch(''); e.currentTarget.parentElement?.querySelector('input')?.focus(); }}><X size={13} /></button>}</div>
         <div className={`library-filter-scroll${filterEdges.left ? ' overflow-left' : ''}${filterEdges.right ? ' overflow-right' : ''}`}>
           <ScrollArrows target={filterStrip} {...filterEdges} label="library filters" />
-          <div ref={filterStrip} className="library-filters">{[{ id: 'all', label: 'All' }, { id: 'card', label: 'Cards' }, { id: 'token', label: 'Tokens' }, { id: 'board', label: 'Boards' }, { id: 'dice', label: 'Dice' }, { id: 'book', label: 'Books' }, { id: 'artwork', label: 'Artwork' }, { id: 'texture', label: 'Textures' }, { id: 'font', label: 'Fonts' }, { id: 'model', label: 'Models' }, { id: 'script', label: 'Scripts' }].map(f => <button key={f.id} className={filter === f.id ? 'active' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
+          <div ref={filterStrip} className="library-filters">{[{ id: 'all', label: 'All' }, { id: 'card', label: 'Cards' }, { id: 'token', label: 'Tokens' }, { id: 'board', label: 'Boards' }, { id: 'dice', label: 'Dice' }, { id: 'book', label: 'Books' }, { id: 'artwork', label: 'Artwork' }, { id: 'texture', label: 'Textures' }, { id: 'font', label: 'Fonts' }, ...(project.components.some(item => item.kind === 'model') ? [{ id: 'model', label: 'Models' }] : []), { id: 'script', label: 'Scripts' }].map(f => <button key={f.id} className={filter === f.id ? 'active' : ''} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
         </div>
         <div className="library-section-label"><span>PROJECT LIBRARY <span className="library-count">{visible.length + visibleScripts.length}</span></span>
           <span className="library-views" role="radiogroup" aria-label="Library view">{([['large', 'Large grid', LayoutGrid], ['small', 'Small grid', Grid3x3], ['list', 'List', LayoutList]] as const).map(([view, label, Icon]) =>

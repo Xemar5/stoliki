@@ -20,6 +20,8 @@ test('An OBJ mesh is a 3D model: turned in the designer, recoloured, and its sna
   await expect(settings).toContainText('House.obj · OBJ · 48 vertices');
   await expect(settings.locator('.model-material summary')).toHaveText(['walls', 'roof']);
   await expect(page.getByRole('button', { name: 'Edit House', exact: true })).toBeVisible();
+  // The library offers a Models filter once the project has a model.
+  await expect(page.locator('.library-filters').getByRole('button', { name: 'Models', exact: true })).toBeVisible();
 
   // Its angles can be typed: level it.
   const angle = (axis: string) => settings.getByLabel(`${axis} angle (°)`, { exact: true });

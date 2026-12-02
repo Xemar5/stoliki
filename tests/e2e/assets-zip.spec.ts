@@ -30,7 +30,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
 
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
   await page.getByRole('button', { name: 'Add image', exact: true }).click();
-  await choose(page, page, 'Imported texture', 'Custom texture', 'custom');
+  await choose(page, page, 'Imported texture or model', 'Custom texture', 'custom');
   await expect(page.locator('.designer-canvas .node-image img').last()).toHaveAttribute('src', /^data:image\/png;base64,/);
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
   await choose(page, page, 'Imported font', 'Custom font');
