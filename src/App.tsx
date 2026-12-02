@@ -30,7 +30,7 @@ import { AiAccess } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { Home } from './Home';
-import { LoadingScreen } from './LoadingScreen';
+import { progressView, usePictureWait, type ProjectProgress } from './ProjectProgress';
 import { LinkedComponent } from './LinkedComponent';
 import { linkComponent, localComponentCopy, refreshProjectLinks } from './projectLinks';
 import { LibraryVariants } from './LibraryVariants';
@@ -186,10 +186,15 @@ export default function App() {
     ?? `Unable to save in this browser: ${message(error)}. Export your projects to keep your work, then free some disk space.`)), []);
   const [fallbackProject] = useState(starterProject);
   const initialProject = initial.archive.projects.find(p => p.id === initial.open?.projectId) ?? initial.archive.projects[0] ?? fallbackProject;
-  const [home, setHome] = useState(!initial.open);
-  // The project loading behind the loading screen; `drawn` once its table has rendered (see behindLoadingScreen). A project
-  // still open from last time loads behind it too, after index.html's start-up screen.
-  const [loadingScreen, setLoadingScreen] = useState<{ name: string; detail?: string; drawn: boolean; closing?: boolean } | undefined>(() => initial.open ? { name: initialProject.name, drawn: true } : undefined);
+  const [home, setHome] = useState(true);
+  // The project loading or closing, shown as a progress bar under its card on Home (see withProgress); a loading project's
+  // table renders behind Home until its pictures have loaded. A project still open from last time loads that way too,
+  // after index.html's start-up screen.
+  const [progress, setProgress] = useState<ProjectProgress | undefined>(() => initial.open ? { projectId: initial.open.projectId, detail: 'Opening where you left off', drawn: true, keepTable: false } : undefined);
+  const finishLoading = () => { setProgress(undefined); setHome(false); };
+  const loadingPictures = usePictureWait(!!progress?.drawn && !progress.closing, finishLoading);
+  // The workspace renders behind Home while a project loads (once it's set up, or from the start when it was on screen).
+  const backstage = home && !!progress && (progress.keepTable || progress.drawn);
   // Project histories (snapshots and sessions) and the loaded project. Handlers read the refs, which change at once, so
   // a step that runs right after saving a snapshot (closing, loading another project) sees it.
   const [histories, setHistories] = useState(initial.histories);
@@ -1092,17 +1097,24 @@ export default function App() {
     return true;
   };
   /**
-   * Runs a project load behind the loading screen: the screen paints first (a big project's first render takes a while),
-   * then `load` runs. The screen stays until the table's pictures have loaded (see LoadingScreen), or goes if it failed.
+   * Loads (or closes) a project with a progress bar under its card on Home: Home and the bar paint first (a big project's
+   * first render, or clearing its table, takes a while), then `load` runs. A loaded table renders behind Home, which stays
+   * until the table's pictures have loaded (see usePictureWait); a table that was on screen stays behind it until then.
+   * If `load` fails, the workspace that was on screen comes back.
    */
-  const behindLoadingScreen = (name: string, detail: string, load: () => boolean, closing = false) => {
-    setLoadingScreen({ name, detail, drawn: false, ...closing ? { closing } : {} });
+  const withProgress = (projectId: string, detail: string, load: () => boolean, closing = false) => {
+    const keepTable = !home;
+    setProgress({ projectId, detail, drawn: false, keepTable, ...closing ? { closing } : {} });
+    setHome(true); setModal(undefined);
     let ran = false;
     const run = () => {
       if (ran) return;
       ran = true;
-      if (load()) setLoadingScreen(screen => screen && { ...screen, drawn: true });
-      else setLoadingScreen(undefined);
+      if (!load()) { setProgress(undefined); if (keepTable) setHome(false); return; }
+      if (closing) { setProgress(undefined); return; }
+      // switchTo shows the workspace: it stays behind Home until its pictures have loaded.
+      setHome(true);
+      setProgress(current => current && { ...current, drawn: true });
     };
     // After the next frame has painted; a hidden tab paints no frames, so it doesn't wait for one long.
     requestAnimationFrame(() => window.setTimeout(run));
@@ -1122,7 +1134,7 @@ export default function App() {
         if (!commitHistory(id, current)) return;
       }
       const snapshot = latest;
-      behindLoadingScreen(head.name, `From “${snapshot.name}”`, () => {
+      withProgress(id, `From “${snapshot.name}”`, () => {
         if (!switchTo(id, snapshot)) return false;
         notify(`Loaded ${head.name} from “${snapshot.name}”.`);
         return true;
@@ -1133,7 +1145,7 @@ export default function App() {
     const head = archive.projects.find(p => p.id === id);
     if (!head) return;
     leaveProject(`start a game of ${head.name}`, () => {
-      behindLoadingScreen(head.name, `New game: ${name}`, () => {
+      withProgress(id, `New game: ${name}`, () => {
         try {
           const { history, session } = startSession(historiesRef.current[id] ?? emptyHistory(), name);
           if (!commitHistory(id, history) || !switchTo(id, session.snapshots[0], session.id)) return false;
@@ -1147,8 +1159,7 @@ export default function App() {
     const history = historiesRef.current[id], latest = history && latestSnapshot(history, sessionId);
     const session = history && findSession(history, sessionId);
     if (!latest || !session) { notify('That session no longer exists.', true); return; }
-    const name = archive.projects.find(p => p.id === id)?.name ?? session.name;
-    leaveProject(`continue ${session.name}`, () => behindLoadingScreen(name, `Continuing ${session.name}`, () => {
+    leaveProject(`continue ${session.name}`, () => withProgress(id, `Continuing ${session.name}`, () => {
       if (!switchTo(id, latest, sessionId)) return false;
       notify(`Continuing ${session.name} from “${latest.name}”.`);
       return true;
@@ -1157,8 +1168,7 @@ export default function App() {
   const loadSnapshot = (id: string, snapshotId: string) => {
     const found = historiesRef.current[id] && findSnapshot(historiesRef.current[id], snapshotId);
     if (!found) { notify('That snapshot no longer exists.', true); return; }
-    const name = archive.projects.find(p => p.id === id)?.name ?? found.snapshot.name;
-    leaveProject(`load “${found.snapshot.name}”`, () => behindLoadingScreen(name, `From “${found.snapshot.name}”${found.session ? ` in ${found.session.name}` : ''}`, () => {
+    leaveProject(`load “${found.snapshot.name}”`, () => withProgress(id, `From “${found.snapshot.name}”${found.session ? ` in ${found.session.name}` : ''}`, () => {
       if (!switchTo(id, found.snapshot, found.session?.id)) return false;
       notify(`Loaded “${found.snapshot.name}”${found.session ? ` from ${found.session.name}` : ''}.`);
       return true;
@@ -1167,8 +1177,8 @@ export default function App() {
   const closeProject = () => {
     const current = openRef.current, head = current && archive.projects.find(p => p.id === current.projectId);
     if (!current) return;
-    // Clearing a big table (and drawing Home) takes a while, so it happens behind the closing screen.
-    leaveProject(`close ${head?.name ?? 'it'}`, () => behindLoadingScreen(head?.name ?? 'the project', 'Back to your projects', () => {
+    // Clearing a big table takes a while, so Home shows first, with a progress bar under the project.
+    leaveProject(`close ${head?.name ?? 'it'}`, () => withProgress(current.projectId, 'Closing', () => {
       unloadProject(); setHome(true); setModal(undefined); notify(`Closed ${head?.name ?? 'the project'}.`);
       return true;
     }, true));
@@ -1388,7 +1398,10 @@ export default function App() {
       brokenHistories.forEach(removeHistory); setBrokenHistories([]); setHistoryError(null);
     }}>Download recovery & reset those snapshots</button>}<button onClick={() => setHistoryError(null)}>Dismiss</button></Notice>
     {home && <Home projects={archive.projects} histories={histories} onLoad={loadProject} onCreate={createProject}
-      open={open && { id: open.projectId, context: contextLabel(open, histories[open.projectId]), dirty: homeDirty }}
+      // A loading project is the open one from the start, so its card (and progress bar) doesn't move once it has loaded.
+      open={progress && !progress.closing && open?.projectId !== progress.projectId ? { id: progress.projectId, context: 'Draft', dirty: false }
+        : open && { id: open.projectId, context: contextLabel(open, histories[open.projectId]), dirty: homeDirty }}
+      progress={progress && progressView(progress, loadingPictures, finishLoading)}
       onContinue={() => { setHome(false); setModal(undefined); }} onCloseProject={closeProject} onHistory={setHistoryFor}
       onStatus={(id, status, baseId) => historyProps(id).onStatus(status, baseId)}
       onUpdate={(id, { icon, ...info }, patch) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
@@ -1427,7 +1440,7 @@ export default function App() {
       })} />}
     {home && ttsImport && <Suspense fallback={null}><TtsImport projects={archive.projects} profile={{ name: settings.name.trim() || 'Player 1', color: settings.color }}
       onImport={addImportedProject} onLoad={loadProject} onClose={() => setTtsImport(false)} /></Suspense>}
-    <main className="main-layout" ref={panels.container} style={home ? { display: 'none' } : undefined}>
+    <main className={`main-layout${backstage ? ' backstage' : ''}`} ref={panels.container} style={home && !backstage ? { display: 'none' } : undefined}>
       <aside id="component-library-panel" className="library-panel" style={{ width: panels.sizes.library, minWidth: 0, flex: `0 0 ${panels.sizes.library}px` }} hidden={!libraryVisible}>
         <div className="library-heading"><h2>Components <span>{project.components.length}</span></h2><span className="library-heading-actions"><button className="icon-button" aria-label="Import component ZIP" title="Import component ZIP" onClick={() => fileInput.current?.click()}><Upload size={16} /></button><button className="icon-button" aria-label="Link from another project" title="Link from another project" onClick={() => setModal('link')}><Link size={16} /></button><button className="icon-button" aria-label="Add component" title="Add component" onClick={() => setModal('templates')}><Plus size={18} /></button></span></div>
         <div className="library-search search-input"><Search size={14} /><input placeholder="Find a component..." value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
@@ -1467,7 +1480,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
@@ -1703,8 +1716,6 @@ export default function App() {
       <p className="help-links"><a href={SCRIPTING_GUIDE_URL} target="_blank" rel="noreferrer">Scripting guide <ExternalLink size={12} aria-hidden="true" /></a> How Lua scripts run, every event and game function, and examples: for you, or to give your AI assistant.</p>
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
-    {loadingScreen && <LoadingScreen key={loadingScreen.closing ? 'closing' : 'loading'} name={loadingScreen.name} detail={loadingScreen.detail} drawn={loadingScreen.drawn} closing={loadingScreen.closing}
-      onDone={() => setLoadingScreen(undefined)} />}
 
     {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></ProjectConverters.Provider></MemoryBindings.Provider>;

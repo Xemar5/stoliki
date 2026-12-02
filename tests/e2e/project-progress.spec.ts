@@ -13,7 +13,7 @@ test('index.html shows a start-up screen until the app has read the projects', a
   await expect(page.locator('.boot-screen')).toHaveCount(0);
 });
 
-test('projects load behind a loading screen that counts the table\'s pictures, and can be skipped', async ({ page }) => {
+test('projects load with a progress bar under their card on Home that counts the table\'s pictures, and can be skipped', async ({ page }) => {
   // The sample save's art answers after `delay` ms, and isn't kept, so the table loads it again.
   let delay = 0;
   await page.route(/^https:\/\/(?:example\.com|steamusercontent-a\.akamaihd\.net)\//, async route => {
@@ -34,39 +34,43 @@ test('projects load behind a loading screen that counts the table\'s pictures, a
   await page.keyboard.press('Escape');
 
   delay = 2000;
-  await page.getByRole('button', { name: 'Load project Sample Treasure Hunt', exact: true }).click();
-  const screen = page.getByRole('status', { name: 'Loading Sample Treasure Hunt', exact: true });
-  await expect(screen).toBeVisible();
-  await expect(screen).toContainText('From “Sample Treasure Hunt - initial state”');
-  // Once the table is drawn, the screen counts its pictures (each once, however many pieces show it) as they arrive.
-  await expect(screen).toContainText(/Loading pictures: \d+ of [1-9]\d*/);
-  await expect(screen).toHaveCount(0, { timeout: 15000 });
+  const home = page.getByRole('region', { name: 'Project home' });
+  await home.getByRole('button', { name: 'Load project Sample Treasure Hunt', exact: true }).click();
+  // Home stays, and the project's card (now the open one) shows the progress; no other project can load meanwhile.
+  const open = home.getByRole('region', { name: 'Open project' });
+  const progress = open.getByRole('status', { name: 'Loading Sample Treasure Hunt', exact: true });
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText('From “Sample Treasure Hunt - initial state”');
+  await expect(home.getByRole('button', { name: 'Load project Wildwood', exact: true })).toBeDisabled();
+  // Once the table is drawn (behind Home, unseen), the bar counts its pictures (each once, however many pieces show it).
+  await expect(progress).toContainText(/Loading pictures: \d+ of [1-9]\d*/);
+  await expect(progress.getByRole('progressbar', { name: 'Loading progress' })).toHaveAttribute('aria-valuenow', /^\d+$/);
+  await expect(page.locator('.table-viewport')).toBeHidden();
+  await expect(home).toHaveCount(0, { timeout: 15000 });
   await expect(page.locator('.table-viewport img').first()).toBeVisible();
   expect(await page.locator('.table-viewport img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete))).toBe(true);
 
-  // The project still open after a reload loads behind it too, and Show the table now doesn't wait for the pictures.
+  // The project still open after a reload loads the same way, and Show the table now doesn't wait for the pictures.
   delay = 8000;
   await page.reload();
-  await expect(screen).toBeVisible();
-  await screen.getByRole('button', { name: 'Show the table now', exact: true }).click();
-  await expect(screen).toHaveCount(0);
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText('Opening where you left off');
+  await progress.getByRole('button', { name: 'Show the table now', exact: true }).click();
+  await expect(home).toHaveCount(0);
   await expect(page.locator('.table-viewport')).toBeVisible();
 });
 
-test('closing a project shows a closing screen with its progress until Home is drawn', async ({ page }) => {
+test('closing a project goes Home at once, with a progress bar under it until its table is cleared', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.table-viewport')).toBeVisible();
-  // Recorded as it happens: a small table clears in a moment, so the screen is up only briefly (and its last step can
-  // come and go within one render), so the texts are read from the mutation records too.
+  // Recorded as it happens: a small table clears in a moment, so the bar is up only briefly.
   await page.evaluate(() => {
-    const record = { screens: [] as string[], texts: [] as string[] };
-    (window as unknown as { closingScreen: typeof record }).closingScreen = record;
-    new MutationObserver(mutations => {
-      for (const mutation of mutations)
-        for (const node of mutation.type === 'characterData' ? [mutation.target] : [...mutation.addedNodes]) if (node.textContent) record.texts.push(node.textContent);
-      const screen = document.querySelector('.loading-screen.closing');
-      const text = screen ? `${screen.getAttribute('aria-label')}: ${screen.textContent} ${screen.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')}%` : '';
-      if (text && record.screens.at(-1) !== text) record.screens.push(text);
+    const record: string[] = [];
+    (window as unknown as { closing: string[] }).closing = record;
+    new MutationObserver(() => {
+      const bar = document.querySelector('.project-progress');
+      const text = bar ? `${bar.getAttribute('aria-label')}: ${bar.textContent}; open card: ${!!bar.closest('.home-open')}; table behind Home: ${!!document.querySelector('.main-layout.backstage .table-viewport')}` : '';
+      if (text && record.at(-1) !== text) record.push(text);
     }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
   });
   await chooseHeader(page, 'Close project');
@@ -74,9 +78,9 @@ test('closing a project shows a closing screen with its progress until Home is d
   await expect(page.getByRole('region', { name: 'Project home' }).or(unsaved)).toBeVisible();
   if (await unsaved.isVisible()) await unsaved.getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Project home' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Load project Wildwood', exact: true })).toBeVisible();
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
-  const { screens, texts } = await page.evaluate(() => (window as unknown as { closingScreen: { screens: string[]; texts: string[] } }).closingScreen);
-  expect(screens[0]).toMatch(/^Closing Wildwood: CLOSINGWildwoodBack to your projects.*Saving and clearing the table… 30%$/);
-  expect(texts.some(text => /^(Opening your projects…|Loading pictures: \d+ of \d+)$/.test(text))).toBe(true);
+  await expect(page.getByRole('button', { name: 'Load project Wildwood', exact: true })).toBeEnabled();
+  await expect(page.locator('.project-progress')).toHaveCount(0);
+  await expect(page.locator('.table-viewport')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { closing: string[] }).closing))
+    .toEqual(['Closing Wildwood: ClosingSaving and clearing the table…; open card: true; table behind Home: true']);
 });

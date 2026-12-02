@@ -4,6 +4,7 @@ import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
 import { emptyHistory, type History } from './projectHistory';
+import { ProjectProgressBar, type ProgressView } from './ProjectProgress';
 import './newProject.css';
 import './home.css';
 import { Field, Modal } from './ui';
@@ -91,8 +92,10 @@ function StorageMeter({ projects, histories }: { projects: Project[]; histories:
  * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Your
  * rooms opens a window of the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
  */
-export function Home({ projects, open, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
+export function Home({ projects, open, progress, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
+  /** A project loading or closing: its card shows the progress, and no other project can load or close until it's done. */
+  progress?: ProgressView;
   onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void; onDelete: (id: string) => void;
   onReorder: (id: string, targetId: string, after: boolean) => void; onCreate: (name: string, description: string, game?: GameProjectId) => void;
   /** Saves the project settings of a project (loaded or not): its name, description and icon, and changed settings. */
@@ -180,14 +183,15 @@ export function Home({ projects, open, histories, onLoad, onContinue, onClosePro
             return <span className="home-project-size" title={`Kept in this browser: ${formatSize(size.project)} for the project and ${formatSize(size.snapshots)} for its snapshots and sessions`}>{formatSize(size.total)}</span>;
           })()}</p></div>
         <div className="home-project-actions">{isOpen
-          ? <><button className="button primary" aria-label={`Continue project ${project.name}`} onClick={onContinue}><Play size={15} /> Continue</button>
-            <button className="button" aria-label={`Close project ${project.name}`} title={open!.dirty ? 'Close it (asks to save the unsaved changes first)' : 'Close it'} onClick={onCloseProject}><X size={15} /> Close</button></>
-          : <button className="button primary" aria-label={`Load project ${project.name}`} title={loaded ? `Load it (closes ${loaded.name})` : undefined} onClick={() => onLoad(project.id)}>Load</button>}
+          ? <><button className="button primary" aria-label={`Continue project ${project.name}`} disabled={!!progress} onClick={onContinue}><Play size={15} /> Continue</button>
+            <button className="button" aria-label={`Close project ${project.name}`} title={open!.dirty ? 'Close it (asks to save the unsaved changes first)' : 'Close it'} disabled={!!progress} onClick={onCloseProject}><X size={15} /> Close</button></>
+          : <button className="button primary" aria-label={`Load project ${project.name}`} title={loaded ? `Load it (closes ${loaded.name})` : undefined} disabled={!!progress} onClick={() => onLoad(project.id)}>Load</button>}
           <button className="icon-button" aria-label={`Snapshots and sessions of ${project.name}`} title="Snapshots and sessions" onClick={() => onHistory(project.id)}><HistoryIcon size={17} /></button>
           <button className="icon-button" aria-label={`Edit project ${project.name}`} title="Project settings: name, description, icon, status, table and scripts" onClick={() => setEditing(project.id)}><Pencil size={16} /></button>
           <button className="icon-button" aria-label={`Export project ${project.name}`} title="Export…" onClick={() => onExport(project)}><Download size={17} /></button>
-          {!isOpen && <button className="icon-button" aria-label={`Delete project ${project.name}`} onClick={() => setDeleting(project)}><Trash2 size={17} /></button>}</div>
+          {!isOpen && <button className="icon-button" aria-label={`Delete project ${project.name}`} disabled={!!progress} onClick={() => setDeleting(project)}><Trash2 size={17} /></button>}</div>
       </div>
+      {progress?.id === project.id && <ProjectProgressBar name={project.name} view={progress} />}
       {!grid && <details><summary>Components ({project.components.length})</summary><ul className="home-components">
         {project.components.map(component => <li key={component.id}><div className="home-component-image"><ComponentThumbnail component={component} components={project.components} width={44} /></div>
           <span><strong>{component.name}</strong><small>{component.kind} · {Math.max(1, component.rows.length)} variants {component.source && <><Link2 size={11} /> Read-only link</>}</small></span></li>)}

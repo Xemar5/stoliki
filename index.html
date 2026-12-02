@@ -19,8 +19,8 @@
       } catch (error) { /* main.tsx applies the theme */ }
     </script>
     <style>
-      /* What shows while the app reads projects from browser storage, until its first render replaces it. It looks like
-         the loading screen projects load behind (src/loadingScreen.css), colors included (dark ones from darkTheme.ts). */
+      /* What shows while the app reads projects from browser storage, until its first render replaces it. Its bar looks like
+         the one under a loading project's card on Home (src/projectProgress.css), colors included (dark ones from darkTheme.ts). */
       .boot-screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; background: #f8f9f5; color: #293d36; font: 450 13px 'DM Sans', sans-serif; text-align: center; }
       .boot-mark { width: 58px; height: 60px; display: inline-flex; align-items: center; justify-content: center; background: #365d46; color: #e8f2d4; border-radius: 15px 15px 15px 5px; transform: rotate(-4deg); animation: boot-bob 1.6s ease-in-out infinite; }
       .boot-mark svg { transform: rotate(4deg); }
