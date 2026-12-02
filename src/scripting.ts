@@ -335,6 +335,53 @@ type Request =
 
 class ScriptError extends Error {}
 
+// Compiled scripts. Every run starts a fresh Lua state, and compiling a big project's scripts there took tens of
+// milliseconds per action. Each script is compiled once, in a state of its own, and kept as a binary chunk (lua_dump),
+// which loads several times faster. Runs always load the chunk, whether it was just compiled or kept, so a run creates
+// the same Lua objects every time and on every device (tostring shows the same addresses). Binary chunks come only from
+// here: scripts themselves are compiled as text. A script that doesn't compile keeps its error instead. The most
+// recently used are kept, up to CHUNK_BUDGET.
+const CHUNK_BUDGET = 8 * 1024 * 1024;
+const chunks = new Map<string, { name: string; chunk?: Uint8Array; error?: string; size: number }>();
+let chunkTotal = 0;
+function compiledScript({ name, source }: Pick<Script, 'name' | 'source'>): Uint8Array {
+  const known = chunks.get(source);
+  if (known) { chunks.delete(source); chunkTotal -= known.size; }
+  let entry = known?.name === name ? known : undefined;
+  if (!entry) {
+    const L = lauxlib.luaL_newstate();
+    if (lauxlib.luaL_loadbufferx(L, to_luastring(source), null, to_luastring(`=${name}`), to_luastring('t')) !== lua.LUA_OK) {
+      entry = { name, error: lua.lua_tojsstring(L, -1), size: source.length };
+    } else {
+      let chunk = new Uint8Array(source.length + 1024), length = 0;
+      lua.lua_dump(L, (_L, bytes, size) => {
+        if (length + size > chunk.length) { const grown = new Uint8Array(Math.max(chunk.length * 2, length + size)); grown.set(chunk.subarray(0, length)); chunk = grown; }
+        chunk.set(size === bytes.length ? bytes : bytes.subarray(0, size), length);
+        length += size;
+        return 0;
+      }, null, 0);
+      chunk = chunk.slice(0, length);
+      entry = { name, chunk, size: chunk.length + source.length };
+    }
+  }
+  chunks.set(source, entry);
+  chunkTotal += entry.size;
+  for (const [key, old] of chunks) {
+    if (chunkTotal <= CHUNK_BUDGET || key === source) break;
+    chunks.delete(key);
+    chunkTotal -= old.size;
+  }
+  if (!entry.chunk) throw new ScriptError(entry.error);
+  return entry.chunk;
+}
+
+/** Compiles scripts ahead of their first run, so it doesn't wait for that (errors show when they run). */
+export function prepareScripts(scripts: Pick<Script, 'name' | 'source'>[] | undefined) {
+  for (const script of scripts ?? []) {
+    try { compiledScript(script); } catch { /* reported when the script runs */ }
+  }
+}
+
 /**
  * Runs Lua against `live`. `base` is what undo would restore (the table before the command); changes made outside undo
  * are applied to it too. A failing run keeps `live` as it was and logs the error.
@@ -352,7 +399,7 @@ function run(live: Project, base: Project, actor: string | undefined, apply: App
   try {
     L = openState(state, apply, actor, seed, lines);
     for (const script of start.scripts ?? []) {
-      if (lauxlib.luaL_loadbufferx(L, to_luastring(script.source), null, to_luastring(`=${script.name}`), to_luastring('t')) !== lua.LUA_OK) throw new ScriptError(lua.lua_tojsstring(L, -1));
+      if (lauxlib.luaL_loadbufferx(L, compiledScript(script), null, to_luastring(`=${script.name}`), to_luastring('b')) !== lua.LUA_OK) throw new ScriptError(lua.lua_tojsstring(L, -1));
       protectedCall(L, 0);
     }
     const before = readMemory(L);

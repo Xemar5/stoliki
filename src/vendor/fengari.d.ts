@@ -15,6 +15,8 @@ export const lua: {
   lua_touserdata(L: LuaState, index: number): unknown;
   lua_call(L: LuaState, args: number, results: number): void;
   lua_createtable(L: LuaState, arrayItems: number, records: number): void;
+  /** Writes the function on top of the stack as a binary chunk, passing it to `writer` in parts (0 to go on). */
+  lua_dump(L: LuaState, writer: (L: LuaState, bytes: Uint8Array, size: number, data: unknown) => number, data: unknown, strip: number): number;
   lua_error(L: LuaState): never;
   lua_getfield(L: LuaState, index: number, key: LuaString | string): number;
   lua_getglobal(L: LuaState, name: LuaString | string): number;

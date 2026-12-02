@@ -22,7 +22,7 @@ import { accessKindsOf, DOING, gameMasterOnly, playersMay, PLAYERS_MAY } from '.
 import { appliesTo, covers, scopeOf, type AccessKind, type Scope } from './access';
 import { pointGroupAncestors } from './grids';
 import { cssPx } from './uiScale';
-import { scriptsMention } from './scripting';
+import { prepareScripts, scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
 import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
@@ -145,6 +145,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [selectedSeatId, setSelectedSeatId] = useState<string>();
   const selectedSeat = p.players.find(player => player.id === selectedSeatId);
   useEffect(() => { if (selected.length) setSelectedSeatId(undefined); }, [selected]);
+  // The table's scripts compile while the browser is idle, so the first action that runs them doesn't wait.
+  useEffect(() => {
+    const scripts = source.scripts;
+    if (!scripts?.length) return;
+    if (typeof requestIdleCallback !== 'function') { const timer = setTimeout(() => prepareScripts(scripts), 300); return () => clearTimeout(timer); }
+    const handle = requestIdleCallback(() => prepareScripts(scripts), { timeout: 3000 });
+    return () => cancelIdleCallback(handle);
+  }, [source.scripts]);
   // The Table tab (the table settings) and the grid tool are there only in game master mode.
   useEffect(() => { if (!gameMaster && panel === 'table') setPanel('selection'); }, [gameMaster, panel, setPanel]);
   useEffect(() => { if (!gameMaster && tool === 'grid') setTool('select'); }, [gameMaster, tool]);

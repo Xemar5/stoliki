@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, setMemory, type Command, type Project } from '../src/domain';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground } from '../src/playgroundHistory';
-import { checkScriptSyntax, scriptFunctions } from '../src/scripting';
+import { checkScriptSyntax, prepareScripts, scriptFunctions } from '../src/scripting';
 import { starterTable } from './fixtures';
 
 const withScript = (source: string, project = starterTable()): Project => applyCommand(project, { type: 'script', script: { id: 'rules', name: 'Rules', source } });
@@ -10,6 +10,32 @@ const errors = (p: Project) => (p.scriptLog ?? []).filter(line => line.level ===
 const tokens = (p: Project) => p.instances.filter(i => p.components.find(c => c.id === i.componentId)?.kind === 'token');
 
 describe('table scripts', () => {
+  it('compile each script once, and run the same way whether it was just compiled or kept', () => {
+    const source = `-- Compiled once, then kept.
+      function show()
+        print(tostring({}), tostring(show))
+        error("stop here")
+      end`;
+    const p = withScript(source);
+    const first = applyCommand(p, call('show')), again = applyCommand(p, call('show'));
+    // The same objects every run (tostring shows the same addresses), with the script's name and lines in errors.
+    expect(again.scriptLog).toEqual(first.scriptLog);
+    expect(errors(first)).toEqual(['show: Rules:4: stop here']);
+    // A changed or renamed script compiles again; one that doesn't compile says why, and runs once it's fixed.
+    expect(errors(applyCommand(withScript(source.replace('stop here', 'edited'), p), call('show')))).toEqual(['show: Rules:4: edited']);
+    const renamed = applyCommand(p, { type: 'script', script: { id: 'rules', name: 'Setup', source } });
+    expect(errors(applyCommand(renamed, call('show')))).toEqual(['show: Setup:4: stop here']);
+    const broken = withScript('function show(', p), error = errors(applyCommand(broken, call('show')));
+    expect(error[0]).toMatch(/^show: Rules:1: /);
+    expect(errors(applyCommand(broken, call('show')))).toEqual(error);
+    expect(errors(applyCommand(p, call('show')))).toEqual(['show: Rules:4: stop here']);
+    // Compiling ahead of the first run changes nothing about it.
+    const ahead = withScript(source.replace('stop here', 'compiled ahead'), p);
+    prepareScripts(ahead.scripts);
+    prepareScripts([{ name: 'Rules', source: 'function (' }]);
+    expect(applyCommand(ahead, call('show')).scriptLog?.at(-1)?.text).toBe('show: Rules:4: compiled ahead');
+  });
+
   it('call functions that act on the table and memory, as one action that a single undo reverts', () => {
     const p = withScript(`
       function gather(piece, player)
