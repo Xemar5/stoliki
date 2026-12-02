@@ -4,7 +4,7 @@ import { runCommand } from './scripting';
 import { componentGridSchema, gridSchema, placedGrids, placedPointPosition, projectGrids, snapTarget, validateGrids } from './grids';
 import { commonTags, describeFilter, filterFromTags, matchesTags, normalizeTags, sameFilter, tagFilterSchema, tagSchema, type TagFilter } from './tags';
 import { withPivot } from './layerGeometry';
-import { ACCESS_KINDS, appliesTo, applyScope, covers, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
+import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
 
 const id = z.string().min(1).max(100);
@@ -1008,9 +1008,8 @@ function validateGroups(project: Project) {
 
 /** Group IDs that contain `id` (inclusive), from the group itself up to its top-level ancestor. */
 export function groupAncestors(groups: PieceGroup[], id: string | null | undefined): string[] {
-  const byId = new Map(groups.map(group => [group.id, group]));
   const chain: string[] = [];
-  for (let current = id ? byId.get(id) : undefined; current && !chain.includes(current.id); current = current.parent ? byId.get(current.parent) : undefined) chain.push(current.id);
+  for (let current = id ? groupById(groups, id) : undefined; current && !chain.includes(current.id); current = current.parent ? groupById(groups, current.parent) : undefined) chain.push(current.id);
   return chain;
 }
 

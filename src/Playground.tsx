@@ -149,8 +149,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   useEffect(() => { if (!gameMaster && panel === 'table') setPanel('selection'); }, [gameMaster, panel, setPanel]);
   useEffect(() => { if (!gameMaster && tool === 'grid') setTool('select'); }, [gameMaster, tool]);
   // Why a piece's or group's lock, order lock or hiding is game master mode's alone to change at this table, if it is.
-  const masterOnly = (kind: AccessKind) => !gameMaster && !playersMay(p.settings, kind)
-    && `At this table only game master mode can ${DOING[kind]} (Table settings).`;
+  const masterOnly = useCallback((kind: AccessKind) => !gameMaster && !playersMay(p.settings, kind)
+    && `At this table only game master mode can ${DOING[kind]} (Table settings).`, [gameMaster, p.settings]);
   const selectSeat = (player: Player) => { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(player.id); setPanel('selection'); onShowInspector(); };
   const [hovered, setHovered] = useState<string>();
   // Persistent stacks (domain.ts): the empty ones show as slots on the table that can be selected, moved and dropped into.
@@ -322,6 +322,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const result = dispatchCommand(command);
     return held ? result.then(ok => { if (ok) notify(held, 'warning'); return ok; }) : result;
   }, [dispatchCommand, p.players, source, viewer, host, notify, gameMaster]);
+  // The Pieces panel (memoized: it lists every piece and group) gets handlers that stay the same between renders and
+  // call the latest ones.
+  const piecesHandlers = useRef({ dispatch, select: (_ids: string[], _groups: string[]) => {} });
+  piecesHandlers.current = { dispatch, select: (ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); } };
+  const piecesDispatch = useCallback((command: Command) => piecesHandlers.current.dispatch(command), []);
+  const piecesSelect = useCallback((ids: string[], groups: string[]) => piecesHandlers.current.select(ids, groups), []);
   const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number }>();
   // Hand cards fill the tray's height (keeping their aspect ratio), so resizing the tray resizes the cards.
   const [handCardHeight, setHandCardHeight] = useState(80);
@@ -1152,8 +1158,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <button className="icon-button" title="Group selected pieces (G while pointing at this panel)" aria-label="Group selected pieces" disabled={viewer || !canGroup} onClick={groupSelected}><FolderPlus size={14} /></button>
         <button className="icon-button" title="Ungroup selected groups (Shift+G while pointing at this panel)" aria-label="Ungroup selected groups" disabled={viewer || !ungroupIds.length} onClick={ungroupSelected}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
-      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={dispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
-        onSelect={(ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); }} />
+      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
+        onSelect={piecesSelect} />
       </>}
     </aside>
     <PanelSeparator label="Resize pieces panel" controls="playground-pieces-panel" value={panels.sizes.layers} {...panels.limits.layers} onResize={value => panels.resize('layers', value)} /></>}

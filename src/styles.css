@@ -375,3 +375,10 @@
 
 /* A model with no snapshot yet, in the library and previews (ComponentView). */
 .model-placeholder{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#8a9a7c;font-size:14px}
+
+/* Big projects list hundreds of components and pieces: the browser skips styling, laying out and painting the library
+   previews and Pieces rows scrolled out of view. A preview has a fixed size and clips already; a row's last size is
+   kept once it has been shown (34px, a row's height, before). A row clips what's in it, so focus rings there draw inside. */
+.library-preview{content-visibility:auto;contain-intrinsic-size:auto 131px}
+.piece-tree .layer-tree-row{content-visibility:auto;contain-intrinsic-size:auto 34px}
+.piece-tree .layer-tree-row :focus-visible{outline-offset:-2px}

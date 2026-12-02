@@ -1170,7 +1170,8 @@ export default function App() {
   };
   // The Models filter shows only while the project has a model; with the last one gone it shows everything again.
   useEffect(() => { if (filter === 'model' && !project.components.some(item => item.kind === 'model')) setFilter('all'); }, [filter, project.components]);
-  const visible = project.components.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter));
+  const visible = useMemo(() => project.components.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter)), [project.components, search, filter]);
+  const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; copyLinked: (component: Component) => Promise<void> }>(undefined!);
   // Scripts are listed after the components (under All and Scripts), and found by the library search too.
   const visibleScripts = filter === 'all' || filter === 'script' ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
   // Grids reorder across (the left and right halves of a tile); the list reorders up and down. Components and scripts
@@ -1221,6 +1222,52 @@ export default function App() {
     if (await dispatch({ type: 'script', script })) openScript(script.id);
   };
   const selectedComponent = mode === 'designer' ? activeComponent : project.components.find(c => c.id === project.instances.find(i => i.id === selected.at(-1))?.componentId);
+  // The library's component cards. Big projects have hundreds, and App renders on every change at the table, so they
+  // render again only when what they show changes; their handlers are read when they run (libraryActions), not kept
+  // from the render that made them.
+  const selectedComponentId = selectedComponent?.id;
+  libraryActions.current = { dispatch, edit, spawn, copyLinked };
+  const componentCards = useMemo(() => visible.map((comp, index) => <div key={comp.id} role="listitem"
+          className={`library-item ${selectedComponentId === comp.id ? 'active' : ''}${libraryDrag === comp.id ? ' library-dragging' : ''}${libraryDrop?.id === comp.id ? ` library-drop-${libraryDrop.position}` : ''}${openVariants.includes(comp.id) ? ' library-item-open' : ''}`}
+          {...reorderTarget(comp.id, false, (id, position) => libraryActions.current.dispatch({ type: 'reorderComponent', id, targetId: comp.id, position }))}>
+          <div className="library-preview-wrap">
+          {/* In the playground a piece is placed by dragging it onto the table (clicking doesn't spawn one); in the designer,
+              and for assets, a click designs it, and a popup previews. */}
+          <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && placesOnTable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || placesOnTable(comp)}
+            onDragStart={e => startLibraryDrag(e.dataTransfer, project.id, comp.id, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], hasVariants(comp))}
+            onClick={() => { if (mode === 'designer' || isAsset(comp)) libraryActions.current.edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }); }}
+            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Drag ${comp.name} onto the table`}
+            title={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name} on your screen (scripts show it with game.popup)` : `Drag ${comp.name} onto the table to place it`}>
+            <div className="preview-texture" />
+            {libraryView === 'large' && hasVariants(comp) && <><div className="preview-ghost ghost-left"><ComponentThumbnail component={comp} components={project.components} row={1} width={66} /></div>{comp.rows.length > 2 && <div className="preview-ghost ghost-right"><ComponentThumbnail component={comp} components={project.components} row={2} width={66} /></div>}</>}
+            <div className="preview-main">{libraryView === 'large'
+              ? <ComponentThumbnail component={comp} components={project.components} width={comp.kind === 'board' ? 152 : comp.kind === 'token' ? 62 : comp.kind === 'dice' ? 52 : 70} />
+              // Small tiles and list icons fit the art inside their box, whatever its shape.
+              : <ComponentThumbnail component={comp} components={project.components} {...(comp.width >= comp.height ? { width: libraryView === 'small' ? 40 : 30 } : { height: libraryView === 'small' ? 34 : 28 })} />}</div>
+            <span className="preview-kind">{kindIcon(comp.kind, 10)}{comp.kind}</span>
+            {hasVariants(comp) && <span className="preview-variants" aria-label={`${comp.rows.length} variants`}><Layers size={10} />{comp.rows.length}</span>}
+            {mode === 'playground' && placesOnTable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
+            {mode === 'playground' && comp.kind === 'popup' && <span className="preview-hint" aria-hidden="true"><Eye size={10} /> Click to preview</span>}
+          </button>
+          {mode === 'playground' && hasVariants(comp) && libraryView !== 'small' && <button className="preview-add preview-spawn-all" aria-label={`Spawn all ${comp.name} variants`}
+            title={`Spawn all ${comp.rows.length} variants${comp.stackable ? ' as a stack' : ''}`} onClick={() => libraryActions.current.spawn(comp, comp.rows.map((_, i) => i), undefined, true)}><CopyPlus size={15} /></button>}
+          </div>
+          <div className="library-item-label">{reorderHandle(comp.id, comp.name, index, visible.map(c => c.id), (id, targetId, position) => libraryActions.current.dispatch({ type: 'reorderComponent', id, targetId, position }))}
+            <button className="library-item-name" aria-label={`Edit ${comp.name}`} title="Click to edit in the designer" onClick={() => libraryActions.current.edit(comp.id)}>
+              <strong>{comp.name}<PencilLine size={10} aria-hidden="true" /></strong><small>{`${comp.width} × ${comp.height} px`}{libraryView === 'list' && <> · {comp.kind}{hasVariants(comp) && ` · ${comp.rows.length} variants`}</>}</small>
+              <span className="library-name-hint" aria-hidden="true"><PencilLine size={9} /> Click to edit in the designer</span></button>
+            {/* The small grid has no names: a pencil in the tile's corner edits it instead. */}
+            {libraryView === 'small' && <button className="icon-button library-edit" aria-label={`Edit ${comp.name}`} title={`Edit ${comp.name} in the designer`} onClick={() => libraryActions.current.edit(comp.id)}><PencilLine size={12} /></button>}
+            {mode === 'playground' && hasVariants(comp) && <button className="icon-button library-variants-toggle" aria-expanded={openVariants.includes(comp.id)}
+              aria-label={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.name} variants (${comp.rows.length})`}
+              title={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.rows.length} variants`}
+              onClick={() => setOpenVariants(ids => ids.includes(comp.id) ? ids.filter(id => id !== comp.id) : [...ids, comp.id])}>
+              {openVariants.includes(comp.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
+          {comp.source && <div className="library-link-note"><small><Link size={11} /> Read-only · {comp.source.projectName}</small><button className="text-button" aria-label={`Make local copy of ${comp.name}`} onClick={() => void libraryActions.current.copyLinked(comp)}>Make local copy</button></div>}
+          {mode === 'playground' && <>
+            {hasVariants(comp) && <LibraryVariants key={`${project.id}:${comp.id}`} projectId={project.id} component={comp} components={project.components} open={openVariants.includes(comp.id)} onSpawnAll={() => libraryActions.current.spawn(comp, comp.rows.map((_, i) => i), undefined, true)} />}
+          </>}
+        </div>), [visible, selectedComponentId, libraryDrag, libraryDrop, openVariants, mode, libraryView, project.id, project.components]);
   const settingsButton = <button className="profile-button" aria-label="Settings" title="Settings" onClick={() => setModal('settings')}>{settings.name.trim() ? settings.name.trim()[0].toUpperCase() : <Settings size={15} />}</button>;
   return <MemoryBindings.Provider value={memoryStore}><div className={`app-shell ${mode === 'playground' ? 'playground-shell' : ''}`}>
     <AssetFonts components={fontCatalog} notify={notify} />
@@ -1337,47 +1384,7 @@ export default function App() {
         <div className="library-section-label"><span>PROJECT LIBRARY <span className="library-count">{visible.length + visibleScripts.length}</span></span>
           <span className="library-views" role="radiogroup" aria-label="Library view">{([['large', 'Large grid', LayoutGrid], ['small', 'Small grid', Grid3x3], ['list', 'List', LayoutList]] as const).map(([view, label, Icon]) =>
             <button key={view} type="button" role="radio" aria-checked={libraryView === view} aria-label={label} title={label} className={libraryView === view ? 'active' : ''} onClick={() => setLibraryView(view)}><Icon size={13} /></button>)}</span></div>
-        <div className={`component-library library-${libraryView}`} role="list" aria-label="Project library">{visible.map((comp, index) => <div key={comp.id} role="listitem"
-          className={`library-item ${selectedComponent?.id === comp.id ? 'active' : ''}${libraryDrag === comp.id ? ' library-dragging' : ''}${libraryDrop?.id === comp.id ? ` library-drop-${libraryDrop.position}` : ''}${openVariants.includes(comp.id) ? ' library-item-open' : ''}`}
-          {...reorderTarget(comp.id, false, (id, position) => dispatch({ type: 'reorderComponent', id, targetId: comp.id, position }))}>
-          <div className="library-preview-wrap">
-          {/* In the playground a piece is placed by dragging it onto the table (clicking doesn't spawn one); in the designer,
-              and for assets, a click designs it, and a popup previews. */}
-          <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && placesOnTable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || placesOnTable(comp)}
-            onDragStart={e => startLibraryDrag(e.dataTransfer, project.id, comp.id, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], hasVariants(comp))}
-            onClick={() => { if (mode === 'designer' || isAsset(comp)) edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }); }}
-            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Drag ${comp.name} onto the table`}
-            title={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name} on your screen (scripts show it with game.popup)` : `Drag ${comp.name} onto the table to place it`}>
-            <div className="preview-texture" />
-            {libraryView === 'large' && hasVariants(comp) && <><div className="preview-ghost ghost-left"><ComponentThumbnail component={comp} components={project.components} row={1} width={66} /></div>{comp.rows.length > 2 && <div className="preview-ghost ghost-right"><ComponentThumbnail component={comp} components={project.components} row={2} width={66} /></div>}</>}
-            <div className="preview-main">{libraryView === 'large'
-              ? <ComponentThumbnail component={comp} components={project.components} width={comp.kind === 'board' ? 152 : comp.kind === 'token' ? 62 : comp.kind === 'dice' ? 52 : 70} />
-              // Small tiles and list icons fit the art inside their box, whatever its shape.
-              : <ComponentThumbnail component={comp} components={project.components} {...(comp.width >= comp.height ? { width: libraryView === 'small' ? 40 : 30 } : { height: libraryView === 'small' ? 34 : 28 })} />}</div>
-            <span className="preview-kind">{kindIcon(comp.kind, 10)}{comp.kind}</span>
-            {hasVariants(comp) && <span className="preview-variants" aria-label={`${comp.rows.length} variants`}><Layers size={10} />{comp.rows.length}</span>}
-            {mode === 'playground' && placesOnTable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
-            {mode === 'playground' && comp.kind === 'popup' && <span className="preview-hint" aria-hidden="true"><Eye size={10} /> Click to preview</span>}
-          </button>
-          {mode === 'playground' && hasVariants(comp) && libraryView !== 'small' && <button className="preview-add preview-spawn-all" aria-label={`Spawn all ${comp.name} variants`}
-            title={`Spawn all ${comp.rows.length} variants${comp.stackable ? ' as a stack' : ''}`} onClick={() => spawn(comp, comp.rows.map((_, i) => i), undefined, true)}><CopyPlus size={15} /></button>}
-          </div>
-          <div className="library-item-label">{reorderHandle(comp.id, comp.name, index, visible.map(c => c.id), (id, targetId, position) => dispatch({ type: 'reorderComponent', id, targetId, position }))}
-            <button className="library-item-name" aria-label={`Edit ${comp.name}`} title="Click to edit in the designer" onClick={() => edit(comp.id)}>
-              <strong>{comp.name}<PencilLine size={10} aria-hidden="true" /></strong><small>{`${comp.width} × ${comp.height} px`}{libraryView === 'list' && <> · {comp.kind}{hasVariants(comp) && ` · ${comp.rows.length} variants`}</>}</small>
-              <span className="library-name-hint" aria-hidden="true"><PencilLine size={9} /> Click to edit in the designer</span></button>
-            {/* The small grid has no names: a pencil in the tile's corner edits it instead. */}
-            {libraryView === 'small' && <button className="icon-button library-edit" aria-label={`Edit ${comp.name}`} title={`Edit ${comp.name} in the designer`} onClick={() => edit(comp.id)}><PencilLine size={12} /></button>}
-            {mode === 'playground' && hasVariants(comp) && <button className="icon-button library-variants-toggle" aria-expanded={openVariants.includes(comp.id)}
-              aria-label={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.name} variants (${comp.rows.length})`}
-              title={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.rows.length} variants`}
-              onClick={() => setOpenVariants(ids => ids.includes(comp.id) ? ids.filter(id => id !== comp.id) : [...ids, comp.id])}>
-              {openVariants.includes(comp.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
-          {comp.source && <div className="library-link-note"><small><Link size={11} /> Read-only · {comp.source.projectName}</small><button className="text-button" aria-label={`Make local copy of ${comp.name}`} onClick={() => void copyLinked(comp)}>Make local copy</button></div>}
-          {mode === 'playground' && <>
-            {hasVariants(comp) && <LibraryVariants key={`${project.id}:${comp.id}`} projectId={project.id} component={comp} components={project.components} open={openVariants.includes(comp.id)} onSpawnAll={() => spawn(comp, comp.rows.map((_, i) => i), undefined, true)} />}
-          </>}
-        </div>)}
+        <div className={`component-library library-${libraryView}`} role="list" aria-label="Project library">{componentCards}
         {/* Scripts sit after the components, as library items of their own kind. */}
         {visibleScripts.map((script, index) => {
           const count = scriptFunctions([script]).length, lines = script.source.replace(/\n$/, '').split('\n').length;

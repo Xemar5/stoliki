@@ -61,12 +61,24 @@ export function toggleSeat(scope: Scope, seat: string): Scope {
   return { all: scope.all, players: listed ? scope.players.filter(id => id !== seat) : [...scope.players, seat] };
 }
 
+// Groups by id, per groups array. Tables with thousands of pieces in a hundred groups look groups up for every piece, so
+// a lookup is built once per array. Commands change their working copy in place (a group's parent, a new group pushed):
+// parents are read from the group itself, and a length that changed rebuilds the lookup.
+const groupLookups = new WeakMap<readonly { id: string }[], { length: number; byId: Map<string, { id: string }> }>();
+/** The group with this id in `groups`. */
+export function groupById<G extends { id: string }>(groups: readonly G[], id: string): G | undefined {
+  let lookup = groupLookups.get(groups);
+  if (!lookup || lookup.length !== groups.length) groupLookups.set(groups, lookup = { length: groups.length, byId: new Map(groups.map(group => [group.id, group])) });
+  const found = lookup.byId.get(id) as G | undefined;
+  return found?.id === id ? found : groups.find(group => group.id === id);
+}
+
 /** A group and the groups around it, innermost first. */
 export function groupChain<G extends { id: string; parent: string | null }>(groups: readonly G[], id: string | null | undefined): G[] {
   const chain: G[] = [], seen = new Set<string>();
   for (let key = id; key && !seen.has(key);) {
     seen.add(key);
-    const group = groups.find(item => item.id === key);
+    const group = groupById(groups, key);
     if (!group) break;
     chain.push(group);
     key = group.parent;

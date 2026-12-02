@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, makeInstance, validateProject, withGroupLocks, type Command, type Project } from '../src/domain';
+import { applyCommand, groupAncestors, makeInstance, validateProject, withGroupLocks, type Command, type Project } from '../src/domain';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, undoPlayground } from '../src/playgroundHistory';
 import { createGroupCommand, groupMembers, groupSelection, nextGroupName, pieceTree, selectedGroups } from '../src/pieceGroups';
 import { starterTable } from './fixtures';
@@ -206,6 +206,27 @@ describe('piece groups', () => {
     expect(state.groups!.find(item => item.id === 'inner')!.locked).toBe(true);
     ({ project: state } = undoPlayground(state, history));
     expect(state.groups!.find(item => item.id === 'inner')!.locked).toBeUndefined();
+  });
+  it('keeps group lookups and members current as the table changes', () => {
+    const p = starterTable(), { deck, cards, tokens } = ids(p);
+    let next = group(p, 'tokens', 'Amber', tokens.slice(0, 2));
+    next = group(next, 'outer', 'Supplies', [cards[0]], ['tokens']);
+    const before = next;
+    expect(groupMembers(before, 'outer').sort()).toEqual([...tokens.slice(0, 2), cards[0]].sort());
+    // Members are worked out again for a changed table, and the earlier table's stay as they were.
+    next = applyCommand(next, { type: 'ungroup', ids: ['tokens'] });
+    expect(groupMembers(next, 'outer').sort()).toEqual([...tokens.slice(0, 2), cards[0]].sort());
+    expect(groupMembers(next, 'tokens')).toEqual([]);
+    next = group(next, 'deck', 'Deck', [deck[0]], [], 'outer');
+    expect(groupMembers(next, 'outer').sort()).toEqual([...tokens.slice(0, 2), cards[0], ...deck].sort());
+    expect(groupMembers(before, 'outer').sort()).toEqual([...tokens.slice(0, 2), cards[0]].sort());
+    expect(groupMembers(before, 'tokens').sort()).toEqual(tokens.slice(0, 2).sort());
+    // Commands change their working copy in place: a group pushed onto the same array, a parent changed on the group.
+    const groups = structuredClone(before.groups!);
+    expect(groupAncestors(groups, 'tokens')).toEqual(['tokens', 'outer']);
+    groups.push({ id: 'top', name: 'Top', parent: null });
+    groups.find(item => item.id === 'outer')!.parent = 'top';
+    expect(groupAncestors(groups, 'tokens')).toEqual(['tokens', 'outer', 'top']);
   });
 });
 

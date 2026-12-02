@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, Circle, Eye, EyeOff, Folder, FolderOpen, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
 import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
@@ -26,7 +26,8 @@ type DropMode = 'above' | 'below' | 'inside';
  * with what's in it, stays, faded, so hiding it doesn't take it away while it's being set up. Rows hidden from anyone
  * show an eye icon (groups: their Hide button stays shown).
  */
-export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false }: {
+// Memoized: it lists every piece and group, and the table renders far more often than they change.
+export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false }: {
   project: Project; selected: string[];
   /** The seat looking: locks, order locks and hiding for it (its own or its groups') show and hold rows here. */
   seat?: string;
@@ -222,7 +223,7 @@ export function PlaygroundPieces({ project: p, selected, groups = [], onSelect, 
     })}
     {!rows.length && <p className="empty-note">No pieces on the table yet.</p>}
   </div>;
-}
+});
 
 export function GroupNameEditor({ name, onDone }: { name: string; onDone: (name?: string) => void }) {
   const [value, setValue] = useState(name);

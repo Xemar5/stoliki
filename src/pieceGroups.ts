@@ -7,16 +7,37 @@ export type PieceTreeRow =
 /** Table pieces that represent a stack or a single piece (the visible top of each stack). */
 function topPieces(p: Project) {
   const stacks = new Map<string, Instance[]>();
-  for (const item of p.instances) if (item.stack && !item.holder) stacks.set(item.stack, [...stacks.get(item.stack) ?? [], item]);
+  for (const item of p.instances) if (item.stack && !item.holder) {
+    const members = stacks.get(item.stack);
+    if (members) members.push(item); else stacks.set(item.stack, [item]);
+  }
   for (const members of stacks.values()) members.sort((a, b) => a.order - b.order);
   const tops = p.instances.filter(item => !item.holder && (!item.stack || (item.stackReversed ? stacks.get(item.stack)![0] : stacks.get(item.stack)!.at(-1)) === item));
   return { tops, stacks };
 }
 
+// Every group's table pieces (its subgroups' included), found in one pass over the pieces. The panel, the selection and
+// the toolbar ask for many groups' members on each render, and a table can have thousands of pieces in a hundred groups.
+// Kept per pieces array and groups array, which the app replaces (never changes) when the table changes.
+const memberLists = new WeakMap<Instance[], { groups: PieceGroup[] | undefined; members: Map<string, string[]> }>();
+function membersByGroup(p: Project): Map<string, string[]> {
+  const known = memberLists.get(p.instances);
+  if (known && known.groups === p.groups) return known.members;
+  const groups = p.groups ?? [], members = new Map<string, string[]>();
+  for (const item of p.instances) {
+    if (item.holder || !item.group) continue;
+    for (const id of groupAncestors(groups, item.group)) {
+      const list = members.get(id);
+      if (list) list.push(item.id); else members.set(id, [item.id]);
+    }
+  }
+  memberLists.set(p.instances, { groups: p.groups, members });
+  return members;
+}
+
 /** Every table piece in a group, including its subgroups. */
 export function groupMembers(p: Project, groupId: string): string[] {
-  const groups = p.groups ?? [];
-  return p.instances.filter(item => !item.holder && item.group && groupAncestors(groups, item.group).includes(groupId)).map(item => item.id);
+  return [...membersByGroup(p).get(groupId) ?? []];
 }
 
 /**
