@@ -62,7 +62,7 @@
 .component-library.library-small .library-preview-script .library-script-icon, .component-library.library-list .library-preview-script .library-script-icon { padding: 5px; border-radius: 6px; }
 .library-preview-script:hover .preview-main { transform: translateY(-2px); }
 
-/* Add component window: Predefined, Basic and Assets tabs, and the parts a predefined component is made of. */
+/* Add component window: Basic, Assets and Predefined tabs, and the parts a predefined component is made of. */
 .template-tabs { display: flex; gap: 4px; margin: 18px 25px 0; padding: 3px; border-radius: 8px; background: #eef2e6; width: max-content; }
 .template-tabs button { border: 0; border-radius: 6px; padding: 7px 16px; background: transparent; color: #66755d; font-size: 11px; font-weight: 600; }
 .template-tabs button:hover { color: #2f4a35; }

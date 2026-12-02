@@ -67,6 +67,7 @@ test('new components start from a type, with scripts last and no blank component
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Assets', exact: true }).click();
   await expect(dialog.locator('.template-card').last()).toHaveClass(/template-script/);
   await expect(dialog.getByText('Start from scratch')).toHaveCount(0);
 });

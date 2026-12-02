@@ -10,21 +10,22 @@ const addComponent = async (page: Page, tab: 'Predefined' | 'Basic' | 'Assets') 
   return dialog;
 };
 
-test('Add component sorts components into Predefined, Basic and Assets tabs', async ({ page }) => {
+test('Add component sorts components into Basic, Assets and Predefined tabs', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  // It opens on Basic: one component of a kind, the PDF document and scripts.
+  // It opens on Basic: one component of a kind.
+  await expect(dialog.getByRole('tab')).toHaveText(['Basic', 'Assets', 'Predefined']);
   await expect(dialog.getByRole('tab', { name: 'Basic', exact: true })).toHaveAttribute('aria-selected', 'true');
   const titles = (panel: string) => dialog.getByRole('tabpanel', { name: panel }).locator('.template-card strong');
-  await expect(titles('Basic')).toHaveText(['Cards', 'Tokens', 'Boards', 'Dice', 'Books', 'Artwork', 'Buttons', 'Popups', 'Bags', 'PDF', 'Scripts']);
+  await expect(titles('Basic')).toHaveText(['Cards', 'Tokens', 'Boards', 'Dice', 'Books', 'Artwork', 'Buttons', 'Popups', 'Bags']);
   await dialog.getByRole('tab', { name: 'Assets', exact: true }).click();
-  await expect(titles('Assets')).toHaveText(['Textures', 'Fonts', '3D models']);
+  await expect(titles('Assets')).toHaveText(['Textures', 'Fonts', '3D models', 'PDF', 'Scripts']);
   await dialog.getByRole('tab', { name: 'Predefined', exact: true }).click();
   await expect(titles('Predefined')).toHaveText(['PDF book', 'Counter', 'End turn button', 'Roll dice button', 'Draw button']);
 
-  // A basic PDF is the document alone, as an asset image layers show pages of.
-  await dialog.getByRole('tab', { name: 'Basic', exact: true }).click();
+  // A PDF asset is the document alone, which image layers show pages of.
+  await dialog.getByRole('tab', { name: 'Assets', exact: true }).click();
   await page.locator('input[data-import="pdf"]').setInputFiles({ name: 'Map.pdf', mimeType: 'application/pdf', buffer: Buffer.from(samplePdf(2)) });
   await expect(page.getByRole('heading', { name: 'Imported PDF', exact: true })).toBeVisible();
   const pdfs = (await saved(page)).components.filter((component: { name: string }) => component.name.startsWith('Map'));

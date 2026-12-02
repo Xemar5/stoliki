@@ -1556,9 +1556,9 @@ export default function App() {
       }}>Remove link</button></div>
     </Modal>}
     {modal === 'templates' && <Modal title="What will you make?" subtitle="A starting point, not a limitation. Every detail is yours to change." wide onClose={() => setModal(undefined)}>
-      {/* Predefined: ready-made bundles of parts; Basic: one component of a kind; Assets: files that layers use. */}
+      {/* Basic: one component of a kind; Assets: files and scripts that components use; Predefined: ready-made bundles of parts. */}
       <div className="template-tabs" role="tablist" aria-label="Kinds of components">{([
-        ['predefined', 'Predefined', 'Ready-made pieces with their scripts'], ['basic', 'Basic', 'One component of a kind'], ['assets', 'Assets', 'Textures, fonts and 3D models'],
+        ['basic', 'Basic', 'One component of a kind'], ['assets', 'Assets', 'Textures, fonts, 3D models, PDFs and scripts'], ['predefined', 'Predefined', 'Ready-made pieces with their scripts'],
       ] as const).map(([tab, title, hint]) => <button key={tab} role="tab" id={`template-tab-${tab}`} aria-controls="template-panel" aria-selected={addTab === tab} title={hint}
         className={addTab === tab ? 'active' : ''} onClick={() => setAddTab(tab)}>{title}</button>)}</div>
       <div className="template-grid" role="tabpanel" id="template-panel" aria-labelledby={`template-tab-${addTab}`}>
@@ -1584,13 +1584,13 @@ export default function App() {
             ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
             ['bag', 'Bags', 'Pieces go in, a random one comes out; or an endless supply.'],
           ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
-          <button className="template-card template-pdf-document" onClick={() => pdfDocumentInput.current?.click()}><div className="template-art"><FileText size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF<ArrowRight size={15} /></strong><small>Import a PDF document whose pages image layers can show. Embedded in your ZIP save.</small></button>
-          <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
         </>}
         {addTab === 'assets' && <>
           <button className="template-card template-texture" onClick={() => textureInput.current?.click()}><div className="template-art"><ImageIcon size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Textures<ArrowRight size={15} /></strong><small>Import PNG, JPEG, WebP or GIF images. Embedded in your ZIP save.</small></button>
           <button className="template-card template-font" onClick={() => fontInput.current?.click()}><div className="template-art"><Type size={48} /><Upload size={18} className="template-import-badge" /></div><strong>Fonts<ArrowRight size={15} /></strong><small>Import TTF, OTF, WOFF or WOFF2 fonts. Embedded in your ZIP save.</small></button>
           <button className="template-card template-model" onClick={() => modelInput.current?.click()}><div className="template-art"><Box size={48} /><Upload size={18} className="template-import-badge" /></div><strong>3D models<ArrowRight size={15} /></strong><small>Import an OBJ mesh or a Unity asset bundle (.unity3d), turn it in 3D and take snapshots for image layers to show.</small></button>
+          <button className="template-card template-pdf-document" onClick={() => pdfDocumentInput.current?.click()}><div className="template-art"><FileText size={48} /><Upload size={18} className="template-import-badge" /></div><strong>PDF<ArrowRight size={15} /></strong><small>Import a PDF document whose pages image layers can show. Embedded in your ZIP save.</small></button>
+          <button className="template-card template-script" disabled={!scriptEditor} title={scriptEditor ? undefined : 'Only the host can add scripts in this room'} onClick={() => void createScript()}><div className="template-art"><FileCode2 size={48} /></div><strong>Scripts<ArrowRight size={15} /></strong><small>Lua that buttons and events run for everyone at the table.</small></button>
         </>}
       </div>
     </Modal>}
