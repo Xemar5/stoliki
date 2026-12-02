@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { savedWorkspace } from './savedWorkspace';
+import { expectHeaderChecked, openHeaderMenu, closeHeaderMenu, toggleHeader } from './headerMenus';
 
 const project = async (page: Page) => (await savedWorkspace(page)).projects[0];
 const center = async (page: Page, selector: string) => {
@@ -131,4 +132,35 @@ test('editing a points grid swaps the Pieces panel for a Points panel with point
   await expect(panel).toHaveAttribute('aria-label', 'Points');
   await editor.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(panel).toHaveAttribute('aria-label', 'Pieces');
+});
+
+test('Visibility → Grids hides the table grids and the ones pieces carry on this screen, except in the grid tool', async ({ page }) => {
+  await page.goto('/');
+  // Wildwood draws its table grid; the forest clearing gets a grid of its own, which its table piece draws.
+  await page.getByRole('button', { name: 'Edit Forest clearing', exact: true }).click();
+  await page.getByRole('button', { name: 'Add grid', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Square grid', exact: true }).click();
+  await page.getByRole('button', { name: 'Playground', exact: true }).click();
+  const tableGrids = page.locator('.table-world .grid-layers'), pieceGrids = page.locator('.table-world .component-grids');
+  await expect(tableGrids).toBeVisible();
+  await expect(pieceGrids.first()).toBeVisible();
+  const before = await project(page);
+  await openHeaderMenu(page, 'Grids');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Grids', exact: true })).toHaveAttribute('title', /On your screen only/);
+  await closeHeaderMenu(page);
+  await expectHeaderChecked(page, 'Grids', true);
+  await toggleHeader(page, 'Grids');
+  await expectHeaderChecked(page, 'Grids', false);
+  await expect(tableGrids).toBeHidden();
+  await expect(pieceGrids.first()).toBeHidden();
+  // It's a view setting: the table's grids are as they were.
+  expect((await project(page)).grids).toEqual(before.grids);
+  // The grid tool shows them while it's in use.
+  await page.getByRole('button', { name: 'Grid tool', exact: true }).click();
+  await expect(tableGrids).toBeVisible();
+  await page.getByRole('button', { name: 'Select and move', exact: true }).click();
+  await expect(tableGrids).toBeHidden();
+  await toggleHeader(page, 'Grids');
+  await expect(tableGrids).toBeVisible();
+  await expect(pieceGrids.first()).toBeVisible();
 });

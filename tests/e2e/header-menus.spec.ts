@@ -11,7 +11,7 @@ test('the header has one menu, with the panel and scripting toggles in its Visib
   await visibility.hover();
   await expect(visibility).toHaveAttribute('aria-expanded', 'true');
   const toggles = page.getByRole('menu', { name: 'Visibility' }).getByRole('menuitemcheckbox');
-  await expect(toggles.locator('.header-menu-label')).toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector']);
+  await expect(toggles.locator('.header-menu-label')).toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector', 'Grids']);
   // Each shows its shortcut, ticked or not.
   await expect(toggles.locator('.header-menu-shortcut')).toHaveText(['Shift 1', 'Shift 2', 'Shift 3', 'Shift 4']);
   await expect(page.getByRole('menu', { name: 'Visibility' }).getByRole('menuitem', { name: 'Hide all panels' })).toHaveAttribute('aria-keyshortcuts', 'Shift+0');

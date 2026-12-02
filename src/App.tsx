@@ -212,6 +212,8 @@ export default function App() {
   const [gameMasterFor, setGameMasterFor] = useState<string>();
   const [layersVisible, setLayersVisible] = useState(true);
   const [handVisible, setHandVisible] = useState(true);
+  // Whether this screen draws the table's grids (and those pieces carry); a view setting, not the table's.
+  const [gridsVisible, setGridsVisible] = useState(true);
   // The panels showing before Shift+0 hid them all, to bring back with it.
   const panelsBeforeHiding = useRef<{ library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean }>(undefined);
   // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
@@ -1245,11 +1247,13 @@ export default function App() {
             hint: gameMasterAllowed ? 'Show hidden pieces, change the table settings and the order of players, and change what your seat normally can’t: other players’ seats and hand settings, and in a live room scripts. Those changes are marked red. Drafts start with it on.'
               : 'Only the host, and players the host marks as game masters in Players, can use game master mode' },
         ] : [],
-        { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels', divider: !scriptingMenu, items: [
+        { label: 'Visibility', icon: <Eye size={16} />, hint: 'Show or hide panels and grids', divider: !scriptingMenu, items: [
           { label: 'Component library', icon: <LibraryBig size={16} />, checked: libraryVisible, onToggle: () => setLibraryVisible(!libraryVisible), shortcut: 'Shift 1' },
           { label: mode === 'playground' ? 'Pieces panel' : 'Layers panel', icon: <PanelLeft size={16} />, checked: layersVisible, onToggle: () => setLayersVisible(!layersVisible), shortcut: 'Shift 2' },
           ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible), shortcut: 'Shift 3' },
-            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' }]
+            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' },
+            { label: 'Grids', icon: <Grid3x3 size={16} />, checked: gridsVisible, onToggle: () => setGridsVisible(!gridsVisible),
+              hint: 'On your screen only: the table’s grids and the grids pieces carry. Snapping still works, and the grid tool shows them.' }]
             : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible), shortcut: 'Shift 4' }],
           { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0',
             hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
@@ -1399,7 +1403,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{!home && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :

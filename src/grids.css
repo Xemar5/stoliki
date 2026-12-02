@@ -2,6 +2,8 @@
    (--grid-zoom, or the table's --table-zoom) to stay the same on screen at any zoom. */
 .grid-layers, .grid-handles { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .grid-layers { z-index: 0; }
+/* Visibility → Grids off: neither the table's grids nor the ones pieces carry are drawn (outside the grid tool). */
+.table-world.grids-hidden .grid-layers, .table-world.grids-hidden .component-grids { display: none; }
 /* A component's grids over its face: on a table piece they're drawn at the table zoom times the piece's scale. */
 .component-grids { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; --grid-zoom: calc(var(--table-zoom, 1) * var(--piece-scale, 1)); }
 /* A square or hex grid shows at its colour's own alpha (10% by default). */
