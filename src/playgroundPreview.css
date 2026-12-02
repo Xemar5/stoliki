@@ -67,3 +67,8 @@
 /* Fixed geometry: hover placement must never depend on whether the thumbnail has mounted. */
 .table-viewport .hover-preview { max-width: calc(50% - 28px); box-sizing: border-box; }
 .piece-preview-fullscreen[data-theme-fixed] .piece-preview-page { display: inline-block; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* A piece's hover tooltip (PieceTooltip.tsx): its popup beside the pointer, over everything, never taking the pointer. */
+.piece-tooltip { position: fixed; z-index: 10001; pointer-events: none; filter: drop-shadow(0 10px 22px #1b2a1d38) drop-shadow(0 2px 5px #1b2a1d22); animation: piece-tooltip-in .12s ease-out; }
+@keyframes piece-tooltip-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .piece-tooltip { animation: none; } }

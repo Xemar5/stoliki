@@ -1,0 +1,59 @@
+import { expect, test } from '@playwright/test';
+import { wildwoodProject } from '../../src/wildwood';
+import { savedWorkspace } from './savedWorkspace';
+import { choose } from './searchSelect';
+
+// The Wildwood sample, for its spirit cards and its Amber milestone popup ("{{name}} has gathered {{count}} amber.").
+const project = wildwoodProject();
+test.use({ storageState: async ({ baseURL }, use) => use({ cookies: [], origins: [{ origin: new URL(baseURL!).origin, localStorage: [
+  { name: 'tablecraft.workspace.v1', value: JSON.stringify({ format: 'tablecraft', version: 1, projects: [project] }) },
+  { name: 'tablecraft.last-project', value: project.id },
+  { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
+] }] }) });
+
+test('a component’s hover tooltip shows its popup beside the pointer, filled from the piece’s data', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
+  await page.getByRole('button', { name: 'Behavior', exact: true }).click();
+  const inspector = page.locator('#designer-inspector-panel');
+  const section = inspector.locator('.tooltip-settings');
+
+  // The Amber milestone popup says "{{name}} has gathered {{count}} amber.": name comes from each card, count is bound.
+  await choose(page, section, 'Tooltip popup', 'Amber milestone');
+  const fields = section.getByRole('list', { name: 'Tooltip fields' });
+  await expect(fields.getByRole('button')).toHaveText([/^name.*the piece’s name$/, /^count.*the popup’s own$/]);
+  await fields.getByRole('button', { name: /^count/ }).click();
+  await section.getByRole('group', { name: 'Binding of count' }).getByLabel('Binding value', { exact: true }).fill('{{cost}}');
+  await expect(fields.getByRole('button', { name: /^count/ })).toContainText('{{cost}}');
+  await page.getByRole('button', { name: 'Playground', exact: true }).click();
+
+  const project = (await savedWorkspace(page)).projects[0];
+  const cards = project.components.find(component => component.name === 'Spirit cards')!;
+  expect(cards.tooltip).toMatchObject({ popup: project.components.find(component => component.name === 'Amber milestone')!.id, fields: { count: { value: '{{cost}}' } } });
+  const card = project.instances.find(item => item.componentId === cards.id && !item.stack && !item.flipped && !item.hidden && !item.holder)!;
+  const row = cards.rows[card.row];
+
+  // Resting on a face-up card shows the tooltip with that card's name and cost; pressing hides it.
+  const piece = page.locator(`.table-piece[data-piece-id="${card.id}"]`);
+  const box = (await piece.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const tooltip = page.getByRole('tooltip', { name: 'Amber milestone' });
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(`${row.name} has gathered ${row.cost} amber.`);
+  const shown = (await tooltip.boundingBox())!;
+  expect(shown.x).toBeGreaterThan(box.x + box.width / 2);
+  await page.mouse.down();
+  await expect(tooltip).toHaveCount(0);
+  await page.mouse.up();
+
+  // It stays away while the pointer stays on the piece (as native tooltips do), and comes back once it rests there again.
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 2);
+  await page.waitForTimeout(800);
+  await expect(tooltip).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(tooltip).toBeVisible();
+  // Leaving the piece hides it.
+  await page.mouse.move(5, 5);
+  await expect(tooltip).toHaveCount(0);
+});

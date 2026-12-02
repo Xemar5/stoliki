@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
@@ -24,6 +24,9 @@ import { pointGroupAncestors } from './grids';
 import { cssPx } from './uiScale';
 import { prepareScripts, scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
+import { PieceTooltip } from './PieceTooltip';
+import { TOOLTIP_DELAY, tooltipData } from './tooltips';
+import { MemoryBindings } from './memoryBindings';
 import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
@@ -1027,6 +1030,33 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hovered]);
+  // Hover tooltips (see src/tooltips.ts): once the pointer has rested on a face-up piece (or a card in your hand) whose
+  // component has one, its popup shows beside the pointer on this screen, until the pointer leaves the piece, presses,
+  // scrolls or a key goes down. Bags (what they hold stays hidden) and pieces showing their back have none.
+  const memory = useContext(MemoryBindings);
+  const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number }>();
+  const tooltipFor = (id: string | undefined) => {
+    const item = id ? p.instances.find(i => i.id === id && (!i.holder || i.holder === actor)) : undefined;
+    const comp = item && table.components.get(item.componentId);
+    const popup = comp?.tooltip && table.components.get(comp.tooltip.popup);
+    return item && comp?.tooltip && popup?.kind === 'popup' && !visibleBack(item) && !bagLook(item.stack) ? { item, comp, tooltip: comp.tooltip, popup } : undefined;
+  };
+  useEffect(() => {
+    setTooltip(undefined);
+    const shown = tooltipFor(hovered);
+    if (!shown || gesture.current) return;
+    const timer = window.setTimeout(() => { if (!gesture.current && pointer.current) setTooltip({ id: shown.item.id, ...pointer.current }); }, shown.tooltip.delay ?? TOOLTIP_DELAY);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hovered]);
+  useEffect(() => {
+    if (!tooltip) return;
+    const hide = () => setTooltip(undefined);
+    const events = ['pointerdown', 'wheel', 'keydown'] as const;
+    events.forEach(event => window.addEventListener(event, hide, true));
+    return () => events.forEach(event => window.removeEventListener(event, hide, true));
+  }, [tooltip]);
+  const shownTooltip = tooltip && !altDown ? tooltipFor(tooltip.id) : undefined;
   /** Calls a piece's script function (its component's action) for everyone. */
   const runAction = (item: Instance) => {
     const comp = table.components.get(item.componentId);
@@ -1483,6 +1513,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <button className="button primary" {...available(turnLock, endTurn, `Pass the turn to ${nextTurnPlayer?.name}`)} disabled={viewer}>End turn <ChevronRight size={13} /></button>
         </div>}
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
+        {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
+          data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}
         {activePreviewId && !altDown && !fullscreenItem && (() => {
           const fitted = (comp: Component) => hoverPreviewSize(previewScale, comp.height / comp.width, previewRoom, previewRoom?.chrome);
           const item = p.instances.find(i => i.id === activePreviewId && (!i.locked || !!p.components.find(c => c.id === i.componentId)?.previewWhenLocked) && (!i.holder || i.holder === actor));

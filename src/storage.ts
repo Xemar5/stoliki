@@ -47,6 +47,7 @@ export function remapComponentBundle(bundle: ComponentBundle, createId: (compone
       })),
       ...(component.model ? { model: { ...component.model,
         materials: component.model.materials.map(material => material.texture ? { ...material, texture: ids.get(material.texture) ?? material.texture } : material) } } : {}),
+      ...(component.tooltip ? { tooltip: { ...component.tooltip, popup: ids.get(component.tooltip.popup) ?? component.tooltip.popup } } : {}),
     })),
   };
 }
@@ -55,8 +56,10 @@ function linkedIds(component: Component) {
     ...(node.type === 'component' && node.componentId ? [node.componentId] : []),
     ...(node.textureId ? [node.textureId] : []), ...(node.fontId ? [node.fontId] : []),
   ]).concat(
-    // A model's materials use textures by id (or a web address).
-    (component.model?.materials ?? []).flatMap(material => material.texture && !/^https?:\/\//i.test(material.texture) ? [material.texture] : []));
+    // A model's materials use textures by id (or a web address), and a hover tooltip its popup.
+    (component.model?.materials ?? []).flatMap(material => material.texture && !/^https?:\/\//i.test(material.texture) ? [material.texture] : []),
+    component.tooltip ? [component.tooltip.popup] : []);
+
 }
 export function exportComponentBundle(component: Component, catalog: Component[]): { format: 'tablecraft-component'; version: 1 } & ComponentBundle {
   const byId = new Map(catalog.map(item => [item.id, item]));

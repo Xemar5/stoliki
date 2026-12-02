@@ -24,6 +24,7 @@ import { ColorField, Field, HorizontalScroll, IconChoice, InfoTip, Modal, Number
 import { closestSegmentParameter, expandPathBounds, fitPathBounds, segmentControls, splitPathSegment } from './vectorGeometry';
 import { resizeCenteredBox, resizeNode, rotateNode, snapTo, zoomPrecision } from './designTransform';
 import { SearchSelect } from './SearchSelect';
+import { TooltipSettings } from './TooltipSettings';
 import { BagSettings } from './BagSettings';
 import { parseCsvData, removedRowIndex, variantLabels } from './csv';
 import { SheetEditor } from './SheetEditor';
@@ -1418,6 +1419,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
               onChange={gridTags => update({ gridTags: gridTags.length ? gridTags : undefined })} />}
             </>}
           </div>
+          {component.kind !== 'popup' && !isAsset(component) && <TooltipSettings component={component} components={components} data={previewData} columns={dataColumns}
+            memoryPaths={memoryPaths} converters={projectConverters} onChange={tooltip => update({ tooltip })} onEditConverters={onEditConverters} />}
           {component.kind === 'popup' && <PopupSettingsEditor component={component} onChange={popup => update({ popup })} />}
           {component.kind === 'bag' && <BagSettings component={component} components={components} onChange={bag => update({ bag })} />}
           {hasPages(component) && <div className="inspector-section"><h3>{component.kind === 'book' ? 'Book pages' : 'Dice variants'}</h3>

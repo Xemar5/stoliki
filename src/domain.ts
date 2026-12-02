@@ -8,6 +8,7 @@ import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
 import { bindingValue, layerBindingsSchema, type Binding } from './bindings';
 import { converterSchema, isBuiltInConverter } from './converters';
+import { tooltipSchema } from './tooltips';
 
 const id = z.string().min(1).max(100);
 const num = z.number().finite();
@@ -178,6 +179,8 @@ export const componentSchema = z.object({
   stackTags: z.array(tagSchema).max(50).optional(),
   /** Show the corner preview when hovering its pieces even while they are locked (locked pieces have none otherwise). */
   previewWhenLocked: z.boolean().optional(),
+  /** The popup its face-up pieces show next to the pointer while it rests on them (see src/tooltips.ts). */
+  tooltip: tooltipSchema.optional(),
   /** Grid tags: each grid's filter decides by these whether the component's pieces snap to it (see src/grids.ts). */
   gridTags: z.array(tagSchema).max(50).optional(),
   /** Whether its pieces snap to grids at all (true when absent). */
@@ -655,6 +658,10 @@ function validateComponents(components: Component[]) {
     }
     if (c.grids?.length && isAsset(c)) throw new Error('Assets cannot carry grids.');
     if (c.bag && c.kind !== 'bag') throw new Error('Only bags have bag settings.');
+    if (c.tooltip) {
+      if (c.kind === 'popup' || isAsset(c)) throw new Error('Popups and assets have no hover tooltip.');
+      if (components.find(item => item.id === c.tooltip!.popup)?.kind !== 'popup') throw new Error(`${c.name}'s hover tooltip shows a missing popup.`);
+    }
     if (c.bag?.infinite) {
       const template = components.find(item => item.id === c.bag!.infinite!.componentId);
       if (!template || !isPlaceable(template)) throw new Error(`${c.name} hands out a piece of a component that can't be on the table.`);
@@ -1376,8 +1383,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         if (node.textureId === command.id) { delete node.textureId; node.text = ''; }
         if (node.fontId === command.id) { delete node.fontId; node.font = 'DM Sans'; }
       }
-      // Models' materials lose the texture (they keep their colour).
+      // Models' materials lose the texture (they keep their colour), and components showing it as a tooltip their tooltip.
       for (const component of p.components) for (const material of component.model?.materials ?? []) if (material.texture === command.id) delete material.texture;
+      for (const component of p.components) if (component.tooltip?.popup === command.id) delete component.tooltip;
+
       p.components = p.components.filter(c => c.id !== command.id);
       if (p.icon === command.id) delete p.icon;
       p.instances = p.instances.filter(i => i.componentId !== command.id);
