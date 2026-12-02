@@ -9,9 +9,42 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="description" content="An expressive workspace for designing and playtesting board games." />
     <title>Tablecraft - Make something worth playing</title>
+    <script>
+      // The saved theme (settings.ts), applied before the first paint so the start-up screen below doesn't flash light.
+      // main.tsx applies it again and follows the system's from then on.
+      try {
+        var theme = JSON.parse(localStorage.getItem('tablecraft.settings.v1') || '{}').theme;
+        document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme
+          : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      } catch (error) { /* main.tsx applies the theme */ }
+    </script>
+    <style>
+      /* What shows while the app reads projects from browser storage, until its first render replaces it. It looks like
+         the loading screen projects load behind (src/loadingScreen.css), colors included (dark ones from darkTheme.ts). */
+      .boot-screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; background: #f8f9f5; color: #293d36; font: 450 13px 'DM Sans', sans-serif; text-align: center; }
+      .boot-mark { width: 58px; height: 60px; display: inline-flex; align-items: center; justify-content: center; background: #365d46; color: #e8f2d4; border-radius: 15px 15px 15px 5px; transform: rotate(-4deg); animation: boot-bob 1.6s ease-in-out infinite; }
+      .boot-mark svg { transform: rotate(4deg); }
+      .boot-screen p { margin: 0; }
+      .boot-kicker { font-size: 10px; letter-spacing: 1.6px; font-weight: 600; color: #8a938c; margin-bottom: 6px !important; }
+      .boot-title { font-size: 26px; letter-spacing: -.8px; font-weight: 650; line-height: 1.2; }
+      .boot-bar { position: relative; width: min(280px, 100%); height: 4px; border-radius: 4px; background: #e4e8df; overflow: hidden; }
+      .boot-bar span { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: inherit; background: #85a068; animation: boot-slide 1.2s ease-in-out infinite; }
+      :root[data-theme=dark] .boot-screen { background: #262625; color: #b3b5b4; }
+      :root[data-theme=dark] .boot-mark { background: #a1aaa5; color: #393a36; }
+      :root[data-theme=dark] .boot-kicker { color: #777877; }
+      :root[data-theme=dark] .boot-bar { background: #383837; }
+      :root[data-theme=dark] .boot-bar span { background: #7f8a74; }
+      @keyframes boot-bob { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(-4deg) translateY(-5px); } }
+      @keyframes boot-slide { from { left: -35%; } to { left: 100%; } }
+      @media (prefers-reduced-motion: reduce) { .boot-mark, .boot-bar span { animation: none; } .boot-bar span { width: 100%; opacity: .45; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-screen" role="status" aria-label="Loading your projects">
+      <span class="boot-mark"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg></span>
+      <div><p class="boot-kicker">TABLECRAFT</p><p class="boot-title">Loading your projects…</p></div>
+      <div class="boot-bar"><span></span></div>
+    </div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
