@@ -226,16 +226,31 @@ describe('Tabletop Simulator saves', () => {
     const table = project.instances[0];
     expect(table).toMatchObject({ locked: true, orderLocked: true, rotation: 0 });
     const component = componentOf(project, table);
-    expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 4000, height: 2500 });
-    expect(component.front[0].text).toBe('https://i.imgur.com/table.jpg');
-    // TTS fits the picture into its custom table, about 88 units across.
-    expect(table.scale).toBeCloseTo(88 * 50 / 4000, 4);
-    // No note about the table, which keeps its picture's pixel size.
+    // TTS stretches the picture over its custom rectangle's top, 87.5 × 51.8 units: the component is that shape, as many
+    // pixels across as the picture.
+    expect(component).toMatchObject({ name: 'Table', kind: 'board', width: 4000, height: 2368 });
+    expect(component.front[0]).toMatchObject({ text: 'https://i.imgur.com/table.jpg', width: 4000, height: 2368, imageFit: 'stretch' });
+    expect(table.scale).toBeCloseTo(87.5 * 50 / 4000, 3);
+    // On the custom square, 52.4 units a side, the same picture is squeezed square.
+    const square = importTts({ ...sample(), Table: 'Table_Custom_Square', TableURL: 'http://i.imgur.com/table.jpg' }, { imageSizes: new Map([['https://i.imgur.com/table.jpg', { width: 4000, height: 2500 }]]) }).project;
+    expect(componentOf(square, square.instances[0])).toMatchObject({ width: 4000, height: 4000 });
+    expect(square.instances[0].scale).toBeCloseTo(52.4 * 50 / 4000, 3);
+    // A small picture makes a component big enough that its piece stays within 5 times its size and still covers the table.
+    const small = importTts({ ...sample(), Table: 'Table_Custom', TableURL: 'http://i.imgur.com/table.jpg' }, { imageSizes: new Map([['https://i.imgur.com/table.jpg', { width: 800, height: 800 }]]) }).project;
+    const smallTable = componentOf(small, small.instances[0]);
+    expect(smallTable).toMatchObject({ width: 875 });
+    expect(smallTable.height).toBeCloseTo(875 * 51.8 / 87.5, 0);
+    expect(small.instances[0].scale * smallTable.width).toBeCloseTo(87.5 * 50, 0);
+    // Without the picture's size, the component is the table's size at 1.
+    const unmeasured = importTts({ ...sample(), Table: 'Table_Custom', TableURL: 'http://i.imgur.com/table.jpg' }).project;
+    expect(componentOf(unmeasured, unmeasured.instances[0])).toMatchObject({ width: 87.5 * 50, height: 51.8 * 50 });
+    expect(unmeasured.instances[0].scale).toBe(1);
+    // No note about the table.
     expect(report.notes.map(note => note.topic)).not.toContain('Custom table');
     expect(report.notes.map(note => note.topic)).not.toContain('Large pictures');
     // Only pictures beyond the component limit (100,000 pixels a side) make a smaller component.
     const huge = importTts({ ...sample(), Table: 'Table_Custom', TableURL: 'https://example.com/huge.png' }, { imageSizes: new Map([['https://example.com/huge.png', { width: 200_000, height: 100_000 }]]) });
-    expect(componentOf(huge.project, huge.project.instances[0])).toMatchObject({ width: 100_000, height: 50_000 });
+    expect(componentOf(huge.project, huge.project.instances[0])).toMatchObject({ width: 100_000, height: 59_200 });
     expect(huge.report.notes.find(note => note.topic === 'Large pictures')).toMatchObject({ level: 'approximated' });
   });
 

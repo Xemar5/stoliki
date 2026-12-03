@@ -324,10 +324,11 @@ const BOARD = 16.7;
  */
 const BOARD_TABLE: Record<string, number> = { Table_Circular: 1.2, Table_RPG: 1.4, Table_Custom: 1.6 };
 /**
- * Custom tables: the rectangle's long side (TTS fits the picture into a table about 88 × 52 units, measured from a Mechs
- * vs Minions save) and the square's side (an estimate).
+ * Custom tables' tops, which TTS stretches their picture over whatever its shape, in TTS units: the custom rectangle's
+ * (Table_Custom) and the custom square's (Table_Custom_Square). Measured from screenshots of a Caverna save on each, by
+ * where its boards sit, and in line with a Mechs vs Minions save's custom rectangle.
  */
-const TABLE = { long: 88, square: 50 };
+const TABLE = { rectangle: { width: 87.5, height: 51.8 }, square: { width: 52.4, height: 52.4 } };
 /** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
 export const TTS_FACING = 180;
 const MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
@@ -1012,9 +1013,12 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   // A custom table is a board under everything else, locked in place and in the order.
   const tableUrl = ttsUrl(textOf(save.TableURL));
   if (tableUrl) {
-    const square = /square/i.test(textOf(save.Table));
-    const desired = shapeOf(tableUrl, square ? TABLE.square : TABLE.long, square ? 1 : 1.6);
-    const { size, scale } = sizeFor(measured(tableUrl) ?? desired, desired, { Nickname: 'Custom table' });
+    // The table's shape, as many pixels across as its picture's longer side, or more where its piece would otherwise be
+    // over 5 times its size, as large as pieces go.
+    const top = /square/i.test(textOf(save.Table)) ? TABLE.square : TABLE.rectangle;
+    const desired = { width: top.width * frame.px, height: top.height * frame.px };
+    const natural = measured(tableUrl), across = natural && Math.max(natural.width, natural.height, Math.ceil(desired.width / 5));
+    const { size, scale } = sizeFor(across ? { width: across, height: across * top.height / top.width } : undefined, desired, { Nickname: 'Custom table' });
     const target = component(`table|${tableUrl}`, () => {
       const made = base('Table', 'board', size, { front: [imageLayer('Table', tableUrl, size)] });
       scales.set(made, scale);
