@@ -2,11 +2,12 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
-import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
+import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
 import { ColorField, Field, HorizontalScroll, Modal, NumberField, Toggle } from './ui';
+import { StackSearch } from './StackSearch';
 import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { PlaygroundPieces } from './PlaygroundPieces';
 import { stackPlan, stackSlot } from './stackOrder';
@@ -126,8 +127,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [gridDraft, setGridDraft] = useState<Grid>();
   const gridGesture = useRef<{ pointer: number; x: number; y: number; startWorld: { x: number; y: number }; grid: Grid; point?: string; added?: boolean; moved: boolean } | null>(null);
   const [preview, setPreview] = useState<Record<string, { x: number; y: number }>>({});
+  // The pieces of the stack being searched (see StackSearch).
   const [search, setSearch] = useState<string[]>();
-  const [query, setQuery] = useState('');
   const [seatEditor, setSeatEditor] = useState<Player>();
   const [removingSeat, setRemovingSeat] = useState<Player>();
   const [playerDrag, setPlayerDrag] = useState<string>();
@@ -1003,6 +1004,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       const shortcutPiece = piece ?? hoveredPiece;
       const draggedHandPiece = handDrag && p.instances.find(i => i.id === handDrag.id && i.holder === actor);
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') { if (focusSelection()) e.preventDefault(); return; }
+      // S searches the stack (viewers can look too).
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's' && shortcutPiece && !shortcutPiece.holder) {
+        const members = stackMembers(p, shortcutPiece);
+        if (members.length > 1) { e.preventDefault(); setSearch(members.map(i => i.id)); }
+        return;
+      }
       if (viewer) return;
       if (piecesHovered.current && !e.altKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
@@ -1603,6 +1610,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               <tr><th scope="row">Shuffle / roll</th><td><kbd>R</kbd></td></tr>
               <tr><th scope="row">Stack selection</th><td><kbd>G</kbd></td></tr>
               <tr><th scope="row">Draw cards</th><td><kbd>1–0</kbd></td></tr>
+              {count > 1 && <tr><th scope="row">Search stack</th><td><kbd>S</kbd></td></tr>}
               <tr><th scope="row">Lock / unlock</th><td><kbd>L</kbd></td></tr>
               <tr><th scope="row">Lock / unlock order</th><td><kbd>Shift L</kbd></td></tr>
               <tr><th scope="row">Hide / unhide</th><td><kbd>H</kbd></td></tr>
@@ -1795,7 +1803,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {viewer ? <div className="viewer-inspect">
             <p className="viewer-note" role="note"><Eye size={14} /> You are watching. Inspect freely; take a seat in Players to move or change pieces.</p>
             <div className="stack-actions"><button className="button" {...available(onTable, focusSelection)}><Focus size={14} /> Focus</button>
-              {items.length > 1 && <button className="button" onClick={() => { setSearch(items.map(i => i.id)); setQuery(''); }}><Search size={14} /> Search stack</button>}</div>
+              {items.length > 1 && <button className="button" title="Search stack (S)" onClick={() => setSearch(items.map(i => i.id))}><Search size={14} /> Search stack</button>}</div>
           </div> : <>
           {hasPages(c) && <p className="page-status" role="status">{c.kind === 'book' ? 'Page' : 'Face'} {piece.row + 1} of {Math.max(1, c.rows.length)}</p>}
           {/* Rotation first, then what this piece or stack can do, then the general actions. Actions that don't apply are left out. */}
@@ -1811,7 +1819,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             {c.kind === 'dice' && <button onClick={() => dispatch({ type: 'roll', ids: [piece.id], seed: crypto.getRandomValues(new Uint32Array(1))[0] })}><Dices size={17} /><span>Roll die<kbd>R</kbd></span></button>}
             {selected.length > 1 && !wholeStack && <button {...available(plan?.error && `Can't stack: ${plan.error}`, () => dispatch({ type: 'stack', ids: selected, stackId: uid('stack') }), plan ? 'The first selected piece goes on the bottom, the last on top' : undefined)}><Layers size={17} /><span>Stack selected pieces<kbd>G</kbd></span></button>}
             {items.length > 1 && <>
-              <button onClick={() => { setSearch(items.map(i => i.id)); setQuery(''); }}><Search size={17} /><span>Search stack</span></button>
+              <button onClick={() => setSearch(items.map(i => i.id))}><Search size={17} /><span>Search stack<kbd>S</kbd></span></button>
               <button {...available((() => { const fixed = items.find(i => !p.components.find(c => c.id === i.componentId)?.shufflable); return fixed && `${nameOf(fixed)} can't be shuffled (see its Behavior settings).`; })(),
                 () => { void dispatch({ type: 'shuffle', id: piece.id, seed: crypto.getRandomValues(new Uint32Array(1))[0] }).then(success => { if (success) notify('A fresh shuffle. A new possibility.'); }); })}><Shuffle size={17} /><span>Shuffle<kbd>R</kbd></span></button>
               <button onClick={() => dispatch({ type: 'unstack', id: piece.id })}><Layers size={17} /><span>Spread stack</span></button>
@@ -1848,6 +1856,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {selectionStack && <TagFilterEditor collapsible="stack-filter" label="Stack filter" filter={stackFilterOf(p, selectionStack)} suggestions={stackTags} disabled={viewer}
             hint="Which pieces may join this stack, by their components' stack tags (Behavior tab). A new stack takes every tag its pieces share."
             onChange={filter => void dispatch({ type: 'setStackFilter', stackId: selectionStack, filter })} />}
+          {selectionStack && <Toggle label="Show the other side when searching" description="Search stack (S) shows its flippable pieces turned over; the stack stays as it is"
+            checked={stackSearchFlipOf(p, selectionStack)} disabled={viewer} onChange={flip => void dispatch({ type: 'setStackSearchFlip', stackId: selectionStack, flip })} />}
           <div className="field-grid">
             <NumberField deferred label="Rotation" value={piece.rotation} mixed={selectedPieces.some(i => i.rotation !== piece.rotation)}
               onChange={rotation => dispatch({ type: 'move', ids: selectedPieces.map(i => i.id), patch: { rotation: ((rotation % 360) + 360) % 360 } })} />
@@ -1878,6 +1888,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <TagFilterEditor collapsible="stack-filter" label="Stack filter" filter={stackFilterOf(p, slotRecord.id)} suggestions={stackTags} disabled={viewer}
             hint="Which pieces may join this stack, by their components' stack tags (Behavior tab)."
             onChange={filter => void dispatch({ type: 'setStackFilter', stackId: slotRecord.id, filter })} />
+          <Toggle label="Show the other side when searching" description="Search stack (S) shows its flippable pieces turned over; the stack stays as it is"
+            checked={stackSearchFlipOf(p, slotRecord.id)} disabled={viewer} onChange={flip => void dispatch({ type: 'setStackSearchFlip', stackId: slotRecord.id, flip })} />
           {!viewer && <div className="action-grid"><button className="danger" onClick={() => { void dispatch({ type: 'unpersistStack', stackId: slotRecord.id }); setSelectedSlot(undefined); }}><Trash2 size={17} /><span>Remove stack</span></button></div>}
         </div> : <div className="inspector-section table-intro"><div className="intro-icon"><MousePointer2 size={23} /></div><h3>No component selected</h3><p>Select a component on the table or in your hand to see its settings and actions.</p></div>}
       </> : <>
@@ -1907,23 +1919,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div className="table-tip"><span>MADE FOR THE MESSY MIDDLE</span><p>Try a rule. Break a rule.<br />Make something worth playing.</p><span className="tip-sparkle">✳</span></div>
       </>}</div></>}
     </aside>
-    {search && <Modal title="Inside the stack" subtitle="Search, draw a specific card, or reorder from bottom to top." wide onClose={() => setSearch(undefined)}>
-      <div className="stack-search"><div className="search-input"><Search size={16} /><input placeholder="Find a component..." value={query} onChange={e => setQuery(e.target.value)} /></div>
-        <div className="stack-search-list">{!searchedItems.length && <p className="empty-note">Every card has found a hand. This stack is empty.</p>}{searchedItems.map((i, index, all) => {
-          const comp = p.components.find(c => c.id === i.componentId)!;
-          const name = comp.rows[i.row]?.name ?? comp.name;
-          if (!`${name} ${comp.name}`.toLowerCase().includes(query.toLowerCase())) return null;
-          const reorder = (offset: number) => { const ids = all.map(i => i.id); [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]]; dispatch({ type: 'reorder', ids: i.stackReversed ? ids.reverse() : ids }); };
-          return <div className="stack-search-row" key={i.id}><ComponentThumbnail component={comp} components={p.components} row={i.row} back={visibleBack(i)} width={43} /><div><strong>{name}</strong><small>{index === all.length - 1 ? 'Top of stack' : `Position ${index + 1}`} · {comp.name}</small></div>
-            <button className="icon-button" aria-label={`Move ${name} down`} disabled={viewer || !index || !i.stack} onClick={() => reorder(-1)}><ArrowDown size={16} /></button><button className="icon-button" aria-label={`Move ${name} up`} disabled={viewer || index === all.length - 1 || !i.stack} onClick={() => reorder(1)}><ArrowUp size={16} /></button>
-            <button className="button" disabled={viewer || !currentPlayer || !comp.hand || !p.settings.hands} onClick={() => {
-              const ids = all.map(item => item.id).filter(id => id !== i.id); ids.push(i.id);
-              if (i.stack) void dispatch({ type: 'reorder', ids: i.stackReversed ? ids.reverse() : ids }).then(ok => { if (ok) void dispatch({ type: 'draw', id: i.id, playerId: actor }); });
-              else void dispatch({ type: 'draw', id: i.id, playerId: actor });
-            }}>Draw</button>
-          </div>;
-        })}</div></div>
-    </Modal>}
+    {search && <StackSearch items={searchedItems} components={p.components} viewer={viewer} drawable={!!currentPlayer && p.settings.hands} actor={actor} dispatch={dispatch}
+      flipAll={!searchedItems[0]?.stack || stackSearchFlipOf(p, searchedItems[0].stack)} onClose={() => setSearch(undefined)}
+      onFlipAll={viewer || !searchedItems[0]?.stack ? undefined : flip => dispatch({ type: 'setStackSearchFlip', stackId: searchedItems[0].stack!, flip })} />}
     {removingSeat && <Modal title={`Remove ${removingSeat.name}?`} subtitle={`The seat is removed from the table. ${(() => { const n = p.instances.filter(i => i.holder === removingSeat.id).length; return n ? `Its ${n} held ${n === 1 ? 'piece is' : 'pieces are'} spread on the table where the seat was. ` : ''; })()}${seatOverride(removingSeat) ? `Game master override: this seat is normally ${removingSeat.name}'s to remove. ` : ''}This also clears undo history.`} onClose={() => setRemovingSeat(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setRemovingSeat(undefined)}>Cancel</button><button className="button danger" onClick={() => { const id = removingSeat.id; void dispatch({ type: 'removePlayer', playerId: id }).then(ok => { if (ok) { setSelectedSeatId(seat => seat === id ? undefined : seat); setRemovingSeat(undefined); } }); }}>Remove seat</button></div>
     </Modal>}

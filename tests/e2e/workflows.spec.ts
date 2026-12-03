@@ -316,7 +316,7 @@ test('stack search, draw, hotseat privacy, hand release and manipulation', async
   await page.goto('/');
   const stack = page.locator('.table-piece').filter({ has: page.locator('.stack-count') });
   await stack.click();
-  await page.getByRole('button', { name: 'Search stack', exact: true }).click();
+  await page.getByRole('button', { name: /^Search stack/ }).click();
   await expect(page.locator('.stack-search-row')).toHaveCount(12);
   await page.getByRole('dialog').getByPlaceholder('Find a component...').fill('Forest guardian');
   await expect(page.locator('.stack-search-row')).toHaveCount(2);

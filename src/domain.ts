@@ -340,6 +340,11 @@ export const instanceSchema = z.object({
   underGrids: z.boolean().optional(),
   /** The filter of the (ordinary) stack this piece is in, shared by every piece in it. Persistent stacks keep theirs on their record. */
   stackFilter: tagFilterSchema.optional(),
+  /**
+   * False when searching the (ordinary) stack this piece is in shows its pieces as they lie, not turned over (the
+   * default); shared by every piece in it. Persistent stacks keep theirs on their record.
+   */
+  stackSearchFlip: z.literal(false).optional(),
 });
 /** A locked group holds its pieces in place (with its subgroups), whatever each piece's own lock says. */
 /**
@@ -356,6 +361,8 @@ export const persistentStackSchema = z.object({
   bag: id.optional(),
   /** Which pieces may join (see src/tags.ts). Records from before filters have a single legacy `tag` instead. */
   filter: tagFilterSchema.optional(),
+  /** False when searching the stack shows its pieces as they lie, not turned over (the default). */
+  searchFlip: z.literal(false).optional(),
 });
 export type PersistentStack = z.infer<typeof persistentStackSchema>;
 /**
@@ -523,6 +530,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('unpersistStack'), stackId: id }),
   /** Sets which pieces may join a stack (an ordinary or a persistent one). */
   z.object({ type: z.literal('setStackFilter'), stackId: id, filter: tagFilterSchema }),
+  /** Sets whether searching a stack shows its flippable pieces turned over (an ordinary or a persistent one). */
+  z.object({ type: z.literal('setStackSearchFlip'), stackId: id, flip: z.boolean() }),
   /** Moves an empty persistent stack (stacks with pieces move with their pieces). */
   z.object({ type: z.literal('moveStack'), stackId: id, x: num, y: num }),
   /** Puts table pieces (whole stacks) or your own held pieces on top of a persistent stack, including an empty one. */
@@ -786,10 +795,12 @@ export function validateProject(project: Project): Project {
     const record = persistent.get(stack);
     if (group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
     if (record ? group.some(i => i.stackFilter) : group.some(i => !sameFilter(i.stackFilter, group[0].stackFilter))) throw new Error('Every piece in a stack must share its stack filter.');
+    if (record ? group.some(i => i.stackSearchFlip !== undefined) : group.some(i => i.stackSearchFlip !== group[0].stackSearchFlip)) throw new Error('Every piece in a stack must share how searching it shows them.');
     if (group.some(i => !!i.stackReversed !== !!group[0].stackReversed)) throw new Error('Inconsistent stack orientation.');
   }
   if (project.instances.some(i => !i.stack && i.stackReversed)) throw new Error('Only stacks can have a stack orientation.');
   if (project.instances.some(i => !i.stack && i.stackFilter)) throw new Error('Only stacks can have a stack filter.');
+  if (project.instances.some(i => !i.stack && i.stackSearchFlip !== undefined)) throw new Error('Only stacks can say how searching them shows their pieces.');
   validateGroups(project);
   validateScripting(project);
   validateGrids(project.grids);
@@ -900,6 +911,12 @@ export function stackFilterOf(project: Pick<Project, 'instances' | 'components' 
   return newStackFilter(members.flatMap(i => project.components.filter(c => c.id === i.componentId)));
 }
 
+/** Whether searching a stack (by id) shows its flippable pieces turned over: unless its record or pieces say not to. */
+export function stackSearchFlipOf(project: Pick<Project, 'instances' | 'stacks'>, stackId: string): boolean {
+  const record = project.stacks?.find(stack => stack.id === stackId);
+  return record ? record.searchFlip !== false : project.instances.find(i => i.stack === stackId)?.stackSearchFlip !== false;
+}
+
 /** Whether pieces of these components may go into an empty persistent stack. */
 export function fitsPersistentStack(record: Pick<PersistentStack, 'tag' | 'filter'>, components: Component[]): boolean {
   return components.every(c => c.stackable && matchesTags(recordFilter(record), componentTags(c)));
@@ -950,16 +967,17 @@ function keepPersistentStacks(source: Project, p: Project) {
 }
 
 /**
- * Every piece of an ordinary stack shares its bottom piece's filter (so merged stacks keep the filter of the stack they
- * went onto); persistent stacks keep theirs on their record, and pieces outside stacks have none.
+ * Every piece of an ordinary stack shares its bottom piece's filter and search setting (so merged stacks keep those of
+ * the stack they went onto); persistent stacks keep theirs on their record, and pieces outside stacks have none.
  */
 function normalizeStackFilters(p: Project) {
   const persistent = new Set((p.stacks ?? []).map(record => record.id));
   const bottoms = new Map<string, Instance>();
   for (const item of p.instances) if (item.stack && (!bottoms.has(item.stack) || item.order < bottoms.get(item.stack)!.order)) bottoms.set(item.stack, item);
   for (const item of p.instances) {
-    const filter = item.stack && !persistent.has(item.stack) ? bottoms.get(item.stack)!.stackFilter : undefined;
-    if (filter) item.stackFilter = filter; else delete item.stackFilter;
+    const bottom = item.stack && !persistent.has(item.stack) ? bottoms.get(item.stack)! : undefined;
+    if (bottom?.stackFilter) item.stackFilter = bottom.stackFilter; else delete item.stackFilter;
+    if (bottom?.stackSearchFlip === false) item.stackSearchFlip = false; else delete item.stackSearchFlip;
   }
 }
 
@@ -1551,14 +1569,15 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       }
       if (records.some(record => record.id === stackId)) throw new Error('This stack is already persistent.');
       const bottom = p.instances.filter(i => i.stack === stackId).sort((a, b) => a.order - b.order)[0];
-      records.push({ id: stackId, tag: '', filter: stackFilterOf(p, stackId), x: bottom.x, y: bottom.y, rotation: bottom.rotation, scale: bottom.scale, componentId: bottom.componentId });
+      records.push({ id: stackId, tag: '', filter: stackFilterOf(p, stackId), ...stackSearchFlipOf(p, stackId) ? {} : { searchFlip: false as const },
+        x: bottom.x, y: bottom.y, rotation: bottom.rotation, scale: bottom.scale, componentId: bottom.componentId });
       break;
     }
     case 'unpersistStack': {
       if (!(p.stacks ?? []).some(record => record.id === command.stackId)) throw new Error('This stack isn\'t persistent.');
-      // Its pieces keep the filter as an ordinary stack.
-      const filter = stackFilterOf(p, command.stackId);
-      p.instances.filter(i => i.stack === command.stackId).forEach(i => { i.stackFilter = filter; });
+      // Its pieces keep the filter and search setting as an ordinary stack.
+      const filter = stackFilterOf(p, command.stackId), flip = stackSearchFlipOf(p, command.stackId);
+      p.instances.filter(i => i.stack === command.stackId).forEach(i => { i.stackFilter = filter; if (!flip) i.stackSearchFlip = false; });
       p.stacks = p.stacks!.filter(record => record.id !== command.stackId);
       break;
     }
@@ -1569,6 +1588,15 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       members.forEach(editable);
       if (record) Object.assign(record, { filter: command.filter, tag: '' });
       else members.forEach(i => { i.stackFilter = command.filter; });
+      break;
+    }
+    case 'setStackSearchFlip': {
+      const record = (p.stacks ?? []).find(item => item.id === command.stackId);
+      const members = p.instances.filter(i => i.stack === command.stackId);
+      if (!record && !members.length) throw new Error('This stack no longer exists.');
+      members.forEach(editable);
+      if (record) { if (command.flip) delete record.searchFlip; else record.searchFlip = false; }
+      else members.forEach(i => { if (command.flip) delete i.stackSearchFlip; else i.stackSearchFlip = false; });
       break;
     }
     case 'moveStack': {

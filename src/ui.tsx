@@ -101,16 +101,18 @@ export function HorizontalScroll({ children, label, contentClassName = '', class
   </div>;
 }
 
-export function Modal({ title, subtitle, children, onClose, wide = false }: {
+export function Modal({ title, subtitle, children, onClose, wide = false, fullscreen = false }: {
   title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean;
+  /** Fills the window (its content can grow with it). */
+  fullscreen?: boolean;
 }) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <section className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+  return <div className={`modal-backdrop${fullscreen ? ' fullscreen' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className={`modal ${wide ? 'modal-wide' : ''}${fullscreen ? ' modal-fullscreen' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
       <header className="modal-header"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
         <button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={20} /></button></header>
       {children}

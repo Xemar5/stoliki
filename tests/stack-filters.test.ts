@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, makeInstance, stackFilterOf, type Component, type Project } from '../src/domain';
+import { applyCommand, makeInstance, stackFilterOf, stackSearchFlipOf, validateProject, type Component, type Project } from '../src/domain';
 import { commonTags, describeFilter, matchesTags, type TagFilter } from '../src/tags';
 import { blankProject, template } from '../src/templates';
 
@@ -66,5 +66,32 @@ describe('stack tags and filters', () => {
     // Pieces leaving a stack drop its filter.
     p = applyCommand(p, { type: 'unstack', id: 'piece-blue' });
     expect(p.instances.some(i => i.stackFilter)).toBe(false);
+  });
+
+  it('show a stack’s pieces turned over when searching it unless it says not to, kept as stacks merge, persist and go back', () => {
+    let p = table(component('a', []), component('b', []), component('c', []), component('d', []));
+    p = applyCommand(p, { type: 'stack', ids: ['piece-a', 'piece-b'], stackId: 's' });
+    expect(stackSearchFlipOf(p, 's')).toBe(true);
+    p = applyCommand(p, { type: 'setStackSearchFlip', stackId: 's', flip: false });
+    expect(stackSearchFlipOf(p, 's')).toBe(false);
+    expect(p.instances.filter(i => i.stack === 's').every(i => i.stackSearchFlip === false)).toBe(true);
+    // A piece dropped on the stack takes its setting.
+    p = applyCommand(p, { type: 'dropStack', ids: ['piece-c'], targetId: 'piece-a', stackId: 'm' });
+    expect(p.instances.find(i => i.id === 'piece-c')!.stackSearchFlip).toBe(false);
+    // Persistent, the record keeps it; ordinary again, its pieces do.
+    p = applyCommand(p, { type: 'persistStack', ids: ['piece-a', 'piece-b', 'piece-c'], stackId: 'unused' });
+    expect(p.stacks?.[0].searchFlip).toBe(false);
+    expect(p.instances.some(i => i.stackSearchFlip !== undefined)).toBe(false);
+    expect(stackSearchFlipOf(p, 'm')).toBe(false);
+    p = applyCommand(p, { type: 'setStackSearchFlip', stackId: 'm', flip: true });
+    expect(p.stacks?.[0].searchFlip).toBeUndefined();
+    p = applyCommand(p, { type: 'setStackSearchFlip', stackId: 'm', flip: false });
+    p = applyCommand(p, { type: 'unpersistStack', stackId: 'm' });
+    expect(stackSearchFlipOf(p, 'm')).toBe(false);
+    // Pieces leaving the stack drop it, and a piece outside a stack can't have it.
+    p = applyCommand(p, { type: 'unstack', id: 'piece-a' });
+    expect(p.instances.some(i => i.stackSearchFlip !== undefined)).toBe(false);
+    expect(() => validateProject({ ...p, instances: p.instances.map(i => i.id === 'piece-d' ? { ...i, stackSearchFlip: false } : i) })).toThrow('Only stacks');
+    expect(() => applyCommand(p, { type: 'setStackSearchFlip', stackId: 'm', flip: false })).toThrow('no longer exists');
   });
 });
