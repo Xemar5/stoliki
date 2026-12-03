@@ -1,0 +1,116 @@
+core:
+- the game does not have a base game, to play it you need a number of faction expansions equal to the number of players
+  - each player selects one faction expansions and adds it to the game
+  - each faction is self-sufficient and don't require external assets, but you need at least two factions to play
+  - even though a player selects and brings a faction to the game, that faction is not really their in that game, it is just one of the available factions in that particular session which each player has access to
+- players take turns in which they perform one of the available operations
+  - main operations
+    - perform an action (which requires workers)
+    - finish an achievement (doesn't require a worker, only resources)
+    - end the round (perform cleanup and wait for other players)
+  - free operations (any number of times during your turn, before or after the main operation)
+    - use an activated ability of a unit, building, or the player
+    - buy/sell resources
+    - special faction-related free actions
+- the game ends after 7 rounds [WIP]
+  - the player with the most VP wins
+- actions are divided into rows and columns, although their position mostly doesn't mean anything until an effect affect it
+  - some actions occupy more cells, especially the special cards/boards
+  - more costly/advanced actions typically occupy the upper rows
+- buildings are cards with powerful abilities
+  - cannot be purchased directly, you obtain them by completing an achievement for the first time
+  - there is only one copy of each building
+  - buildings are divided into two types, end game scoring or trigger effects
+    - end game scoring buildings give additional points at the end of the game
+    - trigger effects observe changes in the game, eg. "when a player purchases a unit, do X"
+  - buildings are a core element that defines the strategy a player takes during the game
+- units are purchasable cards with weaker abilities than buildings, but must be bought
+  - most of the time there are several copies of each unit
+  - units have cost in resources and sometimes some additional cost
+  - units are devided into three types, production, active, and consumable
+    - production units give additional resources at the start of a round
+    - active units can be activated to perform a one time action, all activated units refresh at the start of the round
+    - consumable units are similar to active but can be used multiple times in a round, however they have a max number of usages, after which they can't be used again (unless the usages are restored via some effect)
+
+factions:
+- have a name, theme, gameplay style, and lore
+- doesn't belong to any one player, it is available to all
+- have a unique to them set of two colors which are used throughout its pieces
+- have a set of unique resources, actions, supporting actions, units, buildings, achievements, and sometimes special boards/cards/tokens/other pieces
+- come with a rulebook explaining the pieces and the gameplay, and a reminder card
+- factions are designed in a way that require mixing their content
+  - eg. units and buildings require setting up their cost at the start of the game bu placing a number of random resource tokens from any faction, and/or require any resource of a particular rarity
+  - supporting actions are always assigned to a joined action from another faction, meaning when the player performs the joined action, they will get effects from the joined action and any assigned supporting action
+  - many units, buildings, and mechanics within a faction should cooperate with all other factions and support them, but a faction should never directly reference elements from other factions since it is not guaranteed these elements will be available in all games (since not all factions are always present). mechanics should operate on general mechanics of the game to support that, or apply their own mechanics to actions/effect of other factions
+- the typical setup of a faction
+  - exactly 8 supporting actions
+  - faction specific actions
+    - 5-8 production (most often joined) actions with a single worker cost, producing common or uncommon resources
+    - faction mechanic-related actions
+    - amongst these actions, there should be exactly 8 joined actions requiring supporting actions from other factions (mostly the production actions, but might be tied to other actions aswell)
+    - 4-6 resources in 3 rarities (some factions might have exceptions to the numbers eg. a resource is considered having multiple rarities)
+  - 10 buildings
+  - 10 units
+  - 3 achievements
+
+ pieces:
+- resources
+  - circular tokens
+  - each have unique color, art, and name (name not included in the card)
+  - each faction have several of them
+  - belong to one of 3 rarities: common, uncommon, rare, represented by a uniquely shaped outline, different for each rarity but the same across different resources with the same rarity; the color of the outline matches the color of the resource
+  - when a card requires resources to be bought or used, the resources can be represented on that card in several ways
+    - image of a specific resource - that exact resource is required
+    - the outline of rarity - any resource with that rarity will do
+    - the outline of rarity with a circle inside - at the beginning of the game this cost needs to be filled with a resource of that rarity, that resource stays on the card for the rest of the game
+    - the outline of rarity with a uppercase letter - different letters means the resources needs to be different from each other, the same letter means they need to be the same, also all must be different from any cost with a specific resource
+    - the outline of rarity with a circle inside and an uppercase letter inside that circle - combines the two cases above
+- player tokens
+  - one of few pieces that belong to a player
+  - these tokens are not tied to a faction, they are only here for the player to mark other pieces with
+- gold tokens
+- +X tokens
+  - since some tokens will require more instances with a greater number of players, there are going to be generic +1, +3, +5, +10, +30, +50 tokens in different sizes to fill that
+  - these tokens are only needed in the physical version
+- operator boards
+  - each faction comes with a number of operators which are a starting points for a player
+  - operators have different starting resources/gold and some minor unique effects, but otherwise shouldn't impact the playstyle too much
+  - activating an operator lets the owner buy a unit as a free action (once per round)
+- actions
+  - sideways card
+  - have a name and art
+  - have a cost in one or more workers (shown with worker icon and a number on top of it)
+  - sometimes have an additional cost, eg. Pay 1x Iron.
+  - have an effect, eg Gain 3x Iron.
+  - sometimes an action is a joined action
+    - left half of a sideways card
+    - have a name and small art
+    - mostly the same as a normal action
+    - expects one or more supporting actions, in which case their right edge will have a specific texture which will indicate that and it will match the texture of the supporting action cards, putting them together should look like they are one standard card sideways (if more suporting actions are required it is indicated on the production action)
+    - there is always 8 slots for supporting actions (eg. 6 actions with a single slot and 1 action with two)
+- supporting actions
+  - right half of a sideways card
+  - have a name and small art
+  - sometimes have an additional cost, eg. Pay 1x Iron.
+  - have an effect, eg. Gain 1x Iron.
+  - don't go  by themself, always need a joined action
+  - supporting actions are randomly assigned to joined actions from different factions, never assigned to the owning action
+- units
+  - upwards card
+  - have a name and art
+  - have cost in resources
+  - sometimes have an additional cost
+  - have an effect, eg. Gain 1x Iron at the start of a round
+- building
+  - upwards card
+  - have a name and art
+  - have an effect, eg. Gain 1x Iron every time you use an action
+- achievements
+  - upwards half cards
+  - have a name and art
+  - have a cost in resources
+  - have a slot for the player token to mark when achieved
+  - all achievements award the same number of VP
+  - unlocking a unique achievement for the first time gives you a building and VP, subsequent unlocks of the same achievement give VP only
+- special
+  - depends on the faction, unique to that faction
