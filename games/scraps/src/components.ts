@@ -158,10 +158,9 @@ const CHIPS: Record<string, { color: string; width: number }> = {
   open: { color: '#2F7F86', width: 40 }, incinerate: { color: '#D9482B', width: 66 }, overtime: { color: '#5B5F97', width: 58 },
 };
 /**
- * A column of the card body: keyword chips, pay and gain rows, effect text, then `extra`. `inline` puts pay and gain
- * on one line (sideways cards have the width for it).
+ * A column of the card body: keyword chips, a pay row and a gain row below it, effect text, then `extra`.
  */
-function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { inline?: boolean; extra?: (col: Draw) => void } = {}) {
+function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
   // Cards whose icons say everything have no effect text: two spacers then centre the icons in the body.
   const spacer = (name: string) => col.frame(0, 0, w, 1, { name, widthMode: 'fill', heightMode: 'fill', bindings: { visible: bound('{{effect}}', { name: 'isEmpty', args: [] }) } });
@@ -177,15 +176,8 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
     r.text(0, 0, 24, size, label.toUpperCase(), { name: label, size: 6.5, color: MUTED, letterSpacing: 0.5, verticalAlign: 'center', fontWeight: 600, bindings: shownWhen(`{{${fields[0]}}}`) });
     slots(r, fields, size, 3);
   };
-  if (opts.inline) {
-    const r = row('Pay and gain', '{{pay1}}{{gain1}}');
-    icons(r, 'Pay', PAY);
-    r.frame(0, 0, 16, size, { name: 'Space', bindings: shownWhen('{{pay1}}') });
-    icons(r, 'Gain', GAIN);
-  } else {
-    icons(row('Pay', '{{pay1}}'), 'Pay', PAY);
-    icons(row('Gain', '{{gain1}}'), 'Gain', GAIN);
-  }
+  icons(row('Pay', '{{pay1}}'), 'Pay', PAY);
+  icons(row('Gain', '{{gain1}}'), 'Gain', GAIN);
   col.text(0, 0, w, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{effect}}') });
   opts.extra?.(col);
   spacer('Space below');
@@ -263,13 +255,13 @@ export function fullActions(): Component {
   d.text(54, 28, 222, 42, '{{name}}', { name: 'Name', size: 22, minFontSize: 12, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   backdrop(d, 309, 39, 30, 2, false, true);
   art(d, 287, 17, 44);
-  body(d, 14, 88, 322, 142, 32, 14, { inline: true, extra: col => {
-    const choice = col.frame(0, 0, 322, 34, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
-    choice.text(0, 0, 92, 34, 'MARK ONE WITH YOUR PLAYER TOKEN', { name: 'Label', size: 6.5, color: MUTED, letterSpacing: 0.6, verticalAlign: 'center', fontWeight: 600 });
+  body(d, 14, 88, 322, 142, 26, 14, { extra: col => {
+    const choice = col.frame(0, 0, 322, 28, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
+    choice.text(0, 0, 92, 28, 'MARK ONE WITH YOUR PLAYER TOKEN', { name: 'Label', size: 6.5, color: MUTED, letterSpacing: 0.6, verticalAlign: 'center', fontWeight: 600 });
     for (const key of ['steam', 'oil', 'solar']) {
-      const spot = choice.frame(0, 0, 58, 34, { name: key, fill: rgba(F.primary, 0.08), radius: 17 });
-      spot.nest(3, 3, 28, 28, ID.res(key), { name: key });
-      spot.ring(45, 17, 10, rgba(F.primary, 0.45), 1.5, { name: 'Token spot' });
+      const spot = choice.frame(0, 0, 50, 28, { name: key, fill: rgba(F.primary, 0.08), radius: 14 });
+      spot.nest(2, 2, 24, 24, ID.res(key), { name: key });
+      spot.ring(38, 14, 9, rgba(F.primary, 0.45), 1.5, { name: 'Token spot' });
     }
   } });
   footer(d, 14, 234, 322);

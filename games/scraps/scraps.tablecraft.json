@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-759cb907-e99",
+      "id": "project-58ea241b-6b2",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -8496,12 +8496,12 @@
             {
               "id": "front-i",
               "parent": "front-9",
-              "name": "Pay and gain",
+              "name": "Pay",
               "type": "frame",
               "x": 0,
               "y": 0,
               "width": 322,
-              "height": 32,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -8540,7 +8540,7 @@
               "pivotY": 0,
               "bindings": {
                 "visible": {
-                  "value": "{{pay1}}{{gain1}}",
+                  "value": "{{pay1}}",
                   "converters": [
                     {
                       "name": "notEmpty",
@@ -8558,7 +8558,7 @@
               "x": 0,
               "y": 0,
               "width": 24,
-              "height": 32,
+              "height": 26,
               "text": "PAY",
               "fill": "transparent",
               "color": "#7D808A",
@@ -8617,8 +8617,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -8683,8 +8683,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -8720,7 +8720,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -8735,8 +8735,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -8801,8 +8801,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -8838,7 +8838,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -8863,7 +8863,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -8878,8 +8878,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -8944,8 +8944,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -8981,7 +8981,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9006,7 +9006,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9021,8 +9021,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9087,8 +9087,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9124,7 +9124,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9149,7 +9149,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9164,8 +9164,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9230,8 +9230,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9267,7 +9267,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9292,7 +9292,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9307,8 +9307,8 @@
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9373,8 +9373,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9423,7 +9423,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9433,13 +9433,13 @@
             },
             {
               "id": "front-q",
-              "parent": "front-i",
-              "name": "Space",
+              "parent": "front-9",
+              "name": "Gain",
               "type": "frame",
               "x": 0,
               "y": 0,
-              "width": 16,
-              "height": 32,
+              "width": 322,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9447,13 +9447,13 @@
               "font": "DM Sans",
               "radius": 0,
               "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
+              "layout": "row",
+              "gap": 0,
               "padding": 0,
-              "align": "start",
-              "widthMode": "fixed",
-              "heightMode": "fixed",
-              "wrap": false,
+              "align": "center",
+              "widthMode": "fill",
+              "heightMode": "hug",
+              "wrap": true,
               "paddingTop": 0,
               "paddingRight": 0,
               "paddingBottom": 0,
@@ -9478,7 +9478,7 @@
               "pivotY": 0,
               "bindings": {
                 "visible": {
-                  "value": "{{pay1}}",
+                  "value": "{{gain1}}",
                   "converters": [
                     {
                       "name": "notEmpty",
@@ -9490,13 +9490,13 @@
             },
             {
               "id": "front-r",
-              "parent": "front-i",
+              "parent": "front-q",
               "name": "Gain",
               "type": "text",
               "x": 0,
               "y": 0,
               "width": 24,
-              "height": 32,
+              "height": 26,
               "text": "GAIN",
               "fill": "transparent",
               "color": "#7D808A",
@@ -9550,13 +9550,13 @@
             },
             {
               "id": "front-s",
-              "parent": "front-i",
+              "parent": "front-q",
               "name": "gain1",
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9621,8 +9621,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9658,7 +9658,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9668,13 +9668,13 @@
             },
             {
               "id": "front-t",
-              "parent": "front-i",
+              "parent": "front-q",
               "name": "gain2",
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9739,8 +9739,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9776,7 +9776,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9801,7 +9801,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9811,13 +9811,13 @@
             },
             {
               "id": "front-u",
-              "parent": "front-i",
+              "parent": "front-q",
               "name": "gain3",
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -9882,8 +9882,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -9919,7 +9919,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=16; /=16",
+                        "or=13; /=13",
                         "0"
                       ]
                     }
@@ -9944,7 +9944,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -9954,13 +9954,13 @@
             },
             {
               "id": "front-v",
-              "parent": "front-i",
+              "parent": "front-q",
               "name": "gain4",
               "type": "component",
               "x": 0,
               "y": 0,
-              "width": 32,
-              "height": 32,
+              "width": 26,
+              "height": 26,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10025,8 +10025,8 @@
                     {
                       "name": "map",
                       "args": [
-                        "or=10; /=10",
-                        "32"
+                        "or=8; /=8",
+                        "26"
                       ]
                     }
                   ]
@@ -10075,7 +10075,7 @@
                     {
                       "name": "map",
                       "args": [
-                        "true=16",
+                        "true=13",
                         "0"
                       ]
                     }
@@ -10152,7 +10152,7 @@
               "x": 0,
               "y": 0,
               "width": 322,
-              "height": 34,
+              "height": 28,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10209,7 +10209,7 @@
               "x": 0,
               "y": 0,
               "width": 92,
-              "height": 34,
+              "height": 28,
               "text": "MARK ONE WITH YOUR PLAYER TOKEN",
               "fill": "transparent",
               "color": "#7D808A",
@@ -10257,14 +10257,14 @@
               "type": "frame",
               "x": 0,
               "y": 0,
-              "width": 58,
-              "height": 34,
+              "width": 50,
+              "height": 28,
               "text": "",
               "fill": "rgba(23, 75, 79, 0.08)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 17,
+              "radius": 14,
               "rotation": 0,
               "layout": "absolute",
               "gap": 8,
@@ -10301,10 +10301,10 @@
               "parent": "front-z",
               "name": "steam",
               "type": "component",
-              "x": 3,
-              "y": 3,
-              "width": 28,
-              "height": 28,
+              "x": 2,
+              "y": 2,
+              "width": 24,
+              "height": 24,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10348,10 +10348,10 @@
               "parent": "front-z",
               "name": "Token spot",
               "type": "shape",
-              "x": 35,
-              "y": 7,
-              "width": 20,
-              "height": 20,
+              "x": 29,
+              "y": 5,
+              "width": 18,
+              "height": 18,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10374,36 +10374,36 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 10,
+                  "x": 9,
                   "y": 0,
-                  "inX": -5.52,
+                  "inX": -4.97,
                   "inY": 0,
-                  "outX": 5.52,
+                  "outX": 4.97,
                   "outY": 0
                 },
                 {
-                  "x": 20,
-                  "y": 10,
+                  "x": 18,
+                  "y": 9,
                   "inX": 0,
-                  "inY": -5.52,
+                  "inY": -4.97,
                   "outX": 0,
-                  "outY": 5.52
+                  "outY": 4.97
                 },
                 {
-                  "x": 10,
-                  "y": 20,
-                  "inX": 5.52,
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
                   "inY": 0,
-                  "outX": -5.52,
+                  "outX": -4.97,
                   "outY": 0
                 },
                 {
                   "x": 0,
-                  "y": 10,
+                  "y": 9,
                   "inX": 0,
-                  "inY": 5.52,
+                  "inY": 4.97,
                   "outX": 0,
-                  "outY": -5.52
+                  "outY": -4.97
                 }
               ],
               "pathClosed": true,
@@ -10429,14 +10429,14 @@
               "type": "frame",
               "x": 0,
               "y": 0,
-              "width": 58,
-              "height": 34,
+              "width": 50,
+              "height": 28,
               "text": "",
               "fill": "rgba(23, 75, 79, 0.08)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 17,
+              "radius": 14,
               "rotation": 0,
               "layout": "absolute",
               "gap": 8,
@@ -10473,10 +10473,10 @@
               "parent": "front-12",
               "name": "oil",
               "type": "component",
-              "x": 3,
-              "y": 3,
-              "width": 28,
-              "height": 28,
+              "x": 2,
+              "y": 2,
+              "width": 24,
+              "height": 24,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10520,10 +10520,10 @@
               "parent": "front-12",
               "name": "Token spot",
               "type": "shape",
-              "x": 35,
-              "y": 7,
-              "width": 20,
-              "height": 20,
+              "x": 29,
+              "y": 5,
+              "width": 18,
+              "height": 18,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10546,36 +10546,36 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 10,
+                  "x": 9,
                   "y": 0,
-                  "inX": -5.52,
+                  "inX": -4.97,
                   "inY": 0,
-                  "outX": 5.52,
+                  "outX": 4.97,
                   "outY": 0
                 },
                 {
-                  "x": 20,
-                  "y": 10,
+                  "x": 18,
+                  "y": 9,
                   "inX": 0,
-                  "inY": -5.52,
+                  "inY": -4.97,
                   "outX": 0,
-                  "outY": 5.52
+                  "outY": 4.97
                 },
                 {
-                  "x": 10,
-                  "y": 20,
-                  "inX": 5.52,
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
                   "inY": 0,
-                  "outX": -5.52,
+                  "outX": -4.97,
                   "outY": 0
                 },
                 {
                   "x": 0,
-                  "y": 10,
+                  "y": 9,
                   "inX": 0,
-                  "inY": 5.52,
+                  "inY": 4.97,
                   "outX": 0,
-                  "outY": -5.52
+                  "outY": -4.97
                 }
               ],
               "pathClosed": true,
@@ -10601,14 +10601,14 @@
               "type": "frame",
               "x": 0,
               "y": 0,
-              "width": 58,
-              "height": 34,
+              "width": 50,
+              "height": 28,
               "text": "",
               "fill": "rgba(23, 75, 79, 0.08)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 17,
+              "radius": 14,
               "rotation": 0,
               "layout": "absolute",
               "gap": 8,
@@ -10645,10 +10645,10 @@
               "parent": "front-15",
               "name": "solar",
               "type": "component",
-              "x": 3,
-              "y": 3,
-              "width": 28,
-              "height": 28,
+              "x": 2,
+              "y": 2,
+              "width": 24,
+              "height": 24,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10692,10 +10692,10 @@
               "parent": "front-15",
               "name": "Token spot",
               "type": "shape",
-              "x": 35,
-              "y": 7,
-              "width": 20,
-              "height": 20,
+              "x": 29,
+              "y": 5,
+              "width": 18,
+              "height": 18,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -10718,36 +10718,36 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 10,
+                  "x": 9,
                   "y": 0,
-                  "inX": -5.52,
+                  "inX": -4.97,
                   "inY": 0,
-                  "outX": 5.52,
+                  "outX": 4.97,
                   "outY": 0
                 },
                 {
-                  "x": 20,
-                  "y": 10,
+                  "x": 18,
+                  "y": 9,
                   "inX": 0,
-                  "inY": -5.52,
+                  "inY": -4.97,
                   "outX": 0,
-                  "outY": 5.52
+                  "outY": 4.97
                 },
                 {
-                  "x": 10,
-                  "y": 20,
-                  "inX": 5.52,
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
                   "inY": 0,
-                  "outX": -5.52,
+                  "outX": -4.97,
                   "outY": 0
                 },
                 {
                   "x": 0,
-                  "y": 10,
+                  "y": 9,
                   "inX": 0,
-                  "inY": 5.52,
+                  "inY": 4.97,
                   "outX": 0,
-                  "outY": -5.52
+                  "outY": -4.97
                 }
               ],
               "pathClosed": true,
