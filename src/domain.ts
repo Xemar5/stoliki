@@ -833,6 +833,13 @@ export function memoryAt(memory: Memory | undefined, path: MemoryPath): MemoryVa
   return current;
 }
 
+/** A deep copy of a memory value. Memory is plain data, and the server module's runtime has no structuredClone. */
+function copyMemoryValue<T extends MemoryValue>(value: T): T {
+  if (Array.isArray(value)) return value.map(copyMemoryValue) as T;
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyMemoryValue(item)])) as T;
+  return value;
+}
+
 /**
  * Sets (or, without a value, removes) the value at a memory path, creating tables on the way. Positions in lists count
  * from 1; setting the position after the last appends, and removing one closes the gap.
@@ -841,9 +848,9 @@ export function setMemory(memory: Memory | undefined, path: MemoryPath, value: M
   if (!path.length) {
     if (value === undefined) return undefined;
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Memory must be a table of named values.');
-    return Object.keys(value).length ? structuredClone(value) as Memory : undefined;
+    return Object.keys(value).length ? copyMemoryValue(value) as Memory : undefined;
   }
-  const root: Memory = structuredClone(memory ?? {});
+  const root = copyMemoryValue((memory ?? {}) as MemoryTable) as Memory;
   let parent: MemoryValue = root;
   for (let index = 0; index < path.length - 1; index++) {
     const key = path[index], next = path[index + 1];
@@ -864,9 +871,9 @@ export function setMemory(memory: Memory | undefined, path: MemoryPath, value: M
     if (typeof key !== 'number') throw new Error(`Memory path ${memoryPathText(path)} names a key in a list.`);
     if (value === undefined) { if (key <= parent.length) parent.splice(key - 1, 1); }
     else if (key > parent.length + 1) throw new Error(`Memory path ${memoryPathText(path)} skips positions in a list.`);
-    else parent[key - 1] = structuredClone(value);
+    else parent[key - 1] = copyMemoryValue(value);
   } else if (value === undefined) delete (parent as Record<string, MemoryValue>)[String(key)];
-  else (parent as Record<string, MemoryValue>)[String(key)] = structuredClone(value);
+  else (parent as Record<string, MemoryValue>)[String(key)] = copyMemoryValue(value);
   return Object.keys(root).length ? root : undefined;
 }
 

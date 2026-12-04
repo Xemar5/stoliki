@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyCommand, setMemory, type Command, type Project } from '../src/domain';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground } from '../src/playgroundHistory';
 import { checkScriptSyntax, prepareScripts, scriptFunctions } from '../src/scripting';
@@ -319,6 +319,24 @@ describe('table scripts', () => {
     memory = setMemory(memory, ['players', 1], undefined);
     expect(memory).toEqual({ players: [{ name: 'Bo' }] });
     expect(setMemory(memory, [], undefined)).toBeUndefined();
+  });
+
+  it('edit memory where structuredClone is missing, as in the server module, keeping copies apart', () => {
+    vi.stubGlobal('structuredClone', undefined);
+    try {
+      const value = { name: 'Ada', tags: ['red', { seat: 1 }] };
+      const memory = setMemory({ old: [1, 2], keep: { a: true } }, ['players', 1], value);
+      expect(memory).toEqual({ old: [1, 2], keep: { a: true }, players: [{ name: 'Ada', tags: ['red', { seat: 1 }] }] });
+      value.tags.push('changed');
+      expect(memory!.players).toEqual([{ name: 'Ada', tags: ['red', { seat: 1 }] }]);
+      expect(setMemory(memory, ['old'], undefined)).toEqual({ keep: { a: true }, players: [{ name: 'Ada', tags: ['red', { seat: 1 }] }] });
+      expect(memory!.old).toEqual([1, 2]);
+      expect(setMemory(undefined, [], { score: { red: 3 } })).toEqual({ score: { red: 3 } });
+      const p = applyCommand({ ...starterTable(), memory: { sockets: ['a', 'b'], score: 1 } }, { type: 'memory', changes: [{ path: ['sockets'] }] });
+      expect(p.memory).toEqual({ score: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('find the functions buttons can call and report syntax errors with their line', () => {
