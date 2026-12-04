@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { gridSchema } from './grids';
-import { applyCommand, commandSchema, instanceSchema, memorySchema, pieceGroupSchema, projectSchema, undoBaseOf, validateProject, type Command, type Project } from './domain';
+import { applyCommand, commandSchema, instanceSchema, memorySchema, persistentStackSchema, pieceGroupSchema, projectSchema, undoBaseOf, validateProject, type Command, type Project } from './domain';
 
 export const PLAYGROUND_HISTORY_LIMIT = 50;
 const seatPresentation = z.object({
@@ -15,6 +15,8 @@ const entrySchema = z.object({
   memory: memorySchema.nullable().optional(),
   /** Grid layers (null: the table had the grid from its settings). Entries from before grid layers have none, and undo keeps grids as they are. */
   grids: z.array(gridSchema).nullable().optional(),
+  /** Persistent stacks, recorded only by a table reset (null: there were none); other entries keep them as they are. */
+  stacks: z.array(persistentStackSchema).nullable().optional(),
   seat: seatPresentation.optional(),
   /** The seat whose turn it was: undo gives the turn back to that seat, even when the seats have been reordered since. */
   turnSeat: z.string().optional(),
@@ -93,6 +95,7 @@ export function applyPlaygroundCommand(
     instances: base.instances, settings: base.settings, ...(base.groups?.length ? { groups: base.groups } : {}), memory: base.memory ?? null, grids: base.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
     turnSeat: turnHolder(base), ...(sameOrder(base, next) ? {} : { order: seatOrder(base) }),
+    ...(command.type === 'resetTable' ? { stacks: base.stacks ?? null } : {}),
     ...(command.type === 'extractMove' || command.type === 'input' && command.open ? { open: actor ?? '' } : {}),
   });
   return {
@@ -101,14 +104,17 @@ export function applyPlaygroundCommand(
   };
 }
 
-/** The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given, and the seat order when `order`). */
-function snapshot(project: Project, seatId?: string, order = false): Entry {
+/**
+ * The reversible tabletop state of a project, as a history entry (with a seat's presentation when one is given, the
+ * seat order when `order`, and the persistent stacks when `stacks`).
+ */
+function snapshot(project: Project, seatId?: string, order = false, stacks = false): Entry {
   const player = seatId ? project.players.find(player => player.id === seatId) : undefined;
   return entrySchema.parse({
     instances: project.instances, settings: project.settings, ...(project.groups?.length ? { groups: project.groups } : {}),
     memory: project.memory ?? null, grids: project.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
-    turnSeat: turnHolder(project), ...(order ? { order: seatOrder(project) } : {}),
+    turnSeat: turnHolder(project), ...(order ? { order: seatOrder(project) } : {}), ...(stacks ? { stacks: project.stacks ?? null } : {}),
   });
 }
 
@@ -129,6 +135,7 @@ function restore(project: Project, entry: Entry): Project {
     ...project, instances: entry.instances, settings: turn >= 0 ? { ...entry.settings, turn } : entry.settings, groups: entry.groups?.length ? entry.groups : undefined,
     ...(entry.memory !== undefined ? { memory: entry.memory ?? undefined } : {}),
     ...(entry.grids !== undefined ? { grids: entry.grids ?? undefined } : {}),
+    ...(entry.stacks !== undefined ? { stacks: entry.stacks ?? undefined } : {}),
     players,
   }), components: project.components });
 }
@@ -142,7 +149,7 @@ export function undoPlayground(
   try {
     const next = restore(project, entry);
     // Redo comes back to the table as it is now.
-    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const redo = [...history.redo ?? [], snapshot(project, entry.seat?.id, !!entry.order, entry.stacks !== undefined)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries: history.entries.slice(0, -1), redo, notice: '' }, undone: true };
   } catch (error) {
     // Do not repeatedly offer a broken inverse, or partially restore an invalid table.
@@ -159,7 +166,7 @@ export function redoPlayground(
   if (!entry) return { project, history, redone: false };
   try {
     const next = restore(project, entry);
-    const entries = [...history.entries, snapshot(project, entry.seat?.id, !!entry.order)].slice(-PLAYGROUND_HISTORY_LIMIT);
+    const entries = [...history.entries, snapshot(project, entry.seat?.id, !!entry.order, entry.stacks !== undefined)].slice(-PLAYGROUND_HISTORY_LIMIT);
     return { project: next, history: { entries, redo: history.redo!.slice(0, -1), notice: '' }, redone: true };
   } catch (error) {
     const reason = error instanceof Error ? ` ${error.message}` : '';

@@ -80,7 +80,7 @@ test('the designer inspector can be hidden from the Visibility menu, separately 
 test('the Actions menu saves, loads and prints first, then undoes and redoes table actions, also with Ctrl+Z and Ctrl+Y', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Actions', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'Actions' }).getByRole('menuitem')).toHaveText(['Save', 'Load', 'Print to PDF', 'Project settings', 'UndoCtrl Z', 'RedoCtrl Y', 'Visibility', 'Scripting', 'Close project']);
+  await expect(page.getByRole('menu', { name: 'Actions' }).getByRole('menuitem')).toHaveText(['Save', 'Load', 'Print to PDF', 'Screenshot table', 'Project settings', 'UndoCtrl Z', 'RedoCtrl Y', 'Reset table to last save', 'Visibility', 'Scripting', 'Close project']);
   await page.keyboard.press('Escape');
   await expectHeaderEnabled(page, 'Undo', false);
   await expectHeaderEnabled(page, 'Redo', false);

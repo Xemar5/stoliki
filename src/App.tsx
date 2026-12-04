@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
- Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Camera, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+ Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Camera, RotateCcw, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, assetFontFamily, assetUrl, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -714,6 +714,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', keydown);
   }, [home, mode, modal, curtain, undoCount, redoCount, undo, redo, viewer]);
   const edit = (id: string) => { setComponentId(id); setMode('designer'); };
+  /**
+   * Puts the table back as a save had it (the resetTable command): its pieces, stacks, groups, grids, memory and table
+   * settings, keeping designs, scripts and seats. One undo step, like any action.
+   */
+  const resetTable = (snapshot: Snapshot, label: string) => {
+    let saved: Project;
+    try { saved = restoreSnapshot(snapshot, project); } catch (error) { notify(`Unable to read “${snapshot.name}”: ${message(error)}`, true); return; }
+    const turnSeat = saved.players.length ? saved.players[saved.settings.turn % saved.players.length]?.id : undefined;
+    void dispatch({ type: 'resetTable', table: {
+      instances: saved.instances, ...saved.stacks ? { stacks: saved.stacks } : {}, ...saved.groups ? { groups: saved.groups } : {},
+      ...saved.grids ? { grids: saved.grids } : {}, ...saved.memory ? { memory: saved.memory } : {}, settings: saved.settings, ...turnSeat ? { turnSeat } : {},
+    } }).then(ok => { if (ok) { setSelected([]); notify(`The table is back to ${label}. Undo puts it back as it was.`); } });
+  };
+  // What Reset table goes back to: the save this table was loaded from or last saved to, and a finished project's base.
+  const openHistory = open ? histories[open.projectId] : undefined;
+  const lastSave = open?.from && openHistory ? findSnapshot(openHistory, open.from)?.snapshot : undefined;
+  const tableBase = openHistory ? baseSnapshot(openHistory) : undefined;
   /**
    * Saves a picture of every piece on the table (see src/tableSnapshot.ts) at the scale they're seen at, where the
    * player picks in the save dialog (asked first, while the click still counts as theirs), or as a download.
@@ -1529,8 +1546,17 @@ export default function App() {
         ...mode === 'playground' ? [
           { label: 'Undo', icon: <Undo2 size={16} />, onToggle: undo, shortcut: 'Ctrl Z', disabled: !undoCount || !!modal || !!curtain || viewer,
             hint: undoNotice || `Undo the latest playground action for everyone · ${undoCount} available` },
-          { label: 'Redo', icon: <Redo2 size={16} />, onToggle: redo, shortcut: 'Ctrl Y', disabled: !redoCount || !!modal || !!curtain || viewer, divider: true,
+          { label: 'Redo', icon: <Redo2 size={16} />, onToggle: redo, shortcut: 'Ctrl Y', disabled: !redoCount || !!modal || !!curtain || viewer, divider: !gameMaster,
             hint: `Redo the latest undone action for everyone · ${redoCount} available` },
+          // Game master mode resets the whole table, as it changes the table settings.
+          ...gameMaster ? [
+            { label: 'Reset table to last save', icon: <RotateCcw size={16} />, onToggle: () => { if (lastSave) resetTable(lastSave, `“${lastSave.name}”`); },
+              disabled: !lastSave || !!modal || !!curtain || viewer, divider: !tableBase,
+              hint: lastSave ? `Put the pieces, stacks, memory and table settings back as “${lastSave.name}” had them, for everyone (designs and seats stay; undo reverts it)` : 'Save the table first: it resets to the save it was loaded from or last saved to' },
+            ...tableBase ? [{ label: 'Reset table to base', icon: <RotateCcw size={16} />, onToggle: () => resetTable(tableBase, `the project’s base, “${tableBase.name}”`),
+              disabled: !!modal || !!curtain || viewer, divider: true,
+              hint: `Put the table back as every game starts, from the finished project’s base “${tableBase.name}”, for everyone (designs and seats stay; undo reverts it)` }] : [],
+          ] : [],
           { label: 'Game master mode', icon: <Crown size={16} />, checked: gameMaster, onToggle: () => setGameMasterMode(!gameMaster), disabled: !gameMasterAllowed, divider: true,
             hint: gameMasterAllowed ? 'Show hidden pieces, change the table settings and the order of players, and change what your seat normally can’t: other players’ seats and hand settings, and in a live room scripts. Those changes are marked red. Drafts start with it on.'
               : 'Only the host, and players the host marks as game masters in Players, can use game master mode' },

@@ -34,6 +34,7 @@ export const DOING: Record<AccessKind, string> = { lock: 'lock or unlock pieces'
 export function gameMasterOnly(p: Project, command: Command): string | undefined {
   if (command.type === 'settings') return Object.keys(command.patch).some(key => key !== 'turn') ? 'change the table settings' : undefined;
   if (command.type === 'reorderPlayers') return 'reorder the players';
+  if (command.type === 'resetTable') return 'reset the table';
   if (command.type === 'grid' || command.type === 'removeGrid' || command.type === 'reorderGrids') return 'change the grids';
   const kind = accessKindsOf(command).find(kind => !playersMay(p.settings, kind));
   return kind && DOING[kind];

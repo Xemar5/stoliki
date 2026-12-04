@@ -641,6 +641,20 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Pulses pieces for every player, or for `players` only. */
   z.object({ type: z.literal('ping'), ids: z.array(id).min(1).max(1000), players: z.array(id).max(100).optional() }),
   /**
+   * Puts the table back as a save had it (Actions → Reset table): its pieces (in hands too), persistent stacks, groups,
+   * grids, script memory and table settings, with the turn at the seat that had it. Designs, scripts and seats stay as
+   * they are now. One undo step, like any action.
+   */
+  z.object({ type: z.literal('resetTable'), table: z.object({
+    instances: z.array(instanceSchema).max(10000),
+    stacks: z.array(persistentStackSchema).max(2000).optional(),
+    groups: z.array(pieceGroupSchema).max(2000).optional(),
+    grids: z.array(gridSchema).max(50).optional(),
+    memory: memorySchema.optional(),
+    settings: projectSchema.shape.settings,
+    turnSeat: id.optional(),
+  }) }),
+  /**
    * Sets what a player typed into an input field (see src/inputFields.ts): the piece's own (`field` '') or a nested one.
    * `from` is the source value a one-way bound field showed; `open` keeps the undo step open for the next change of a
    * live edit (the last change, or Escape's revert, closes it); `submit` marks the edit's end (scripts' action); `clear`
@@ -2243,6 +2257,21 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         Object.assign(item, { x: at.x, y: at.y });
         if (at.rotation !== undefined) item.rotation = snapAngle(((at.rotation % 360) + 360) % 360);
       }
+      break;
+    }
+    case 'resetTable': {
+      const { table } = command;
+      const known = new Set(p.components.map(component => component.id)), seats = new Set(p.players.map(seat => seat.id));
+      if (table.instances.some(item => !known.has(item.componentId))) throw new Error('The saved table has pieces of components that are no longer in the project.');
+      if (table.instances.some(item => item.holder && !seats.has(item.holder))) throw new Error('The saved table has pieces in the hand of a seat that is no longer at the table.');
+      p.instances = table.instances;
+      if (table.stacks?.length) p.stacks = table.stacks; else delete p.stacks;
+      if (table.groups?.length) p.groups = table.groups; else delete p.groups;
+      if (table.grids) p.grids = table.grids; else delete p.grids;
+      if (table.memory && Object.keys(table.memory).length) p.memory = table.memory; else delete p.memory;
+      const turn = table.turnSeat ? p.players.findIndex(seat => seat.id === table.turnSeat) : -1;
+      p.settings = { ...table.settings, turn: turn >= 0 ? turn : Math.min(table.settings.turn, Math.max(0, p.players.length - 1)) };
+      delete p.turnPass;
       break;
     }
     // Script runs are handled around the table engine (runCommand); on their own they change nothing.
