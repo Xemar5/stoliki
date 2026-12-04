@@ -1169,7 +1169,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const notebook = pages.length && components.length < MAX_COMPONENTS ? notesBook(pages) : undefined;
   if (notebook) {
     components.push(notebook);
-    notes.add('approximated', 'table', 'Notes', 'The save\'s notes and notebook pages are a Notes book in the library, a page per note: drag it onto the table to read it (Shift+Q and Shift+E turn its pages).', pages.map(page => page.title).join(', ').slice(0, 200));
+    notes.add('approximated', 'table', 'Notes', 'The save\'s notes and notebook pages are a Notes book in the library, a page per note: drag it onto the table to read it (Q and E turn its pages).', pages.map(page => page.title).join(', ').slice(0, 200));
   }
 
   if (unreadModels.length) {

@@ -4,7 +4,7 @@ import { amberToken, forestClearing, spiritCards, spiritDie, wildwoodProject } f
 const bookRows = [
   { page: '1', title: 'Welcome, wanderer', text: 'The forest is older than any map.\nRead on to learn its ways.' },
   { page: '2', title: 'Setting up', text: 'Place the clearing in the middle of the table. Shuffle the spirit deck and deal three cards to each player.' },
-  { page: '3', title: 'Taking a turn', text: 'Play a card, gather amber, then pass the turn.\nTurn pages with Shift+Q and Shift+E.' },
+  { page: '3', title: 'Taking a turn', text: 'Play a card, gather amber, then pass the turn.\nTurn pages with Q and E.' },
 ];
 
 export type TemplateKind = Exclude<Component['kind'], 'texture' | 'font' | 'model'> | 'blank';

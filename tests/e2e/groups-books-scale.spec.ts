@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Project } from '../../src/domain';
 import { spawnFromLibrary } from './librarySpawn';
 
 test('pieces can be grouped, nested, renamed, selected and ungrouped while pointing at the Pieces panel', async ({ page }) => {
@@ -74,7 +75,7 @@ test('pieces can be grouped, nested, renamed, selected and ungrouped while point
   await expect(panel.getByRole('button', { name: /^Group Amber, 2 pieces/ })).toBeVisible();
 });
 
-test('books turn pages and dice step faces with Shift+Q and Shift+E', async ({ page }) => {
+test('books turn pages with Q and E and rotate with Shift, and dice step faces with Shift+Q and Shift+E', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Books Rules, journals/ }).click();
@@ -82,11 +83,21 @@ test('books turn pages and dice step faces with Shift+Q and Shift+E', async ({ p
   await spawnFromLibrary(page, 'Field guide');
   await expect(page.getByRole('button', { name: 'Field guide, page 1 of 3', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Field guide, page 1 of 3', exact: true }).hover();
-  await page.keyboard.press('Shift+E');
-  await page.keyboard.press('Shift+E');
-  await page.keyboard.press('Shift+E');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Field guide, page 3 of 3', exact: true })).toBeVisible();
-  await page.keyboard.press('Shift+Q');
+  await page.keyboard.press('q');
+  await expect(page.getByRole('button', { name: 'Field guide, page 2 of 3', exact: true })).toBeVisible();
+  // With Shift the book turns instead, keeping its page.
+  const bookRotation = () => page.evaluate(() => {
+    const project = JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0] as Project;
+    const guide = project.components.find(component => component.name === 'Field guide')!;
+    return project.instances.find(item => item.componentId === guide.id)!.rotation;
+  });
+  const before = await bookRotation();
+  await page.keyboard.press('Shift+E');
+  await expect.poll(bookRotation).toBe((before + 90) % 360);
   await expect(page.getByRole('button', { name: 'Field guide, page 2 of 3', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Show Field guide variants/ })).toHaveCount(0);
 
@@ -101,7 +112,7 @@ test('books turn pages and dice step faces with Shift+Q and Shift+E', async ({ p
   await expect.poll(face).toBe(String((start + 4) % 6 + 1));
 });
 
-test('a book’s fullscreen preview turns its own pages with Shift+Q/E and buttons, leaving the table unchanged', async ({ page }) => {
+test('a book’s fullscreen preview turns its own pages with Q/E and buttons, leaving the table unchanged', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Books Rules, journals/ }).click();
@@ -114,20 +125,22 @@ test('a book’s fullscreen preview turns its own pages with Shift+Q/E and butto
   const pages = dialog.getByRole('group', { name: 'Book pages' });
   await expect(pages).toContainText('Page 1 of 3');
   await expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled();
-  await expect(pages.getByRole('button', { name: 'Next page' })).toContainText('Shift+E');
-  await expect(dialog).toContainText('Shift+Q / Shift+E · Turn page');
-  await page.keyboard.press('Shift+E');
-  await page.keyboard.press('Shift+E');
+  await expect(pages.getByRole('button', { name: 'Next page' })).toHaveText('E');
+  await expect(dialog).toContainText('Q / E · Turn page');
+  await expect(dialog).toContainText('Shift+Q / Shift+E · Rotate');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
   await expect(pages).toContainText('Page 3 of 3');
   await expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled();
-  await page.keyboard.press('Shift+Q');
+  await page.keyboard.press('q');
   await expect(pages).toContainText('Page 2 of 3');
   await pages.getByRole('button', { name: 'Previous page' }).click();
   await expect(pages).toContainText('Page 1 of 3');
   await expect(dialog).toBeVisible();
-  // Q alone still rotates the preview.
-  await page.keyboard.press('e');
+  // Shift+Q/E rotate the book's preview, keeping its page.
+  await page.keyboard.press('Shift+E');
   await expect(dialog.locator('.piece-preview-art')).toHaveAttribute('data-rotation', '90');
+  await expect(pages).toContainText('Page 1 of 3');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(book).toBeVisible();

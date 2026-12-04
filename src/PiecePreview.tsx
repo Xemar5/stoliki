@@ -107,8 +107,12 @@ export function PiecePreview({ item, component, components, actor, viewer, point
       if (key === 'escape' || (key === 'z' && !event.ctrlKey && !event.metaKey && !event.altKey)) onClose();
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (key === 'f' && permission.canFlip) setFlipped(value => !value);
-      if ((key === 'q' || key === 'e') && event.shiftKey) { if (pages) turn(key === 'q' ? -1 : 1); }
-      else if (key === 'q' || key === 'e') setRotation(value => value + (key === 'q' ? -1 : 1) * (component.rotationStep ?? 90));
+      // A book turns its pages with Q/E and rotates with Shift+Q/E; other pieces rotate with Q/E.
+      if (key === 'q' || key === 'e') {
+        const delta = key === 'q' ? -1 : 1;
+        if (pages && !event.shiftKey) turn(delta);
+        else if (pages || !event.shiftKey) setRotation(value => value + delta * (component.rotationStep ?? 90));
+      }
     };
     window.addEventListener('keydown', key, true);
     return () => {
@@ -126,18 +130,18 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     <div ref={title} className="piece-preview-title"><strong>{component.name}</strong>
       {stackCount > 1 && <span className="piece-preview-stack-count" aria-label={`Stack of ${stackCount}`}><Layers size={13} aria-hidden="true" /> {stackCount}</span>}
       {pages > 0 && <span className="piece-preview-pages" role="group" aria-label="Book pages" onClick={event => event.stopPropagation()}>
-        <button type="button" aria-label="Previous page" title="Previous page (Shift+Q)" disabled={page <= 0} onClick={() => turn(-1)}>
-          <ChevronLeft size={15} aria-hidden="true" /><kbd>Shift+Q</kbd></button>
+        <button type="button" aria-label="Previous page" title="Previous page (Q)" disabled={page <= 0} onClick={() => turn(-1)}>
+          <ChevronLeft size={15} aria-hidden="true" /><kbd>Q</kbd></button>
         {/* Wide enough for the longest page number, so the buttons don't shift as pages turn. */}
         <span className="piece-preview-page" aria-live="polite" style={{ minWidth: `${`Page ${pages} of ${pages}`.length + 1}ch` }}>Page {page + 1} of {pages}</span>
-        <button type="button" aria-label="Next page" title="Next page (Shift+E)" disabled={page >= pages - 1} onClick={() => turn(1)}>
-          <kbd>Shift+E</kbd><ChevronRight size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Next page" title="Next page (E)" disabled={page >= pages - 1} onClick={() => turn(1)}>
+          <kbd>E</kbd><ChevronRight size={15} aria-hidden="true" /></button>
       </span>}
       <span>{Math.round(zoom * 100)}%</span></div>
     <div ref={help} className="piece-preview-help">
       <span>Wheel · Zoom</span><span>Move pointer · Pan</span>
       {permission.canFlip ? <span>F · Flip</span> : <span>Back only</span>}
-      <span>Q / E · Rotate</span>{pages > 0 && <span>Shift+Q / Shift+E · Turn page</span>}<span>Click / Z / Esc · Close</span>
+      {pages > 0 ? <><span>Q / E · Turn page</span><span>Shift+Q / Shift+E · Rotate</span></> : <span>Q / E · Rotate</span>}<span>Click / Z / Esc · Close</span>
       <small>Preview only · Your table stays unchanged</small>
     </div>
   </div>, document.body);

@@ -938,6 +938,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Rotation goes in steps of each piece's component rotation step (90° by default).
   const rotate = (turns: number) => { if (piece) dispatch({ type: 'transform', ids: selected, turns }); };
   const stepOf = (componentId?: string) => p.components.find(c => c.id === componentId)?.rotationStep ?? 90;
+  // Q/E turn a book's pages, so with a book selected, Shift+Q/E rotate.
+  const bookSelected = selectedPieces.some(i => p.components.find(c => c.id === i.componentId)?.kind === 'book');
   const selectionStep = (() => { const steps = new Set(selectedPieces.map(i => stepOf(i.componentId))); return steps.size === 1 ? [...steps][0] : undefined; })();
   const shuffleOrRoll = (ids: string[]) => {
     const chosen = p.instances.filter(i => ids.includes(i.id) && !i.holder);
@@ -1042,8 +1044,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['q', 'e'].includes(e.key.toLowerCase()) && shortcutPiece) {
         e.preventDefault();
         const delta = e.key.toLowerCase() === 'q' ? -1 : 1;
-        // Shift turns book pages and steps dice to their next face; other pieces rotate.
-        const paged = e.shiftKey ? shortcutIds.filter(id => { const comp = table.components.get(p.instances.find(i => i.id === id)?.componentId ?? ''); return !!comp && hasPages(comp); }) : [];
+        // Books turn pages with Q/E and rotate with Shift; dice step to their next face with Shift; other pieces rotate.
+        const paged = shortcutIds.filter(id => {
+          const kind = table.components.get(p.instances.find(i => i.id === id)?.componentId ?? '')?.kind;
+          return e.shiftKey ? kind === 'dice' : kind === 'book';
+        });
         if (paged.length) dispatch({ type: 'cycleVariant', ids: paged, delta });
         else dispatch({ type: 'transform', ids: shortcutIds, turns: delta });
       }
@@ -1677,8 +1682,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
             <table className="preview-shortcuts" aria-label="Piece shortcuts"><tbody>
               <tr><th scope="row">Flip</th><td><kbd>F</kbd></td></tr>
-              <tr><th scope="row">Rotate −{comp.rotationStep ?? 90}° / +{comp.rotationStep ?? 90}°</th><td><kbd>Q / E</kbd></td></tr>
-              {hasPages(comp) && <tr><th scope="row">{comp.kind === 'book' ? 'Previous / next page' : 'Previous / next face'}</th><td><kbd>Shift Q / E</kbd></td></tr>}
+              <tr><th scope="row">Rotate −{comp.rotationStep ?? 90}° / +{comp.rotationStep ?? 90}°</th><td><kbd>{comp.kind === 'book' ? 'Shift Q / E' : 'Q / E'}</kbd></td></tr>
+              {hasPages(comp) && <tr><th scope="row">{comp.kind === 'book' ? 'Previous / next page' : 'Previous / next face'}</th><td><kbd>{comp.kind === 'book' ? 'Q / E' : 'Shift Q / E'}</kbd></td></tr>}
               <tr><th scope="row">Shuffle / roll</th><td><kbd>R</kbd></td></tr>
               <tr><th scope="row">Stack selection</th><td><kbd>G</kbd></td></tr>
               <tr><th scope="row">Draw cards</th><td><kbd>1–0</kbd></td></tr>
@@ -1880,13 +1885,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {hasPages(c) && <p className="page-status" role="status">{c.kind === 'book' ? 'Page' : 'Face'} {piece.row + 1} of {Math.max(1, c.rows.length)}</p>}
           {/* Rotation first, then what this piece or stack can do, then the general actions. Actions that don't apply are left out. */}
           <div className="action-grid">
-            <button onClick={() => rotate(-1)}><RotateCcw size={17} /><span>{selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'}<kbd>Q</kbd></span></button>
-            <button onClick={() => rotate(1)}><RotateCw size={17} /><span>{selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'}<kbd>E</kbd></span></button>
+            <button onClick={() => rotate(-1)}><RotateCcw size={17} /><span>{selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'}<kbd>{bookSelected ? 'Shift Q' : 'Q'}</kbd></span></button>
+            <button onClick={() => rotate(1)}><RotateCw size={17} /><span>{selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'}<kbd>{bookSelected ? 'Shift E' : 'E'}</kbd></span></button>
             {c.action && <button title={`Run the script function ${c.action} for everyone`} onClick={() => runAction(piece)}><CirclePlay size={17} /><span>{c.kind === 'button' ? 'Press' : 'Run'} {c.action}</span></button>}
             {selectedPieces.some(i => p.components.find(c => c.id === i.componentId)?.flippable) && <button onClick={flip}><FlipHorizontal2 size={17} /><span>Flip<kbd>F</kbd></span></button>}
             {hasPages(c) && <>
-              <button {...available(c.kind === 'book' && piece.row <= 0 && 'This is the first page.', () => turnPages(-1))}><ChevronLeft size={17} /><span>{c.kind === 'book' ? 'Previous page' : 'Previous face'}<kbd>Shift Q</kbd></span></button>
-              <button {...available(c.kind === 'book' && piece.row >= c.rows.length - 1 && 'This is the last page.', () => turnPages(1))}><ChevronRight size={17} /><span>{c.kind === 'book' ? 'Next page' : 'Next face'}<kbd>Shift E</kbd></span></button>
+              <button {...available(c.kind === 'book' && piece.row <= 0 && 'This is the first page.', () => turnPages(-1))}><ChevronLeft size={17} /><span>{c.kind === 'book' ? 'Previous page' : 'Previous face'}<kbd>{c.kind === 'book' ? 'Q' : 'Shift Q'}</kbd></span></button>
+              <button {...available(c.kind === 'book' && piece.row >= c.rows.length - 1 && 'This is the last page.', () => turnPages(1))}><ChevronRight size={17} /><span>{c.kind === 'book' ? 'Next page' : 'Next face'}<kbd>{c.kind === 'book' ? 'E' : 'Shift E'}</kbd></span></button>
             </>}
             {c.kind === 'dice' && <button onClick={() => dispatch({ type: 'roll', ids: [piece.id], seed: crypto.getRandomValues(new Uint32Array(1))[0] })}><Dices size={17} /><span>Roll die<kbd>R</kbd></span></button>}
             {selected.length > 1 && !wholeStack && <button {...available(plan?.error && `Can't stack: ${plan.error}`, () => dispatch({ type: 'stack', ids: selected, stackId: uid('stack') }), plan ? 'The first selected piece goes on the bottom, the last on top' : undefined)}><Layers size={17} /><span>Stack selected pieces<kbd>G</kbd></span></button>}

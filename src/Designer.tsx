@@ -1437,7 +1437,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               onChange={stackTags => update({ stackTags, stackTag: '' })} />}
             <Toggle label="Shufflable" checked={component.shufflable} onChange={shufflable => update({ shufflable })} disabled={!component.stackable} />
             <Toggle label="Preview when locked" description="Show the hover preview even while a piece is locked" checked={!!component.previewWhenLocked} onChange={previewWhenLocked => update({ previewWhenLocked })} />
-            <NumberField deferred label="Rotation step (°)" hint="How far Q/E and the rotate buttons turn its pieces, for example 90, 60, 45, 30 or 15 degrees." value={component.rotationStep ?? 90} min={1} max={180}
+            <NumberField deferred label="Rotation step (°)" hint="How far Q/E (Shift+Q/E for books) and the rotate buttons turn its pieces, for example 90, 60, 45, 30 or 15 degrees." value={component.rotationStep ?? 90} min={1} max={180}
               onChange={rotationStep => update({ rotationStep })} />
             </>}
             <SearchSelect label={component.kind === 'button' ? 'When pressed, run' : component.kind === 'input' ? 'When submitted, run' : component.kind === 'popup' ? 'When a layer is clicked, run' : 'Script action'} value={component.action ?? ''} placeholder="No function"
@@ -1461,7 +1461,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
           {component.kind === 'bag' && <BagSettings component={component} components={components} onChange={bag => update({ bag })} />}
           {hasPages(component) && <div className="inspector-section"><h3>{component.kind === 'book' ? 'Book pages' : 'Dice variants'}</h3>
             <p className="help-text">{component.kind === 'book'
-              ? <>Each CSV row is one page, in order. On the table, Shift+Q and Shift+E turn the pages; pages can't be taken out of the book. Edit fields here, or use Data bindings to add columns.</>
+              ? <>Each CSV row is one page, in order. On the table, Q and E turn the pages and Shift+Q and Shift+E rotate the book; pages can't be taken out of the book. Edit fields here, or use Data bindings to add columns.</>
               : <>Each CSV row is one equally likely roll result; Shift+Q and Shift+E step through them on the table. Edit its fields here, or use Data bindings to add columns. Bind text with {'{{value}}'} or another column name.</>}</p>
             {!!component.rows.length && <>
               <SearchSelect label={component.kind === 'book' ? 'Page' : 'Dice variant'} value={String(row)} options={rowOptions} onChange={value => setRow(Number(value))} />
