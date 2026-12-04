@@ -140,7 +140,7 @@ export const RULEBOOK: Page[] = [
     body: list([
       `Add the ${count(ACTIONS)} actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.`,
       'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
-      `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
+      `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Set up Conductors, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
       'Place the Engine, Engineering and Plasma boards and the two Incinerators.',
       'The Conductors player takes the 16 workers and puts a Conductors marker on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.',
       'Put the resource tokens and Flammable markers in the supply.',
@@ -148,7 +148,7 @@ export const RULEBOOK: Page[] = [
   },
   {
     title: 'Engineering',
-    body: `Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.`,
+    body: `Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with a Conductors marker. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.`,
   },
   {
     title: 'Incineration',
