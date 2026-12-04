@@ -347,10 +347,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   }, [dispatchCommand, p.players, source, viewer, host, notify, gameMaster]);
   // The Pieces panel (memoized: it lists every piece and group) gets handlers that stay the same between renders and
   // call the latest ones.
-  const piecesHandlers = useRef({ dispatch, select: (_ids: string[], _groups: string[]) => {} });
-  piecesHandlers.current = { dispatch, select: (ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); } };
+  const piecesHandlers = useRef({ dispatch, select: (_ids: string[], _groups: string[]) => {}, openGrids: () => {} });
+  piecesHandlers.current = { dispatch, select: (ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); },
+    openGrids: () => { setTool('grid'); onShowInspector(); } };
   const piecesDispatch = useCallback((command: Command) => piecesHandlers.current.dispatch(command), []);
   const piecesSelect = useCallback((ids: string[], groups: string[]) => piecesHandlers.current.select(ids, groups), []);
+  const piecesOpenGrids = useCallback(() => piecesHandlers.current.openGrids(), []);
   const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number }>();
   // Hand cards fill the tray's height (keeping their aspect ratio), so resizing the tray resizes the cards.
   const [handCardHeight, setHandCardHeight] = useState(80);
@@ -1338,7 +1340,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <button className="icon-button" title="Ungroup selected groups (Shift+G while pointing at this panel)" aria-label="Ungroup selected groups" disabled={viewer || !ungroupIds.length} onClick={ungroupSelected}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
       <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
-        onSelect={piecesSelect} />
+        onSelect={piecesSelect} onOpenGrids={gameMaster && !viewer ? piecesOpenGrids : undefined} />
       </>}
     </aside>
     <PanelSeparator label="Resize pieces panel" controls="playground-pieces-panel" value={panels.sizes.layers} {...panels.limits.layers} onResize={value => panels.resize('layers', value)} /></>}

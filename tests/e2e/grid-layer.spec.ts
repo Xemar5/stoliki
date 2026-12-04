@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { savedWorkspace } from './savedWorkspace';
+import { setHeader } from './headerMenus';
 
 const board = async (page: Page) => {
   const project = (await savedWorkspace(page)).projects[0];
@@ -38,4 +39,22 @@ test('pieces dragged below the Table grids row of the Pieces panel are drawn und
   await expect.poll(async () => (await board(page)).underGrids).toBeUndefined();
   await expect(clearing).not.toHaveAttribute('aria-label', /under the grids/);
   await expect.poll(() => piece.evaluate(element => Number(getComputedStyle(element).zIndex))).toBeGreaterThanOrEqual(0);
+});
+
+test('in game master mode, clicking the Table grids row opens the grid tool', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.locator('#playground-pieces-panel');
+  const grids = panel.getByRole('treeitem', { name: /^Table grids, 1 grid/ });
+  const gridTool = page.getByRole('button', { name: 'Grid tool', exact: true });
+  await expect(gridTool).toHaveAttribute('aria-pressed', 'false');
+  await grids.click();
+  await expect(gridTool).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#playground-inspector-panel').getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  // Outside the mode it's only a marker.
+  await gridTool.click();
+  await setHeader(page, 'Game master mode', false);
+  await expect(grids).not.toHaveAttribute('tabindex');
+  await grids.click();
+  await expect(gridTool).toHaveCount(0);
+  await expect(page.locator('#playground-inspector-panel .grid-editor')).toHaveCount(0);
 });

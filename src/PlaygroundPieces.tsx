@@ -33,7 +33,7 @@ type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;
  * show an eye icon (groups: their Hide button stays shown).
  */
 // Memoized: it lists every piece and group, and the table renders far more often than they change.
-export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false }: {
+export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false, onOpenGrids }: {
   project: Project; selected: string[];
   /** The seat looking: locks, order locks and hiding for it (its own or its groups') show and hold rows here. */
   seat?: string;
@@ -45,6 +45,8 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   groups?: string[];
   onSelect: (ids: string[], groups: string[]) => void;
   dispatch: (command: Command) => Promise<boolean>; readOnly?: boolean;
+  /** Opens the grid tool (game master mode): the Table grids row does when clicked. */
+  onOpenGrids?: () => void;
 }) {
   const [expandedStacks, setExpandedStacks] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
@@ -155,11 +157,14 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
       if (row.kind === 'grids') {
         const target = dropTarget?.key === row.key ? dropTarget.mode : undefined;
         const label = `${row.count} grid${row.count === 1 ? '' : 's'}`;
-        return <div key="grids" role="treeitem" aria-level={1} aria-selected={false} aria-label={`Table grids, ${label}: the pieces below are drawn under them`}
-          className={`layer-tree-row playground-piece table-grids-row${target ? ` piece-drop-${target}` : ''}`} style={{ paddingLeft: 8 }}
+        // In game master mode, clicking it (or Enter on it) opens the grid tool.
+        return <div key="grids" role="treeitem" aria-level={1} aria-selected={false} aria-label={`Table grids, ${label}: the pieces below are drawn under them${onOpenGrids ? '. Opens the grid tool' : ''}`}
+          className={`layer-tree-row playground-piece table-grids-row${onOpenGrids ? ' opens-grids' : ''}${target ? ` piece-drop-${target}` : ''}`} style={{ paddingLeft: 8 }}
+          tabIndex={onOpenGrids ? 0 : undefined} onClick={onOpenGrids}
+          onKeyDown={onOpenGrids ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onOpenGrids(); } } : undefined}
           onDragOver={event => over(event, row)} onDrop={event => drop(event, row)}>
           <span className="tree-disclosure-spacer" aria-hidden="true" />
-          <div className="layer-row table-grids-label" title={`The table's grids (${label}). Pieces below this row are drawn under the grid lines; drag a piece or group below it to put it under them, or above it to draw it on top again.`}>
+          <div className="layer-row table-grids-label" title={`The table's grids (${label}). Pieces below this row are drawn under the grid lines; drag a piece or group below it to put it under them, or above it to draw it on top again.${onOpenGrids ? ' Click to edit the grids with the grid tool.' : ''}`}>
             <Grid3x3 size={14} aria-hidden="true" /><span>Table grids</span><small className="playground-piece-count">{row.count}</small>
           </div>
         </div>;

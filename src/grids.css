@@ -83,4 +83,7 @@
 /* The Table grids row of the Pieces panel: a marker, not a piece; drops above or below it move pieces over or under. */
 .table-grids-label { cursor: default; border: 1px dashed #b9c6a9; border-radius: 5px; height: 28px; margin: 3px 0; color: #6f8460; }
 .table-grids-label svg { color: #819f61; }
+.table-grids-row.opens-grids .table-grids-label { cursor: pointer; }
+.table-grids-row.opens-grids:hover .table-grids-label { background: #eef3e6; border-color: #9fb58a; }
+.table-grids-row.opens-grids:focus-visible { outline: 2px solid #5d8a4c; outline-offset: -2px; border-radius: 6px; }
 .playground-piece-under { color: #819f61; }
