@@ -1,99 +1,91 @@
--- Scraps setup: fills the sockets on the action cards.
+-- Scraps setup: deals the supporting actions.
 --
--- A socket is a cost or gain written as a rarity with "o" (common:o, uncommon:o, rare:o), or lettered (common:oA).
--- At the start of the game each socket takes a random resource of its rarity, from any faction, and that resource stays
--- next to the action for the whole game. On one card, sockets with the same letter take the same resource and sockets
--- with different letters different ones, never one the card already names.
+-- A joined action is a card with a "slot" column (common, uncommon or rare): the right half of its cell waits for a
+-- supporting action, a card with a "rarity" column, of the same rarity. The Deal supports button takes supporting actions
+-- from the decks and puts one, face up, next to every face-up joined action whose slot is still empty, matching each slot
+-- with a random support of its rarity. Supports go to other factions' actions; only when no other faction's support of
+-- that rarity is left does one go to its own faction (so a table with a single faction still fills up).
 --
--- Resources are the variants of every token component with "key" and "rarity" columns, so other factions' resources
--- join the draw. Pressing the button again takes back the resources it placed and deals new ones.
+-- Supports already next to an action stay where they are, so pressing again only fills slots that are still empty.
 
-local FIELDS = { "pay1", "pay2", "pay3", "pay4", "pay5", "pay6", "gain1", "gain2", "gain3", "gain4" }
-local CARD_HALF_HEIGHT = 125  -- action cards (and their halves) are 250 tall
-local TOKEN_SCALE = 0.75      -- resource tokens are 64 wide; 48 on the card
-local TOKEN_STEP = 52
+local RARITIES = { "common", "uncommon", "rare" }
+local HALF_CARD = 175  -- a joined action is the left half of a 350-wide cell; its support takes the right half
+local NEAR = 40        -- a support this close to a slot's place already fills it
 
--- Every resource on the table's components, by rarity: { component, row, key, name }.
-local function resourcePool()
-  local pool = { common = {}, uncommon = {}, rare = {} }
-  for _, component in ipairs(game.components()) do
-    if component.kind == "token" then
-      for row, data in ipairs(component.data) do
-        if data.key and data.rarity and pool[data.rarity] then
-          table.insert(pool[data.rarity], { component = component.id, row = row, key = data.key, name = data.name or data.key })
+-- "Conductors · Joined actions" -> "Conductors".
+local function factionOf(piece)
+  return piece.component:match("^(.-) · ") or piece.component
+end
+
+local function shuffle(list)
+  for i = #list, 2, -1 do
+    local j = math.random(i)
+    list[i], list[j] = list[j], list[i]
+  end
+  return list
+end
+
+-- Where a joined action's support goes: the right half of its cell.
+local function placeOf(action)
+  return action.x + HALF_CARD * action.scale, action.y
+end
+
+-- The joined actions with an empty slot, the supports left in the decks, and the loose supports on the table.
+local function survey()
+  local slots, decks, loose = {}, {}, {}
+  for _, rarity in ipairs(RARITIES) do slots[rarity], decks[rarity] = {}, {} end
+  for _, card in ipairs(game.pieces({ kind = "card", holder = false })) do
+    local data = card.data or {}
+    if slots[data.slot] then
+      if card.faceUp and not card.stack then table.insert(slots[data.slot], card) end
+    elseif decks[data.rarity] then
+      if card.stack then table.insert(decks[data.rarity], card) else table.insert(loose, card) end
+    end
+  end
+  return slots, decks, loose
+end
+
+local function filled(action, loose)
+  local x, y = placeOf(action)
+  for _, support in ipairs(loose) do
+    if math.abs(support.x - x) < NEAR and math.abs(support.y - y) < NEAR then return true end
+  end
+  return false
+end
+
+-- Takes a support out of its deck (or moves it, if it was the deck's last card) onto an action's support half.
+local function deal(support, action)
+  local x, y = placeOf(action)
+  local now = game.piece(support.id)
+  if now.locked then game.unlock(now) end
+  if now.stack then game.extract(now, x, y) else game.move(now, x, y) end
+  game.setFaceUp(now.id, true)
+end
+
+-- The Deal supports button.
+function dealSupports(button, player)
+  local slots, decks, loose = survey()
+  local dealt, empty = 0, {}
+  for _, rarity in ipairs(RARITIES) do
+    local pool, missing = shuffle(decks[rarity]), 0
+    for _, action in ipairs(shuffle(slots[rarity])) do
+      if not filled(action, loose) then
+        local pick
+        for i, support in ipairs(pool) do
+          if factionOf(support) ~= factionOf(action) then pick = i break end
+        end
+        pick = pick or (#pool > 0 and 1 or nil)
+        if pick then
+          deal(table.remove(pool, pick), action)
+          dealt = dealt + 1
+        else
+          missing = missing + 1
         end
       end
     end
+    if missing > 0 then table.insert(empty, missing .. " " .. rarity) end
   end
-  return pool
-end
-
--- The resources one card's sockets take, in field order.
-local function resourcesFor(card, pool, known)
-  local named, used, byLetter, chosen = {}, {}, {}, {}
-  for _, field in ipairs(FIELDS) do
-    local code = card.data[field]
-    if code and known[code] then named[code] = true end
-  end
-  for _, field in ipairs(FIELDS) do
-    local rarity, letter = tostring(card.data[field] or ""):match("^(%a+):o(%u?)$")
-    local options = rarity and pool[rarity]
-    if options and #options > 0 then
-      local choice = letter ~= "" and byLetter[letter]
-      if not choice then
-        local allowed = options
-        if letter ~= "" then
-          allowed = {}
-          for _, resource in ipairs(options) do
-            if not named[resource.key] and not used[resource.key] then table.insert(allowed, resource) end
-          end
-          if #allowed == 0 then allowed = options end
-        end
-        choice = allowed[math.random(#allowed)]
-        if letter ~= "" then byLetter[letter] = choice; used[choice.key] = true end
-      end
-      table.insert(chosen, choice)
-    end
-  end
-  return chosen
-end
-
--- Takes back the resources an earlier press placed.
-local function clearSockets()
-  local ids = {}
-  for _, id in ipairs(memory.sockets or {}) do
-    if game.piece(id) then table.insert(ids, id) end
-  end
-  if #ids > 0 then
-    game.unlock(ids)
-    game.delete(ids)
-  end
-  memory.sockets = {}
-end
-
--- The Fill sockets button.
-function fillSockets(button, player)
-  clearSockets()
-  local pool, known = resourcePool(), {}
-  for _, list in pairs(pool) do
-    for _, resource in ipairs(list) do known[resource.key] = true end
-  end
-  local placed, cards = {}, 0
-  for _, card in ipairs(game.pieces({ holder = false })) do
-    if card.kind == "card" and card.faceUp and card.data then
-      local chosen = resourcesFor(card, pool, known)
-      if #chosen > 0 then
-        cards = cards + 1
-        -- In a row along the card's bottom edge, centred under it.
-        for i, resource in ipairs(chosen) do
-          local x = card.x + (i - (#chosen + 1) / 2) * TOKEN_STEP
-          local y = card.y + CARD_HALF_HEIGHT - 30
-          table.insert(placed, game.spawn(resource.component, { x = x, y = y, row = resource.row, scale = TOKEN_SCALE, locked = true }))
-        end
-      end
-    end
-  end
-  memory.sockets = placed
   local who = player and player.name or "Setup"
-  game.announce(who .. " filled " .. #placed .. " sockets on " .. cards .. " actions.")
+  local note = #empty > 0 and (" No supports left for " .. table.concat(empty, ", ") .. " slots.") or ""
+  game.announce(who .. " dealt " .. dealt .. " supporting actions." .. note)
 end

@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-61fbfb73-dc4",
+      "id": "project-39dc6c8f-b91",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -476,7 +476,7 @@
             }
           ],
           "back": [],
-          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 33 actions (18 joined, 15 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction: press Fill sockets above the action grid. The token stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
+          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 33 actions (18 joined, 15 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
           "rows": [
             {
               "page": "1",
@@ -491,7 +491,7 @@
             {
               "page": "3",
               "title": "Setup",
-              "body": "• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction: press Fill sockets above the action grid. The token stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
+              "body": "• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
             },
             {
               "page": "4",
@@ -17223,8 +17223,8 @@
           ]
         },
         {
-          "id": "sc-conductors-fill-sockets",
-          "name": "Conductors · Fill sockets button",
+          "id": "sc-deal-supports",
+          "name": "Setup · Deal supports button",
           "kind": "button",
           "width": 340,
           "height": 64,
@@ -17279,14 +17279,14 @@
             {
               "id": "front-2",
               "parent": null,
-              "name": "common:o",
-              "type": "component",
-              "x": 12,
-              "y": 10,
-              "width": 44,
-              "height": 44,
+              "name": "common joint",
+              "type": "shape",
+              "x": 11,
+              "y": 23,
+              "width": 18,
+              "height": 18,
               "text": "",
-              "fill": "transparent",
+              "fill": "#174B4F",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
@@ -17304,18 +17304,50 @@
               "paddingBottom": 0,
               "paddingLeft": 0,
               "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 9,
+                  "y": 0,
+                  "inX": -4.97,
+                  "inY": 0,
+                  "outX": 4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 18,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": -4.97,
+                  "outX": 0,
+                  "outY": 4.97
+                },
+                {
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
+                  "inY": 0,
+                  "outX": -4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": 4.97,
+                  "outX": 0,
+                  "outY": -4.97
+                }
+              ],
               "pathClosed": true,
               "sides": 5,
               "innerRadius": 0.5,
               "stroke": "transparent",
               "strokeWidth": 0,
               "compoundOperation": "union",
-              "componentId": "sc-icons",
               "nestedFit": "stretch",
-              "dataSource": "row",
-              "dataRow": 2,
+              "dataSource": "inherit",
+              "dataRow": 0,
               "dataField": "",
               "visible": true,
               "visibilityField": "",
@@ -17326,13 +17358,347 @@
             {
               "id": "front-3",
               "parent": null,
+              "name": "uncommon joint",
+              "type": "shape",
+              "x": 33.89,
+              "y": 22.64,
+              "width": 16.21,
+              "height": 18.72,
+              "text": "",
+              "fill": "#174B4F",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 8.11,
+                  "y": 0,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 16.21,
+                  "y": 4.68,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 16.21,
+                  "y": 14.04,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 8.11,
+                  "y": 18.72,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 14.04,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 4.68,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                }
+              ],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-4",
+              "parent": null,
+              "name": "rare joint",
+              "type": "shape",
+              "x": 54.5,
+              "y": 22.5,
+              "width": 19,
+              "height": 19,
+              "text": "",
+              "fill": "#174B4F",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 9.5,
+                  "y": 1.76,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 10.4,
+                  "y": 0,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 13.37,
+                  "y": 2.79,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 15.02,
+                  "y": 1.72,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 16.2,
+                  "y": 5.63,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 18.17,
+                  "y": 5.53,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 17.24,
+                  "y": 9.5,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 19,
+                  "y": 10.4,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 16.2,
+                  "y": 13.37,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 17.27,
+                  "y": 15.02,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 13.37,
+                  "y": 16.2,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 13.47,
+                  "y": 18.17,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 9.5,
+                  "y": 17.24,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 8.6,
+                  "y": 19,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 5.63,
+                  "y": 16.2,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 3.97,
+                  "y": 17.27,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 2.79,
+                  "y": 13.37,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0.82,
+                  "y": 13.47,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 1.76,
+                  "y": 9.5,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 8.6,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 2.79,
+                  "y": 5.63,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 1.72,
+                  "y": 3.97,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 5.63,
+                  "y": 2.79,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 5.53,
+                  "y": 0.82,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                }
+              ],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-5",
+              "parent": null,
               "name": "Label",
               "type": "text",
-              "x": 68,
+              "x": 82,
               "y": 8,
-              "width": 260,
+              "width": 246,
               "height": 28,
-              "text": "Fill sockets",
+              "text": "Deal supports",
               "fill": "transparent",
               "color": "#174B4F",
               "fontSize": 22,
@@ -17373,15 +17739,15 @@
               "pivotY": 0
             },
             {
-              "id": "front-4",
+              "id": "front-6",
               "parent": null,
               "name": "Hint",
               "type": "text",
-              "x": 68,
+              "x": 82,
               "y": 36,
-              "width": 260,
+              "width": 246,
               "height": 18,
-              "text": "Setup · a random resource for every socket",
+              "text": "Setup · a supporting action for every empty slot",
               "fill": "transparent",
               "color": "#174B4F",
               "fontSize": 9,
@@ -17432,7 +17798,7 @@
           "gridTags": [
             "button"
           ],
-          "action": "fillSockets"
+          "action": "dealSupports"
         },
         {
           "id": "sc-conductors-engine",
@@ -78022,111 +78388,6 @@
           "group": "group-incinerators"
         },
         {
-          "id": "bag-steam-1",
-          "componentId": "sc-conductors-resources",
-          "row": 0,
-          "x": 1960,
-          "y": 1494,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-steam",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-oil-1",
-          "componentId": "sc-conductors-resources",
-          "row": 1,
-          "x": 2100,
-          "y": 1494,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-oil",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-solar-1",
-          "componentId": "sc-conductors-resources",
-          "row": 2,
-          "x": 1960,
-          "y": 1644,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-solar",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-compressed-1",
-          "componentId": "sc-conductors-resources",
-          "row": 3,
-          "x": 2100,
-          "y": 1644,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-compressed",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-nuclear-1",
-          "componentId": "sc-conductors-resources",
-          "row": 4,
-          "x": 1960,
-          "y": 1794,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-nuclear",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-flammable-1",
-          "componentId": "sc-conductors-flammable",
-          "row": 0,
-          "x": 2100,
-          "y": 1794,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-flammable",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
-          "id": "bag-gold-1",
-          "componentId": "sc-gold",
-          "row": 0,
-          "x": 2030,
-          "y": 1944,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": "bag-gold",
-          "order": 0,
-          "locked": false,
-          "group": "group-supply"
-        },
-        {
           "id": "piece-nuclear-power-plant-1",
           "componentId": "sc-conductors-joined-actions",
           "row": 5,
@@ -78964,8 +79225,8 @@
           }
         },
         {
-          "id": "piece-fill-sockets",
-          "componentId": "sc-conductors-fill-sockets",
+          "id": "piece-deal-supports",
+          "componentId": "sc-deal-supports",
           "row": 0,
           "x": 2030,
           "y": 36,
@@ -79007,6 +79268,111 @@
           "order": 0,
           "locked": false,
           "group": "group-rules"
+        },
+        {
+          "id": "bag-steam-1",
+          "componentId": "sc-conductors-resources",
+          "row": 0,
+          "x": 1960,
+          "y": 1494,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-steam",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-oil-1",
+          "componentId": "sc-conductors-resources",
+          "row": 1,
+          "x": 2100,
+          "y": 1494,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-oil",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-solar-1",
+          "componentId": "sc-conductors-resources",
+          "row": 2,
+          "x": 1960,
+          "y": 1644,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-solar",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-compressed-1",
+          "componentId": "sc-conductors-resources",
+          "row": 3,
+          "x": 2100,
+          "y": 1644,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-compressed",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-nuclear-1",
+          "componentId": "sc-conductors-resources",
+          "row": 4,
+          "x": 1960,
+          "y": 1794,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-nuclear",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-flammable-1",
+          "componentId": "sc-conductors-flammable",
+          "row": 0,
+          "x": 2100,
+          "y": 1794,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-flammable",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
+        },
+        {
+          "id": "bag-gold-1",
+          "componentId": "sc-gold",
+          "row": 0,
+          "x": 2030,
+          "y": 1944,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": "bag-gold",
+          "order": 0,
+          "locked": false,
+          "group": "group-supply"
         },
         {
           "id": "piece-red-engine",
@@ -79556,7 +79922,8 @@
         {
           "id": "group-grid",
           "name": "Action grid",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-incinerators",
@@ -79566,42 +79933,50 @@
         {
           "id": "group-boards",
           "name": "Boards",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-supports",
           "name": "Supporting actions",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-supply",
           "name": "Supply",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-rules",
           "name": "Rules and setup",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-red",
           "name": "Red player",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-blue",
           "name": "Blue player",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-green",
           "name": "Green player",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         },
         {
           "id": "group-yellow",
           "name": "Yellow player",
-          "parent": null
+          "parent": null,
+          "orderLocked": true
         }
       ],
       "stacks": [
@@ -79680,7 +80055,7 @@
         {
           "id": "script-setup",
           "name": "Setup",
-          "source": "-- Scraps setup: fills the sockets on the action cards.\n--\n-- A socket is a cost or gain written as a rarity with \"o\" (common:o, uncommon:o, rare:o), or lettered (common:oA).\n-- At the start of the game each socket takes a random resource of its rarity, from any faction, and that resource stays\n-- next to the action for the whole game. On one card, sockets with the same letter take the same resource and sockets\n-- with different letters different ones, never one the card already names.\n--\n-- Resources are the variants of every token component with \"key\" and \"rarity\" columns, so other factions' resources\n-- join the draw. Pressing the button again takes back the resources it placed and deals new ones.\n\nlocal FIELDS = { \"pay1\", \"pay2\", \"pay3\", \"pay4\", \"pay5\", \"pay6\", \"gain1\", \"gain2\", \"gain3\", \"gain4\" }\nlocal CARD_HALF_HEIGHT = 125  -- action cards (and their halves) are 250 tall\nlocal TOKEN_SCALE = 0.75      -- resource tokens are 64 wide; 48 on the card\nlocal TOKEN_STEP = 52\n\n-- Every resource on the table's components, by rarity: { component, row, key, name }.\nlocal function resourcePool()\n  local pool = { common = {}, uncommon = {}, rare = {} }\n  for _, component in ipairs(game.components()) do\n    if component.kind == \"token\" then\n      for row, data in ipairs(component.data) do\n        if data.key and data.rarity and pool[data.rarity] then\n          table.insert(pool[data.rarity], { component = component.id, row = row, key = data.key, name = data.name or data.key })\n        end\n      end\n    end\n  end\n  return pool\nend\n\n-- The resources one card's sockets take, in field order.\nlocal function resourcesFor(card, pool, known)\n  local named, used, byLetter, chosen = {}, {}, {}, {}\n  for _, field in ipairs(FIELDS) do\n    local code = card.data[field]\n    if code and known[code] then named[code] = true end\n  end\n  for _, field in ipairs(FIELDS) do\n    local rarity, letter = tostring(card.data[field] or \"\"):match(\"^(%a+):o(%u?)$\")\n    local options = rarity and pool[rarity]\n    if options and #options > 0 then\n      local choice = letter ~= \"\" and byLetter[letter]\n      if not choice then\n        local allowed = options\n        if letter ~= \"\" then\n          allowed = {}\n          for _, resource in ipairs(options) do\n            if not named[resource.key] and not used[resource.key] then table.insert(allowed, resource) end\n          end\n          if #allowed == 0 then allowed = options end\n        end\n        choice = allowed[math.random(#allowed)]\n        if letter ~= \"\" then byLetter[letter] = choice; used[choice.key] = true end\n      end\n      table.insert(chosen, choice)\n    end\n  end\n  return chosen\nend\n\n-- Takes back the resources an earlier press placed.\nlocal function clearSockets()\n  local ids = {}\n  for _, id in ipairs(memory.sockets or {}) do\n    if game.piece(id) then table.insert(ids, id) end\n  end\n  if #ids > 0 then\n    game.unlock(ids)\n    game.delete(ids)\n  end\n  memory.sockets = {}\nend\n\n-- The Fill sockets button.\nfunction fillSockets(button, player)\n  clearSockets()\n  local pool, known = resourcePool(), {}\n  for _, list in pairs(pool) do\n    for _, resource in ipairs(list) do known[resource.key] = true end\n  end\n  local placed, cards = {}, 0\n  for _, card in ipairs(game.pieces({ holder = false })) do\n    if card.kind == \"card\" and card.faceUp and card.data then\n      local chosen = resourcesFor(card, pool, known)\n      if #chosen > 0 then\n        cards = cards + 1\n        -- In a row along the card's bottom edge, centred under it.\n        for i, resource in ipairs(chosen) do\n          local x = card.x + (i - (#chosen + 1) / 2) * TOKEN_STEP\n          local y = card.y + CARD_HALF_HEIGHT - 30\n          table.insert(placed, game.spawn(resource.component, { x = x, y = y, row = resource.row, scale = TOKEN_SCALE, locked = true }))\n        end\n      end\n    end\n  end\n  memory.sockets = placed\n  local who = player and player.name or \"Setup\"\n  game.announce(who .. \" filled \" .. #placed .. \" sockets on \" .. cards .. \" actions.\")\nend\n"
+          "source": "-- Scraps setup: deals the supporting actions.\n--\n-- A joined action is a card with a \"slot\" column (common, uncommon or rare): the right half of its cell waits for a\n-- supporting action, a card with a \"rarity\" column, of the same rarity. The Deal supports button takes supporting actions\n-- from the decks and puts one, face up, next to every face-up joined action whose slot is still empty, matching each slot\n-- with a random support of its rarity. Supports go to other factions' actions; only when no other faction's support of\n-- that rarity is left does one go to its own faction (so a table with a single faction still fills up).\n--\n-- Supports already next to an action stay where they are, so pressing again only fills slots that are still empty.\n\nlocal RARITIES = { \"common\", \"uncommon\", \"rare\" }\nlocal HALF_CARD = 175  -- a joined action is the left half of a 350-wide cell; its support takes the right half\nlocal NEAR = 40        -- a support this close to a slot's place already fills it\n\n-- \"Conductors · Joined actions\" -> \"Conductors\".\nlocal function factionOf(piece)\n  return piece.component:match(\"^(.-) · \") or piece.component\nend\n\nlocal function shuffle(list)\n  for i = #list, 2, -1 do\n    local j = math.random(i)\n    list[i], list[j] = list[j], list[i]\n  end\n  return list\nend\n\n-- Where a joined action's support goes: the right half of its cell.\nlocal function placeOf(action)\n  return action.x + HALF_CARD * action.scale, action.y\nend\n\n-- The joined actions with an empty slot, the supports left in the decks, and the loose supports on the table.\nlocal function survey()\n  local slots, decks, loose = {}, {}, {}\n  for _, rarity in ipairs(RARITIES) do slots[rarity], decks[rarity] = {}, {} end\n  for _, card in ipairs(game.pieces({ kind = \"card\", holder = false })) do\n    local data = card.data or {}\n    if slots[data.slot] then\n      if card.faceUp and not card.stack then table.insert(slots[data.slot], card) end\n    elseif decks[data.rarity] then\n      if card.stack then table.insert(decks[data.rarity], card) else table.insert(loose, card) end\n    end\n  end\n  return slots, decks, loose\nend\n\nlocal function filled(action, loose)\n  local x, y = placeOf(action)\n  for _, support in ipairs(loose) do\n    if math.abs(support.x - x) < NEAR and math.abs(support.y - y) < NEAR then return true end\n  end\n  return false\nend\n\n-- Takes a support out of its deck (or moves it, if it was the deck's last card) onto an action's support half.\nlocal function deal(support, action)\n  local x, y = placeOf(action)\n  local now = game.piece(support.id)\n  if now.locked then game.unlock(now) end\n  if now.stack then game.extract(now, x, y) else game.move(now, x, y) end\n  game.setFaceUp(now.id, true)\nend\n\n-- The Deal supports button.\nfunction dealSupports(button, player)\n  local slots, decks, loose = survey()\n  local dealt, empty = 0, {}\n  for _, rarity in ipairs(RARITIES) do\n    local pool, missing = shuffle(decks[rarity]), 0\n    for _, action in ipairs(shuffle(slots[rarity])) do\n      if not filled(action, loose) then\n        local pick\n        for i, support in ipairs(pool) do\n          if factionOf(support) ~= factionOf(action) then pick = i break end\n        end\n        pick = pick or (#pool > 0 and 1 or nil)\n        if pick then\n          deal(table.remove(pool, pick), action)\n          dealt = dealt + 1\n        else\n          missing = missing + 1\n        end\n      end\n    end\n    if missing > 0 then table.insert(empty, missing .. \" \" .. rarity) end\n  end\n  local who = player and player.name or \"Setup\"\n  local note = #empty > 0 and (\" No supports left for \" .. table.concat(empty, \", \") .. \" slots.\") or \"\"\n  game.announce(who .. \" dealt \" .. dealt .. \" supporting actions.\" .. note)\nend\n"
         }
       ],
       "grids": [

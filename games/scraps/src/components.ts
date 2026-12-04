@@ -509,15 +509,15 @@ export function signs(): Component {
   return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], SIGNS) });
 }
 
-/** The setup button: runs fillSockets from the Setup script (src/setup.lua). */
-export const SOCKET_BUTTON = { w: SIGN.w, h: 64 };
-export function socketButton(): Component {
-  const L = new Layers('front'), d = L.draw(), { w, h } = SOCKET_BUTTON;
+/** The setup button: runs dealSupports from the Setup script (src/setup.lua). Shows the three slot joints. */
+export const SETUP_BUTTON = { w: SIGN.w, h: 64 };
+export function setupButton(): Component {
+  const L = new Layers('front'), d = L.draw(), { w, h } = SETUP_BUTTON;
   d.rect(0, 0, w, h, F.secondary, { name: 'Plate', radius: 14, stroke: shade(F.secondary), strokeWidth: 2 });
-  fixedIcon(d, 'common:o', 12, 10, 44);
-  d.text(68, 8, w - 80, 28, 'Fill sockets', { name: 'Label', size: 22, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.5, verticalAlign: 'center' });
-  d.text(68, 36, w - 80, 18, 'Setup · a random resource for every socket', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center' });
-  return component(ID.c('fill-sockets'), `${F.name} · Fill sockets button`, 'button', w, h, { front: L.nodes, action: 'fillSockets' });
+  RARITIES.forEach((r, i) => d.path(rarityShape(r, 20 + i * 22, h / 2, 9), F.primary, { name: `${r} joint` }));
+  d.text(82, 8, w - 94, 28, 'Deal supports', { name: 'Label', size: 22, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.5, verticalAlign: 'center' });
+  d.text(82, 36, w - 94, 18, 'Setup · a supporting action for every empty slot', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center' });
+  return component(ID.g('deal-supports'), 'Setup · Deal supports button', 'button', w, h, { front: L.nodes, action: 'dealSupports' });
 }
 
 // ---------------------------------------------------------------- tokens and supplies

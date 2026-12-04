@@ -1,23 +1,25 @@
-// Builds the portable ZIP through the Tablecraft CLI, and a JSON copy for the contact sheet.
-// Run from the repository root:  npx tsx games/scraps/build.ts
+// Builds the project through the Tablecraft CLI, writes a JSON copy for the contact sheet and rebuilds the live room's table.
+// Run from the repository root:  npx tsx games/scraps/build.ts [--zip]
+// The room is the MCP address of a hosted table (Tablecraft's AI access), in TABLECRAFT_ROOM or games/scraps/.env (which git
+// ignores, as the address holds the room's key). --zip also writes the portable scraps.tablecraft.zip.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Component } from '../../src/domain';
+import type { Component, Project } from '../../src/domain';
 import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
   heatCell, icons, incinerator, joinedActions, operators, playerTokens, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  rulebook, setArtChunks, SIGN, SIGNS, signs, socketButton, supports, trackCell, units, workers,
+  rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, units, workers,
 } from './src/components';
 import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
-const archive = join(here, 'scraps.tablecraft.zip');
-const work = join(tmpdir(), 'scraps-build');  // per-component JSON handed to the CLI
+const work = join(tmpdir(), 'scraps-build');  // per-component JSON and the project file handed to the CLI
+const archive = join(work, 'scraps.tablecraft.zip');
 
 function cli(...args: string[]): any {
   const stdout = execFileSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), join(repo, 'scripts/tablecraft.ts'), ...args],
@@ -32,7 +34,7 @@ const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
 const general: Component[] = [workers(), playerTokens(), gold(), goldSupply()];
 const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
-  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), socketButton(),
+  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
   boards.engine, boards.engineering, boards.plasma, incinerator(),
   resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
   units(), buildings(), achievements(), operators(),
@@ -113,8 +115,8 @@ sections.push(['production', 'Production actions', chunk(copies(actionsOf('produ
   top += PITCH_Y;
   return placed;
 })]);
-// The Fill sockets button (the Setup script) in the spine, between the Engineering and Incineration signs.
-put('piece-fill-sockets', ID.c('fill-sockets'), 0, CX, SIGN.h / 2, { locked: true });
+// The Deal supports button (the Setup script) in the spine, between the Engineering and Incineration signs.
+put('piece-deal-supports', ID.g('deal-supports'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - (PITCH_Y - CELL_H);
 
 // Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators (two
@@ -190,9 +192,13 @@ actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting act
 commands.push({ type: 'removeGrid', id: 'grid' });
 commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
 
-// Pieces panel groups (a group is made around existing pieces or groups, so children come first).
+// Pieces panel groups (a group is made around existing pieces or groups, so children come first). Every piece is in one.
 const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
-const group = (id: string, name: string, pieces: string[], groups: string[] = []) => commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
+const members = new Map<string, string[]>();  // group id: its pieces, subgroups' included
+const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
+  commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
+  members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
+};
 const sectionOrder = ['engineering-special', 'engineering-base', 'incineration-special', 'incineration-base', 'production'];
 sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
 group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
@@ -200,8 +206,13 @@ group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
 group('group-boards', 'Boards', ['piece-engine-board', 'piece-engineering-board', 'piece-plasma-board'], ['group-incinerators']);
 group('group-supports', 'Supporting actions', ids('piece-support-'));
 group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
-group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-fill-sockets']);
+group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-deal-supports']);
 SEATS.forEach(seat => group(`group-${seat.name.toLowerCase()}`, `${seat.name} player`, ids(`piece-${seat.name.toLowerCase()}-`)));
+// The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' tokens and
+// workers on top, so a card never covers the tokens on it. Order locks keep it: picking a piece up doesn't raise its group.
+const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', ...SEATS.map(seat => `group-${seat.name.toLowerCase()}`)];
+LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
+commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
 // Library: the faction first, player pieces next, shared icons and art last.
 let last = faction.at(-1)!.id;
 for (const c of [...general, ...shared]) { commands.push({ type: 'reorderComponent', id: c.id, targetId: last, position: 'after' }); last = c.id; }
@@ -218,4 +229,81 @@ writeFileSync(archive, createPortableZip(saved));
 writeFileSync(join(here, 'scraps.tablecraft.json'), JSON.stringify(saved, null, 2) + '\n');
 console.log(JSON.stringify(cli('validate', '--file', archive)));
 console.log(`components: ${saved.projects[0].components.length}, pieces: ${saved.projects[0].instances.length}, size: ${(JSON.stringify(saved).length / 1e6).toFixed(2)} MB`);
+if (process.argv.includes('--zip')) writeFileSync(join(here, 'scraps.tablecraft.zip'), readFileSync(archive));
 rmSync(work, { recursive: true, force: true });
+
+// ---------------------------------------------------------------- the live room
+const room = process.env.TABLECRAFT_ROOM ?? envFile(join(here, '.env')).TABLECRAFT_ROOM;
+if (room) await rebuildRoom(room, saved.projects[0]);
+else console.log('No room: set TABLECRAFT_ROOM (or games/scraps/.env) to a hosted table\'s MCP address to rebuild it.');
+
+function envFile(file: string): Record<string, string> {
+  if (!existsSync(file)) return {};
+  return Object.fromEntries(readFileSync(file, 'utf8').split(/\r?\n/).flatMap(line => {
+    const match = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    return match ? [[match[1], match[2]]] : [];
+  }));
+}
+
+/** Runs one of the room's AI tools (see src/agent.ts) through its MCP route. */
+async function roomTool(url: string, name: string, args: object): Promise<any> {
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+  if (!response.ok) throw new Error(`The room answered ${name} with ${response.status}: ${await response.text()}`);
+  const reply = await response.json() as { result?: { isError?: boolean; content?: { text: string }[] }; error?: { message: string } };
+  const text = reply.result?.content?.[0]?.text ?? '';
+  if (reply.error || reply.result?.isError) throw new Error(`The room refused ${name}: ${reply.error?.message ?? text}`);
+  return JSON.parse(text);
+}
+
+/**
+ * Rebuilds the room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
+ * then one batch, applied completely or not at all, that clears the table, drops what the build no longer makes and
+ * replays the table commands above. Taken seats keep their players and places; hands keep their cards.
+ */
+async function rebuildRoom(url: string, built: Project) {
+  const current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
+  // Compares with sorted keys: the room may store a component's fields in another order.
+  const sorted = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+  const generated = [...shared, ...general, ...faction].map(c => c.id), rank = (id: string) => (generated.indexOf(id) + 1 || Infinity);
+  const changed = [...built.components].sort((a, b) => rank(a.id) - rank(b.id))
+    .filter(c => !same(current.components.find(item => item.id === c.id), c));
+  // Large changes go in several steps of up to about 400 KB; the last one goes with the table.
+  const batches: object[][] = [[]];
+  let bytes = 0;
+  for (const component of changed) {
+    const size = JSON.stringify(component).length;
+    if (bytes + size > 400_000 && batches.at(-1)!.length) { batches.push([]); bytes = 0; }
+    batches.at(-1)!.push({ type: 'component', component });
+    bytes += size;
+  }
+  for (const batch of batches.slice(0, -1)) await roomTool(url, 'apply_commands', { commands: batch });
+
+  const table: object[] = [];
+  // Bags first (an infinite bag puts its piece back while it stands), then every table piece, which empties the groups.
+  for (const record of current.stacks ?? []) table.push({ type: 'unpersistStack', stackId: record.id });
+  const pieces = current.instances.filter(item => !item.holder).map(item => item.id);
+  if (pieces.length) table.push({ type: 'delete', ids: pieces });
+  table.push(...batches.at(-1)!);
+  for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
+  for (const c of current.components) if (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) table.push({ type: 'removeComponent', id: c.id });
+  const seats = new Map(current.players.map(seat => [seat.id, seat]));
+  for (const command of commands as { type: string; [key: string]: any }[]) {
+    if (command.type === 'removePlayer') continue;
+    // Only a room still on the old single grid turns it into the layer this removes.
+    if (command.type === 'removeGrid' && current.grids) continue;
+    if (command.type === 'player') {
+      // A seat a player has taken stays as it is; the tools may only move empty seats, and add seats left empty.
+      const seat = seats.get(command.player.id);
+      if (!seat) table.push({ ...command, player: { ...command.player, owner: '' } });
+      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, x: command.player.x, y: command.player.y, rotation: command.player.rotation } });
+      continue;
+    }
+    table.push(command);
+  }
+  table.push({ type: 'projectInfo', description: built.description });
+  const result = await roomTool(url, 'apply_commands', { commands: table });
+  console.log(`room: ${changed.length} components updated, ${pieces.length} pieces replaced by ${built.instances.length} (${result.applied} commands)`);
+}
