@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
- Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
-import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
+ Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Camera, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, assetFontFamily, assetUrl, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
 import { blankProject, starterProject, templateBundle, type TemplateKind } from './templates';
@@ -28,7 +28,8 @@ import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
-import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
+import { applyUiScale, clampUiScale, uiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
+import { tableSnapshot } from './tableSnapshot';
 import { Home } from './Home';
 import { progressView, usePictureWait, type ProjectProgress } from './ProjectProgress';
 import { LinkedComponent } from './LinkedComponent';
@@ -713,6 +714,35 @@ export default function App() {
     return () => window.removeEventListener('keydown', keydown);
   }, [home, mode, modal, curtain, undoCount, redoCount, undo, redo, viewer]);
   const edit = (id: string) => { setComponentId(id); setMode('designer'); };
+  /**
+   * Saves a picture of every piece on the table (see src/tableSnapshot.ts) at the scale they're seen at, where the
+   * player picks in the save dialog (asked first, while the click still counts as theirs), or as a download.
+   */
+  const screenshotTable = async () => {
+    const world = document.querySelector<HTMLElement>('.table-viewport .table-world');
+    if (!world?.querySelector(':scope > .table-piece')) { notify('There are no pieces on the table to take a picture of.', true); return; }
+    const name = `${project.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Table'} table.png`;
+    type Writable = { write: (data: Blob) => Promise<void>; close: () => Promise<void> };
+    const picker = (window as unknown as { showSaveFilePicker?: (options: object) => Promise<{ createWritable: () => Promise<Writable> }> }).showSaveFilePicker;
+    let file: Awaited<ReturnType<NonNullable<typeof picker>>> | undefined;
+    if (picker) {
+      try { file = await picker({ suggestedName: name, types: [{ description: 'PNG picture', accept: { 'image/png': ['.png'] } }] }); }
+      catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; notify(message(error), true); return; }
+    }
+    notify('Taking a picture of the table…');
+    try {
+      const zoom = Number(getComputedStyle(world).getPropertyValue('--table-zoom')) || 1;
+      const fonts = project.components.filter(component => component.kind === 'font' && component.asset).map(component => ({ family: assetFontFamily(component), url: assetUrl(component)! }));
+      const shot = await tableSnapshot(world, zoom * uiScale() * (window.devicePixelRatio || 1), fonts);
+      if (file) { const writable = await file.createWritable(); await writable.write(shot.blob); await writable.close(); }
+      else {
+        const url = URL.createObjectURL(shot.blob), anchor = document.createElement('a');
+        anchor.href = url; anchor.download = name; anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      notify(`Saved a ${shot.width} × ${shot.height} picture of the table${shot.scaledDown ? ', scaled down to the largest picture a browser makes' : ''}.`);
+    } catch (error) { notify(`Couldn’t take the picture: ${message(error)}`, true); }
+  };
   const takeSeat = async (playerId: string) => {
     const live = sessionRef.current;
     if (!live) return false;
@@ -1488,6 +1518,8 @@ export default function App() {
         { label: 'Save', icon: <Save size={16} />, onToggle: () => setModal('save'), hint: 'Save a snapshot of this table' },
         { label: 'Load', icon: <FolderOpen size={16} />, onToggle: () => setModal('load'), hint: 'Load a snapshot or session, or export the project' },
         { label: 'Print to PDF', icon: <Printer size={16} />, onToggle: () => setModal('print'), hint: 'Print every piece, or save them as a PDF' },
+        ...mode === 'playground' ? [{ label: 'Screenshot table', icon: <Camera size={16} />, onToggle: () => void screenshotTable(),
+          hint: 'Save a picture of every piece on the table, also outside the view, at this zoom, without the table under them' }] : [],
         ...mode === 'designer' ? [{ label: 'Converters', icon: <Braces size={16} />, onToggle: () => setModal('converters'), hint: 'Your own Lua converters, which bindings run on a value' },
           { label: 'External assets', icon: <Globe size={16} />, checked: assetsWindow, onToggle: () => setAssetsWindow(!assetsWindow),
             hint: 'Pictures, PDFs, fonts and models the project loads from the internet; download them into it to work offline' }] : [],
