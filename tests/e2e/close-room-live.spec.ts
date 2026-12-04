@@ -169,7 +169,7 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
   }
 });
 
-test("a room that closes when its host leaves outlasts the host's reload, so they can rejoin it from Home", async ({ browser, storageState }) => {
+test("a room that closes when its host leaves outlasts the host's reload, which rejoins it in the host's seat", async ({ browser, storageState }) => {
   const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
   const a = await first.newPage(), b = await second.newPage();
   try {
@@ -178,14 +178,13 @@ test("a room that closes when its host leaves outlasts the host's reload, so the
     const code = `RELOAD-${Date.now()}`;
     await host(a, code, true);
     await join(b, code);
-    // A reload drops Alice's connection; the room waits a minute for her instead of closing at once.
+    // A reload drops Alice's connection; the room waits a minute for her instead of closing at once, and the reloaded
+    // page rejoins it by itself, in her seat.
+    const seat = await a.locator('.seat-marker.active').getAttribute('data-seat-id');
     await a.reload();
-    await expect(a.locator('.connection-badge')).toHaveText('Local workspace');
-    const rooms = await homeRooms(a);
-    const row = rooms.locator('.room-list-row').filter({ hasText: code });
-    await expect(row).toContainText('Closes when you leave');
-    await expect(row).toContainText('1 other player connected');
-    await rejoin(a, row);
+    await expect(a.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+    await expect(a.getByRole('dialog').filter({ hasText: 'Pick your seat' })).toHaveCount(0);
+    await expect(a.locator('.seat-marker.active')).toHaveAttribute('data-seat-id', seat!);
     await expect(b.locator('.connection-badge')).toHaveText('Live session');
     await expect(b.getByText('The host closed the room.')).toHaveCount(0);
     // From Home, where her room carries on, she closes it for everyone through her own session.

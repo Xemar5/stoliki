@@ -434,12 +434,9 @@ test('two real SpaceTimeDB clients share pieces, live designs, hands and returni
   await expect(b.locator('.hand-card')).toHaveCount(1);
   await expect(a.locator('.hand-card')).toHaveCount(0);
   await expect(a.getByLabel("Bob's hand", { exact: true })).toContainText('W I L D W O O D');
+  // A reload rejoins the room by itself, in Bob's seat, with his hand.
   await b.reload();
-  await b.getByRole('button', { name: 'Host online', exact: true }).click();
-  await fillServer(b);
-  await b.getByLabel('Room code', { exact: true }).fill(code);
-  await b.getByRole('button', { name: 'Join room', exact: true }).click();
-  await settleJoin(b, { seat: 'Bob' });
+  await expect(b.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
   await expect(b.locator('.hand-card')).toHaveCount(1);
   await expect(b.locator('.seat-marker')).toHaveCount(3);
   await expect(b.locator('.hand-tray')).toHaveAttribute('aria-label', "Bob's hand tray");

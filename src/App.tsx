@@ -163,6 +163,25 @@ const presetIcon = (kind: PresetKind) => kind === 'counter' ? <Hash size={48} />
 const hasVariants = (component: Component) => !hasPages(component) && component.kind !== 'popup' && component.rows.length > 1;
 
 const CLOSE_ON_LEAVE_HINT = 'Deletes it from the server for everyone when you leave, or a minute after you lose your connection unless you rejoin. Everyone keeps the table in their workshop.';
+/**
+ * The live room this tab is in (its server, code and the seat played), kept in sessionStorage for the tab's life: a reload
+ * (F5, or the dev server reloading the page) rejoins it in the same seat, and a dropped connection is retried, within the
+ * minute a room whose host lost their connection stays open. Leaving or closing the room on purpose forgets it.
+ */
+const LIVE_ROOM_KEY = 'tablecraft.live-room';
+type LiveResume = { uri: string; database: string; code: string; seat: string };
+function readLiveRoom(): LiveResume | undefined {
+  try {
+    const room = JSON.parse(sessionStorage.getItem(LIVE_ROOM_KEY) ?? 'null') as Partial<LiveResume> | null;
+    return room && [room.uri, room.database, room.code, room.seat].every(value => typeof value === 'string') ? room as LiveResume : undefined;
+  } catch { return undefined; }
+}
+function storeLiveRoom(room: LiveResume | undefined) {
+  try { if (room) sessionStorage.setItem(LIVE_ROOM_KEY, JSON.stringify(room)); else sessionStorage.removeItem(LIVE_ROOM_KEY); }
+  catch { /* a reload then starts offline */ }
+}
+/** When to try rejoining after the connection drops (ms after the previous try), within the room's minute. */
+const RECONNECT_DELAYS = [1000, 3000, 8000, 15000, 25000];
 /** Closes the live room for everyone, after asking once more. */
 function CloseRoomButton({ onClose }: { onClose: () => Promise<void> }) {
   const [asking, setAsking] = useState(false);
@@ -291,6 +310,8 @@ export default function App() {
   // Whether a room hosted from here starts with AI access on (a fresh key once it's open); off unless the host turns it on.
   const [hostAiAccess, setHostAiAccess] = useState(false);
   const sessionRef = useRef<LiveSession | undefined>(undefined);
+  // The server and database of the live room this page is in (see LIVE_ROOM_KEY).
+  const liveTarget = useRef<{ uri: string; database: string }>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState('');
   const [settings, setSettings] = useState(loadSettings);
@@ -964,19 +985,26 @@ export default function App() {
       return true;
     } catch (error) { notify(`Export failed: ${message(error)}`, true); return false; }
   };
-  const join = async (host: boolean, code = roomCode) => {
+  /**
+   * Joins (or, as `host`, opens) a room. `resume` rejoins the room this tab was in, after a reload or a lost connection,
+   * taking its seat back when it's still free; `quiet` (a reconnect) leaves the screen as it is. Resolves to why it
+   * couldn't connect, or undefined once connected.
+   */
+  const join = async (host: boolean, code = roomCode, resume?: LiveResume, quiet = false): Promise<string | undefined> => {
     const fromHome = home;
     // Already in that room (it carries on in the background while Home shows): back to its table.
-    if (sessionRef.current?.code === code) { setHome(false); setModal(undefined); return; }
+    if (sessionRef.current?.code === code) { if (!quiet) { setHome(false); setModal(undefined); } return; }
+    const target = resume ?? { uri, database };
     setConnecting(true); setConnectionError('');
     try {
+      const { uri } = target;
       if (!/^https?:\/\//.test(uri) && !/^wss?:\/\//.test(uri)) throw new Error('Use an http(s) or ws(s) SpaceTimeDB address.');
       if (!/^[A-Z0-9-]{4,40}$/.test(code)) throw new Error('Use 4-40 uppercase letters, digits or hyphens for the room code.');
       const { connectRoom } = await import('./multiplayer');
       // Once this session is no longer this page's (it was left, or another took its place), its late updates are dropped.
       let self: LiveSession | undefined;
       const live = await connectRoom({
-        uri, database, code, host, project, playerId: host ? actor : '', name: settings.name.trim(), color: settings.color, closeOnLeave: host && closeOnLeave,
+        uri, database: target.database, code, host, project, playerId: host ? actor : '', name: settings.name.trim(), color: settings.color, closeOnLeave: host && closeOnLeave,
       }, (next, history, room) => {
         if (self && sessionRef.current !== self) return;
         storeProject(next); setLiveUndo(history); setLiveRoom(room);
@@ -984,8 +1012,9 @@ export default function App() {
         if (self && sessionRef.current !== self) return;
         const ended = sessionRef.current;
         sessionRef.current = undefined; setSession(undefined);
-        notify(reason === 'lost' ? 'Disconnected. Your latest table is saved locally.'
-          : ended?.host && ended.host === ended.identity ? 'Your room was closed. Your latest table is saved locally.'
+        if (reason === 'lost' && ended) { reconnect.current(ended.code); return; }
+        storeLiveRoom(undefined);
+        notify(ended?.host && ended.host === ended.identity ? 'Your room was closed. Your latest table is saved locally.'
           : 'The host closed the room. Your latest table is saved locally.', true);
       });
       self = live;
@@ -1006,22 +1035,75 @@ export default function App() {
       }
       // The room left open in the background (when its table is the one joined, it wasn't closed above).
       if (sessionRef.current) leave();
+      liveTarget.current = { uri, database: target.database };
       sessionRef.current = live; setSession(live);
-      const ownPlayer = room?.players.find(p => p.owner === live.identity);
+      let ownPlayer = room?.players.find(p => p.owner === live.identity);
+      // Back after a reload or a dropped connection: the seat played before, unless someone took it meanwhile.
+      const seat = resume?.seat ? room?.players.find(p => p.id === resume.seat) : undefined;
+      if (!ownPlayer && seat && !seat.owner) {
+        try { await live.takeSeat(seat.id, settings.name.trim(), settings.color); ownPlayer = seat; } catch { /* pick a seat instead */ }
+      }
       setActor(ownPlayer?.id ?? '');
+      if (resume && (ownPlayer || !resume.seat)) {
+        if (!quiet) { setCurtain(undefined); setSelected([]); setHome(false); setMode('playground'); setModal(undefined); }
+        notify(`Rejoined ${code}${ownPlayer ? '' : ', watching'}.`);
+        return;
+      }
       setCurtain(undefined); setSelected([]); setHome(false);
-      if (fromHome) setMode('playground');
+      if (fromHome || resume) setMode('playground');
       // AI access chosen in the Host online window: a fresh key, shown in the live dialog, which stays open for it.
       const agentKey = host && hostAiAccess ? newAgentKey() : '';
       if (agentKey) { setLiveRoom(room => ({ ...room, agentKey })); void live.setAgentKey(agentKey).catch(error => notify(message(error), true)); }
       if (ownPlayer && agentKey) { setModal('session'); notify(`Connected to ${code}. Copy the AI connector address to your AI tool.`); }
       else if (ownPlayer) { setModal(undefined); notify(`Connected to ${code}. Welcome to the table.`); }
-      else { setMode('playground'); setModal('seat'); notify(`Connected to ${code}. Pick a seat or watch.`); }
-    } catch (error) { setConnectionError(error instanceof Error ? error.message : String(error)); }
+      else { setMode('playground'); setModal('seat'); notify(resume ? `Rejoined ${code}, but your seat was taken. Pick a seat or watch.` : `Connected to ${code}. Pick a seat or watch.`); }
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (!resume) setConnectionError(why);
+      return why;
+    }
     finally { setConnecting(false); }
   };
+  /** After the connection to a room drops, rejoins it (in the same seat) a few times before giving up. */
+  const reconnect = useRef((code: string) => { void code; });
+  reconnect.current = (code: string) => {
+    if (readLiveRoom()?.code !== code) { notify('Disconnected. Your latest table is saved locally.', true); return; }
+    notify('Lost the connection to the room. Reconnecting…', 'warning');
+    let attempt = 0;
+    const retry = () => {
+      const room = readLiveRoom();
+      // Left on purpose, or in a room again, meanwhile.
+      if (room?.code !== code || sessionRef.current) return;
+      void joinRef.current(false, code, room, true).then(why => {
+        if (!why || sessionRef.current || readLiveRoom()?.code !== code) return;
+        if (++attempt < RECONNECT_DELAYS.length && !/not found|no longer exists/i.test(why)) { window.setTimeout(retry, RECONNECT_DELAYS[attempt]); return; }
+        storeLiveRoom(undefined);
+        notify(`Disconnected: ${why} Your latest table is saved locally.`, true);
+      });
+    };
+    window.setTimeout(retry, RECONNECT_DELAYS[0]);
+  };
+  const joinRef = useRef(join);
+  joinRef.current = join;
+  // Remember the room this tab is in, and the seat played, so a reload rejoins it (see LIVE_ROOM_KEY).
+  useEffect(() => { if (session && liveTarget.current) storeLiveRoom({ ...liveTarget.current, code: session.code, seat: actor }); }, [session, actor]);
+  // A reload (F5, or the dev server reloading the page) rejoins the room this tab was in.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    const room = readLiveRoom();
+    if (!room) return;
+    notify(`Rejoining ${room.code}…`);
+    void joinRef.current(false, room.code, room).then(why => {
+      if (!why) return;
+      storeLiveRoom(undefined);
+      notify(`Couldn't rejoin ${room.code}: ${why} Your table is saved locally.`, true);
+    });
+  }, [notify]);
   /** Leaves the live room, keeping the table here; a room its host set to close when they leave closes too. */
   const leave = (tell = false) => {
+    storeLiveRoom(undefined);
     const live = sessionRef.current;
     if (!live) return;
     const closes = live.host === live.identity && liveRoom.closeOnLeave;
@@ -1035,6 +1117,7 @@ export default function App() {
     const live = sessionRef.current;
     if (!live) return;
     try { await live.close(); } catch (error) { notify(message(error), true); return; }
+    storeLiveRoom(undefined);
     if (sessionRef.current === live) { sessionRef.current = undefined; setSession(undefined); }
     setModal(undefined);
     notify('Closed the room for everyone. Your table is saved locally.');
