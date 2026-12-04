@@ -28,8 +28,13 @@ TABLECRAFT_ROOM=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>
 ```
 
 or set `TABLECRAFT_ROOM` for one run. The build sends the components that changed, then one batch, applied completely or
-not at all, that clears the table and lays it out again. Taken seats keep their players and places, and hands keep
-their cards. Add `--zip` to also write `scraps.tablecraft.zip`.
+not at all, that resets the table: it clears it and lays it out again from scratch. Taken seats keep their players and
+places, and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`.
+
+The room is the only place that holds the rebuilt table until the host saves it: right after a build, save it in the
+host's Tablecraft (**Save** in the Actions menu, to the draft or the open session). Closing or reloading the project
+otherwise returns it to its last saved snapshot, and a room closes when its host's connection drops (for example when the
+server module is republished, or the page hosting it navigates away) unless the host rejoins within a minute.
 
 ## Conductors
 
