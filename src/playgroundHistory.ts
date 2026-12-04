@@ -54,6 +54,15 @@ export function applyPlaygroundCommand(
 ): { project: Project; history: PlaygroundHistory } {
   const command = commandSchema.parse(raw);
   const next = applyCommand(project, command, actor);
+  const last = history.entries.at(-1);
+  const openForActor = last?.open !== undefined && last.open === (actor ?? '');
+  // A live input field edit (see src/inputFields.ts) is one undo step from the value before the field was pressed: its
+  // changes keep the step open, and its last (or Escape's revert) closes it, dropping it when nothing changed in the end.
+  if (command.type === 'input' && openForActor && !command.open) {
+    const { open: _, ...closed } = last!;
+    const unchanged = JSON.stringify([closed.instances, closed.memory ?? null]) === JSON.stringify([next.instances, next.memory ?? null]);
+    return { project: next, history: { entries: unchanged ? history.entries.slice(0, -1) : [...history.entries.slice(0, -1), closed], notice: '' } };
+  }
   if (sameProject(project, next)) return { project: next, history };
   if (command.type === 'component' || command.type === 'removeComponent' || command.type === 'addComponents' || command.type === 'syncLinkedComponents') {
     return { project: next, history: { entries: [], notice: 'Undo history cleared because component designs changed.' } };
@@ -74,9 +83,9 @@ export function applyPlaygroundCommand(
   // Dragging a piece off a stack takes it off at once (extractMove) and drops it when the drag ends, so its entry stays
   // open for the same seat: the raise as it's let go keeps it open, and the drop (moving, stacking, going into a hand)
   // joins it and closes it. Undo then puts the piece straight back on its stack.
-  const last = history.entries.at(-1);
-  if (last?.open !== undefined && last.open === (actor ?? '')) {
-    const entries = command.type === 'front' ? history.entries : [...history.entries.slice(0, -1), (({ open: _, ...closed }) => closed)(last)];
+  if (openForActor) {
+    const keepOpen = command.type === 'front' || command.type === 'input' && command.open;
+    const entries = keepOpen ? history.entries : [...history.entries.slice(0, -1), (({ open: _, ...closed }) => closed)(last!)];
     return { project: next, history: { entries, notice: '' } };
   }
   const player = command.type === 'player' ? project.players.find(player => player.id === command.player.id) : undefined;
@@ -84,7 +93,7 @@ export function applyPlaygroundCommand(
     instances: base.instances, settings: base.settings, ...(base.groups?.length ? { groups: base.groups } : {}), memory: base.memory ?? null, grids: base.grids ?? null,
     seat: player && { id: player.id, name: player.name, color: player.color, x: player.x, y: player.y, rotation: player.rotation },
     turnSeat: turnHolder(base), ...(sameOrder(base, next) ? {} : { order: seatOrder(base) }),
-    ...(command.type === 'extractMove' ? { open: actor ?? '' } : {}),
+    ...(command.type === 'extractMove' || command.type === 'input' && command.open ? { open: actor ?? '' } : {}),
   });
   return {
     project: next,

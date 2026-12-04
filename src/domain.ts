@@ -7,7 +7,8 @@ import { withPivot } from './layerGeometry';
 import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
 import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
-import { bindingValue, layerBindingsSchema, type Binding } from './bindings';
+import { bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, layerBindingsSchema, sourceOf, type Binding } from './bindings';
+import { cleanInput, fieldAt, fieldBinding, inputProblem, INPUT_ACCEPT_KEYS, MAX_INPUT_LENGTH } from './inputFields';
 import { converterSchema, isBuiltInConverter } from './converters';
 import { tooltipSchema } from './tooltips';
 import { combinedMembers, defaultReference, partOf, routeCombined, syncCombined } from './combinedGroups';
@@ -168,7 +169,7 @@ export const sheetLinkSchema = z.object({
 });
 export type SheetLink = z.infer<typeof sheetLinkSchema>;
 export const componentSchema = z.object({
-  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'popup', 'bag', 'model']),
+  id, name: z.string().min(1).max(100), kind: z.enum(['card', 'token', 'board', 'dice', 'book', 'artwork', 'texture', 'font', 'button', 'input', 'popup', 'bag', 'model']),
   width: num.min(20).max(MAX_SIZE), height: num.min(20).max(MAX_SIZE), color,
   front: z.array(nodeSchema).max(300), back: z.array(nodeSchema).max(300),
   csv: z.string().max(1_000_000),
@@ -216,6 +217,14 @@ export const componentSchema = z.object({
   }).optional(),
   /** A popup's placement and behaviour on screen (see src/popups.ts); defaults where absent. */
   popup: popupSettingsSchema.optional(),
+  /** An input field's settings (see src/inputFields.ts): what it accepts, its placeholder, and how it applies. */
+  input: z.object({
+    placeholder: z.string().max(500).optional(),
+    accept: z.enum(INPUT_ACCEPT_KEYS).optional(),
+    characters: z.string().max(200).optional(), pattern: z.string().max(500).optional(),
+    maxLength: z.number().int().min(1).max(MAX_INPUT_LENGTH).optional(),
+    multiline: z.boolean().optional(), delayed: z.boolean().optional(), textLayer: id.optional(),
+  }).optional(),
   source: z.object({ projectId: id, componentId: id, projectName: z.string().min(1).max(100) }).optional(),
   asset: assetSchema.optional(),
   /** The predefined part it was added as (see src/presets.ts), so adding presets again reuses it instead of a copy. */
@@ -327,6 +336,11 @@ export const instanceSchema = z.object({
   rolls: z.number().int().min(0).optional(),
   /** Counts shuffles of the stack this piece is in, so every player sees the shuffle animate. */
   shuffles: z.number().int().min(0).optional(),
+  /**
+   * What players typed into its input fields (see src/inputFields.ts), by field: '' for its own, or the path of nested
+   * component layers to a nested one. `from` is the source value a one-way bound field showed when it was typed over.
+   */
+  inputs: z.record(z.string().max(1000), z.object({ text: z.string().max(MAX_INPUT_LENGTH), from: z.string().max(MAX_INPUT_LENGTH).optional() })).optional(),
   /** Counts pings, so every player sees the piece pulse; `pingedBy` is the seat that pinged it last. */
   pings: z.number().int().min(0).optional(),
   pingedBy: id.optional(),
@@ -626,6 +640,14 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Highlights pieces for every player (not an undo step). */
   /** Pulses pieces for every player, or for `players` only. */
   z.object({ type: z.literal('ping'), ids: z.array(id).min(1).max(1000), players: z.array(id).max(100).optional() }),
+  /**
+   * Sets what a player typed into an input field (see src/inputFields.ts): the piece's own (`field` '') or a nested one.
+   * `from` is the source value a one-way bound field showed; `open` keeps the undo step open for the next change of a
+   * live edit (the last change, or Escape's revert, closes it); `submit` marks the edit's end (scripts' action); `clear`
+   * (Escape's revert of a field the piece had no value of its own for) drops the piece's value instead of keeping one.
+   */
+  z.object({ type: z.literal('input'), id, field: z.string().max(1000).default(''), value: z.string().max(MAX_INPUT_LENGTH),
+    from: z.string().max(MAX_INPUT_LENGTH).optional(), open: z.boolean().optional(), submit: z.boolean().optional(), clear: z.boolean().optional() }),
   /** Shows a popup component on screen, to everyone or the seats in `popup.to` (scripts' game.popup). */
   z.object({ type: z.literal('openPopup'), popup: popupSchema }),
   /**
@@ -2119,6 +2141,39 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (!p.memory) delete p.memory;
       break;
     case 'clearScriptLog': delete p.scriptLog; break;
+    case 'input': {
+      // Typing goes into locked pieces too (as pressing locked buttons does), but not into others' hands.
+      const item = get(command.id);
+      editable(item);
+      const field = fieldAt(component(item), p.components, command.field, item.flipped);
+      if (!field) throw new Error('That input field is no longer there.');
+      const settings = field.input ?? {};
+      const value = cleanInput(settings, command.value);
+      if (value !== command.value) throw new Error('That input field doesn’t take some of those characters.');
+      const problem = command.submit ? inputProblem(settings, value) : undefined;
+      if (problem) throw new Error(problem);
+      const binding = fieldBinding(field), source = bindsToSource(binding) ? sourceOf(binding!, item.id) : undefined;
+      // Bound to write back: the value goes to memory through the binding's converters, backwards.
+      if (source) {
+        const back = bindingSourceValue(binding!, value, p.converters).value;
+        const current = memoryAt(p.memory, source);
+        const numeric = settings.accept === 'integer' || settings.accept === 'decimal' || typeof current === 'number';
+        const number = back.trim() === '' ? undefined : Number(back.replace(',', '.'));
+        p.memory = setMemory(p.memory, source, numeric && back.trim() === '' ? undefined
+          : numeric && number !== undefined && Number.isFinite(number) ? number
+          : typeof current === 'boolean' && /^(true|false)$/i.test(back.trim()) ? back.trim().toLowerCase() === 'true' : back);
+        if (!p.memory) delete p.memory;
+      }
+      // A two-way field's value is its source's; the others keep what was typed on the piece.
+      if (source && binding!.mode === 'twoWay' || command.clear) {
+        if (item.inputs) { delete item.inputs[command.field]; if (!Object.keys(item.inputs).length) delete item.inputs; }
+      } else {
+        // `from` matters only to a field bound one way: what it was typed over shows until the source changes.
+        const typedOver = !source && bindsToLayer(binding) && command.from !== undefined;
+        item.inputs = { ...item.inputs, [command.field]: { text: value, ...(typedOver ? { from: command.from } : {}) } };
+      }
+      break;
+    }
     case 'ping':
       for (const key of new Set(command.ids)) {
         const item = get(key);

@@ -50,9 +50,11 @@ interface AgentTool {
 
 /** What a Tablecraft project holds, and how to build one with the tools (shared by the connector and the bridge). */
 export const PROJECT_GUIDE = `A project has:
-- components: designs (cards, tokens, boards, dice, books, artwork, buttons, popups). Each has a size in pixels, front and back
+- components: designs (cards, tokens, boards, dice, books, artwork, buttons, input fields, popups). Each has a size in pixels, front and back
   layers (text, shapes, images, nested components), and optional CSV data: each data row is a variant, and text like {{name}}
-  shows that row's column. Behaviour flags say whether it flips, stacks, shuffles or goes into hands.
+  shows that row's column. Behaviour flags say whether it flips, stacks, shuffles or goes into hands. Players type into
+  input field pieces (component.input sets what they accept): the text stays on the piece (instance.inputs), or goes to
+  memory when its text layer's text binding is {{memory.path}} with mode "twoWay" (or "oneWayToSource").
 - pieces (instances): components placed on the table. x and y are table pixels at the piece's pivot, the point it turns
   about and that lands on grid points: its centre unless its component sets pivotX/pivotY (fractions of its size). A table
   usually spans about 0-2000 by 0-1100. row picks the variant, flipped shows the back, stack and order make decks, holder
@@ -63,7 +65,7 @@ export const PROJECT_GUIDE = `A project has:
 
 A good way to build:
 1. get_state to see what's there.
-2. add_component from a template (card, token, board, dice, book, artwork, button), with your own name and, for variants, CSV
+2. add_component from a template (card, token, board, dice, book, artwork, button, input), with your own name and, for variants, CSV
    data. Then read it (get_state detail "component") to learn the layer format, and change it with apply_commands
    {"type":"component","component":{...the whole component...}}.
 3. spawn_pieces to put pieces on the table (stack them into a deck, or one per variant).
@@ -77,7 +79,7 @@ players see, and every change you make appears for them at once (they can undo e
 
 ${PROJECT_GUIDE}`;
 
-const TEMPLATES = ['card', 'token', 'board', 'dice', 'book', 'artwork', 'button'] as const;
+const TEMPLATES = ['card', 'token', 'board', 'dice', 'book', 'artwork', 'button', 'input'] as const;
 const commandOptions = (commandSchema as unknown as { options: z.ZodObject[] }).options;
 const typeOf = (option: z.ZodObject) => (option.shape.type as unknown as { value: string }).value;
 const COMMAND_TYPES = commandOptions.map(typeOf);

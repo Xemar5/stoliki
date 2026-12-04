@@ -43,6 +43,14 @@ export function template(kind: TemplateKind): Component {
     // Pressing a button on the table calls the script function chosen as its action.
     Object.assign(base, { name: 'Button', width: 170, height: 56, color: '#365d46', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false });
     base.front = [makeNode('text', { name: 'Label', x: 0, y: 0, width: 170, height: 56, text: 'Press me', color: '#eef6e2', fontSize: 18, font: 'DM Sans', fontWeight: 600, align: 'center' })];
+  } else if (kind === 'input') {
+    // Players press it on the table to type into it; its value shows in its text layer (see src/inputFields.ts).
+    Object.assign(base, { name: 'Input field', width: 240, height: 52, color: 'transparent', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false,
+      input: { placeholder: 'Type here…' } });
+    base.front = [
+      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 240, height: 52, fill: '#fbf8ef', stroke: '#9fb08c', strokeWidth: 1.5, radius: 10 }),
+      makeNode('text', { name: 'Value', x: 14, y: 0, width: 212, height: 52, text: '', color: '#24413a', fontSize: 18, font: 'DM Sans', align: 'start', verticalAlign: 'center' }),
+    ];
   } else if (kind === 'popup') {
     // Scripts show it on players' screens with game.popup; data = { title = ..., text = ... } fills its fields.
     const rows = [{ title: 'A message', text: 'Scripts show this popup on players’ screens with game.popup, and fill its fields with data.' }];

@@ -28,6 +28,7 @@
 .binding-editor { margin: -4px 0 12px; padding: 10px 10px 8px; border: 1px solid #d3e1c1; border-radius: 8px; background: #fbfdf7; box-shadow: 0 4px 14px #2d43300f; }
 .binding-editor .field, .transform-grid .binding-editor .field { flex-direction: column; align-items: stretch; margin-bottom: 8px; }
 .binding-editor .help-text { margin: -2px 0 8px; line-height: 1.6; }
+.binding-editor .help-text.binding-warning { color: #9a3b2b; }
 .binding-editor-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .binding-editor-header strong { font-size: 11px; color: #3d5a34; }
 .binding-steps { display: flex; flex-direction: column; gap: 6px; }

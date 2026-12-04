@@ -114,7 +114,7 @@ end`,
 /** The API's sections, in order, by entry name; anything not listed lands in "Other". */
 const SECTIONS: { title: string; names: string[] }[] = [
   { title: 'Reading the table', names: ['game.pieces', 'game.piece', 'game.hand', 'game.stackOf', 'game.stacks', 'game.components', 'game.component', 'game.players', 'game.player', 'game.currentPlayer', 'game.actor', 'game.settings'] },
-  { title: 'Moving and changing pieces', names: ['game.move', 'game.moveBy', 'game.rotate', 'game.setRotation', 'game.flip', 'game.setFaceUp', 'game.setScale', 'game.setRow', 'game.roll', 'game.toFront', 'game.toBack', 'game.spawn', 'game.delete'] },
+  { title: 'Moving and changing pieces', names: ['game.move', 'game.moveBy', 'game.rotate', 'game.setRotation', 'game.flip', 'game.setFaceUp', 'game.setScale', 'game.setRow', 'game.setInput', 'game.roll', 'game.toFront', 'game.toBack', 'game.spawn', 'game.delete'] },
   { title: 'Locks and hiding', names: ['game.lock', 'game.unlock', 'game.lockOrder', 'game.hide', 'game.lockGroup', 'game.hideGroup', 'game.hideFrom'] },
   { title: 'Stacks and hands', names: ['game.stack', 'game.stackOnto', 'game.unstack', 'game.extract', 'game.setStackFilter', 'game.shuffle', 'game.draw', 'game.give', 'game.play'] },
   { title: 'Grids', names: ['game.grids', 'game.gridPoint', 'game.gridPoints', 'game.nearestGridPoint', 'game.snapTo', 'game.piecesAt'] },
@@ -185,7 +185,9 @@ that called it, either of which may be \`nil\`:
 
 | Called by | Arguments |
 | --- | --- |
-| A button piece (its **When pressed, run**), or **Run** on a selected piece with a **Script action** | \`(piece, player)\` |
+| A button piece (its **When pressed, run**), or **Run** on a selected piece with a **Script action** | \`(piece, player)\`; a button adds the pressed layer’s name and path |
+| A button nested in another component’s piece (the nested button’s **When pressed, run**) | \`(piece, player, layer, path)\`, with the piece it’s in |
+| Submitting an input field (its **When submitted, run**), on its own or nested in a piece | \`(piece, player, value, field)\`: \`field\` is \`""\` for the piece’s own field |
 | A popup layer click (the popup’s **When a layer is clicked, run**) | \`(popup, player, layer, path)\`: the clicked layer’s name and the names of the layers it’s in, outermost first |
 | **Run** in the script editor | \`(nil, player)\`, as yourself |
 | Tablecraft’s AI tools (\`call_function\`) | \`(piece, player, ...args)\` |

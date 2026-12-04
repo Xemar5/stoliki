@@ -26,6 +26,7 @@ import { resizeCenteredBox, resizeNode, rotateNode, snapTo, zoomPrecision } from
 import { SearchSelect } from './SearchSelect';
 import { TooltipSettings } from './TooltipSettings';
 import { BagSettings } from './BagSettings';
+import { InputFieldSettings } from './InputFieldSettings';
 import { parseCsvData, removedRowIndex, variantLabels } from './csv';
 import { SheetEditor } from './SheetEditor';
 import { refreshSheet, SheetLinkPanel, SheetLinkStatus, type DataPatch } from './SheetLink';
@@ -961,7 +962,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
     if (!node || !property || bindingOpen !== key) return null;
     return <BindingEditor property={property} binding={node.bindings?.[key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
       converters={projectConverters} fallback={(node as Record<string, unknown>)[key]} onChange={binding => setBinding(key, binding)}
-      onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} />;
+      onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} directions={node.type === 'text' && key === 'text'} />;
   };
   /** A field of the selected layer with its bind button, and its binding editor when open. */
   const bindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
@@ -1421,7 +1422,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
         {tab === 'behavior' ? <>
           <div className="inspector-section"><h3>Component behavior</h3>
             <Field label="Component type"><select value={component.kind} onChange={event => { const kind = event.target.value as Component['kind']; update({ kind, ...(kind !== 'bag' ? { bag: undefined } : {}) }); }}>
-              <option value="card">Card</option><option value="token">Token</option><option value="board">Board</option><option value="dice">Dice</option><option value="book">Book</option><option value="artwork">Artwork</option><option value="button">Button</option><option value="popup">Popup</option><option value="bag">Bag</option>
+              <option value="card">Card</option><option value="token">Token</option><option value="board">Board</option><option value="dice">Dice</option><option value="book">Book</option><option value="artwork">Artwork</option><option value="button">Button</option><option value="input">Input field</option><option value="popup">Popup</option><option value="bag">Bag</option>
             </select></Field>
             <p className="help-text">Changing type preserves artwork, dimensions, data and behavior settings.</p>
             {/* Popups never go on the table, and bags go on it as bags, so the table-piece settings don't apply to them. */}
@@ -1439,10 +1440,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <NumberField deferred label="Rotation step (°)" hint="How far Q/E and the rotate buttons turn its pieces, for example 90, 60, 45, 30 or 15 degrees." value={component.rotationStep ?? 90} min={1} max={180}
               onChange={rotationStep => update({ rotationStep })} />
             </>}
-            <SearchSelect label={component.kind === 'button' ? 'When pressed, run' : component.kind === 'popup' ? 'When a layer is clicked, run' : 'Script action'} value={component.action ?? ''} placeholder="No function"
+            <SearchSelect label={component.kind === 'button' ? 'When pressed, run' : component.kind === 'input' ? 'When submitted, run' : component.kind === 'popup' ? 'When a layer is clicked, run' : 'Script action'} value={component.action ?? ''} placeholder="No function"
               options={[{ value: '', label: 'No function' }, ...[...new Set([...functions, ...component.action ? [component.action] : []])].map(name => ({ value: name, label: name, detail: functions.includes(name) ? undefined : 'not in the scripts' }))]}
               onChange={action => update({ action: action || undefined })}
-              hint={<InfoTip text={component.kind === 'popup' ? 'Clicking one of its layers calls this function of the project’s scripts with (popup, player, layer name, layer path), for everyone. Write functions in the Scripts window.' : component.kind === 'button' ? 'Pressing its pieces on the table calls this function of the project’s scripts with (piece, player, layer name, layer path), for everyone: the layer is the one pressed, so a button can have several areas. Write functions in the Scripts window.'
+              hint={<InfoTip text={component.kind === 'input' ? 'Submitting its pieces on the table (Enter, or leaving the field) calls this function of the project’s scripts with (piece, player, value, field), for everyone: field is "" for its own, or the path of a field nested in another component. The scripts’ onInput handler hears every change. Write functions in the Scripts window.'
+                : component.kind === 'popup' ? 'Clicking one of its layers calls this function of the project’s scripts with (popup, player, layer name, layer path), for everyone. Write functions in the Scripts window.' : component.kind === 'button' ? 'Pressing its pieces on the table calls this function of the project’s scripts with (piece, player, layer name, layer path), for everyone: the layer is the one pressed, so a button can have several areas. Write functions in the Scripts window.'
                 : 'Selected pieces get a Run button that calls this function of the project’s scripts, for everyone. Write functions in the Scripts window.'} />} />
             {component.kind !== 'popup' && <>
             <Toggle label="Can snap to grids" description="Its pieces snap to the table's grids when dropped" checked={component.snapToGrid !== false} onChange={snapToGrid => update({ snapToGrid: snapToGrid ? undefined : false })} />
@@ -1455,6 +1457,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
           {component.kind !== 'popup' && !isAsset(component) && <TooltipSettings component={component} components={components} data={previewData} columns={dataColumns}
             memoryPaths={memoryPaths} converters={projectConverters} onChange={tooltip => update({ tooltip })} onEditConverters={onEditConverters} />}
           {component.kind === 'popup' && <PopupSettingsEditor component={component} onChange={popup => update({ popup })} />}
+          {component.kind === 'input' && <InputFieldSettings component={component} onChange={input => update({ input })} />}
           {component.kind === 'bag' && <BagSettings component={component} components={components} onChange={bag => update({ bag })} />}
           {hasPages(component) && <div className="inspector-section"><h3>{component.kind === 'book' ? 'Book pages' : 'Dice variants'}</h3>
             <p className="help-text">{component.kind === 'book'
@@ -1779,7 +1782,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               </select>
               {open && <BindingEditor property={open} binding={node.bindings?.[open.key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
                 converters={projectConverters} fallback={(node as Record<string, unknown>)[open.key]} onChange={binding => setBinding(open.key, binding)}
-                onClose={() => setListBinding(undefined)} onEditConverters={onEditConverters} />}
+                onClose={() => setListBinding(undefined)} onEditConverters={onEditConverters} directions={node.type === 'text' && open.key === 'text'} />}
             </div>;
           })()}
           {selected.length === 1 && (() => {

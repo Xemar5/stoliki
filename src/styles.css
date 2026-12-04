@@ -404,3 +404,4 @@
 .library-preview{content-visibility:auto;contain-intrinsic-size:auto 131px}
 .piece-tree .layer-tree-row{content-visibility:auto;contain-intrinsic-size:auto 34px}
 .piece-tree .layer-tree-row :focus-visible{outline-offset:-2px}
+.help-text.field-warning{color:#9a3b2b}

@@ -62,7 +62,9 @@ that called it, either of which may be `nil`:
 
 | Called by | Arguments |
 | --- | --- |
-| A button piece (its **When pressed, run**), or **Run** on a selected piece with a **Script action** | `(piece, player)` |
+| A button piece (its **When pressed, run**), or **Run** on a selected piece with a **Script action** | `(piece, player)`; a button adds the pressed layer’s name and path |
+| A button nested in another component’s piece (the nested button’s **When pressed, run**) | `(piece, player, layer, path)`, with the piece it’s in |
+| Submitting an input field (its **When submitted, run**), on its own or nested in a piece | `(piece, player, value, field)`: `field` is `""` for the piece’s own field |
 | A popup layer click (the popup’s **When a layer is clicked, run**) | `(popup, player, layer, path)`: the clicked layer’s name and the names of the layers it’s in, outermost first |
 | **Run** in the script editor | `(nil, player)`, as yourself |
 | Tablecraft’s AI tools (`call_function`) | `(piece, player, ...args)` |
@@ -100,6 +102,7 @@ Define any of these global functions and the app calls them. `player` is the sea
 | `onScale(pieces, player)` | Table pieces were resized. |
 | `onRowChange(pieces, player)` | Pieces show another variant, page or face (not by rolling, which is onRoll). |
 | `onClick(piece, player)` | A player clicked a piece without dragging it (locked pieces too). |
+| `onInput(piece, player, value, field)` | A player changed an input field’s text: as they type, or when they submit a delayed one. field is "" for the piece’s own field, or the path of a nested one (piece.inputs has every field’s text). |
 | `onPickUp(pieces, player)` | A player started dragging table pieces (whole stacks, or a piece taken off one). |
 | `onHover(piece, player)` | A player’s pointer came to rest on a piece (once, until it moves to another). |
 | `onSeat(player, previous)` | A player sat down at a seat: player is the seat they took, previous the one they left (nil when they had none). At a shared screen, switching to another seat counts. |
@@ -209,6 +212,10 @@ Sizes pieces (0.01 to 5).
 #### `game.setRow(pieces, row)`
 
 Shows variant, page or face number row (from 1).
+
+#### `game.setInput(piece, text, field?)`
+
+Sets the text of an input field piece (or of the field nested at path field), as if a player typed it; a field bound two way sets its source.
 
 #### `game.roll(dice)`
 

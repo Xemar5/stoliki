@@ -22,6 +22,8 @@ import { nearestPlacedPoint, placedGrids, placedPointPosition, snapOf, type Plac
 import { filterTags } from './tags';
 import { popupSettingsSchema, type Popup } from './popups';
 import { scopeOf, seatsCovered, type AccessKind } from './access';
+import { fieldAt, fieldBinding, fieldTextNode } from './inputFields';
+import { bindingMode, sourceOf } from './bindings';
 
 type Apply = (project: Project, command: Command, actor?: string) => Project;
 type LogLine = Omit<ScriptLogEntry, 'seq'>;
@@ -54,6 +56,7 @@ export const SCRIPT_HANDLERS = [
   { name: 'onScale', args: '(pieces, player)', doc: 'Table pieces were resized.' },
   { name: 'onRowChange', args: '(pieces, player)', doc: 'Pieces show another variant, page or face (not by rolling, which is onRoll).' },
   { name: 'onClick', args: '(piece, player)', doc: 'A player clicked a piece without dragging it (locked pieces too).' },
+  { name: 'onInput', args: '(piece, player, value, field)', doc: 'A player changed an input field’s text: as they type, or when they submit a delayed one. field is "" for the piece’s own field, or the path of a nested one (piece.inputs has every field’s text).' },
   { name: 'onPickUp', args: '(pieces, player)', doc: 'A player started dragging table pieces (whole stacks, or a piece taken off one).' },
   { name: 'onHover', args: '(piece, player)', doc: 'A player’s pointer came to rest on a piece (once, until it moves to another).' },
   { name: 'onSeat', args: '(player, previous)', doc: 'A player sat down at a seat: player is the seat they took, previous the one they left (nil when they had none). At a shared screen, switching to another seat counts.' },
@@ -89,6 +92,7 @@ export const SCRIPT_API = [
   { name: 'game.lockGroup', args: '(group, locked?, order?, players?)', doc: 'Locks a Pieces-panel group (by name or id), holding its pieces and subgroups in place, or unlocks it with false; with order true, it locks or unlocks the group’s place in the order instead. players are the exceptions, as for game.lock.' },
   { name: 'game.hideGroup', args: '(group, hidden?, players?)', doc: 'Hides a Pieces-panel group’s pieces (by name or id) from everyone, or with false from no one, with players as the exceptions, as for game.hide.' },
   { name: 'game.setRow', args: '(pieces, row)', doc: 'Shows variant, page or face number row (from 1).' },
+  { name: 'game.setInput', args: '(piece, text, field?)', doc: 'Sets the text of an input field piece (or of the field nested at path field), as if a player typed it; a field bound two way sets its source.' },
   { name: 'game.roll', args: '(dice)', doc: 'Rolls dice and returns them; piece.row is the face rolled.' },
   { name: 'game.stack', args: '(pieces)', doc: 'Stacks pieces (the first at the bottom) and returns the stack id.' },
   { name: 'game.stackOnto', args: '(pieces, stack)', doc: 'Puts pieces on top of a stack or piece (or an empty persistent stack); cards from hands too.' },
@@ -169,7 +173,8 @@ export function undoBaseOf(project: Project): Project | undefined {
   return undoBases.get(project);
 }
 
-type Event = { handler: HandlerName; args: unknown[] };
+/** A handler to call: one of SCRIPT_HANDLERS, or (for an input field's submit) the function its component runs. */
+type Event = { handler: HandlerName | string; args: unknown[] };
 
 /** Applies a command with the project's scripts around it (see the module comment). */
 export function runCommand(source: Project, command: Command, actor: string | undefined, apply: Apply): Project {
@@ -199,7 +204,7 @@ export function runCommand(source: Project, command: Command, actor: string | un
     default: {
       const next = apply(source, command, actor);
       if (!source.scripts?.length || next === source) return next;
-      const events = detectEvents(source, next, command, actor);
+      const events = [...detectEvents(source, next, command, actor), ...command.type === 'input' ? inputEvents(source, next, command, actor) : []];
       if (!events.length) return next;
       return run(next, source, actor, apply, commandSeed(source, command), { kind: 'hooks', events });
     }
@@ -242,6 +247,23 @@ function interactionEvent(project: Project, command: Extract<Command, { type: 'i
   if (!items.length) return undefined;
   if (command.event === 'pickUp') return { handler: 'onPickUp', args: [items.map(item => pieceInfo(project, item)), player] };
   return { handler: command.event === 'click' ? 'onClick' : 'onHover', args: [pieceInfo(project, items[0]), player] };
+}
+
+/**
+ * What typing into an input field raises: onInput when its text changed, and when the edit is submitted, the function
+ * its component runs ("When submitted, run"), each with (piece, player, value, field).
+ */
+function inputEvents(before: Project, after: Project, command: Extract<Command, { type: 'input' }>, actor?: string): Event[] {
+  const item = after.instances.find(i => i.id === command.id), host = item && after.components.find(c => c.id === item.componentId);
+  if (!item || !host) return [];
+  const previous = before.instances.find(i => i.id === command.id);
+  const changed = JSON.stringify([previous?.inputs?.[command.field], before.memory]) !== JSON.stringify([item.inputs?.[command.field], after.memory]);
+  const args = () => [pieceInfo(after, item), actor ? playerInfo(after, actor) : undefined, command.value, command.field];
+  const events: Event[] = [];
+  if (changed && scriptsMention(after.scripts, 'onInput')) events.push({ handler: 'onInput', args: args() });
+  const action = command.submit ? fieldAt(host, after.components, command.field, item.flipped)?.action : undefined;
+  if (action && scriptsMention(after.scripts, action)) events.push({ handler: action, args: args() });
+  return events;
 }
 
 /** The events a command caused, for the handlers the scripts mention. */
@@ -585,7 +607,26 @@ function pieceInfo(project: Project, item: Instance): PieceInfo {
     lock: accessInfo(item, 'lock'), orderLock: accessInfo(item, 'orderLock'), hide: accessInfo(item, 'hide'),
     hiddenFrom: seatsCovered(scopeOf(item, 'hide'), project.players.map(player => player.id)),
     group: item.group, snap: snapInfo(project, item),
+    ...inputInfo(project, item, component),
   };
+}
+/**
+ * An input field piece's text as scripts see it: `input` for its own field, `inputs` for every field by key (its own is
+ * ""). A field bound two way reads its source; others what was typed on the piece, or their text layer's own text.
+ */
+function inputInfo(project: Project, item: Instance, component: Component | undefined): PieceInfo {
+  if (!component) return {};
+  const keys = new Set([...component.kind === 'input' ? [''] : [], ...Object.keys(item.inputs ?? {})]);
+  if (!keys.size) return {};
+  const inputs: Record<string, string> = {};
+  for (const key of keys) {
+    const field = fieldAt(component, project.components, key, item.flipped);
+    if (!field) continue;
+    const binding = fieldBinding(field), source = bindingMode(binding) === 'twoWay' ? sourceOf(binding!, item.id) : undefined;
+    const value = source ? memoryAt(project.memory, source) : undefined;
+    inputs[key] = source ? value === undefined || typeof value === 'object' ? '' : String(value) : item.inputs?.[key]?.text ?? fieldTextNode(field)?.text ?? '';
+  }
+  return { ...'' in inputs ? { input: inputs[''] } : {}, inputs };
 }
 /** A lock, order lock or hiding as scripts see it: switched on for everyone or not, and its seat list. */
 function accessInfo(holder: Parameters<typeof scopeOf>[0], kind: AccessKind): MemoryValue {
@@ -908,6 +949,13 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     hideGroup: L => {
       const group = groupArg(arg(L, 1, 'group'));
       act({ type: 'lockGroups', ids: [group.id], locked: arg(L, 2, 'hidden') !== false, hide: true, players: seats(arg(L, 3, 'players')) ?? [] });
+      return 0;
+    },
+    setInput: L => {
+      const [item] = pieces(arg(L, 1, 'piece')), value = text(arg(L, 2, 'text'), 'text'), field = arg(L, 3, 'field');
+      if (!item) throw new ScriptError('game.setInput needs a piece.');
+      if (field !== undefined && typeof field !== 'string') throw new ScriptError('field is the path of a nested input field, as text.');
+      act({ type: 'input', id: item.id, field: field ?? '', value });
       return 0;
     },
     setRow: L => {

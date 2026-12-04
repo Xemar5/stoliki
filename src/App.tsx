@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
- Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+ Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -63,7 +63,7 @@ const startingSeat = (project: Project) => (turnSeat(project) ?? project.players
 const kindIcon = (kind: Component['kind'], size: number) => kind === 'card' ? <Layers size={size} /> : kind === 'token' ? <Circle size={size} /> : kind === 'artwork' ? <Palette size={size} />
   : kind === 'book' ? <BookOpen size={size} /> : kind === 'texture' ? <ImageIcon size={size} /> : kind === 'font' ? <Type size={size} /> : kind === 'model' ? <Box size={size} />
   : kind === 'board' ? <LayoutGrid size={size} /> : kind === 'dice' ? <Dices size={size} /> : kind === 'button' ? <MousePointerClick size={size} />
-  : kind === 'popup' ? <MessageSquare size={size} /> : kind === 'bag' ? <ShoppingBag size={size} /> : <Square size={size} />;
+  : kind === 'input' ? <TextCursorInput size={size} /> : kind === 'popup' ? <MessageSquare size={size} /> : kind === 'bag' ? <ShoppingBag size={size} /> : <Square size={size} />;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 /** Whether the library places it on the table by dragging: pieces, and bags (as bags). */
 const placesOnTable = (component: Component) => isPlaceable(component) || component.kind === 'bag';
@@ -1745,7 +1745,8 @@ export default function App() {
             ['card', 'Cards', 'Characters, spells, a little intrigue.'], ['token', 'Tokens', 'Small pieces. Big possibilities.'],
             ['board', 'Boards', 'Build a world to play in.'], ['dice', 'Dice', 'Leave a little to chance.'],
             ['book', 'Books', 'Rules, journals and lore. Turn pages with Shift+Q/E.'], ['artwork', 'Artwork', 'Reusable vector art for nested components.'],
-            ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
+            ['button', 'Buttons', 'Press to run a script for everyone at the table.'], ['input', 'Input fields', 'Players type names, numbers or notes; scripts and bindings read them.'],
+            ['popup', 'Popups', 'Messages and choices scripts show on players’ screens.'],
             ['bag', 'Bags', 'Pieces go in, a random one comes out; or an endless supply.'],
           ] as const).map(([kind, title, description]) => <button key={kind} className={`template-card template-${kind}`} onClick={() => addTemplate(kind)}><div className="template-art">{kindIcon(kind, 48)}</div><strong>{title}<ArrowRight size={15} /></strong><small>{description}</small></button>)}
         </>}

@@ -61,3 +61,31 @@ test('any layer property binds to the data through built-in and project converte
   await expect(face).not.toContainText('FOREST GUARDIAN!');
   await expect(face).toContainText('Forest guardian');
 });
+
+test('a text binding has a direction, and says what writing back needs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
+  const inspector = page.locator('#designer-inspector-panel');
+  // Other properties have no direction: only a text layer's text is typed into.
+  await page.locator('#designer-layers-panel').getByRole('button', { name: 'Cost badge', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Bind Fill color', exact: true }).click();
+  await expect(inspector.getByRole('combobox', { name: 'Binding direction', exact: true })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Close binding', exact: true }).click();
+
+  await page.locator('#designer-layers-panel').getByRole('button', { name: 'Card name', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Bind Text', exact: true }).click();
+  const editor = inspector.getByRole('group', { name: 'Binding of Text' });
+  await editor.getByLabel('Binding value', { exact: true }).fill('Hi {{memory.name}}');
+  const direction = editor.getByRole('combobox', { name: 'Binding direction', exact: true });
+  await expect(direction).toHaveValue('oneWay');
+  await direction.selectOption('twoWay');
+  await expect(editor.getByRole('alert')).toContainText('one {{memory.path}} or {{piece.path}} placeholder');
+  await editor.getByLabel('Binding value', { exact: true }).fill('{{memory.name}}');
+  await editor.getByRole('combobox', { name: 'Add a converter', exact: true }).selectOption('upper');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await expect(editor).toContainText('can’t run backwards');
+  await expect.poll(async () => (await spiritCards(page)).front.find(node => node.name === 'Card name')?.bindings?.text)
+    .toEqual({ value: '{{memory.name}}', converters: [{ name: 'upper', args: [] }], mode: 'twoWay' });
+  await editor.getByRole('button', { name: 'Close binding', exact: true }).click();
+  await expect(inspector.locator('.bindable.is-bound .binding-chip')).toContainText('(two way)');
+});

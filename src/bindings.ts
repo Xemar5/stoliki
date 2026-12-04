@@ -5,9 +5,15 @@
  * value stays as the fallback: a bound value that doesn't fit the property (a word or nothing where a number, colour or
  * choice belongs) leaves the layer's own value in place; numbers are clamped to the property's limits. Text properties
  * take any value, empty included, and true/false ones read words (yes, on, 1, visible… or no, off, 0, empty…).
+ *
+ * A binding's `mode` says which way values flow, as in data binding elsewhere (WPF, Unity UI Toolkit): one way (the
+ * default) from the source to the layer; two way, where what a player types into an input field's text also goes back
+ * to the source; or one way to source, where the layer keeps its own value and only sends it to the source. Values go
+ * back through the converters run backwards (convertBack) into a memory placeholder: `{{memory.path}}`, or the piece's
+ * own `{{piece.path}}` (see sourceOf). Data columns are the design's, so they only ever flow to the layer.
  */
 import { z } from 'zod';
-import { convert, converterStepSchema, numberOf, truthy, type Converter, type ConverterStep } from './converters';
+import { convert, convertBack, converterStepSchema, numberOf, truthy, type Converter, type ConverterStep } from './converters';
 import type { DesignNode } from './domain';
 
 type Kind = 'number' | 'integer' | 'color' | 'text' | 'boolean' | 'enum';
@@ -95,12 +101,42 @@ export type BindableKey = typeof BINDABLE_KEYS[number];
 export const bindableFor = (type: DesignNode['type']) => BINDABLE_PROPERTIES.filter(property => !property.types || property.types.includes(type));
 export const bindableProperty = (type: DesignNode['type'], key: string) => bindableFor(type).find(property => property.key === key);
 
-/** A layer property's binding: text with {{column}} placeholders, and the converters its value runs through. */
+/** Which way a binding's values flow (see the module comment); one way when absent. */
+export const BINDING_MODES = [
+  { mode: 'oneWay', label: 'One way', hint: 'From the source to the layer (the usual binding).' },
+  { mode: 'twoWay', label: 'Two way', hint: 'From the source to the layer, and what players type into an input field back to the source.' },
+  { mode: 'oneWayToSource', label: 'One way to source', hint: 'The layer keeps its own value; what players type into an input field goes to the source.' },
+] as const;
+export type BindingMode = typeof BINDING_MODES[number]['mode'];
+
+/** A layer property's binding: text with {{column}} placeholders, the converters its value runs through, and its direction. */
 export const bindingSchema = z.object({
   value: z.string().max(10_000),
   converters: z.array(converterStepSchema).max(8).optional(),
+  mode: z.enum(['oneWay', 'twoWay', 'oneWayToSource']).optional(),
 });
 export type Binding = z.infer<typeof bindingSchema>;
+export const bindingMode = (binding: Pick<Binding, 'mode'> | undefined): BindingMode => binding?.mode ?? 'oneWay';
+/** Whether a binding sets its layer's value (one way and two way do; one way to source leaves the layer its own). */
+export const bindsToLayer = (binding: Pick<Binding, 'mode'> | undefined) => !!binding && bindingMode(binding) !== 'oneWayToSource';
+/** Whether a binding sends values back to its source (two way, one way to source). */
+export const bindsToSource = (binding: Pick<Binding, 'mode'> | undefined) => !!binding && bindingMode(binding) !== 'oneWay';
+
+/**
+ * Where a binding that writes back puts its value: the memory path of its one placeholder, `{{memory.a.b}}` (list
+ * positions as numbers, from 1) or the piece's own `{{piece.a}}` (under memory.pieces[piece]). Undefined when its value
+ * is anything else (text around the placeholder, a data column, several placeholders), which can't be written back.
+ */
+export function sourceOf(binding: Pick<Binding, 'value'>, piece?: string): (string | number)[] | undefined {
+  const match = /^\s*\{\{\s*(memory|piece)((?:\.[^{}.\s]+)*)\s*\}\}\s*$/.exec(binding.value);
+  if (!match) return undefined;
+  const keys = match[2].split('.').slice(1).map(key => /^[1-9]\d*$/.test(key) ? Number(key) : key);
+  if (match[1] === 'memory') return keys.length && typeof keys[0] === 'string' ? keys : undefined;
+  return piece ? ['pieces', piece, ...keys] : undefined;
+}
+/** The source value a layer's value turns into on its way back: its converters run backwards. */
+export const bindingSourceValue = (binding: Binding, value: string, custom?: readonly Pick<Converter, 'name' | 'source'>[]) =>
+  convertBack(value, binding.converters as ConverterStep[] | undefined, custom);
 export const layerBindingsSchema = z.partialRecord(z.enum(BINDABLE_KEYS), bindingSchema);
 export type LayerBindings = z.infer<typeof layerBindingsSchema>;
 
@@ -150,10 +186,10 @@ export function applyBindings(node: DesignNode, data: Record<string, string>, cu
   if (!bindings) return node;
   let bound: DesignNode | undefined;
   for (const [key, binding] of Object.entries(bindings)) {
-    if (!binding) continue;
+    if (!bindsToLayer(binding)) continue;
     const property = bindableProperty(node.type, key);
     if (!property) continue;
-    const value = propertyValue(property, bindingValue(binding, data, custom).value);
+    const value = propertyValue(property, bindingValue(binding!, data, custom).value);
     if (value === undefined) continue;
     bound ??= { ...node };
     (bound as Record<string, unknown>)[key] = value;

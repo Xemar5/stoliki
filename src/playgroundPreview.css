@@ -89,3 +89,23 @@
 .follow-label button { border: 0; border-radius: 12px; padding: 3px 10px; background: #edf1e5; color: #2f4a35; font-size: 11px; font-weight: 600; }
 .follow-label button:hover { background: #dfe8d3; }
 .icon-button.follow-camera.active { background: #e3eed8; color: #3f6a3c; }
+
+/* Buttons and input fields on the table (src/inputFields.ts): a pointer over buttons, a text caret over fields, also when
+   nested in another component, where they take the pointer themselves (see Playground's startPiece). */
+.table-piece.button-piece:not(.dragging) { cursor: pointer; }
+.table-piece.input-piece:not(.dragging) { cursor: text; }
+.table-piece .control-button, .table-piece .control-input { pointer-events: auto; }
+.table-piece .control-button { cursor: pointer; }
+.table-piece .control-input { cursor: text; }
+.table-piece .control-button:active { filter: brightness(.92); }
+.table-piece.dragging .control-button, .table-piece.dragging .control-input { cursor: grabbing; }
+.input-placeholder { opacity: .5; }
+/* The text box typed into, in place of the field's text layer and in its type. */
+.field-editor { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; border: 0; border-radius: inherit;
+  padding: inherit; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit;
+  text-transform: inherit; resize: none; outline: 2px solid #5d8a4c; outline-offset: -2px; pointer-events: auto; user-select: text; cursor: text; }
+textarea.field-editor { white-space: pre-wrap; overflow: auto; }
+.field-editor::placeholder { color: inherit; opacity: .5; }
+.field-editor.invalid { outline-color: #c4503d; }
+.field-problem { position: fixed; z-index: 10002; padding: 3px 8px; border-radius: 6px; background: #8e2a1d; color: #fff;
+  font: 600 11px/1.4 system-ui, sans-serif; white-space: nowrap; pointer-events: none; }

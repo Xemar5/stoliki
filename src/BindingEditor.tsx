@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, Unlink, X } from 'lucide-react';
-import { bindingValue, propertyValue, type BindableProperty, type Binding } from './bindings';
-import { BUILT_IN_CONVERTERS, builtInConverter, type Converter, type ConverterStep } from './converters';
+import { BINDING_MODES, bindingMode, bindingValue, propertyValue, sourceOf, type BindableProperty, type Binding, type BindingMode } from './bindings';
+import { BUILT_IN_CONVERTERS, builtInConverter, readsBack, type Converter, type ConverterStep } from './converters';
 import './bindings.css';
 
 const GROUPS = ['Text', 'Numbers', 'Logic', 'Colors', 'Lists'] as const;
@@ -12,9 +12,11 @@ export function shownValue(value: unknown) {
   if (typeof value === 'number') return String(Number(value.toFixed(4)));
   return String(value);
 }
-/** A binding in a few words: its value, then its converters ({{hp}} → round → suffix). */
+/** A binding in a few words: its value, then its converters ({{hp}} → round → suffix), and its direction unless one way. */
 export function bindingSummary(binding: Binding) {
-  return [binding.value || '(empty)', ...(binding.converters ?? []).map(step => step.name)].join(' → ');
+  const chain = [binding.value || '(empty)', ...(binding.converters ?? []).map(step => step.name)].join(' → ');
+  const mode = bindingMode(binding);
+  return mode === 'oneWay' ? chain : `${chain} (${BINDING_MODES.find(item => item.mode === mode)!.label.toLowerCase()})`;
 }
 
 /**
@@ -22,7 +24,7 @@ export function bindingSummary(binding: Binding) {
  * it runs through in order (built-in, or the project's own Lua converters), and a preview with the preview row's data.
  * Every change applies at once; clearing the value of a binding without converters removes it.
  */
-export function BindingEditor({ property, binding, data, fields, memoryPaths, converters, fallback, onChange, onClose, onEditConverters }: {
+export function BindingEditor({ property, binding, data, fields, memoryPaths, converters, fallback, onChange, onClose, onEditConverters, directions }: {
   property: BindableProperty; binding?: Binding;
   /** The preview row (with memory fields) the preview uses. */
   data: Record<string, string>;
@@ -31,11 +33,22 @@ export function BindingEditor({ property, binding, data, fields, memoryPaths, co
   /** The layer's own value, used when the bound value doesn't fit. */
   fallback: unknown;
   onChange: (binding: Binding | undefined) => void; onClose: () => void; onEditConverters?: () => void;
+  /** Offer the binding's direction (a text layer's text, which an input field shows and players type into). */
+  directions?: boolean;
 }) {
   const id = useId();
   const current: Binding = binding ?? { value: '' };
   const steps = current.converters ?? [];
-  const set = (next: Binding) => onChange(!next.value && !next.converters?.length ? undefined : { value: next.value, ...next.converters?.length ? { converters: next.converters } : {} });
+  const set = (next: Binding) => onChange(!next.value && !next.converters?.length ? undefined
+    : { value: next.value, ...next.converters?.length ? { converters: next.converters } : {}, ...next.mode && next.mode !== 'oneWay' ? { mode: next.mode } : {} });
+  const mode = bindingMode(current);
+  // Writing back needs one {{memory.path}} or {{piece.path}} to write to, and goes through the converters backwards
+  // (those that can't run backwards pass the value on unchanged).
+  const writable = mode === 'oneWay' || !current.value.trim() || !!sourceOf(current, 'piece');
+  const oneWayOnly = mode === 'oneWay' ? [] : steps.filter(step => {
+    const builtIn = builtInConverter(step.name), own = converters.find(converter => converter.name === step.name);
+    return builtIn ? !builtIn.back : !!own && !readsBack(own.source);
+  }).map(step => builtInConverter(step.name)?.label ?? step.name);
   const setSteps = (next: ConverterStep[]) => set({ ...current, converters: next });
   const result = bindingValue(current, data, converters);
   const used = propertyValue(property, result.value);
@@ -56,6 +69,14 @@ export function BindingEditor({ property, binding, data, fields, memoryPaths, co
       {fields.map(field => <option key={field} value={`{{${field}}}`} />)}
       {memoryPaths.map(path => <option key={path} value={`{{memory.${path}}}`} />)}
     </datalist>
+    {directions && <label className="field"><span>Direction</span>
+      <select aria-label="Binding direction" value={mode} title={BINDING_MODES.find(item => item.mode === mode)?.hint}
+        onChange={event => set({ ...current, mode: event.target.value as BindingMode })}>
+        {BINDING_MODES.map(item => <option key={item.mode} value={item.mode} title={item.hint}>{item.label}</option>)}
+      </select></label>}
+    {directions && mode !== 'oneWay' && <p className={`help-text${writable ? '' : ' binding-warning'}`} role={writable ? undefined : 'alert'}>
+      {writable ? `${BINDING_MODES.find(item => item.mode === mode)!.hint} Converters run backwards on the way back.` : 'To write back, the value must be one {{memory.path}} or {{piece.path}} placeholder, with nothing around it.'}
+      {writable && !!oneWayOnly.length && ` ${oneWayOnly.join(', ')} can’t run backwards and pass${oneWayOnly.length === 1 ? 'es' : ''} the value on unchanged.`}</p>}
     <p className="help-text">Text with {'{{column}}'} placeholders from the data row{memoryPaths.length ? ', or {{memory.path}} from the scripts’ memory' : ''}.{fields.length ? ` Columns: ${fields.join(', ')}.` : ' This component has no data columns yet.'}</p>
     <div className="binding-steps">
       {steps.map((step, index) => {

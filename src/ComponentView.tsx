@@ -1,7 +1,9 @@
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { pivotOf } from './layerGeometry';
 import { sizingOf } from './layoutRules';
-import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode, type Instance } from './domain';
+import { cleanInput, fieldText, fieldTextNode, inputProblem, type InputSettings } from './inputFields';
 import { ProjectConverters, pieceMemoryFields, useMemoryFields } from './memoryBindings';
 import { applyBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
@@ -17,11 +19,29 @@ type ViewProps = {
   nestedPath?: string[];
   /** The table piece it shows, whose own memory its layers can bind as {{piece.…}} (see pieceMemoryFields). */
   piece?: string;
+  /** What was typed into the piece's input fields (see src/inputFields.ts). */
+  inputs?: Instance['inputs'];
+  /** The ids of the nested component layers down to this face from the table piece's own: its input field's key. */
+  fieldPath?: string[];
+  /** The input field being typed into on this piece, if any. */
+  editing?: FieldEditing;
+  /** On the table: nested buttons and input fields take the pointer (and show its cursor) themselves. */
+  controls?: boolean;
+};
+/**
+ * A field being typed into: its key, and what to do as its text changes (live fields apply each change), when it's
+ * submitted and when it's cancelled (with the text it had when editing began). `from` is the source value it showed.
+ */
+export type FieldEditing = {
+  key: string;
+  onLive: (value: string, from: string) => void;
+  onSubmit: (value: string, from: string, initial: string) => void;
+  onCancel: (initial: string, from: string) => void;
 };
 
 // Memoized: tables render hundreds of faces, and most re-renders (hover, selection, camera) leave their props unchanged.
 export const ComponentView = memo(function ComponentView({ component: c, components = [c], row = 0, back = false, hidden = false, onNode, onNodeDoubleClick, selectedNode, selectedNodes,
-  zoom = 1, inheritedData, nestedPath = [], piece }: ViewProps) {
+  zoom = 1, inheritedData, nestedPath = [], piece, inputs, fieldPath = [], editing, controls }: ViewProps) {
   const selectedIds = selectedNodes ?? (selectedNode ? [selectedNode] : []);
   const face = hidden || (back && c.flippable) ? 'back' : 'front';
   const [reveal, setReveal] = useState({ face, changed: false });
@@ -47,6 +67,14 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
     }
     if (current?.type === 'compound') compoundEditing.add(current.id);
   });
+  // An input field shows its value (or placeholder) in its text layer, and a text box there while it's typed into.
+  const fieldKey = fieldPath.join('/');
+  const fieldNode = c.kind === 'input' && face === 'front' ? fieldTextNode(c) : undefined;
+  const fieldContent = (source: string) => {
+    const settings = c.input ?? {}, shown = fieldText(c, source, inputs?.[fieldKey]);
+    if (editing?.key === fieldKey) return <FieldEditor key={fieldKey} settings={settings} initial={shown} source={source} editing={editing} />;
+    return shown === '' ? <span className="input-placeholder">{settings.placeholder ?? ''}</span> : shown;
+  };
   const render = (layer: DesignNode, parent?: DesignNode, contextData = data, sourceOutline = false): React.ReactNode => {
     const node = applyBindings(layer, contextData, converters);
     if (node.visible === false) return null;
@@ -118,7 +146,7 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
             style={{ display: 'block', width: '100%', height: '100%', overflow: 'hidden' }}>
             <foreignObject width={linked.width} height={linked.height}>
               <ComponentView component={linked} components={components} row={nestedRow} back={false} inheritedData={inherited}
-                nestedPath={[...nestedPath, c.id]} />
+                nestedPath={[...nestedPath, c.id]} piece={piece} inputs={inputs} fieldPath={[...fieldPath, node.id]} editing={editing} controls={controls} />
             </foreignObject>
           </svg>;
       }
@@ -142,10 +170,14 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
           strokeDasharray={sourceOutline ? '4 3' : undefined} />
       </svg>;
     }
-    return <div key={node.id} style={style} className={`design-node node-${node.type}`} data-node-id={node.id}
+    // A nested button or input field acts on its own on the table (see Playground's startPiece).
+    const linkedKind = controls && node.type === 'component' && node.componentId ? catalog.get(node.componentId)?.kind : undefined;
+    const control = linkedKind === 'button' || linkedKind === 'input' ? linkedKind : undefined;
+    return <div key={node.id} style={style} className={`design-node node-${node.type}${control ? ` control-${control}` : ''}`} data-node-id={node.id}
+      data-control={control} data-control-key={control ? [...fieldPath, node.id].join('/') : undefined}
       onPointerDown={onNode ? event => { event.stopPropagation(); onNode(node.id, event); } : undefined}
       onDoubleClick={onNodeDoubleClick ? event => { event.stopPropagation(); onNodeDoubleClick(node.id, event); } : undefined}>
-      {node.type === 'text' && (node.autoFontSize
+      {node.type === 'text' && (fieldNode?.id === layer.id ? fieldContent(text) : node.autoFontSize
         ? <FitText text={text} max={node.fontSize} min={Math.min(node.fontSize, node.minFontSize ?? 8)} typography={style.fontFamily + JSON.stringify(textStyle(node))} />
         : text)}
       {node.type === 'image' && (() => {
@@ -203,6 +235,64 @@ if (typeof document !== 'undefined' && document.fonts?.addEventListener) {
  * page (only the layout can say how text wraps), again when the box resizes or a font loads, and remembered per text,
  * typography and box size so a table of the same cards measures each once.
  */
+/**
+ * The text box an input field is typed into, in place of its text layer's text and in its type (see src/inputFields.ts):
+ * Enter submits (adds a line in a multiline field, where Ctrl+Enter or leaving the field submits), leaving it submits,
+ * and Escape cancels. Characters the field doesn't take are left out; a value it can't submit yet says why.
+ */
+function FieldEditor({ settings, initial, source, editing }: { settings: InputSettings; initial: string; source: string; editing: FieldEditing }) {
+  const [draft, setDraft] = useState(initial);
+  const [problem, setProblem] = useState<string>();
+  const element = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const start = useRef({ initial, source }), done = useRef(false);
+  useLayoutEffect(() => {
+    const box = element.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, []);
+  const change = (raw: string) => {
+    const value = cleanInput(settings, raw);
+    setDraft(value); setProblem(undefined);
+    if (!settings.delayed) editing.onLive(value, start.current.source);
+  };
+  const submit = () => {
+    if (done.current) return true;
+    const why = inputProblem(settings, draft);
+    if (why) { setProblem(why); return false; }
+    done.current = true;
+    editing.onSubmit(draft, start.current.source, start.current.initial);
+    return true;
+  };
+  const cancel = () => {
+    if (done.current) return;
+    done.current = true;
+    editing.onCancel(start.current.initial, start.current.source);
+  };
+  const props = {
+    ref: element, className: `field-editor${problem ? ' invalid' : ''}`, value: draft, placeholder: settings.placeholder,
+    'aria-label': settings.placeholder ? `Input field: ${settings.placeholder}` : 'Input field', 'aria-invalid': !!problem, title: problem,
+    spellCheck: false, autoComplete: 'off', maxLength: settings.maxLength,
+    inputMode: settings.accept === 'integer' ? 'numeric' as const : settings.accept === 'decimal' ? 'decimal' as const : settings.accept === 'email' ? 'email' as const : undefined,
+    onChange: (event: { target: { value: string } }) => change(event.target.value),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      // The table's shortcuts (and its undo) stay out of the way while typing.
+      event.stopPropagation();
+      if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+      else if (event.key === 'Enter' && (!settings.multiline || event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
+    },
+    onBlur: () => { if (!submit()) cancel(); },
+    onPointerDown: (event: PointerEvent) => event.stopPropagation(),
+    onDoubleClick: (event: MouseEvent) => event.stopPropagation(),
+  };
+  return <>
+    {settings.multiline ? <textarea {...props} /> : <input type="text" {...props} />}
+    {/* Said below the field, over the table (the field's own layers clip what overflows them). */}
+    {problem && element.current && createPortal(<span className="field-problem" role="alert" style={{
+      left: element.current.getBoundingClientRect().left, top: element.current.getBoundingClientRect().bottom + 4 }}>{problem}</span>, document.body)}
+  </>;
+}
+
 function FitText({ text, max, min, typography }: { text: string; max: number; min: number; typography: string }) {
   const span = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState(max);

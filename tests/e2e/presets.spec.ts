@@ -18,7 +18,7 @@ test('Add component sorts components into Basic, Assets and Predefined tabs', as
   await expect(dialog.getByRole('tab')).toHaveText(['Basic', 'Assets', 'Predefined']);
   await expect(dialog.getByRole('tab', { name: 'Basic', exact: true })).toHaveAttribute('aria-selected', 'true');
   const titles = (panel: string) => dialog.getByRole('tabpanel', { name: panel }).locator('.template-card strong');
-  await expect(titles('Basic')).toHaveText(['Cards', 'Tokens', 'Boards', 'Dice', 'Books', 'Artwork', 'Buttons', 'Popups', 'Bags']);
+  await expect(titles('Basic')).toHaveText(['Cards', 'Tokens', 'Boards', 'Dice', 'Books', 'Artwork', 'Buttons', 'Input fields', 'Popups', 'Bags']);
   await dialog.getByRole('tab', { name: 'Assets', exact: true }).click();
   await expect(titles('Assets')).toHaveText(['Textures', 'Fonts', '3D models', 'PDF', 'Scripts']);
   await dialog.getByRole('tab', { name: 'Predefined', exact: true }).click();

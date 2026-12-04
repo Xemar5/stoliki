@@ -9,6 +9,12 @@
  * Lua state per value, with the string, math, table and utf8 libraries and nothing else (no clock, IO, `load` or
  * random numbers), stopped after `CONVERTER_STEP_LIMIT` instructions. They only turn one value into another, so the
  * same value always gives the same result; results are cached by source, value and arguments.
+ *
+ * Bindings that write back (two way, or one way to source: an input field's text going to memory) run their converters
+ * backwards, last first (`convertBack`), like a value converter's ConvertBack: built-in converters that can be undone
+ * have a `back` (add subtracts, a prefix comes off, a lookup looks up the other way…), the others pass the value on as
+ * it is. A project's own converter sees `back` as true then, and returns the source's value; one that never mentions
+ * `back` passes the value on.
  */
 import { z } from 'zod';
 import { lauxlib, lua, luaopen_base, luaopen_math, luaopen_string, luaopen_table, luaopen_utf8, to_luastring, type LuaCFunction, type LuaState } from './vendor/fengari.js';
@@ -33,6 +39,8 @@ export type BuiltInConverter = {
   name: string; label: string; group: 'Text' | 'Numbers' | 'Logic' | 'Colors' | 'Lists';
   description: string; args: ConverterArg[];
   run: (value: string, args: string[]) => string;
+  /** Turns a converted value back into what it was converted from, where that can be done (see convertBack). */
+  back?: (value: string, args: string[]) => string;
 };
 
 // ---- Helpers ----
@@ -179,6 +187,23 @@ const compare = (value: string, other: string) => {
 };
 const answer = (yes: boolean) => yes ? 'true' : 'false';
 
+/** A number typed in a field, read back without its formatting (thousands separators, a sign, an ordinal suffix…). */
+const plain = (value: string, point = '.') => {
+  const cleaned = value.trim().replace(new RegExp(`[^0-9${point === '.' ? '.' : point.replace(/[\\^\]-]/g, '\\$&')}eE+-]`, 'g'), '');
+  const number = numberOf(point === '.' ? cleaned : cleaned.split(point).join('.'));
+  return number === undefined ? value : plainNumber(number);
+};
+const unroman = (value: string) => {
+  const digits: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 }, letters = value.trim().toUpperCase();
+  if (!/^[IVXLCDM]+$/.test(letters)) return plain(value);
+  let total = 0;
+  for (let i = 0; i < letters.length; i++) { const here = digits[letters[i]], next = digits[letters[i + 1]] ?? 0; total += here < next ? -here : here; }
+  return String(total);
+};
+/** Takes off text a converter put around the value (the value as it is when it isn't there). */
+const without = (value: string, before: string, after: string) =>
+  value.length >= before.length + after.length && value.startsWith(before) && value.endsWith(after) ? value.slice(before.length, value.length - after.length) : value;
+
 export const BUILT_IN_CONVERTERS: BuiltInConverter[] = [
   // Text
   { name: 'upper', label: 'Uppercase', group: 'Text', description: 'ALL CAPITALS.', args: [], run: value => value.toUpperCase() },
@@ -186,10 +211,10 @@ export const BUILT_IN_CONVERTERS: BuiltInConverter[] = [
   { name: 'title', label: 'Title case', group: 'Text', description: 'Every Word Starts With A Capital.', args: [], run: titleCase },
   { name: 'capitalize', label: 'Capitalize', group: 'Text', description: 'The first letter in capitals, the rest as it is.', args: [], run: value => value.replace(/^(\s*)(\p{L})/u, (_, space: string, letter: string) => space + letter.toUpperCase()) },
   { name: 'trim', label: 'Trim', group: 'Text', description: 'Removes spaces at the start and end.', args: [], run: value => value.trim() },
-  { name: 'prefix', label: 'Prefix', group: 'Text', description: 'Puts text before the value (nothing when the value is empty).', args: [{ label: 'Text before', placeholder: '$' }], run: (value, [text = '']) => value === '' ? value : text + value },
-  { name: 'suffix', label: 'Suffix', group: 'Text', description: 'Puts text after the value (nothing when the value is empty).', args: [{ label: 'Text after', placeholder: ' HP' }], run: (value, [text = '']) => value === '' ? value : value + text },
-  { name: 'format', label: 'Format', group: 'Text', description: 'Writes the value into a pattern where {} stands for it.', args: [{ label: 'Pattern', placeholder: 'Costs {} gold' }], run: (value, [pattern = '{}']) => pattern.split('{}').join(value) },
-  { name: 'replace', label: 'Replace', group: 'Text', description: 'Replaces every occurrence of some text.', args: [{ label: 'Find' }, { label: 'Replace with' }], run: (value, [find = '', replacement = '']) => find ? value.split(find).join(replacement) : value },
+  { name: 'prefix', label: 'Prefix', group: 'Text', description: 'Puts text before the value (nothing when the value is empty).', args: [{ label: 'Text before', placeholder: '$' }], run: (value, [text = '']) => value === '' ? value : text + value, back: (value, [text = '']) => without(value, text, '') },
+  { name: 'suffix', label: 'Suffix', group: 'Text', description: 'Puts text after the value (nothing when the value is empty).', args: [{ label: 'Text after', placeholder: ' HP' }], run: (value, [text = '']) => value === '' ? value : value + text, back: (value, [text = '']) => without(value, '', text) },
+  { name: 'format', label: 'Format', group: 'Text', description: 'Writes the value into a pattern where {} stands for it.', args: [{ label: 'Pattern', placeholder: 'Costs {} gold' }], run: (value, [pattern = '{}']) => pattern.split('{}').join(value), back: (value, [pattern = '{}']) => { const [before, ...rest] = pattern.split('{}'); return rest.length === 1 ? without(value, before, rest[0]) : value; } },
+  { name: 'replace', label: 'Replace', group: 'Text', description: 'Replaces every occurrence of some text.', args: [{ label: 'Find' }, { label: 'Replace with' }], run: (value, [find = '', replacement = '']) => find ? value.split(find).join(replacement) : value, back: (value, [find = '', replacement = '']) => find && replacement ? value.split(replacement).join(find) : value },
   { name: 'truncate', label: 'Truncate', group: 'Text', description: 'Shortens long text to a number of characters, ending it with an ellipsis.', args: [{ label: 'Characters', placeholder: '20' }, { label: 'Ending', placeholder: '…' }],
     run: (value, [length, ending]) => { const chars = [...value], max = integer(length, 20, 0, 10000), end = ending ?? '…'; return chars.length <= max ? value : chars.slice(0, Math.max(0, max - [...end].length)).join('') + end; } },
   { name: 'default', label: 'Default', group: 'Text', description: 'Uses other text when the value is empty.', args: [{ label: 'When empty', placeholder: '—' }], run: (value, [fallback = '']) => value.trim() === '' ? fallback : value },
@@ -199,29 +224,34 @@ export const BUILT_IN_CONVERTERS: BuiltInConverter[] = [
   // Numbers
   { name: 'number', label: 'Format number', group: 'Numbers', description: 'A number with a fixed number of decimals and an optional thousands separator, as in 1,234.50.',
     args: [{ label: 'Decimals', placeholder: '0' }, { label: 'Thousands separator', placeholder: ',' }, { label: 'Decimal point', placeholder: '.' }],
-    run: numeric((value, [decimals, separator, point]) => formatNumber(value, integer(decimals, 0), separator ?? ',', true, point || '.')) },
+    run: numeric((value, [decimals, separator, point]) => formatNumber(value, integer(decimals, 0), separator ?? ',', true, point || '.')),
+    back: (value, [, , point]) => plain(value, point || '.') },
   { name: 'percent', label: 'Percent', group: 'Numbers', description: 'A fraction as a percentage: 0.25 reads 25%. Say “no” to show a value that already counts in percent.',
     args: [{ label: 'Decimals', placeholder: '0' }, { label: 'Value is a fraction', placeholder: 'yes' }],
-    run: numeric((value, [decimals, fraction]) => `${formatNumber(fraction !== undefined && fraction.trim() !== '' && !truthy(fraction) ? value : value * 100, integer(decimals, 0), '', false)}%`) },
+    run: numeric((value, [decimals, fraction]) => `${formatNumber(fraction !== undefined && fraction.trim() !== '' && !truthy(fraction) ? value : value * 100, integer(decimals, 0), '', false)}%`), back: (value, [, fraction]) => { const number = numberOf(plain(value)); return number === undefined ? value : plainNumber(fraction !== undefined && fraction.trim() !== '' && !truthy(fraction) ? number : number / 100); } },
   { name: 'round', label: 'Round', group: 'Numbers', description: 'Rounds to a number of decimals (half away from zero).', args: [{ label: 'Decimals', placeholder: '0' }], run: numeric((value, [decimals]) => roundTo(value, integer(decimals, 0))) },
   { name: 'floor', label: 'Round down', group: 'Numbers', description: 'The whole number at or below the value.', args: [], run: numeric(Math.floor) },
   { name: 'ceil', label: 'Round up', group: 'Numbers', description: 'The whole number at or above the value.', args: [], run: numeric(Math.ceil) },
   { name: 'abs', label: 'Absolute', group: 'Numbers', description: 'The value without its sign.', args: [], run: numeric(Math.abs) },
   { name: 'clamp', label: 'Clamp', group: 'Numbers', description: 'Keeps the value between a minimum and a maximum.', args: [{ label: 'Minimum', placeholder: '0' }, { label: 'Maximum', placeholder: '10' }],
     run: numeric((value, [min, max]) => Math.min(numberOf(max ?? '') ?? Infinity, Math.max(numberOf(min ?? '') ?? -Infinity, value))) },
-  { name: 'add', label: 'Add', group: 'Numbers', description: 'Adds a number (a negative one subtracts).', args: [{ label: 'Amount', placeholder: '1' }], run: numeric((value, [amount]) => value + (numberOf(amount ?? '') ?? 0)) },
-  { name: 'multiply', label: 'Multiply', group: 'Numbers', description: 'Multiplies by a number.', args: [{ label: 'Factor', placeholder: '2' }], run: numeric((value, [factor]) => value * (numberOf(factor ?? '') ?? 1)) },
+  { name: 'add', label: 'Add', group: 'Numbers', description: 'Adds a number (a negative one subtracts).', args: [{ label: 'Amount', placeholder: '1' }], run: numeric((value, [amount]) => value + (numberOf(amount ?? '') ?? 0)), back: numeric((value, [amount]) => value - (numberOf(amount ?? '') ?? 0)) },
+  { name: 'multiply', label: 'Multiply', group: 'Numbers', description: 'Multiplies by a number.', args: [{ label: 'Factor', placeholder: '2' }], run: numeric((value, [factor]) => value * (numberOf(factor ?? '') ?? 1)), back: numeric((value, [factor]) => { const by = numberOf(factor ?? '') ?? 1; return by ? value / by : value; }) },
   { name: 'divide', label: 'Divide', group: 'Numbers', description: 'Divides by a number (dividing by zero keeps the value).', args: [{ label: 'Divisor', placeholder: '2' }],
-    run: numeric((value, [divisor]) => { const by = numberOf(divisor ?? '') ?? 1; return by ? value / by : value; }) },
+    run: numeric((value, [divisor]) => { const by = numberOf(divisor ?? '') ?? 1; return by ? value / by : value; }), back: numeric((value, [divisor]) => value * (numberOf(divisor ?? '') || 1)) },
   { name: 'scale', label: 'Map range', group: 'Numbers', description: 'Maps a value from one range onto another, such as 0–10 onto 0–200 for a bar’s width.',
     args: [{ label: 'From min', placeholder: '0' }, { label: 'From max', placeholder: '10' }, { label: 'To min', placeholder: '0' }, { label: 'To max', placeholder: '100' }],
     run: numeric((value, [a, b, c, d]) => {
       const fromMin = numberOf(a ?? '') ?? 0, fromMax = numberOf(b ?? '') ?? 1, toMin = numberOf(c ?? '') ?? 0, toMax = numberOf(d ?? '') ?? 1;
       return fromMax === fromMin ? toMin : toMin + (value - fromMin) * (toMax - toMin) / (fromMax - fromMin);
+    }),
+    back: numeric((value, [a, b, c, d]) => {
+      const fromMin = numberOf(a ?? '') ?? 0, fromMax = numberOf(b ?? '') ?? 1, toMin = numberOf(c ?? '') ?? 0, toMax = numberOf(d ?? '') ?? 1;
+      return toMax === toMin ? fromMin : fromMin + (value - toMin) * (fromMax - fromMin) / (toMax - toMin);
     }) },
-  { name: 'signed', label: 'Signed', group: 'Numbers', description: 'Puts a plus sign before positive numbers: +2, 0, -1.', args: [], run: numeric(value => value > 0 ? `+${plainNumber(value)}` : plainNumber(value)) },
-  { name: 'ordinal', label: 'Ordinal', group: 'Numbers', description: '1st, 2nd, 3rd, 4th…', args: [], run: numeric(ordinal) },
-  { name: 'roman', label: 'Roman numerals', group: 'Numbers', description: 'I, II, III, IV… (1 to 3999).', args: [], run: numeric(roman) },
+  { name: 'signed', label: 'Signed', group: 'Numbers', description: 'Puts a plus sign before positive numbers: +2, 0, -1.', args: [], run: numeric(value => value > 0 ? `+${plainNumber(value)}` : plainNumber(value)), back: value => plain(value) },
+  { name: 'ordinal', label: 'Ordinal', group: 'Numbers', description: '1st, 2nd, 3rd, 4th…', args: [], run: numeric(ordinal), back: value => plain(value) },
+  { name: 'roman', label: 'Roman numerals', group: 'Numbers', description: 'I, II, III, IV… (1 to 3999).', args: [], run: numeric(roman), back: unroman },
   // Logic
   { name: 'equals', label: 'Equals', group: 'Logic', description: 'true when the value is this text or number (any case), false otherwise: for visibility and Yes/No.', args: [{ label: 'Value', placeholder: 'gold' }], run: (value, [other = '']) => answer(compare(value, other) === 0) },
   { name: 'notEquals', label: 'Not equal', group: 'Logic', description: 'true when the value isn’t this text or number.', args: [{ label: 'Value' }], run: (value, [other = '']) => answer(compare(value, other) !== 0) },
@@ -232,16 +262,16 @@ export const BUILT_IN_CONVERTERS: BuiltInConverter[] = [
     run: (value, [min = '', max = '']) => answer((min === '' || compare(value, min) >= 0) && (max === '' || compare(value, max) <= 0)) },
   { name: 'isEmpty', label: 'Is empty', group: 'Logic', description: 'true when the value is empty.', args: [], run: value => answer(value.trim() === '') },
   { name: 'notEmpty', label: 'Is not empty', group: 'Logic', description: 'true when the value has anything in it: show a layer only when a field is filled in.', args: [], run: value => answer(value.trim() !== '') },
-  { name: 'not', label: 'Not', group: 'Logic', description: 'Turns true into false and false into true (yes, on, 1, visible… count as true).', args: [], run: value => answer(!truthy(value)) },
+  { name: 'not', label: 'Not', group: 'Logic', description: 'Turns true into false and false into true (yes, on, 1, visible… count as true).', args: [], run: value => answer(!truthy(value)), back: value => answer(!truthy(value)) },
   { name: 'boolText', label: 'True/false text', group: 'Logic', description: 'One text for true (yes, on, 1, visible…) and another for false (no, off, 0, empty…).',
-    args: [{ label: 'When true', placeholder: 'Yes' }, { label: 'When false', placeholder: 'No' }], run: (value, [yes = 'Yes', no = 'No']) => truthy(value) ? yes : no },
+    args: [{ label: 'When true', placeholder: 'Yes' }, { label: 'When false', placeholder: 'No' }], run: (value, [yes = 'Yes', no = 'No']) => truthy(value) ? yes : no, back: (value, [yes = 'Yes', no = 'No']) => compare(value, yes) === 0 ? 'true' : compare(value, no) === 0 ? 'false' : value },
   { name: 'map', label: 'Map / lookup', group: 'Logic', description: 'Looks the value up in key=value pairs (1=One; 2=Two), any case; the fallback, or the value itself, when it isn’t there.',
     args: [{ label: 'Pairs', placeholder: 'fire=#d9603b; water=#3b7bd9' }, { label: 'Fallback', placeholder: 'the value' }],
     run: (value, [pairs = '', fallback]) => {
       const key = value.trim().toLowerCase();
       const found = parsePairs(pairs).find(([name]) => name.toLowerCase() === key);
       return found ? found[1] : fallback !== undefined && fallback !== '' ? fallback : value;
-    } },
+    }, back: (value, [pairs = '']) => parsePairs(pairs).find(([, shown]) => shown.trim().toLowerCase() === value.trim().toLowerCase())?.[0] ?? value },
   // Colours
   { name: 'lighten', label: 'Lighten', group: 'Colors', description: 'Mixes the colour towards white by a percentage.', args: [{ label: 'Percent', placeholder: '20' }], run: colorly((color, [amount]) => mix(color, { r: 255, g: 255, b: 255, a: color.a }, percentOf(amount, 20))) },
   { name: 'darken', label: 'Darken', group: 'Colors', description: 'Mixes the colour towards black by a percentage.', args: [{ label: 'Percent', placeholder: '20' }], run: colorly((color, [amount]) => mix(color, { r: 0, g: 0, b: 0, a: color.a }, percentOf(amount, 20))) },
@@ -293,12 +323,32 @@ export function convert(value: string, steps: readonly ConverterStep[] | undefin
   return error ? { value: current, error } : { value: current };
 }
 
-/** Runs a project's own converter (a Lua function body) on a value, remembering the result. */
-export function runCustomConverter(source: string, value: string, args: readonly string[] = [], name = 'converter'): ConversionResult {
-  const key = `${source}\u0000${value}\u0000${args.join('\u0001')}`;
+/**
+ * Runs a value back through a binding's converters, last first, for bindings that write to their source (an input
+ * field's text going to memory). Converters that can't be undone pass the value on unchanged (see the module comment).
+ */
+export function convertBack(value: string, steps: readonly ConverterStep[] | undefined, custom: readonly Pick<Converter, 'name' | 'source'>[] = []): ConversionResult {
+  let current = value, error: string | undefined;
+  for (const step of [...steps ?? []].reverse()) {
+    const builtIn = builtIns.get(step.name);
+    if (builtIn) { if (builtIn.back) current = builtIn.back(current, step.args); continue; }
+    const own = custom.find(converter => converter.name === step.name);
+    if (!own) { error ??= `There is no converter called ${step.name}.`; continue; }
+    if (!readsBack(own.source)) continue;
+    const result = runCustomConverter(own.source, current, step.args, own.name, true);
+    if (result.error) error ??= result.error; else current = result.value;
+  }
+  return error ? { value: current, error } : { value: current };
+}
+/** Whether a project's own converter handles writing back (it reads `back`); others pass the value on when it does. */
+export const readsBack = (source: string) => /\bback\b/.test(source.replace(/--[^\n]*/g, ''));
+
+/** Runs a project's own converter (a Lua function body) on a value, remembering the result; `back` when writing back. */
+export function runCustomConverter(source: string, value: string, args: readonly string[] = [], name = 'converter', back = false): ConversionResult {
+  const key = `${back ? 'back' : ''}\u0000${source}\u0000${value}\u0000${args.join('\u0001')}`;
   const known = cache.get(key);
   if (known) return known;
-  const result = runLua(source, value, args, name);
+  const result = runLua(source, value, args, name, back);
   if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value!);
   cache.set(key, result);
   return result;
@@ -306,7 +356,7 @@ export function runCustomConverter(source: string, value: string, args: readonly
 
 class ConverterError extends Error {}
 
-function runLua(source: string, value: string, args: readonly string[], name: string): ConversionResult {
+function runLua(source: string, value: string, args: readonly string[], name: string, back = false): ConversionResult {
   const L: LuaState = lauxlib.luaL_newstate();
   const library = (library: string, open: LuaCFunction) => { lauxlib.luaL_requiref(L, to_luastring(library), open, 1); lua.lua_pop(L, 1); };
   library('_G', luaopen_base); library('table', luaopen_table); library('string', luaopen_string); library('math', luaopen_math); library('utf8', luaopen_utf8);
@@ -325,8 +375,9 @@ function runLua(source: string, value: string, args: readonly string[], name: st
   lua.lua_getglobal(L, to_luastring('math'));
   for (const field of ['random', 'randomseed']) { lua.lua_pushnil(L); lua.lua_setfield(L, -2, to_luastring(field)); }
   lua.lua_pop(L, 1);
-  // The body sees `value` and `args` (a list), and `...` as (value, arg1, arg2…); the prefix keeps its line numbers.
-  const chunk = `local value = ...; local args = { select(2, ...) }; ${source}`;
+  // The body sees `value`, `args` (a list) and `back` (true when writing back to the source), and `...` as (value, arg1,
+  // arg2…); the prefix keeps its line numbers.
+  const chunk = `local value = ...; local args = { select(2, ...) }; local back = ${back}; ${source}`;
   try {
     if (lauxlib.luaL_loadbufferx(L, to_luastring(chunk), null, to_luastring(`=${name}`), to_luastring('t')) !== lua.LUA_OK) return { value, error: lua.lua_tojsstring(L, -1) };
     lua.lua_pushstring(L, to_luastring(value));
@@ -350,6 +401,9 @@ function runLua(source: string, value: string, args: readonly string[], name: st
 /** The Lua a new converter starts with. */
 export const NEW_CONVERTER_SOURCE = `-- value is the bound text; args holds the binding's arguments.
 -- Return what the layer should use: text, a number or true/false.
+-- back is true when a two-way binding writes a value back to its source
+-- (an input field's text going to memory): return the source's value then.
 local n = tonumber(value) or 0
+if back then return n / 2 end
 return n * 2
 `;

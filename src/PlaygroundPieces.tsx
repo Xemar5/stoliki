@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, Palette, Square, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, TextCursorInput, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
 import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
 import { scopeSummary } from './AccessControls';
@@ -8,7 +8,8 @@ import { projectGrids } from './grids';
 import { groupSelection, nudgeCommand, pieceTree, type PieceTreeRow } from './pieceGroups';
 
 const kindIcon = (component?: Component) => component?.kind === 'card' ? <Layers size={14} /> : component?.kind === 'token' ? <Circle size={14} />
-  : component?.kind === 'artwork' ? <Palette size={14} /> : component?.kind === 'book' ? <BookOpen size={14} /> : component?.kind === 'button' ? <MousePointerClick size={14} /> : <Square size={14} />;
+  : component?.kind === 'artwork' ? <Palette size={14} /> : component?.kind === 'book' ? <BookOpen size={14} /> : component?.kind === 'button' ? <MousePointerClick size={14} />
+  : component?.kind === 'input' ? <TextCursorInput size={14} /> : <Square size={14} />;
 const DRAG_TYPE = 'application/x-tablecraft-pieces';
 
 type DropMode = 'above' | 'below' | 'inside';

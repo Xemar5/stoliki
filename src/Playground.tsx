@@ -1,7 +1,8 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
-import { ComponentThumbnail, ComponentView, hasOpenFace } from './ComponentView';
+import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
+import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
@@ -381,11 +382,20 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const gesture = useRef<{ pointer: number; x: number; y: number; startWorld?: { x: number; y: number }; positions: Record<string, { x: number; y: number }>; front?: string[]; pan?: { x: number; y: number }; extract?: string;
     /** A button piece being pressed: releasing without moving calls its script function. */
     press?: string;
+    /**
+     * What the press is on, when not a button piece's own face: an input field piece ('' key), or a button or input field
+     * nested in the piece's component (the key of its nested layers). Releasing on it presses that button or types into it.
+     */
+    control?: { kind: 'button' | 'input'; key: string };
     /** Whether the scripts were told the pieces were picked up (onPickUp, once per drag). */
     pickedUp?: boolean }>(null);
   /** The piece a press began on, for the scripts' onClick when it's released without moving (locked pieces too). */
   const clickCandidate = useRef<{ id: string; pointer: number; x: number; y: number } | null>(null);
   const [pressed, setPressed] = useState<string>();
+  // The input field being typed into (see src/inputFields.ts): its piece and field key, and the piece's own value of it
+  // when editing began (Escape on a live field puts that back), and whether it changed yet.
+  const [editingField, setEditingField] = useState<{ piece: string; key: string }>();
+  const fieldSession = useRef<{ piece: string; key: string; own?: InputValue; changed: boolean }>(undefined);
   // A piece deleted while it's held (dragged on the table, out of a hand or a table hand) ends that drag, whoever deleted
   // it. Otherwise undoing the delete would bring it back still under the pointer, to be dropped wherever it's let go,
   // instead of where it was last placed.
@@ -1133,20 +1143,78 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const path = at ? pressedLayer(comp, visibleBack(item), item.id, at) : [];
     void dispatch({ type: 'call', name: comp.action, piece: item.id, args: path.length ? [path.at(-1)!, path] : [], seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
   };
+  // Typing into an input field: a live field applies each change (one undo step in all, from the value before editing
+  // began; see applyPlaygroundCommand), a delayed one only what's submitted; Escape on a live field puts back the
+  // piece's own value from before (or drops the one typing gave it).
+  const fieldEditing = useMemo<FieldEditing | undefined>(() => editingField && {
+    key: editingField.key,
+    onLive: (value, from) => {
+      const session = fieldSession.current;
+      if (!session) return;
+      session.changed = true;
+      void dispatch({ type: 'input', id: session.piece, field: session.key, value, from, open: true });
+    },
+    onSubmit: (value, from, initial) => {
+      const session = fieldSession.current;
+      fieldSession.current = undefined; setEditingField(undefined);
+      if (session && (session.changed || value !== initial)) void dispatch({ type: 'input', id: session.piece, field: session.key, value, from, submit: true });
+    },
+    onCancel: (initial, from) => {
+      const session = fieldSession.current;
+      fieldSession.current = undefined; setEditingField(undefined);
+      if (!session?.changed) return;
+      void dispatch(session.own ? { type: 'input', id: session.piece, field: session.key, value: session.own.text, ...(session.own.from !== undefined ? { from: session.own.from } : {}) }
+        : { type: 'input', id: session.piece, field: session.key, value: initial, from, clear: true });
+    },
+  }, [editingField, dispatch]);
+  // A field whose piece is gone (or went into a hand), or a seat that can't type, stops being edited.
+  useEffect(() => {
+    if (!editingField) return;
+    const item = p.instances.find(i => i.id === editingField.piece);
+    if (!item || item.holder || viewer) { fieldSession.current = undefined; setEditingField(undefined); }
+  }, [editingField, p.instances, viewer]);
+  /** Presses a button nested in a piece's component: its own script function, with the layer pressed in it. */
+  const runNestedAction = (item: Instance, key: string, at: { x: number; y: number }) => {
+    const host = table.components.get(item.componentId), button = host && nestedAt(host, p.components, key, visibleBack(item));
+    if (!button?.action) { notify(`Choose a script function for ${button?.name ?? 'this button'} in its Behavior tab.`, true); return; }
+    const element = document.querySelector<HTMLElement>(`.table-piece[data-piece-id="${CSS.escape(item.id)}"] [data-control-key="${CSS.escape(key)}"]`);
+    const path = element ? pressedLayerIn(element, button.front, at) : [];
+    void dispatch({ type: 'call', name: button.action, piece: item.id, args: path.length ? [path.at(-1)!, path] : [], seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
+  };
+  /** Starts typing into an input field: the piece's own (key '') or one nested in it. */
+  const startEditing = (item: Instance, key: string) => {
+    const host = table.components.get(item.componentId);
+    if (viewer || item.holder || !host || !fieldAt(host, p.components, key, visibleBack(item))) return;
+    fieldSession.current = { piece: item.id, key, own: item.inputs?.[key], changed: false };
+    setEditingField({ piece: item.id, key });
+  };
   const startPiece = (e: React.PointerEvent, item: Instance) => {
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
     if (e.button !== 0) return;
-    // A plain click (released without moving) is the scripts' onClick; button pieces run their own action instead.
-    clickCandidate.current = !e.ctrlKey && !e.metaKey && !e.shiftKey && !item.holder && table.components.get(item.componentId)?.kind !== 'button'
-      ? { id: item.id, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
-    // A plain click on a button piece presses it (when released without moving). Locked buttons only press;
-    // unlocked ones can still be dragged, and Ctrl/Cmd or Shift-click selects them (locked ones only as below).
-    const press = !viewer && !item.holder && !e.ctrlKey && !e.metaKey && !e.shiftKey && table.components.get(item.componentId)?.kind === 'button' ? item.id : undefined;
-    if (press) setPressed(press);
+    const kind = table.components.get(item.componentId)?.kind, plain = !e.ctrlKey && !e.metaKey && !e.shiftKey && !item.holder;
+    // A button or input field nested in the piece's component acts on its own: pressing it (released on it) presses that
+    // button or types into that field, and never drags or selects the piece around it.
+    const nested = (e.target as Element).closest?.<HTMLElement>('[data-control]');
+    if (plain && !viewer && nested && e.currentTarget.contains(nested)) {
+      e.stopPropagation();
+      clickCandidate.current = null;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press: item.id,
+        control: { kind: nested.dataset.control === 'input' ? 'input' : 'button', key: nested.dataset.controlKey ?? '' } };
+      return;
+    }
+    // A plain click (released without moving) is the scripts' onClick; button and input field pieces act themselves instead.
+    clickCandidate.current = plain && kind !== 'button' && kind !== 'input' ? { id: item.id, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    // A plain click on a button piece presses it (when released without moving), and on an input field types into it.
+    // Locked ones only press; unlocked ones can still be dragged, and Ctrl/Cmd or Shift-click selects them (locked ones
+    // only as below).
+    const press = !viewer && plain && (kind === 'button' || kind === 'input') ? item.id : undefined;
+    const control = press && kind === 'input' ? { kind: 'input' as const, key: '' } : undefined;
+    if (press && kind === 'button') setPressed(press);
     if (press && item.locked) {
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
-      gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press };
+      gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press, ...(control ? { control } : {}) };
       return;
     }
     // Locked pieces ignore clicks so a box selection can start over them. Only game master mode selects them, and
@@ -1165,7 +1233,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (item.locked) return;
     const positions = Object.fromEntries(p.instances.filter(i => ids.includes(i.id) && !i.locked && !i.holder).map(i => [i.id, { x: i.x, y: i.y }]));
     const active = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld: worldPoint(e.clientX, e.clientY), positions, front: group,
-      ...(takeTop && !extracting ? { extract: item.id } : {}), ...(press ? { press } : {}) };
+      ...(takeTop && !extracting ? { extract: item.id } : {}), ...(press ? { press } : {}), ...(control ? { control } : {}) };
     gesture.current = active;
     if (extracting) {
       viewport.current?.setPointerCapture(e.pointerId);
@@ -1182,8 +1250,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     start: startPiece, enter: enterPiece, leave: leavePiece,
     focus: id => { setHovered(id); setPreviewItem(id); }, blur: () => { setHovered(undefined); setPreviewItem(undefined); },
     select: (item, extend, command) => {
-      // Enter or Space on a button piece presses it.
+      // Enter or Space on a button piece presses it, and on an input field piece types into it.
       if (!extend && !command && !viewer && table.components.get(item.componentId)?.kind === 'button') { runAction(item); return; }
+      if (!extend && !command && !viewer && table.components.get(item.componentId)?.kind === 'input') { startEditing(item, ''); return; }
       // Like a click: a locked piece selects only in game master mode, with Ctrl/Cmd.
       if (item.locked && !(gameMaster && command)) return;
       const ids = stackMembers(p, item).map(i => i.id); setSelected(extend || command ? [...new Set([...selected, ...ids])] : ids);
@@ -1212,7 +1281,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (g.press && Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) {
       gesture.current = null; setPreview({}); setDropHint(undefined);
       const item = p.instances.find(i => i.id === g.press);
-      if (item) runAction(item, { x: e.clientX, y: e.clientY });
+      if (item && g.control?.kind === 'input') startEditing(item, g.control.key);
+      else if (item && g.control) runNestedAction(item, g.control.key, { x: e.clientX, y: e.clientY });
+      else if (item) runAction(item, { x: e.clientX, y: e.clientY });
       return;
     }
     const bounds = viewport.current?.getBoundingClientRect();
@@ -1549,7 +1620,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count} bag={bag}
               zIndex={pieceDepth(table.order.get(item.id)!, p.instances.length, comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
-              persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id}
+              persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
               hiddenLabel={(showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined} hiddenFromYou={!!item.hidden}
               {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * zoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? zoom * shown.scale : undefined}
@@ -2036,6 +2107,8 @@ type TablePieceProps = {
   /** For stacks and books too small on screen for a full label: show just the icon. */
   compactLabel?: boolean;
   badgeIndex: number; badgeTotal: number; badgeError?: string; events: React.RefObject<PieceEvents>;
+  /** The input field of this piece being typed into, if any. */
+  editing?: FieldEditing;
 };
 /** Other players' cursors on the table, in their seats' colours (a viewer's in grey), the same size at any zoom. */
 const PlayerCursors = memo(function PlayerCursors({ cursors, zoom, camera, names }: {
@@ -2058,7 +2131,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, x, y, zIndex, count, bag, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, x, y, zIndex, count, bag, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2107,7 +2180,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     const timer = window.setTimeout(() => setPinged(0), 1800);
     return () => window.clearTimeout(timer);
   }, [pinged]);
-  return <div ref={element} className={`table-piece ${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
+  return <div ref={element} className={`table-piece ${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
@@ -2123,7 +2196,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} boxWidth={comp.width} boxHeight={comp.height} />}
     <div className="piece-face" style={ring && pieceZoom !== undefined ? { filter: `url(#${ringId})` } : undefined}>
       {bag ? <ComponentView component={comp} components={components} row={0} back={false} />
-        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} />}
+        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} editing={editing} controls />}
     </div>
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
     {comp.grids?.some(grid => grid.visible) && <ComponentGrids grids={comp.grids} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
@@ -2281,9 +2354,12 @@ function PieceIds({ ids, stack, notify }: { ids: string[]; stack?: string; notif
  */
 function pressedLayer(component: Component, back: boolean, piece: string, at: { x: number; y: number }): string[] {
   const nodes = back && component.flippable ? component.back : component.front;
-  const own = new Set(nodes.map(node => node.id));
   const face = document.querySelector<HTMLElement>(`.table-piece[data-piece-id="${CSS.escape(piece)}"] .piece-face`);
-  if (!face) return [];
+  return face ? pressedLayerIn(face, nodes, at) : [];
+}
+/** The path of the layer of `nodes` under a point, inside `face` (the face of a piece, or a nested button's layer). */
+function pressedLayerIn(face: HTMLElement, nodes: Component['front'], at: { x: number; y: number }): string[] {
+  const own = new Set(nodes.map(node => node.id));
   // A face's layers ignore the pointer (the piece takes it): let them take it just long enough to find the one under it.
   face.classList.add('hit-testing');
   try {
