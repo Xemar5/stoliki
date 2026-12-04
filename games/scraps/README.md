@@ -84,7 +84,7 @@ each player has four workers (a placeholder until the core rules set a number).
 
 Every card type is one component whose CSV rows are the cards, so cards can be added or changed in **Data bindings**
 without touching the design. `copies` records how many of each card the faction has. `tone` is the header colour.
-Leave `effect` empty when the icons already say what the card does; the icons then sit in the middle of the card.
+Leave `effect` empty when the icons already say what the card does.
 
 | Component | Columns |
 |---|---|

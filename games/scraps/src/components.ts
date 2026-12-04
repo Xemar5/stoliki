@@ -162,9 +162,6 @@ const CHIPS: Record<string, { color: string; width: number }> = {
  */
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
-  // Cards whose icons say everything have no effect text: two spacers then centre the icons in the body.
-  const spacer = (name: string) => col.frame(0, 0, w, 1, { name, widthMode: 'fill', heightMode: 'fill', bindings: { visible: bound('{{effect}}', { name: 'isEmpty', args: [] }) } });
-  spacer('Space above');
   const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen('{{open}}{{incinerate}}{{overtime}}') });
   for (const k of KEYWORDS) {
     const chip = chips.frame(0, 0, CHIPS[k.key].width, 16, { name: k.label, fill: CHIPS[k.key].color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
@@ -180,7 +177,6 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
   icons(row('Gain', '{{gain1}}'), 'Gain', GAIN);
   col.text(0, 0, w, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{effect}}') });
   opts.extra?.(col);
-  spacer('Space below');
 }
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
   d.text(x, y, w, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });

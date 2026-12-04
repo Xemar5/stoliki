@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-58ea241b-6b2",
+      "id": "project-b726755a-583",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -3144,63 +3144,6 @@
             {
               "id": "front-a",
               "parent": "front-9",
-              "name": "Space above",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 142,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-b",
-              "parent": "front-9",
               "name": "Keywords",
               "type": "frame",
               "x": 0,
@@ -3256,8 +3199,8 @@
               }
             },
             {
-              "id": "front-c",
-              "parent": "front-b",
+              "id": "front-b",
+              "parent": "front-a",
               "name": "Open",
               "type": "frame",
               "x": 0,
@@ -3313,8 +3256,8 @@
               }
             },
             {
-              "id": "front-d",
-              "parent": "front-c",
+              "id": "front-c",
+              "parent": "front-b",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -3362,8 +3305,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-e",
-              "parent": "front-b",
+              "id": "front-d",
+              "parent": "front-a",
               "name": "Incinerate",
               "type": "frame",
               "x": 0,
@@ -3419,8 +3362,8 @@
               }
             },
             {
-              "id": "front-f",
-              "parent": "front-e",
+              "id": "front-e",
+              "parent": "front-d",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -3468,8 +3411,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-g",
-              "parent": "front-b",
+              "id": "front-f",
+              "parent": "front-a",
               "name": "Overtime",
               "type": "frame",
               "x": 0,
@@ -3525,8 +3468,8 @@
               }
             },
             {
-              "id": "front-h",
-              "parent": "front-g",
+              "id": "front-g",
+              "parent": "front-f",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -3574,7 +3517,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-i",
+              "id": "front-h",
               "parent": "front-9",
               "name": "Pay",
               "type": "frame",
@@ -3631,8 +3574,8 @@
               }
             },
             {
-              "id": "front-j",
-              "parent": "front-i",
+              "id": "front-i",
+              "parent": "front-h",
               "name": "Pay",
               "type": "text",
               "x": 0,
@@ -3691,8 +3634,8 @@
               }
             },
             {
-              "id": "front-k",
-              "parent": "front-i",
+              "id": "front-j",
+              "parent": "front-h",
               "name": "pay1",
               "type": "component",
               "x": 0,
@@ -3809,8 +3752,8 @@
               }
             },
             {
-              "id": "front-l",
-              "parent": "front-i",
+              "id": "front-k",
+              "parent": "front-h",
               "name": "pay2",
               "type": "component",
               "x": 0,
@@ -3952,8 +3895,8 @@
               }
             },
             {
-              "id": "front-m",
-              "parent": "front-i",
+              "id": "front-l",
+              "parent": "front-h",
               "name": "pay3",
               "type": "component",
               "x": 0,
@@ -4095,8 +4038,8 @@
               }
             },
             {
-              "id": "front-n",
-              "parent": "front-i",
+              "id": "front-m",
+              "parent": "front-h",
               "name": "pay4",
               "type": "component",
               "x": 0,
@@ -4238,8 +4181,8 @@
               }
             },
             {
-              "id": "front-o",
-              "parent": "front-i",
+              "id": "front-n",
+              "parent": "front-h",
               "name": "pay5",
               "type": "component",
               "x": 0,
@@ -4381,8 +4324,8 @@
               }
             },
             {
-              "id": "front-p",
-              "parent": "front-i",
+              "id": "front-o",
+              "parent": "front-h",
               "name": "pay6",
               "type": "component",
               "x": 0,
@@ -4512,7 +4455,7 @@
               }
             },
             {
-              "id": "front-q",
+              "id": "front-p",
               "parent": "front-9",
               "name": "Gain",
               "type": "frame",
@@ -4569,8 +4512,8 @@
               }
             },
             {
-              "id": "front-r",
-              "parent": "front-q",
+              "id": "front-q",
+              "parent": "front-p",
               "name": "Gain",
               "type": "text",
               "x": 0,
@@ -4629,8 +4572,8 @@
               }
             },
             {
-              "id": "front-s",
-              "parent": "front-q",
+              "id": "front-r",
+              "parent": "front-p",
               "name": "gain1",
               "type": "component",
               "x": 0,
@@ -4747,8 +4690,8 @@
               }
             },
             {
-              "id": "front-t",
-              "parent": "front-q",
+              "id": "front-s",
+              "parent": "front-p",
               "name": "gain2",
               "type": "component",
               "x": 0,
@@ -4890,8 +4833,8 @@
               }
             },
             {
-              "id": "front-u",
-              "parent": "front-q",
+              "id": "front-t",
+              "parent": "front-p",
               "name": "gain3",
               "type": "component",
               "x": 0,
@@ -5033,8 +4976,8 @@
               }
             },
             {
-              "id": "front-v",
-              "parent": "front-q",
+              "id": "front-u",
+              "parent": "front-p",
               "name": "gain4",
               "type": "component",
               "x": 0,
@@ -5164,7 +5107,7 @@
               }
             },
             {
-              "id": "front-w",
+              "id": "front-v",
               "parent": "front-9",
               "name": "Effect",
               "type": "text",
@@ -5225,64 +5168,7 @@
               }
             },
             {
-              "id": "front-x",
-              "parent": "front-9",
-              "name": "Space below",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 142,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-y",
+              "id": "front-w",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -5329,7 +5215,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-z",
+              "id": "front-x",
               "parent": null,
               "name": "Support slot",
               "type": "frame",
@@ -5375,8 +5261,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-10",
-              "parent": "front-z",
+              "id": "front-y",
+              "parent": "front-x",
               "name": "Edge",
               "type": "shape",
               "x": 0,
@@ -5421,8 +5307,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
-              "parent": "front-z",
+              "id": "front-z",
+              "parent": "front-x",
               "name": "common seam",
               "type": "frame",
               "x": 0,
@@ -5467,8 +5353,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
-              "parent": "front-11",
+              "id": "front-10",
+              "parent": "front-z",
               "name": "common",
               "type": "shape",
               "x": 2,
@@ -5546,8 +5432,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
-              "parent": "front-z",
+              "id": "front-11",
+              "parent": "front-x",
               "name": "uncommon seam",
               "type": "frame",
               "x": 0,
@@ -5592,8 +5478,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-13",
+              "id": "front-12",
+              "parent": "front-11",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5687,8 +5573,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-13",
+              "id": "front-13",
+              "parent": "front-11",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5782,8 +5668,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-z",
+              "id": "front-14",
+              "parent": "front-x",
               "name": "rare seam",
               "type": "frame",
               "x": 0,
@@ -5828,8 +5714,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
-              "parent": "front-16",
+              "id": "front-15",
+              "parent": "front-14",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6067,8 +5953,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
-              "parent": "front-16",
+              "id": "front-16",
+              "parent": "front-14",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6306,8 +6192,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-19",
-              "parent": "front-16",
+              "id": "front-17",
+              "parent": "front-14",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6545,8 +6431,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1a",
-              "parent": "front-16",
+              "id": "front-18",
+              "parent": "front-14",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -8064,63 +7950,6 @@
             {
               "id": "front-a",
               "parent": "front-9",
-              "name": "Space above",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 322,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-b",
-              "parent": "front-9",
               "name": "Keywords",
               "type": "frame",
               "x": 0,
@@ -8176,8 +8005,8 @@
               }
             },
             {
-              "id": "front-c",
-              "parent": "front-b",
+              "id": "front-b",
+              "parent": "front-a",
               "name": "Open",
               "type": "frame",
               "x": 0,
@@ -8233,8 +8062,8 @@
               }
             },
             {
-              "id": "front-d",
-              "parent": "front-c",
+              "id": "front-c",
+              "parent": "front-b",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -8282,8 +8111,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-e",
-              "parent": "front-b",
+              "id": "front-d",
+              "parent": "front-a",
               "name": "Incinerate",
               "type": "frame",
               "x": 0,
@@ -8339,8 +8168,8 @@
               }
             },
             {
-              "id": "front-f",
-              "parent": "front-e",
+              "id": "front-e",
+              "parent": "front-d",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -8388,8 +8217,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-g",
-              "parent": "front-b",
+              "id": "front-f",
+              "parent": "front-a",
               "name": "Overtime",
               "type": "frame",
               "x": 0,
@@ -8445,8 +8274,8 @@
               }
             },
             {
-              "id": "front-h",
-              "parent": "front-g",
+              "id": "front-g",
+              "parent": "front-f",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -8494,7 +8323,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-i",
+              "id": "front-h",
               "parent": "front-9",
               "name": "Pay",
               "type": "frame",
@@ -8551,8 +8380,8 @@
               }
             },
             {
-              "id": "front-j",
-              "parent": "front-i",
+              "id": "front-i",
+              "parent": "front-h",
               "name": "Pay",
               "type": "text",
               "x": 0,
@@ -8611,8 +8440,8 @@
               }
             },
             {
-              "id": "front-k",
-              "parent": "front-i",
+              "id": "front-j",
+              "parent": "front-h",
               "name": "pay1",
               "type": "component",
               "x": 0,
@@ -8729,8 +8558,8 @@
               }
             },
             {
-              "id": "front-l",
-              "parent": "front-i",
+              "id": "front-k",
+              "parent": "front-h",
               "name": "pay2",
               "type": "component",
               "x": 0,
@@ -8872,8 +8701,8 @@
               }
             },
             {
-              "id": "front-m",
-              "parent": "front-i",
+              "id": "front-l",
+              "parent": "front-h",
               "name": "pay3",
               "type": "component",
               "x": 0,
@@ -9015,8 +8844,8 @@
               }
             },
             {
-              "id": "front-n",
-              "parent": "front-i",
+              "id": "front-m",
+              "parent": "front-h",
               "name": "pay4",
               "type": "component",
               "x": 0,
@@ -9158,8 +8987,8 @@
               }
             },
             {
-              "id": "front-o",
-              "parent": "front-i",
+              "id": "front-n",
+              "parent": "front-h",
               "name": "pay5",
               "type": "component",
               "x": 0,
@@ -9301,8 +9130,8 @@
               }
             },
             {
-              "id": "front-p",
-              "parent": "front-i",
+              "id": "front-o",
+              "parent": "front-h",
               "name": "pay6",
               "type": "component",
               "x": 0,
@@ -9432,7 +9261,7 @@
               }
             },
             {
-              "id": "front-q",
+              "id": "front-p",
               "parent": "front-9",
               "name": "Gain",
               "type": "frame",
@@ -9489,8 +9318,8 @@
               }
             },
             {
-              "id": "front-r",
-              "parent": "front-q",
+              "id": "front-q",
+              "parent": "front-p",
               "name": "Gain",
               "type": "text",
               "x": 0,
@@ -9549,8 +9378,8 @@
               }
             },
             {
-              "id": "front-s",
-              "parent": "front-q",
+              "id": "front-r",
+              "parent": "front-p",
               "name": "gain1",
               "type": "component",
               "x": 0,
@@ -9667,8 +9496,8 @@
               }
             },
             {
-              "id": "front-t",
-              "parent": "front-q",
+              "id": "front-s",
+              "parent": "front-p",
               "name": "gain2",
               "type": "component",
               "x": 0,
@@ -9810,8 +9639,8 @@
               }
             },
             {
-              "id": "front-u",
-              "parent": "front-q",
+              "id": "front-t",
+              "parent": "front-p",
               "name": "gain3",
               "type": "component",
               "x": 0,
@@ -9953,8 +9782,8 @@
               }
             },
             {
-              "id": "front-v",
-              "parent": "front-q",
+              "id": "front-u",
+              "parent": "front-p",
               "name": "gain4",
               "type": "component",
               "x": 0,
@@ -10084,7 +9913,7 @@
               }
             },
             {
-              "id": "front-w",
+              "id": "front-v",
               "parent": "front-9",
               "name": "Effect",
               "type": "text",
@@ -10145,7 +9974,7 @@
               }
             },
             {
-              "id": "front-x",
+              "id": "front-w",
               "parent": "front-9",
               "name": "Choice",
               "type": "frame",
@@ -10202,8 +10031,8 @@
               }
             },
             {
-              "id": "front-y",
-              "parent": "front-x",
+              "id": "front-x",
+              "parent": "front-w",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -10251,8 +10080,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-z",
-              "parent": "front-x",
+              "id": "front-y",
+              "parent": "front-w",
               "name": "steam",
               "type": "frame",
               "x": 0,
@@ -10297,8 +10126,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-10",
-              "parent": "front-z",
+              "id": "front-z",
+              "parent": "front-y",
               "name": "steam",
               "type": "component",
               "x": 2,
@@ -10344,8 +10173,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
-              "parent": "front-z",
+              "id": "front-10",
+              "parent": "front-y",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10423,8 +10252,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
-              "parent": "front-x",
+              "id": "front-11",
+              "parent": "front-w",
               "name": "oil",
               "type": "frame",
               "x": 0,
@@ -10469,8 +10298,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
-              "parent": "front-12",
+              "id": "front-12",
+              "parent": "front-11",
               "name": "oil",
               "type": "component",
               "x": 2,
@@ -10516,8 +10345,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-12",
+              "id": "front-13",
+              "parent": "front-11",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10595,8 +10424,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-x",
+              "id": "front-14",
+              "parent": "front-w",
               "name": "solar",
               "type": "frame",
               "x": 0,
@@ -10641,8 +10470,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-15",
+              "id": "front-15",
+              "parent": "front-14",
               "name": "solar",
               "type": "component",
               "x": 2,
@@ -10688,8 +10517,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
-              "parent": "front-15",
+              "id": "front-16",
+              "parent": "front-14",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10767,64 +10596,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
-              "parent": "front-9",
-              "name": "Space below",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 322,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-19",
+              "id": "front-17",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -13403,63 +13175,6 @@
             {
               "id": "front-j",
               "parent": "front-i",
-              "name": "Space above",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 143,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-k",
-              "parent": "front-i",
               "name": "Keywords",
               "type": "frame",
               "x": 0,
@@ -13515,8 +13230,8 @@
               }
             },
             {
-              "id": "front-l",
-              "parent": "front-k",
+              "id": "front-k",
+              "parent": "front-j",
               "name": "Open",
               "type": "frame",
               "x": 0,
@@ -13572,8 +13287,8 @@
               }
             },
             {
-              "id": "front-m",
-              "parent": "front-l",
+              "id": "front-l",
+              "parent": "front-k",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -13621,8 +13336,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-n",
-              "parent": "front-k",
+              "id": "front-m",
+              "parent": "front-j",
               "name": "Incinerate",
               "type": "frame",
               "x": 0,
@@ -13678,8 +13393,8 @@
               }
             },
             {
-              "id": "front-o",
-              "parent": "front-n",
+              "id": "front-n",
+              "parent": "front-m",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -13727,8 +13442,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-p",
-              "parent": "front-k",
+              "id": "front-o",
+              "parent": "front-j",
               "name": "Overtime",
               "type": "frame",
               "x": 0,
@@ -13784,8 +13499,8 @@
               }
             },
             {
-              "id": "front-q",
-              "parent": "front-p",
+              "id": "front-p",
+              "parent": "front-o",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -13833,7 +13548,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-r",
+              "id": "front-q",
               "parent": "front-i",
               "name": "Pay",
               "type": "frame",
@@ -13890,8 +13605,8 @@
               }
             },
             {
-              "id": "front-s",
-              "parent": "front-r",
+              "id": "front-r",
+              "parent": "front-q",
               "name": "Pay",
               "type": "text",
               "x": 0,
@@ -13950,8 +13665,8 @@
               }
             },
             {
-              "id": "front-t",
-              "parent": "front-r",
+              "id": "front-s",
+              "parent": "front-q",
               "name": "pay1",
               "type": "component",
               "x": 0,
@@ -14068,8 +13783,8 @@
               }
             },
             {
-              "id": "front-u",
-              "parent": "front-r",
+              "id": "front-t",
+              "parent": "front-q",
               "name": "pay2",
               "type": "component",
               "x": 0,
@@ -14211,8 +13926,8 @@
               }
             },
             {
-              "id": "front-v",
-              "parent": "front-r",
+              "id": "front-u",
+              "parent": "front-q",
               "name": "pay3",
               "type": "component",
               "x": 0,
@@ -14354,8 +14069,8 @@
               }
             },
             {
-              "id": "front-w",
-              "parent": "front-r",
+              "id": "front-v",
+              "parent": "front-q",
               "name": "pay4",
               "type": "component",
               "x": 0,
@@ -14497,8 +14212,8 @@
               }
             },
             {
-              "id": "front-x",
-              "parent": "front-r",
+              "id": "front-w",
+              "parent": "front-q",
               "name": "pay5",
               "type": "component",
               "x": 0,
@@ -14640,8 +14355,8 @@
               }
             },
             {
-              "id": "front-y",
-              "parent": "front-r",
+              "id": "front-x",
+              "parent": "front-q",
               "name": "pay6",
               "type": "component",
               "x": 0,
@@ -14771,7 +14486,7 @@
               }
             },
             {
-              "id": "front-z",
+              "id": "front-y",
               "parent": "front-i",
               "name": "Gain",
               "type": "frame",
@@ -14828,8 +14543,8 @@
               }
             },
             {
-              "id": "front-10",
-              "parent": "front-z",
+              "id": "front-z",
+              "parent": "front-y",
               "name": "Gain",
               "type": "text",
               "x": 0,
@@ -14888,8 +14603,8 @@
               }
             },
             {
-              "id": "front-11",
-              "parent": "front-z",
+              "id": "front-10",
+              "parent": "front-y",
               "name": "gain1",
               "type": "component",
               "x": 0,
@@ -15006,8 +14721,8 @@
               }
             },
             {
-              "id": "front-12",
-              "parent": "front-z",
+              "id": "front-11",
+              "parent": "front-y",
               "name": "gain2",
               "type": "component",
               "x": 0,
@@ -15149,8 +14864,8 @@
               }
             },
             {
-              "id": "front-13",
-              "parent": "front-z",
+              "id": "front-12",
+              "parent": "front-y",
               "name": "gain3",
               "type": "component",
               "x": 0,
@@ -15292,8 +15007,8 @@
               }
             },
             {
-              "id": "front-14",
-              "parent": "front-z",
+              "id": "front-13",
+              "parent": "front-y",
               "name": "gain4",
               "type": "component",
               "x": 0,
@@ -15423,7 +15138,7 @@
               }
             },
             {
-              "id": "front-15",
+              "id": "front-14",
               "parent": "front-i",
               "name": "Effect",
               "type": "text",
@@ -15484,64 +15199,7 @@
               }
             },
             {
-              "id": "front-16",
-              "parent": "front-i",
-              "name": "Space below",
-              "type": "frame",
-              "x": 0,
-              "y": 0,
-              "width": 143,
-              "height": 1,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fill",
-              "heightMode": "fill",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "transparent",
-              "strokeWidth": 0,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "visibilityField": "",
-              "visibilityValue": "",
-              "pivotX": 0,
-              "pivotY": 0,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "isEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "id": "front-17",
+              "id": "front-15",
               "parent": null,
               "name": "Faction",
               "type": "text",
