@@ -64,8 +64,8 @@ export function icons(): Component {
     trackGlyph(chip, t.key, rgba(WHITE, 0.32));
     chip.text(0, 0, 100, 100, '{{n}}', { name: 'Amount', size: 60, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center', textStroke: shade(t.color), textStrokeWidth: 5 });
   }
-  // Drawn in the middle third: card slots show "or" narrow, cropping the sides.
-  d.line([P(39, 94), P(61, 6)], MUTED, 9, { name: 'Or (slash)', visibilityField: '{{kind}}', visibilityValue: 'or' });
+  // Drawn in a narrow middle band: card slots show "or" narrow, cropping the sides.
+  d.line([P(43, 94), P(57, 6)], MUTED, 8, { name: 'Or (slash)', visibilityField: '{{kind}}', visibilityValue: 'or' });
   const unknown = d.frame(0, 0, 100, 100, { name: 'Unknown code', visibilityField: '{{kind}}', visibilityValue: 'unknown' });
   unknown.ell(6, 6, 88, 88, '#B8BBC2'); unknown.text(0, 0, 100, 100, '?', { size: 56, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
   return component(ID.icons, 'Icons · Costs and gains', 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(ICON_ROWS[0]), ICON_ROWS) });
@@ -82,20 +82,26 @@ export function resourceArt(r: Resource): Component {
 
 /**
  * A row of icon slots, one per field, each showing the icon whose code is in its field (hidden while empty). "or" is a
- * narrow slash; the icon right before it is raised and every icon after it lowered, so the alternatives read apart.
+ * narrow slash hugged by its neighbours; the icon right before it is raised and every icon after it lowered, so the
+ * alternatives read like a fraction. Slots space themselves with a left margin (`gap`), so the row needs no gap.
  */
-function slots(d: Draw, fields: string[], size: number) {
-  const lift = String(Math.round(size * 0.5)), narrow = String(Math.round(size * 0.5));
+function slots(d: Draw, fields: string[], size: number, gap: number) {
+  const lift = String(Math.round(size * 0.5)), narrow = String(Math.round(size * 0.3));
   const isOr = (value: string) => ({ name: 'map', args: [`or=${value}; /=${value}`, '0'] });
+  const hasOr = (template: string, value: string, otherwise: string) =>
+    bound(template, { name: 'replace', args: ['|/|', '|or|'] }, { name: 'contains', args: ['|or|'] }, { name: 'map', args: [`true=${value}`, otherwise] });
   fields.forEach((field, i) => {
     const next = fields[i + 1], before = `|${fields.slice(0, i).map(f => `{{${f}}}`).join('|')}|`;
+    // No space between the slash and the icons on either side of it.
+    const touching = `|{{${field}}}|${i ? `{{${fields[i - 1]}}}|` : ''}`;
     d.nest(0, 0, size, size, ID.icons, {
       name: field, dataSource: 'row', dataRow: 0, nestedFit: 'cover',
       bindings: {
         dataRow: bound(`{{${field}}}`, ICON_MAP), ...shownWhen(`{{${field}}}`),
         width: bound(`{{${field}}}`, { name: 'map', args: [`or=${narrow}; /=${narrow}`, String(size)] }),
+        marginLeft: hasOr(touching, '0', String(gap)),
         ...(next ? { marginBottom: bound(`{{${next}}}`, isOr(lift)) } : {}),
-        ...(i ? { marginTop: bound(before, { name: 'replace', args: ['|/|', '|or|'] }, { name: 'contains', args: ['|or|'] }, { name: 'map', args: [`true=${lift}`, '0'] }) } : {}),
+        ...(i ? { marginTop: hasOr(before, lift, '0') } : {}),
       },
     });
   });
@@ -166,15 +172,15 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
     chip.text(0, 0, CHIPS[k.key].width, 16, k.label.toUpperCase(), { name: 'Label', size: 7.5, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 0.8, fontWeight: 600 });
   }
   const row = (name: string, shown: string) =>
-    col.frame(0, 0, w, size, { name, layout: 'row', gap: 3, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', bindings: shownWhen(shown) });
+    col.frame(0, 0, w, size, { name, layout: 'row', gap: 0, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', bindings: shownWhen(shown) });
   const icons = (r: Draw, label: string, fields: string[]) => {
     r.text(0, 0, 24, size, label.toUpperCase(), { name: label, size: 6.5, color: MUTED, letterSpacing: 0.5, verticalAlign: 'center', fontWeight: 600, bindings: shownWhen(`{{${fields[0]}}}`) });
-    slots(r, fields, size);
+    slots(r, fields, size, 3);
   };
   if (opts.inline) {
     const r = row('Pay and gain', '{{pay1}}{{gain1}}');
     icons(r, 'Pay', PAY);
-    r.frame(0, 0, 10, size, { name: 'Space', bindings: shownWhen('{{pay1}}') });
+    r.frame(0, 0, 16, size, { name: 'Space', bindings: shownWhen('{{pay1}}') });
     icons(r, 'Gain', GAIN);
   } else {
     icons(row('Pay', '{{pay1}}'), 'Pay', PAY);
@@ -296,9 +302,9 @@ export function supports(): Component {
 // ---------------------------------------------------------------- units, buildings, achievements, operators (templates)
 const COST = ['cost1', 'cost2', 'cost3', 'cost4', 'cost5', 'cost6'];
 function costRow(d: Draw, fields: string[], x: number, y: number, w: number, size: number, label = 'Cost') {
-  const r = d.frame(x, y, w, size, { name: label, layout: 'row', gap: 4, align: 'center' });
+  const r = d.frame(x, y, w, size, { name: label, layout: 'row', gap: 0, align: 'center' });
   r.text(0, 0, 34, size, label.toUpperCase(), { name: 'Label', size: 7, color: MUTED, letterSpacing: 0.8, verticalAlign: 'center', fontWeight: 600 });
-  slots(r, fields, size);
+  slots(r, fields, size, 4);
 }
 function portraitHeader(d: Draw, label: string) {
   d.rect(0, 0, 250, 64, F.primary, { name: 'Header' });
@@ -430,11 +436,7 @@ function trackBoard(part: string, title: string, subtitle: string, track: string
   d.text(TRACK_PAD, 44, 600, 14, subtitle, { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
   fixedArt(d, glyph, w - TRACK_PAD - 46, 12, 46, { opacity: 0.9 });
   for (let i = 0; i <= max; i++) {
-    const x = TRACK_PAD + i * (TRACK_CELL + TRACK_GAP);
-    const cell = d.frame(x, TRACK_TOP, TRACK_CELL, TRACK_CELL, { name: `Space ${i}` });
-    cell.path(roundRectPts(0, 0, TRACK_CELL, TRACK_CELL, 12), rgba(WHITE, i % 2 ? 0.06 : 0.11), { name: 'Cell', stroke: rgba(F.secondary, 0.45), sw: 1.5 });
-    trackGlyphSmall(cell.frame(13, 13, 40, 40, { name: 'Glyph' }), track, rgba(color, 0.5));
-    cell.text(0, 0, TRACK_CELL, TRACK_CELL, String(i), { name: 'Value', size: 24, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
+    const cell = trackSpace(d, i, TRACK_TOP, track, color);
     if (rewards) {
       const reward = cell.frame(0, TRACK_CELL + 6, TRACK_CELL, 34, { name: 'Reward', bindings: shownWhen(`{{r${i}}}`) });
       reward.rect(0, 0, TRACK_CELL, 34, rgba(F.secondary, 0.22), { radius: 8 });
@@ -444,6 +446,14 @@ function trackBoard(part: string, title: string, subtitle: string, track: string
   if (note) d.text(TRACK_PAD, h - 44, w - TRACK_PAD * 2, 24, note, { name: 'Note', size: 10, color: rgba(WHITE, 0.82), verticalAlign: 'center' });
   const rows = rewards ? withRows(Array.from({ length: max + 1 }, (_, i) => `r${i}`), [{}]) : {};
   return component(ID.c(part), `${F.name} · ${title[0]}${title.slice(1).toLowerCase()} board`, 'board', w, h, { color: F.primary, front: L.nodes, ...rows });
+}
+/** Track space i at height `top`: big enough for four player tokens (one in each corner). */
+function trackSpace(d: Draw, i: number, top: number, track: string, color: string) {
+  const cell = d.frame(TRACK_PAD + i * (TRACK_CELL + TRACK_GAP), top, TRACK_CELL, TRACK_CELL, { name: `Space ${i}` });
+  cell.path(roundRectPts(0, 0, TRACK_CELL, TRACK_CELL, 12), rgba(WHITE, i % 2 ? 0.06 : 0.11), { name: 'Cell', stroke: rgba(F.secondary, 0.45), sw: 1.5 });
+  trackGlyphSmall(cell.frame(13, 13, 40, 40, { name: 'Glyph' }), track, rgba(color, 0.5));
+  cell.text(0, 0, TRACK_CELL, TRACK_CELL, String(i), { name: 'Value', size: 24, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
+  return cell;
 }
 /** The track's glyph in a 40 × 40 box. */
 function trackGlyphSmall(d: Draw, track: string, color: string) {
@@ -456,27 +466,25 @@ export const engineBoard = () => trackBoard('engine', 'ENGINE', `Energy · 0–$
 export const engineeringBoard = () => trackBoard('engineering', 'ENGINEERING', 'Unlocks & VP · TBA (fill r0…r15 in Data bindings)', 'engineering', ENGINEERING_MAX, 'gear', true);
 export const plasmaBoard = () => trackBoard('plasma', 'PLASMA', 'Rewards & VP · TBA (fill r0…r10 in Data bindings)', 'plasma', PLASMA_MAX, 'plasma', true);
 
-export const INC = { w: 520, h: 318, cell: 33, gap: 4, heatTop: 262, pad: 20 };
-export const heatCell = (i: number) => ({ x: INC.pad + i * (INC.cell + INC.gap) + INC.cell / 2, y: INC.heatTop + INC.cell / 2 });
+/** Incinerator: a row per rarity (tall enough for resource tokens) above a Heat track with full-size spaces. */
+const INC_ROW = { top: 72, h: 72, gap: 10 };
+const INC_HEAT_TOP = INC_ROW.top + 3 * (INC_ROW.h + INC_ROW.gap) + 22;
+export const INC = { w: trackWidth(HEAT_MAX), h: INC_HEAT_TOP + TRACK_CELL + 18 };
+/** Centre of Heat space i, relative to the Incinerator's top-left corner. */
+export const heatCell = (i: number) => ({ x: TRACK_PAD + i * (TRACK_CELL + TRACK_GAP) + TRACK_CELL / 2, y: INC_HEAT_TOP + TRACK_CELL / 2 });
 export function incinerator(): Component {
   const L = new Layers('front'), d = L.draw();
-  d.text(INC.pad, 10, 300, 30, 'INCINERATOR', { name: 'Title', size: 20, font: TITLE, color: WHITE });
-  d.text(INC.pad, 38, 400, 14, 'One row per rarity · any number of resources in each', { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 1.5, textTransform: 'uppercase' });
-  fixedArt(d, 'flame', INC.w - INC.pad - 40, 10, 40, { opacity: 0.9 });
+  d.text(TRACK_PAD, 12, 400, 30, 'INCINERATOR', { name: 'Title', size: 22, font: TITLE, color: WHITE });
+  d.text(TRACK_PAD, 44, 600, 14, 'One row per rarity · any number of resources in each', { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
+  fixedArt(d, 'flame', INC.w - TRACK_PAD - 46, 12, 46, { opacity: 0.9 });
   RARITIES.forEach((r, i) => {
-    const y = 60 + i * 62;
-    d.path(roundRectPts(INC.pad, y, INC.w - INC.pad * 2, 54, 12), 'rgba(0, 0, 0, 0.24)', { name: `${r} row`, stroke: rgba(F.secondary, 0.35), sw: 1.5 });
-    fixedIcon(d, r, INC.pad + 8, y + 7, 40);
-    d.text(INC.pad + 56, y, 90, 54, r.toUpperCase(), { name: 'Label', size: 9, color: rgba(WHITE, 0.75), letterSpacing: 1.5, verticalAlign: 'center' });
+    const y = INC_ROW.top + i * (INC_ROW.h + INC_ROW.gap);
+    d.path(roundRectPts(TRACK_PAD, y, INC.w - TRACK_PAD * 2, INC_ROW.h, 14), 'rgba(0, 0, 0, 0.24)', { name: `${r} row`, stroke: rgba(F.secondary, 0.35), sw: 1.5 });
+    fixedIcon(d, r, TRACK_PAD + 12, y + 12, 48);
+    d.text(TRACK_PAD + 72, y, 120, INC_ROW.h, r.toUpperCase(), { name: 'Label', size: 11, color: rgba(WHITE, 0.75), letterSpacing: 1.5, verticalAlign: 'center' });
   });
-  d.text(INC.pad, INC.heatTop - 16, 200, 14, 'Heat', { name: 'Heat', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
-  for (let i = 0; i <= HEAT_MAX; i++) {
-    const x = INC.pad + i * (INC.cell + INC.gap);
-    const cell = d.frame(x, INC.heatTop, INC.cell, INC.cell, { name: `Heat ${i}` });
-    cell.path(roundRectPts(0, 0, INC.cell, INC.cell, 8), rgba(WHITE, i % 2 ? 0.06 : 0.11), { name: 'Cell', stroke: rgba(F.secondary, 0.4), sw: 1 });
-    cell.path(flamePts(INC.cell / 2, 4, 20, 26), rgba(TRACKS[1].color, 0.4), { name: 'Flame' });
-    cell.text(0, 0, INC.cell, INC.cell, String(i), { name: 'Value', size: 14, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
-  }
+  d.text(TRACK_PAD, INC_HEAT_TOP - 18, 200, 14, 'Heat', { name: 'Heat', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
+  for (let i = 0; i <= HEAT_MAX; i++) trackSpace(d, i, INC_HEAT_TOP, 'heat', TRACKS[1].color);
   return component(ID.c('incinerator'), `${F.name} · Incinerator`, 'board', INC.w, INC.h, { color: F.primary, front: L.nodes });
 }
 

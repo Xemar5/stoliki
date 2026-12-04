@@ -64,7 +64,7 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
 // one sideways card: a joined action takes its left half, leaving the right half for a supporting action from another faction.
 const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
-const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2, WIDTH = HALF * 2 + SPINE;
+const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
 const byJoinedFirst = (list: Action[]) => [...list.filter(a => a.slot), ...list.filter(a => !a.slot)];
 const copies = (list: Action[]) => byJoinedFirst(list).flatMap(a => Array.from({ length: a.copies }, (_, copy) => ({ a, copy })));
@@ -101,16 +101,19 @@ sections.push(['production', 'Production actions', chunk(copies(actionsOf('produ
 })]);
 const gridBottom = top - (PITCH_Y - CELL_H);
 
-// Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators under
-// the Incineration actions, all locked. The supplies stand in the spine between them.
+// Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators (two
+// columns, as wide as the Engine board) under the Incineration actions, all locked. The supplies stand in the spine.
+// The Incinerators start at the spine and may reach past the action grid on the right.
 const boardsTop = gridBottom + 90;
 const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
 const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
 const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
-const plasma = at(boards.plasma, RIGHT + (HALF - boards.plasma.width) / 2, boardsTop);
+const INC_COLS = 2, INC_GAP_X = 40, INC_GAP_Y = 30, incBlock = INC_COLS * INC.w + (INC_COLS - 1) * INC_GAP_X, rightW = Math.max(HALF, incBlock);
+const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, boardsTop);
 for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
-const INC_COLS = 3, incLeft = RIGHT + (HALF - (INC_COLS * INC.w + (INC_COLS - 1) * 40)) / 2, incTop = plasma.y + plasma.h + 40;
-const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + 40), y: incTop + Math.floor(i / INC_COLS) * (INC.h + 30) }));
+const incLeft = RIGHT + (rightW - incBlock) / 2, incTop = plasma.y + plasma.h + 40;
+const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: incTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
+const TABLE_W = RIGHT + rightW;
 incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
 const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable', 'gold'];
 SUPPLIES.forEach((key, i) => {
@@ -128,13 +131,13 @@ SEATS.forEach((seat, i) => {
     put(`piece-${key}-${track}`, ID.g('player-tokens'), i, b.x + cell.x + o.x, b.y + cell.y + o.y);
   }
   const heat = heatCell(0), inc = incinerators[i];
-  put(`piece-${key}-heat`, ID.g('player-tokens'), i, inc.x + heat.x, inc.y + heat.y);
+  put(`piece-${key}-heat`, ID.g('player-tokens'), i, inc.x + heat.x + o.x, inc.y + heat.y + o.y);
 });
 
-// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under everything, centred.
-const rulesTop = Math.max(engineering.y + engineering.h, incinerators.at(-1)!.y + INC.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 90;
+// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engineering boards.
+const rulesTop = engineering.y + engineering.h + 90;
 const DECK_PITCH = 210, decksWidth = 2 * DECK_PITCH + 175;
-let rx = CX - (decksWidth + 60 + 280 + 60 + 420) / 2;
+let rx = (HALF - (decksWidth + 60 + 280 + 60 + 420)) / 2;
 RARITIES.forEach((rarity, d) => {
   const deck = SUPPORTS.flatMap((s, row) => s.rarity === rarity ? Array.from({ length: s.copies }, (_, copy) =>
     put(`piece-support-${slug(s.name)}-${copy + 1}`, ID.c('supports'), row, rx + d * DECK_PITCH + 175 / 2, rulesTop + 125, { flipped: true })) : []);
@@ -146,9 +149,9 @@ rx += 280 + 60;
 put('piece-rulebook', ID.c('rulebook'), 0, rx + 210, rulesTop + 300);
 
 // Seats along the bottom, each with four workers (worker count is a placeholder until the core rules set it).
-const seatsTop = rulesTop + 600 + 100;
+const seatsTop = Math.max(rulesTop + 600, incinerators.at(-1)!.y + INC.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 100;
 SEATS.forEach((seat, i) => {
-  const cx = WIDTH / 8 + i * WIDTH / 4, key = seat.name.toLowerCase();
+  const cx = TABLE_W / 8 + i * TABLE_W / 4, key = seat.name.toLowerCase();
   for (let w = 0; w < 4; w++) put(`piece-${key}-worker-${w + 1}`, ID.g('workers'), i, cx - 75 + w * 50, seatsTop);
   commands.push({ type: 'player', player: { id: `seat-${key}`, owner: 'local', name: seat.name, color: seat.color, x: cx, y: seatsTop + 120, rotation: 0 } });
 });
