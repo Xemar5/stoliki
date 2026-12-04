@@ -1,5 +1,5 @@
 # Conductors
-Converts resources into energy.
+Converts resources into energy or heat.
 
 ### Production
 Steam Machine x2
@@ -16,14 +16,19 @@ Solar Panel x2
 
 ### Supports
 common
-- (2x) Gain 2x Steam Capsule.
-- (2x) Gain 2x Oil Tank.
-- (2x) Gain 2x Solar Battery.
-- (4x) Gain 2x Energy or 2x Heat.
+- (2x) Boiler Tap: Gain 2x Steam Capsule.
+- (2x) Fuel Pump: Gain 2x Oil Tank.
+- (2x) Sun Catcher: Gain 2x Solar Battery.
+- (4x) Thermocouple: Gain 2x Energy or 2x Heat.
 
 uncommon
-- (2x) Gain 1x Compressed Energy.
-- 
+- (2x) Supply Train: Gain 1x Steam Capsule, 1x Oil Tank, 1x Solar Battery, and 1x faction common resource.
+- (2x) Capacitor Bank: Gain 1x Compressed Energy.
+- (2x) Cogenerator: Gain 4x Energy, or 2x Heat and 2x Heat.
+
+rare
+- (1x) Chief Engineer: Gain 2x Engineering.
+- (1x) Plasma Coil: Move 1x on the Plasma track.
 
 ## Engineering
 Operates on the Engine board with two trackers: Energy and Engineering.
@@ -47,7 +52,7 @@ Wires x4
 - (effect) Gain 3x Energy (Engine track).
 - (overtime) Work for another faction for 1 less worker after this, that action can't have overtime.
 
-Accumulator x2
+Accumulator x3
 - (cost) 2x [common], 2x Energy (Engine track)
 - (effect) Gain 2x Engineering (Engineering track) (in addition to the Engineering gained from Energy usage).
 - (uncommon support)
@@ -90,18 +95,18 @@ Burn Scraps x2
 - (effect) Gain 6x Heat.
 - (common support)
 
-X x4
+Turbine Hall x4
 - (open) Any number of workers can visit this action.
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (cost) 1x [faction common], <common> or 3x Heat
 - Gain 1x Compressed Energy
 
-X x1
+Stoker's Shift x1
 - (open) Any number of workers can visit this action.
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (overtime) Work for another faction for 1 less worker after this, that action can't have overtime.
 
-X x3
+Accelerant x3
 - (cost) 1x Heat, 1x Heat, 1x Heat, 1x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Mark a resource type with Flammable.
@@ -109,18 +114,18 @@ X x3
 - (uncommon support)
 
 ### Special
-X x2
+Blast Furnace x2
 - (cost) 3x Heat, 3x Heat, 3x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Purchase a Unit for up to 3 common resources less.
 
-X x1
+Breeder Reactor x1
 - (cost) 1x [uncommon], 1x [common], 1x [common], 2x Heat, 2x Heat, 2x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Gain 2x Nuclear Fuel.
 - (rare support)
 
-X x2
+Plasma Torch x2
 - (cost) 8x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Move on the Plasma track.

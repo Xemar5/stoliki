@@ -55,7 +55,7 @@ factions:
 
  pieces:
 - resources
-  - circular tokens
+  - rectangular tokens
   - each have unique color, art, and name (name not included in the card)
   - each faction have several of them
   - belong to one of 3 rarities: common, uncommon, rare, represented by a uniquely shaped outline, different for each rarity but the same across different resources with the same rarity; the color of the outline matches the color of the resource
