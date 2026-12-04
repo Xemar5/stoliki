@@ -47,6 +47,13 @@ export type Membership = __Infer<typeof Membership>;
 export const MyRooms = __t.object("MyRooms", {});
 export type MyRooms = __Infer<typeof MyRooms>;
 
+export const PendingRoomSave = __t.object("PendingRoomSave", {
+  code: __t.string(),
+  id: __t.string(),
+  name: __t.string(),
+});
+export type PendingRoomSave = __Infer<typeof PendingRoomSave>;
+
 export const PlaygroundHistory = __t.object("PlaygroundHistory", {
   code: __t.string(),
   history: __t.string(),
@@ -114,6 +121,19 @@ export const RoomInfo = __t.object("RoomInfo", {
   closeOnLeave: __t.bool(),
 });
 export type RoomInfo = __Infer<typeof RoomInfo>;
+
+export const RoomSave = __t.object("RoomSave", {
+  code: __t.string(),
+  id: __t.string(),
+  name: __t.string(),
+  requestedAt: __t.timestamp(),
+  savedAt: __t.option(__t.timestamp()),
+  result: __t.string(),
+});
+export type RoomSave = __Infer<typeof RoomSave>;
+
+export const RoomSaveRequest = __t.object("RoomSaveRequest", {});
+export type RoomSaveRequest = __Infer<typeof RoomSaveRequest>;
 
 export const RoomState = __t.object("RoomState", {});
 export type RoomState = __Infer<typeof RoomState>;

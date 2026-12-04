@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_TOOLS, AgentError, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState } from '../src/agent';
+import { AGENT_TOOLS, AgentError, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState, type AgentStep } from '../src/agent';
 import { emptyPlaygroundHistory } from '../src/playgroundHistory';
 import { blankProject } from '../src/templates';
 
@@ -79,6 +79,27 @@ describe('AI tools', () => {
     expect(undone.state!.project.settings.snap).not.toBe(true);
     expect(() => run('undo', {}, room())).toThrow(/Nothing to undo/);
   });
+
+  it('ask to save the table as it is, and show in get_state when the host saved it', () => {
+    const state = room();
+    const steps: AgentStep[] = [];
+    const saved = run('save', { name: '  Round 1 ' }, state, { ...context(), record: step => steps.push(step) });
+    // Saving changes nothing in the room: the host's Tablecraft keeps the snapshot.
+    expect(saved).toEqual({ result: { saving: 'Round 1', note: expect.stringContaining('get_state') }, save: 'Round 1' });
+    expect(steps).toEqual([{ save: 'Round 1', project: state.project }]);
+    expect(run('save', {}, state)).toMatchObject({ result: { saving: 'the project\'s name and the time' }, save: '' });
+    // Through the copy-paste bridge, Tablecraft saves as it applies the calls.
+    expect(run('save', {}, state, { ...context(), as: 'host' }).result).toMatchObject({ note: expect.stringContaining('applies your calls') });
+    expect(() => run('save', { name: 3 }, state)).toThrow(/string/);
+    expect(() => run('save', { name: 'x'.repeat(101) }, state)).toThrow(/100 characters/);
+    expect(() => run('save', {}, undefined)).toThrow(/connect with the address/);
+    // get_state shows the room's latest save, waiting or done.
+    expect(run('get_state', {}, state).result).not.toHaveProperty('save');
+    const waiting = { name: 'Round 1', requestedAt: '2026-12-04T10:00:00.000Z' };
+    expect(run('get_state', {}, { ...state, save: waiting }).result).toMatchObject({ save: waiting });
+    const done = { ...waiting, savedAt: '2026-12-04T10:00:01.000Z', result: 'Saved the draft snapshot “Round 1”.' };
+    expect(run('get_state', {}, { ...state, save: done }).result).toMatchObject({ save: done });
+  });
 });
 
 describe('MCP and the JSON API', () => {
@@ -97,6 +118,9 @@ describe('MCP and the JSON API', () => {
     const tools = (rpc({ jsonrpc: '2.0', id: 4, method: 'tools/list' }).body as { result: { tools: { name: string; inputSchema: { type: string } }[] } }).result.tools;
     expect(tools.map(tool => tool.name)).toEqual(AGENT_TOOLS.map(tool => tool.name));
     expect(tools.every(tool => tool.inputSchema.type === 'object')).toBe(true);
+    // Saving only adds a snapshot, so clients needn't confirm it as destructive.
+    expect(tools.find(tool => tool.name === 'save')).toMatchObject({ annotations: { readOnlyHint: false, destructiveHint: false } });
+    expect(tools.find(tool => tool.name === 'undo')).toMatchObject({ annotations: { destructiveHint: true } });
     expect(rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_guide', arguments: {} } }).body)
       .toMatchObject({ result: { isError: false, content: [{ type: 'text', text: expect.stringContaining('Tablecraft is a board game workshop') }] } });
     expect(rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_state', arguments: {} } }).body)

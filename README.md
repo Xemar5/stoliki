@@ -172,7 +172,12 @@ An AI assistant can build and change a live room's project: any AI tool that con
 
 The address is `…/v1/database/<database>/route/mcp?key=<key>`: the module serves it itself, with no extra server. Tools that take a web API instead can POST each tool's input as JSON to `…/route/api/<tool>` (the key as `?key=` or `Authorization: Bearer`), described by the OpenAPI document at `…/route/openapi`.
 
-- **Tools:** `get_guide` (how Tablecraft works and how to build with these tools), `get_schema` (commands one type at a time, components, pieces, seats, projects), `get_script_reference` (the Lua API, or with `part: "guide"` the whole [scripting guide](docs/scripting.md)), `get_state` (a summary, one component, pieces, scripts, memory, the console or the whole project), `add_component` (from a template, with CSV variants), `spawn_pieces` (loose, or as a deck), `set_script`, `call_function`, `apply_commands` (any commands players' actions make, all or none) and `undo`.
+- **Tools:** `get_guide` (how Tablecraft works and how to build with these tools), `get_schema` (commands one type at a time, components, pieces, seats, projects), `get_script_reference` (the Lua API, or with `part: "guide"` the whole [scripting guide](docs/scripting.md)), `get_state` (a summary, one component, pieces, scripts, memory, the console or the whole project), `add_component` (from a template, with CSV variants), `spawn_pieces` (loose, or as a deck), `set_script`, `call_function`, `apply_commands` (any commands players' actions make, all or none), `undo` and `save`.
+- **Saving:** a live room's table lives only in the room until the host saves it. `save` (with an optional `name`) asks
+  the host's Tablecraft to save it as a snapshot, as **Save** in the Actions menu does: to the session being played, or as
+  a new draft snapshot. Snapshots are kept in the host's browser, so it saves within moments while the host has the room
+  open (or when they rejoin it), shows a notice that AI access saved it, and `get_state`'s summary says when it did (or
+  why it couldn't). A new request replaces one not saved yet.
 - **What it may do:** what the host could, except for seats players have taken: it acts as an empty seat or none, and only edits or removes empty seats. Everyone sees its changes live, each table change is an undo step, and a tool that fails changes nothing.
 - **The key:** anyone with the address can change the room, so share it only with your AI tool. **New address** makes a new key (the old one stops working); turning access off, or closing the room, ends it. The key is made in the host's browser and kept in a private table; only the host is sent it.
 - The routes answer with plain JSON (no event stream), which MCP allows. SpaceTimeDB answers browsers' CORS preflight itself, so MCP clients running inside a web page may be refused; AI services connect from their servers.
@@ -181,7 +186,7 @@ The address is `…/v1/database/<database>/route/mcp?key=<key>`: the module serv
 
 1. Describe what you want and press **Copy prompt**: it copies how Tablecraft works, the tools, how to reply, the table as it is (a summary) and, if ticked, the [scripting guide](docs/scripting.md). Paste it into the chat.
 2. The AI replies with tool calls in a JSON block (`{"calls": [{"tool": "add_component", "input": {...}}, ...]}`). Paste its whole reply and press **Apply**.
-3. The calls run as you (your seat and permissions), all or none, through the same tools as the connector, and each table change is an ordinary undoable action. **Copy results for the AI** (or **Copy the error for the AI**) gives it what happened, ids included, to continue.
+3. The calls run as you (your seat and permissions), all or none, through the same tools as the connector, and each table change is an ordinary undoable action; a `save` saves a snapshot of the table as the calls before it left it. **Copy results for the AI** (or **Copy the error for the AI**) gives it what happened, ids included, to continue.
 
 Nothing leaves your browser except what you copy. If the browser won't copy, the text is shown selected for you to copy yourself.
 

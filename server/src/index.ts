@@ -1,5 +1,5 @@
 import { schema, table, t, Router, SenderError, ScheduleAt, SyncResponse, type InferSchema, type ReducerCtx, type HandlerContext, type Request } from 'spacetimedb/server';
-import { AGENT_TOOLS, AgentError, agentToolNeedsRoom, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState, type HttpReply } from '../../src/agent';
+import { AGENT_TOOLS, AgentError, agentToolNeedsRoom, apiReply, mcpReply, openApiSpec, runAgentTool, type AgentContext, type AgentState, type HttpReply, type SaveStatus } from '../../src/agent';
 import { applyCommand, commandSchema, nextSeatPlacement, projectSchema, validateProject, type Player, type Project } from '../../src/domain';
 import { scriptsMention } from '../../src/scripting';
 import { gameMasterOnly } from '../../src/tableRules';
@@ -53,7 +53,13 @@ const cursor = table({ name: 'cursor' }, {
   identity: t.string().primaryKey(), code: t.string(), x: t.f64(), y: t.f64(), visible: t.bool(),
   cameraX: t.f64(), cameraY: t.f64(), zoom: t.f64(), rotation: t.f64(),
 });
-const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing, room_agent, cursor });
+// A room's latest request from AI tools (the save tool) to save its table as a snapshot. Snapshots live in the host's
+// browser, so its Tablecraft sees the request (room_save_request), saves, and says how it went (confirm_save): savedAt and
+// result stay empty until then. A new request replaces the last.
+const room_save = table({ name: 'room_save' }, {
+  code: t.string().primaryKey(), id: t.string(), name: t.string(), requestedAt: t.timestamp(), savedAt: t.option(t.timestamp()), result: t.string(),
+});
+const db = schema({ room, membership, playground_history, room_host, live_connection, room_tick, room_info, room_closing, room_agent, cursor, room_save });
 export default db;
 type Ctx = ReducerCtx<InferSchema<typeof db>>;
 
@@ -68,6 +74,7 @@ function closeRoom(ctx: Ctx, code: string) {
   ctx.db.room_tick.code.delete(code);
   ctx.db.room_closing.code.delete(code);
   ctx.db.room_agent.code.delete(code);
+  ctx.db.room_save.code.delete(code);
   for (const row of [...ctx.db.cursor.iter()]) if (row.code === code) ctx.db.cursor.identity.delete(row.identity);
   // Memberships go too, so a later room with the same code isn't shown to this one's players.
   for (const member of [...ctx.db.membership.iter()]) if (member.code === code) ctx.db.membership.identity.delete(member.identity);
@@ -148,6 +155,19 @@ export const room_cursors = db.view({ public: true }, t.array(t.row('RoomCursor'
     rows.push(cursor);
   }
   return rows;
+});
+
+/**
+ * The save AI tools asked for in the sender's room that its Tablecraft hasn't made yet, for the host only (whose browser
+ * keeps the room's snapshots): one row while a request waits, none once confirm_save says it's done.
+ */
+export const room_save_request = db.view({ public: true }, t.array(t.row('PendingRoomSave', {
+  code: t.string().primaryKey(), id: t.string(), name: t.string(),
+})), ctx => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  if (!member || ctx.db.room_host.code.find(member.code)?.identity !== ctx.sender.toHexString()) return [];
+  const request = ctx.db.room_save.code.find(member.code);
+  return request && !request.savedAt ? [{ code: request.code, id: request.id, name: request.name }] : [];
 });
 
 /** Online seats are owned by at most one identity at a time; an empty owner marks a seat anyone may take. */
@@ -330,6 +350,20 @@ export const set_agent_key = db.reducer({ key: t.string() }, (ctx, args) => {
   ctx.db.room_agent.insert({ key: args.key, code: current.code });
 });
 
+/**
+ * The host's Tablecraft says what it did with a save AI tools asked for (room_save_request): the notice it showed, or why
+ * it couldn't save. A request that was replaced meanwhile, or already answered, is left as it is.
+ */
+export const confirm_save = db.reducer({ id: t.string(), result: t.string() }, (ctx, args) => {
+  const member = ctx.db.membership.identity.find(ctx.sender);
+  const current = member && ctx.db.room.code.find(member.code);
+  if (!current) throw new SenderError('Join a room first.');
+  if (hostOf(ctx, current.code) !== ctx.sender.toHexString()) throw new SenderError('Only the player who opened this room saves it.');
+  const request = ctx.db.room_save.code.find(current.code);
+  if (!request || request.id !== args.id || request.savedAt) return;
+  ctx.db.room_save.code.update({ ...request, savedAt: ctx.timestamp, result: args.result.slice(0, 1000) });
+});
+
 /** Closes a room whose host lost their connection a minute ago and hasn't joined it again (see room_closing). */
 export const close_abandoned_room = db.reducer({ onSchedule: room_closing }, { closing: room_closing.rowType }, (ctx, { closing }) => {
   if (!ctx.sender.isEqual(ctx.databaseIdentity)) throw new SenderError('Only the server closes abandoned rooms.');
@@ -486,11 +520,21 @@ function agentCall(ctx: HandlerContext<InferSchema<typeof db>>, key: string) {
       const project = validateProject(upgradeLegacyArtworkProject(parsed));
       const saved = tx.db.playground_history.code.find(access.code);
       const history = project !== parsed ? { entries: [], notice: migrationNotice } : saved ? playgroundHistorySchema.parse(JSON.parse(saved.history)) : emptyPlaygroundHistory();
-      const outcome = runAgentTool(name, input, { project, history }, context);
+      const request = tx.db.room_save.code.find(access.code);
+      const outcome = runAgentTool(name, input, { project, history, ...(request ? { save: saveStatus(request) } : {}) }, context);
       if (outcome.state) saveRoom(tx, access.code, current.revision, outcome.state);
+      if (outcome.save !== undefined) {
+        const row = { code: access.code, id: context.id('save'), name: outcome.save, requestedAt: tx.timestamp, savedAt: undefined, result: '' };
+        if (request) tx.db.room_save.code.update(row); else tx.db.room_save.insert(row);
+      }
       return outcome.result;
     });
   });
+}
+/** A save request as get_state shows it. */
+function saveStatus(request: { name: string; requestedAt: { toDate: () => Date }; savedAt?: { toDate: () => Date }; result: string }): SaveStatus {
+  return { name: request.name, requestedAt: request.requestedAt.toDate().toISOString(),
+    ...(request.savedAt ? { savedAt: request.savedAt.toDate().toISOString(), result: request.result } : {}) };
 }
 /**
  * The module's runtime has no crypto, and templates name what they make with crypto.randomUUID(): while a request runs,

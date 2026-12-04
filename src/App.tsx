@@ -12,7 +12,7 @@ import { download, loadWorkspace, remapComponentBundle, saveWorkspace } from './
 import { addSnapshot, assignLegacySnapshots, baseSnapshot, cloneSession, deleteSession, deleteSnapshot, DRAFT_LIMIT, emptyHistory, findSession, findSnapshot, hasUnsavedChanges, LEGACY_SNAPSHOTS_KEY, latestSnapshot,
   loadHistories, loadOpenProject, makeSnapshot, readHistory, remapHistory, removeHistory, renameItem, restingSnapshot, restoreSnapshot, saveHistory, saveOpenProject, selectHistory, setStatus, startSession, overwriteSnapshot,
   type History, type OpenProject, type Snapshot } from './projectHistory';
-import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog } from './SnapshotManager';
+import { ExportDialog, GameChooser, HistoryManager, UnsavedDialog, SaveDialog, snapshotName } from './SnapshotManager';
 import { addDraftEdit, clearDesignDraft, loadDesignDraft, recoverDesignDraft, saveDesignDraft, withDraft, type DesignDraft } from './designDraft';
 import { createPortableZip, downloadZip, projectZip, readPortableZip } from './portable';
 import { FONT_ACCEPT, importAsset, MODEL_ACCEPT, TEXTURE_ACCEPT } from './assets';
@@ -22,7 +22,7 @@ import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
 import { Playground } from './Playground';
 import { PanelSeparator, usePanelLayout } from './panelLayout';
-import type { LiveSession, RoomSettings } from './multiplayer';
+import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
 import type { AgentStep } from './agent';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
@@ -654,10 +654,18 @@ export default function App() {
     }
     setModal(undefined);
   };
-  /** Applies what an AI's calls did (the copy-paste bridge) as ordinary actions, in order, stopping at a refusal. */
+  /**
+   * Applies what an AI's calls did (the copy-paste bridge) as ordinary actions, in order, stopping at a refusal. A save
+   * keeps the table as the calls had it then.
+   */
   const applyAiSteps = async (steps: AgentStep[]) => {
     for (const step of steps) {
       if ('undo' in step) { undo(); continue; }
+      if ('save' in step) {
+        try { notify(saveTable(step.save || snapshotName(step.project), undefined, step.project)); }
+        catch (error) { notify(message(error), true); return false; }
+        continue;
+      }
       if (!await dispatch(step.command)) return false;
     }
     return true;
@@ -1010,11 +1018,14 @@ export default function App() {
     leave(true);
     setHome(true); setModal(undefined); setCurtain(undefined); setSelected([]);
   };
-  /** Saves a project's history in this browser, or says why it couldn't (for example, when storage is full). */
-  const commitHistory = (projectId: string, next: History) => {
-    if (brokenHistories.includes(projectId)) { notify('This project\'s saved snapshots couldn\'t be read. Download them from the notice at the top first.', true); return false; }
+  /**
+   * Saves a project's history in this browser, or says why it couldn't (for example, when storage is full): to the player,
+   * or to `fail`.
+   */
+  const commitHistory = (projectId: string, next: History, fail = (why: string) => notify(why, true)) => {
+    if (brokenHistories.includes(projectId)) { fail('This project\'s saved snapshots couldn\'t be read. Download them from the notice at the top first.'); return false; }
     try { saveHistory(projectId, next); }
-    catch (error) { notify(`Not saved: ${message(error)}. Delete some snapshots or export them to make room.`, true); return false; }
+    catch (error) { fail(`Not saved: ${message(error)}. Delete some snapshots or export them to make room.`); return false; }
     historiesRef.current = { ...historiesRef.current, [projectId]: next };
     setHistories(historiesRef.current);
     return true;
@@ -1050,25 +1061,46 @@ export default function App() {
     else then();
   };
   /**
-   * Saves the loaded table as a snapshot: to its session when playing one, otherwise to the drafts; as a new snapshot,
-   * or over one of that session's (or of the drafts).
+   * Saves the loaded table (or `table`, the loaded project as an AI's calls left it) as a snapshot: to its session when
+   * playing one, otherwise to the drafts; as a new snapshot, or over one of that session's (or of the drafts). Returns
+   * what to tell the player, or throws why it couldn't.
    */
-  const saveSnapshot = (name: string, overwrite?: string) => {
+  const saveTable = (name: string, overwrite?: string, table?: Project) => {
     const current = openRef.current;
-    if (!current) return false;
+    if (!current) throw new Error('Snapshot not saved: no project is open.');
+    if (table && table.id !== current.projectId) throw new Error('Snapshot not saved: the open project isn\'t the one to save.');
+    let snapshot: Snapshot, history: History, next: History, replaced: Snapshot | undefined;
     try {
-      const snapshot = makeSnapshot(currentTable(), name);
-      const history = historiesRef.current[current.projectId] ?? emptyHistory();
-      const replaced = overwrite ? findSnapshot(history, overwrite)?.snapshot : undefined;
-      const next = overwrite ? overwriteSnapshot(history, overwrite, snapshot, current.session) : addSnapshot(history, snapshot, current.session);
-      if (!commitHistory(current.projectId, next)) return false;
-      setOpen({ ...current, from: snapshot.id });
-      const session = findSession(history, current.session);
-      const saved = replaced ? `Overwrote “${replaced.name}”${replaced.name === snapshot.name ? '' : ` with “${snapshot.name}”`}` : `Saved “${snapshot.name}”`;
-      notify(session ? `${saved} ${replaced ? 'in' : 'to'} ${session.name}.` : replaced ? `${saved} in the drafts.` : `Saved the draft snapshot “${snapshot.name}”.`);
-      return true;
-    } catch (error) { notify(`Snapshot not saved: ${message(error)}`, true); return false; }
+      snapshot = makeSnapshot(table ?? currentTable(), name);
+      history = historiesRef.current[current.projectId] ?? emptyHistory();
+      replaced = overwrite ? findSnapshot(history, overwrite)?.snapshot : undefined;
+      next = overwrite ? overwriteSnapshot(history, overwrite, snapshot, current.session) : addSnapshot(history, snapshot, current.session);
+    } catch (error) { throw new Error(`Snapshot not saved: ${message(error)}`); }
+    let refused = '';
+    if (!commitHistory(current.projectId, next, why => { refused = why; })) throw new Error(refused);
+    setOpen({ ...current, from: snapshot.id });
+    const session = findSession(history, current.session);
+    const saved = replaced ? `Overwrote “${replaced.name}”${replaced.name === snapshot.name ? '' : ` with “${snapshot.name}”`}` : `Saved “${snapshot.name}”`;
+    return session ? `${saved} ${replaced ? 'in' : 'to'} ${session.name}.` : replaced ? `${saved} in the drafts.` : `Saved the draft snapshot “${snapshot.name}”.`;
   };
+  /** Saves the loaded table as a snapshot (see saveTable) and says how it went. */
+  const saveSnapshot = (name: string, overwrite?: string) => {
+    try { notify(saveTable(name, overwrite)); return true; }
+    catch (error) { notify(message(error), true); return false; }
+  };
+  /** Makes a save AI tools asked for in the room this browser hosts, and returns what came of it for them. */
+  const saveRequested = useRef<(request: SaveRequest) => string>(undefined);
+  saveRequested.current = request => {
+    try {
+      const saved = saveTable(request.name || snapshotName(request.project), undefined, request.project);
+      notify(`AI access: ${saved}`);
+      return saved;
+    } catch (error) { notify(`AI access: ${message(error)}`, true); return message(error); }
+  };
+  useEffect(() => session?.watchSaves(request => {
+    const result = saveRequested.current?.(request) ?? 'Snapshot not saved.';
+    session.confirmSave(request.id, result).catch(() => undefined);
+  }), [session]);
   /** Closes the loaded project: leaves its live room, drops designer edits not yet saved and resets it to where it rests. */
   const unloadProject = () => {
     const previous = openRef.current;

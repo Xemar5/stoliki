@@ -13,10 +13,18 @@ import { SCRIPTING_GUIDE_RAW_URL, SCRIPTING_GUIDE_URL } from './links';
 /** A tool's own failure (bad input, a refused command): said to the AI as the tool's result, not as a protocol error. */
 export class AgentError extends Error {}
 
-export interface AgentState { project: Project; history: PlaygroundHistory }
-/** What tools need from where they run: fresh ids and seeds for random commands. */
-/** A change a tool made: a command applied as a seat (or none), or an undo. */
-export type AgentStep = { command: Command; actor?: string } | { undo: true };
+/**
+ * The room's latest save request (the save tool) and what the host's Tablecraft did with it: when it saved, and the notice
+ * it showed (or why it couldn't). Times are ISO 8601; savedAt is missing while the host hasn't saved yet.
+ */
+export interface SaveStatus { name: string; requestedAt: string; savedAt?: string; result?: string }
+/** A room's table and undo history, and in a live room its latest save request. */
+export interface AgentState { project: Project; history: PlaygroundHistory; save?: SaveStatus }
+/**
+ * A change a tool made: a command applied as a seat (or none), an undo, or a save of the table as it was then (with the
+ * snapshot's name, '' for Tablecraft's own).
+ */
+export type AgentStep = { command: Command; actor?: string } | { undo: true } | { save: string; project: Project };
 /**
  * What tools need from where they run: fresh ids and seeds for random commands. `as` runs them as the player using the
  * app (the copy-paste bridge, src/aiBridge.ts): their seat (an empty string for none) and their own permissions, in place
@@ -26,7 +34,8 @@ export interface AgentContext { id: (prefix: string) => string; seed: () => numb
 /** The seat a tool acts as: the player's own when running as them, else an empty seat the input names, or none. */
 const actorOf = (input: Record<string, unknown>, context: AgentContext) =>
   context.as !== undefined ? context.as || undefined : typeof input.actor === 'string' ? input.actor : undefined;
-export interface ToolOutcome { result: unknown; state?: AgentState }
+/** What a tool returns: its result, the room's new state when it changed it, and a save to ask the host for (a name, or ''). */
+export interface ToolOutcome { result: unknown; state?: AgentState; save?: string }
 
 type JsonSchema = Record<string, unknown>;
 interface AgentTool {
@@ -58,6 +67,7 @@ A good way to build:
 4. set_script, then call_function to run a function as players would press it. get_script_reference with part "guide" gives
    the full scripting guide, with examples.
 5. For anything else, apply_commands with commands from get_schema (what "command" lists them; add "type" for one).
+6. save when the table is ready: Tablecraft keeps it as a snapshot. A live room's table is lost with the room otherwise.
 A batch either applies completely or not at all. Ids are any unique strings you choose (up to 100 characters).`;
 export const AGENT_GUIDE = `Tablecraft is a board game workshop. You are connected to one live room: its project is the table the
 players see, and every change you make appears for them at once (they can undo each one).
@@ -218,13 +228,13 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'get_state', title: 'Read the room', readOnly: true, room: true,
-    description: 'Reads the room\'s project. detail "summary" (default) lists seats, components, counts, scripts and settings; "component" gives one component in full (id or name); "pieces" lists pieces (offset, limit); "scripts" the scripts with their source; "memory"; "log" the script console; "project" everything (can be large).',
+    description: 'Reads the room\'s project. detail "summary" (default) lists seats, components, counts, scripts and settings, and in a live room the latest save; "component" gives one component in full (id or name); "pieces" lists pieces (offset, limit); "scripts" the scripts with their source; "memory"; "log" the script console; "project" everything (can be large).',
     inputSchema: object({ detail: { type: 'string', enum: ['summary', 'component', 'pieces', 'scripts', 'memory', 'log', 'project'] }, id: { type: 'string', description: 'Component id or name, for detail "component".' },
       offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 1000 } }),
     run: (input, state) => {
-      const { project } = room(state);
+      const current = room(state), { project } = current;
       const detail = input.detail ?? 'summary';
-      if (detail === 'summary') return { result: summary(project) };
+      if (detail === 'summary') return { result: { ...summary(project), ...(current.save ? { save: current.save } : {}) } };
       if (detail === 'component') return { result: componentNamed(project, text(input, 'id')) };
       if (detail === 'pieces') {
         const offset = number(input, 'offset', 0, 0, 1e6), limit = number(input, 'limit', 200, 1, 1000);
@@ -321,6 +331,22 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   },
   {
+    name: 'save', title: 'Save the table', readOnly: false, room: true,
+    description: 'Saves the table as a snapshot, as Save in Tablecraft does: to the session being played, or as a new draft snapshot (the project\'s latest version). In a live room the host\'s Tablecraft keeps the snapshots: it saves within moments while it has the room open (or when it opens it again), and get_state\'s save says when. Save when the table is ready: a live room\'s table is lost with the room otherwise. name names the snapshot (default: the project\'s name and the time).',
+    inputSchema: object({ name: { type: 'string', maxLength: 100, description: 'The snapshot\'s name.' } }),
+    run: (input, state, context) => {
+      const current = room(state);
+      if (input.name !== undefined && typeof input.name !== 'string') throw new AgentError('name should be a string.');
+      const name = (input.name ?? '').trim();
+      if (name.length > 100) throw new AgentError('name should be at most 100 characters.');
+      context.record?.({ save: name, project: current.project });
+      const shown = name || 'the project\'s name and the time';
+      return { result: context.as === undefined
+        ? { saving: shown, note: 'The host\'s Tablecraft saves it within moments while it has the room open; get_state\'s save says when it did.' }
+        : { saving: shown, note: 'Tablecraft saves it when it applies your calls.' }, save: name };
+    },
+  },
+  {
     name: 'undo', title: 'Undo', readOnly: false, room: true,
     description: 'Undoes the latest change in the room (yours or a player\'s), as Undo does for players.',
     inputSchema: object({}),
@@ -375,6 +401,8 @@ export const agentToolNeedsRoom = (name: string) => !!AGENT_TOOLS.find(tool => t
 export const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 export interface HttpReply { status: number; body?: unknown }
 type Call = (name: string, input: unknown) => unknown;
+/** Tools that only add (pieces, a component, a snapshot), which MCP clients needn't confirm as destructive. */
+const ADDITIVE_TOOLS = new Set(['spawn_pieces', 'add_component', 'save']);
 const failure = (error: unknown) => error instanceof AgentError ? error.message : error instanceof z.ZodError ? z.prettifyError(error) : error instanceof Error ? error.message : String(error);
 const instructions = `${AGENT_GUIDE}\n\nStart with get_state. Tools: ${AGENT_TOOLS.map(tool => tool.name).join(', ')}.`;
 
@@ -406,7 +434,7 @@ function mcpMessage(message: unknown, call: Call): unknown {
     }
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: AGENT_TOOLS.map(tool => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
-      annotations: { title: tool.title, readOnlyHint: tool.readOnly, destructiveHint: !tool.readOnly && tool.name !== 'spawn_pieces' && tool.name !== 'add_component', idempotentHint: tool.readOnly, openWorldHint: false } })) });
+      annotations: { title: tool.title, readOnlyHint: tool.readOnly, destructiveHint: !tool.readOnly && !ADDITIVE_TOOLS.has(tool.name), idempotentHint: tool.readOnly, openWorldHint: false } })) });
     case 'tools/call': {
       const name = String(request.params?.name ?? '');
       if (!AGENT_TOOLS.some(tool => tool.name === name)) return error(-32602, `Unknown tool: ${name}.`);

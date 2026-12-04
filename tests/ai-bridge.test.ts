@@ -45,9 +45,13 @@ describe('the copy-paste AI bridge', () => {
     expect(state.project).toBe(project);
   });
 
-  it('records undo, and writes the results to paste back', () => {
+  it('records undo and saves, and writes the results to paste back', () => {
     const project = wildwoodProject();
     const changed = runBridge([{ tool: 'apply_commands', input: { commands: [{ type: 'settings', patch: { snap: true } }] } }], { project, history: emptyPlaygroundHistory() }, context());
+    // A save keeps the table as the calls before it left it.
+    const saved = runBridge([{ tool: 'save', input: { name: 'Snapped' } }], changed.state, context());
+    expect(saved.steps).toEqual([{ save: 'Snapped', project: changed.state.project }] satisfies AgentStep[]);
+    expect(saved.state).toBe(changed.state);
     const undone = runBridge([{ tool: 'undo', input: {} }, { tool: 'get_state', input: {} }], changed.state, context());
     expect(undone.steps).toEqual([{ undo: true }] satisfies AgentStep[]);
     const text = resultsText(undone);
