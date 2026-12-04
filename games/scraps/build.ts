@@ -127,7 +127,7 @@ addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
 put('piece-deal-supports', ID.g('deal-supports'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
-// Boards under their half: Engine and Engineering under the Engineering actions, the six Incinerators (two columns, as
+// Boards under their half: Engine and Engineering under the Engineering actions, the two Incinerators (side by side, as
 // wide as the Engine board) and the Plasma board below them under the Incineration actions, all locked. The supplies
 // stand in the spine. The Incinerators start at the spine and may reach past the action grid on the right.
 const boardsTop = gridBottom + 90;
@@ -136,7 +136,8 @@ const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
 const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
 const INC_COLS = 2, INC_GAP_X = 40, INC_GAP_Y = 30, incBlock = INC_COLS * INC.w + (INC_COLS - 1) * INC_GAP_X, rightW = Math.max(HALF, incBlock);
 const incLeft = RIGHT + (rightW - incBlock) / 2;
-const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: boardsTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
+const INCINERATORS = 2;
+const incinerators = Array.from({ length: INCINERATORS }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: boardsTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
 const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, incinerators.at(-1)!.y + INC.h + 40);
 for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
 const TABLE_W = RIGHT + rightW;
@@ -156,8 +157,9 @@ SEATS.forEach((seat, i) => {
     const cell = trackCell(0);
     put(`piece-${key}-${track}`, ID.g('player-tokens'), i, b.x + cell.x + o.x, b.y + cell.y + o.y);
   }
-  const heat = heatCell(0), inc = incinerators[i];
-  put(`piece-${key}-heat`, ID.g('player-tokens'), i, inc.x + heat.x + o.x, inc.y + heat.y + o.y);
+  // A Heat token on each Incinerator: the Incinerators are shared, each with every player's Heat.
+  const heat = heatCell(0);
+  incinerators.forEach((inc, n) => put(`piece-${key}-heat-${n + 1}`, ID.g('player-tokens'), i, inc.x + heat.x + o.x, inc.y + heat.y + o.y));
 });
 
 // Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engineering boards.

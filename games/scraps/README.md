@@ -48,7 +48,7 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Table signs naming the action grid's sections | 5 |
 | Deal supports button | 1 |
 | Engine, Engineering and Plasma boards | 1 each |
-| Incinerators | 6 |
+| Incinerators (shared) | 2 |
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers, gold | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
@@ -58,7 +58,7 @@ Processing (gear), a profession's regular actions, and Innovation (light bulb), 
 Engineering actions fill the left half and Incineration actions the right half, Innovation actions above Processing
 ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of each card
 on either side of the spine, so every row has the same five cells on each side. The Engine and Engineering boards lie
-under the Engineering half with the decks, reminder card and rulebook below them, the six Incinerators and the Plasma
+under the Engineering half with the decks, reminder card and rulebook below them, the two Incinerators and the Plasma
 board below them under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
 locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
@@ -80,8 +80,8 @@ Action headers are coloured by type and profession: Production is greyest, Proce
 the most saturated; Engineering leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
 translucent panel and effects (the Gain row and the effect text) on a cool one.
 
-The table has four seats; each player's tokens start on 0 of the Engine, Engineering, Plasma and Heat tracks, and
-each player has four workers (a placeholder until the core rules set a number).
+The table has four seats; each player's tokens start on 0 of the Engine, Engineering and Plasma tracks and of both
+Incinerators' Heat tracks, and each player has four workers (a placeholder until the core rules set a number).
 
 ## Editing cards in Tablecraft
 

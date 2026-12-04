@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-453cfc23-730",
+      "id": "project-8220a6ef-c98",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -476,22 +476,22 @@
             }
           ],
           "back": [],
-          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
+          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 2 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: each Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards and the two Incinerators.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nBoth Incinerators are shared. Each player has a Heat token on each Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
           "rows": [
             {
               "page": "1",
               "title": "The Conductors",
-              "body": "Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook"
+              "body": "Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 2 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook"
             },
             {
               "page": "2",
               "title": "Resources and tracks",
-              "body": "RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track."
+              "body": "RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: each Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track."
             },
             {
               "page": "3",
               "title": "Setup",
-              "body": "• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
+              "body": "• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards and the two Incinerators.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
             },
             {
               "page": "4",
@@ -501,7 +501,7 @@
             {
               "page": "5",
               "title": "Incineration",
-              "body": "INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA)."
+              "body": "INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nBoth Incinerators are shared. Each player has a Heat token on each Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA)."
             },
             {
               "page": "6",
@@ -2643,10 +2643,10 @@
               "pivotY": 0
             }
           ],
-          "csv": "tracks,keywords\n\"ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  your Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board\",\"OPEN  Any number of workers can visit this action.\nINCINERATE  Fuel an Incinerator with a single resource. You may do it before paying any cost.\nOVERTIME  After this, work for another faction for 1 less worker. That action can’t have overtime.\"",
+          "csv": "tracks,keywords\n\"ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  each Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board\",\"OPEN  Any number of workers can visit this action.\nINCINERATE  Fuel an Incinerator with a single resource. You may do it before paying any cost.\nOVERTIME  After this, work for another faction for 1 less worker. That action can’t have overtime.\"",
           "rows": [
             {
-              "tracks": "ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  your Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board",
+              "tracks": "ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  each Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board",
               "keywords": "OPEN  Any number of workers can visit this action.\nINCINERATE  Fuel an Incinerator with a single resource. You may do it before paying any cost.\nOVERTIME  After this, work for another faction for 1 less worker. That action can’t have overtime."
             }
           ],
@@ -7627,7 +7627,7 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nSteam Machine,steamMachine,Production,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,,2\nOil Burner,oilBurner,Production,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,,2\nSolar Panel,solarPanel,Production,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,,2\nEnergy Compressor,compressor,Engineering,Processing,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,Processing,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering,Innovation,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,,1\nBurn Scraps,burnScraps,Incineration,Processing,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,,2\nAccelerant,accelerant,Incineration,Processing,#1d4941,1,uncommon,,yes,,heat:1,heat:1,heat:1,heat:1,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,,3\nBreeder Reactor,reactor,Incineration,Innovation,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,heat:2,nuclear,nuclear,,,,,,1",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nSteam Machine,steamMachine,Production,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,,2\nOil Burner,oilBurner,Production,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,,2\nSolar Panel,solarPanel,Production,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,,2\nEnergy Compressor,compressor,Engineering,Processing,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,Processing,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering,Innovation,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,,1\nBurn Scraps,burnScraps,Incineration,Processing,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,,2\nAccelerant,accelerant,Incineration,Processing,#1d4941,1,uncommon,,yes,,heat:2,heat:2,,,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,,3\nBreeder Reactor,reactor,Incineration,Innovation,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,,nuclear,nuclear,,,,,,1",
           "rows": [
             {
               "name": "Steam Machine",
@@ -7822,10 +7822,10 @@
               "open": "",
               "incinerate": "yes",
               "overtime": "",
-              "pay1": "heat:1",
-              "pay2": "heat:1",
-              "pay3": "heat:1",
-              "pay4": "heat:1",
+              "pay1": "heat:2",
+              "pay2": "heat:2",
+              "pay3": "",
+              "pay4": "",
               "pay5": "",
               "pay6": "",
               "gain1": "",
@@ -7853,7 +7853,7 @@
               "pay3": "common",
               "pay4": "heat:2",
               "pay5": "heat:2",
-              "pay6": "heat:2",
+              "pay6": "",
               "gain1": "nuclear",
               "gain2": "nuclear",
               "gain3": "",
@@ -12007,7 +12007,7 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nWires,wires,Engineering,Processing,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,,4\nRefueling,refuel,Engineering,Processing,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",,yes,1\nAtomic Infuser,atom,Engineering,Innovation,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,,1\nTurbine Hall,turbine,Incineration,Processing,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,,4\nStoker’s Shift,shift,Incineration,Processing,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration,Innovation,#06604e,1,,,yes,,heat:3,heat:3,heat:3,,,,,,,,Purchase a Unit for up to 3 common resources less.,,,1\nPlasma Torch,plasmaTorch,Incineration,Innovation,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,,2",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nWires,wires,Engineering,Processing,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,,4\nRefueling,refuel,Engineering,Processing,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",,yes,1\nAtomic Infuser,atom,Engineering,Innovation,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,,1\nTurbine Hall,turbine,Incineration,Processing,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,,4\nStoker’s Shift,shift,Incineration,Processing,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration,Innovation,#06604e,1,,,yes,,heat:3,heat:3,,,,,,,,,Purchase a Unit for up to 3 common resources less.,,,1\nPlasma Torch,plasmaTorch,Incineration,Innovation,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,,2",
           "rows": [
             {
               "name": "Wires",
@@ -12152,7 +12152,7 @@
               "overtime": "",
               "pay1": "heat:3",
               "pay2": "heat:3",
-              "pay3": "heat:3",
+              "pay3": "",
               "pay4": "",
               "pay5": "",
               "pay6": "",
@@ -79468,7 +79468,7 @@
           "componentId": "sc-conductors-plasma",
           "row": 0,
           "x": 3252,
-          "y": 2798,
+          "y": 1890,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79499,66 +79499,6 @@
           "row": 0,
           "x": 3773,
           "y": 1538,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": null,
-          "order": 0,
-          "locked": true,
-          "group": "group-incinerators"
-        },
-        {
-          "id": "piece-incinerator-3",
-          "componentId": "sc-conductors-incinerator",
-          "row": 0,
-          "x": 2731,
-          "y": 1992,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": null,
-          "order": 0,
-          "locked": true,
-          "group": "group-incinerators"
-        },
-        {
-          "id": "piece-incinerator-4",
-          "componentId": "sc-conductors-incinerator",
-          "row": 0,
-          "x": 3773,
-          "y": 1992,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": null,
-          "order": 0,
-          "locked": true,
-          "group": "group-incinerators"
-        },
-        {
-          "id": "piece-incinerator-5",
-          "componentId": "sc-conductors-incinerator",
-          "row": 0,
-          "x": 2731,
-          "y": 2446,
-          "rotation": 0,
-          "scale": 1,
-          "flipped": false,
-          "holder": null,
-          "stack": null,
-          "order": 0,
-          "locked": true,
-          "group": "group-incinerators"
-        },
-        {
-          "id": "piece-incinerator-6",
-          "componentId": "sc-conductors-incinerator",
-          "row": 0,
-          "x": 3773,
-          "y": 2446,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80575,7 +80515,7 @@
           "componentId": "sc-player-tokens",
           "row": 0,
           "x": 2867,
-          "y": 2788,
+          "y": 1880,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80586,10 +80526,25 @@
           "group": "group-red"
         },
         {
-          "id": "piece-red-heat",
+          "id": "piece-red-heat-1",
           "componentId": "sc-player-tokens",
           "row": 0,
           "x": 2272,
+          "y": 1684,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": null,
+          "order": 0,
+          "locked": false,
+          "group": "group-red"
+        },
+        {
+          "id": "piece-red-heat-2",
+          "componentId": "sc-player-tokens",
+          "row": 0,
+          "x": 3314,
           "y": 1684,
           "rotation": 0,
           "scale": 1,
@@ -80605,7 +80560,7 @@
           "componentId": "sc-workers",
           "row": 0,
           "x": 459.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80620,7 +80575,7 @@
           "componentId": "sc-workers",
           "row": 0,
           "x": 509.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80635,7 +80590,7 @@
           "componentId": "sc-workers",
           "row": 0,
           "x": 559.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80650,7 +80605,7 @@
           "componentId": "sc-workers",
           "row": 0,
           "x": 609.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80695,7 +80650,7 @@
           "componentId": "sc-player-tokens",
           "row": 1,
           "x": 2897,
-          "y": 2788,
+          "y": 1880,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80706,7 +80661,22 @@
           "group": "group-blue"
         },
         {
-          "id": "piece-blue-heat",
+          "id": "piece-blue-heat-1",
+          "componentId": "sc-player-tokens",
+          "row": 1,
+          "x": 2302,
+          "y": 1684,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": null,
+          "order": 0,
+          "locked": false,
+          "group": "group-blue"
+        },
+        {
+          "id": "piece-blue-heat-2",
           "componentId": "sc-player-tokens",
           "row": 1,
           "x": 3344,
@@ -80725,7 +80695,7 @@
           "componentId": "sc-workers",
           "row": 1,
           "x": 1527.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80740,7 +80710,7 @@
           "componentId": "sc-workers",
           "row": 1,
           "x": 1577.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80755,7 +80725,7 @@
           "componentId": "sc-workers",
           "row": 1,
           "x": 1627.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80770,7 +80740,7 @@
           "componentId": "sc-workers",
           "row": 1,
           "x": 1677.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80815,7 +80785,7 @@
           "componentId": "sc-player-tokens",
           "row": 2,
           "x": 2867,
-          "y": 2818,
+          "y": 1910,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80826,11 +80796,26 @@
           "group": "group-green"
         },
         {
-          "id": "piece-green-heat",
+          "id": "piece-green-heat-1",
           "componentId": "sc-player-tokens",
           "row": 2,
           "x": 2272,
-          "y": 2168,
+          "y": 1714,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": null,
+          "order": 0,
+          "locked": false,
+          "group": "group-green"
+        },
+        {
+          "id": "piece-green-heat-2",
+          "componentId": "sc-player-tokens",
+          "row": 2,
+          "x": 3314,
+          "y": 1714,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80845,7 +80830,7 @@
           "componentId": "sc-workers",
           "row": 2,
           "x": 2596.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80860,7 +80845,7 @@
           "componentId": "sc-workers",
           "row": 2,
           "x": 2646.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80875,7 +80860,7 @@
           "componentId": "sc-workers",
           "row": 2,
           "x": 2696.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80890,7 +80875,7 @@
           "componentId": "sc-workers",
           "row": 2,
           "x": 2746.25,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80935,7 +80920,7 @@
           "componentId": "sc-player-tokens",
           "row": 3,
           "x": 2897,
-          "y": 2818,
+          "y": 1910,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80946,11 +80931,26 @@
           "group": "group-yellow"
         },
         {
-          "id": "piece-yellow-heat",
+          "id": "piece-yellow-heat-1",
+          "componentId": "sc-player-tokens",
+          "row": 3,
+          "x": 2302,
+          "y": 1714,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": null,
+          "order": 0,
+          "locked": false,
+          "group": "group-yellow"
+        },
+        {
+          "id": "piece-yellow-heat-2",
           "componentId": "sc-player-tokens",
           "row": 3,
           "x": 3344,
-          "y": 2168,
+          "y": 1714,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80965,7 +80965,7 @@
           "componentId": "sc-workers",
           "row": 3,
           "x": 3664.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80980,7 +80980,7 @@
           "componentId": "sc-workers",
           "row": 3,
           "x": 3714.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -80995,7 +80995,7 @@
           "componentId": "sc-workers",
           "row": 3,
           "x": 3764.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -81010,7 +81010,7 @@
           "componentId": "sc-workers",
           "row": 3,
           "x": 3814.75,
-          "y": 2998,
+          "y": 2546,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -81028,7 +81028,7 @@
           "name": "Red",
           "color": "#C8423B",
           "x": 534.25,
-          "y": 3118,
+          "y": 2666,
           "rotation": 0
         },
         {
@@ -81037,7 +81037,7 @@
           "name": "Blue",
           "color": "#3D72C4",
           "x": 1602.75,
-          "y": 3118,
+          "y": 2666,
           "rotation": 0
         },
         {
@@ -81046,7 +81046,7 @@
           "name": "Green",
           "color": "#3E9455",
           "x": 2671.25,
-          "y": 3118,
+          "y": 2666,
           "rotation": 0
         },
         {
@@ -81055,7 +81055,7 @@
           "name": "Yellow",
           "color": "#E0B12E",
           "x": 3739.75,
-          "y": 3118,
+          "y": 2666,
           "rotation": 0
         }
       ],

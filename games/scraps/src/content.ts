@@ -51,7 +51,7 @@ export const RESOURCES: Resource[] = [
 /** Track amounts are not tokens: players move their player token on a track. */
 export const TRACKS = [
   { key: 'energy', name: 'Energy', where: 'Engine board', color: '#E8A800', max: 12 },
-  { key: 'heat', name: 'Heat', where: 'your Incinerator', color: '#D9482B', max: 12 },
+  { key: 'heat', name: 'Heat', where: 'each Incinerator', color: '#D9482B', max: 12 },
   { key: 'engineering', name: 'Engineering', where: 'Engineering board', color: '#3477B8', max: 6 },
   { key: 'plasma', name: 'Plasma', where: 'Plasma board', color: '#A63CC9', max: 3 },
 ] as const;
@@ -84,12 +84,12 @@ export const ACTIONS: Action[] = [
   { name: 'Burn Scraps', art: 'burnScraps', module: 'incineration', copies: 2, workers: 1, slot: 'common', incinerate: true, pay: [FC, 'common', 'heat:2'], gain: ['heat:6'], effect: '' },
   { name: 'Turbine Hall', art: 'turbine', module: 'incineration', copies: 4, workers: 1, open: true, incinerate: true, pay: [FC, 'common:o', 'or', 'heat:3'], gain: ['compressed'], effect: '' },
   { name: 'Stoker’s Shift', art: 'shift', module: 'incineration', copies: 1, workers: 1, open: true, incinerate: true, overtime: true, effect: '' },
-  { name: 'Accelerant', art: 'accelerant', module: 'incineration', copies: 3, workers: 1, slot: 'uncommon', incinerate: true, pay: ['heat:1', 'heat:1', 'heat:1', 'heat:1'],
+  { name: 'Accelerant', art: 'accelerant', module: 'incineration', copies: 3, workers: 1, slot: 'uncommon', incinerate: true, pay: ['heat:2', 'heat:2'],
     effect: 'Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.' },
-  { name: 'Blast Furnace', art: 'blastFurnace', module: 'incineration', special: true, copies: 1, workers: 1, incinerate: true, pay: ['heat:3', 'heat:3', 'heat:3'],
+  { name: 'Blast Furnace', art: 'blastFurnace', module: 'incineration', special: true, copies: 1, workers: 1, incinerate: true, pay: ['heat:3', 'heat:3'],
     effect: 'Purchase a Unit for up to 3 common resources less.' },
   { name: 'Breeder Reactor', art: 'reactor', module: 'incineration', special: true, copies: 1, workers: 1, slot: 'rare', incinerate: true,
-    pay: ['uncommon', 'common', 'common', 'heat:2', 'heat:2', 'heat:2'], gain: ['nuclear', 'nuclear'], effect: '' },
+    pay: ['uncommon', 'common', 'common', 'heat:2', 'heat:2'], gain: ['nuclear', 'nuclear'], effect: '' },
   { name: 'Plasma Torch', art: 'plasmaTorch', module: 'incineration', special: true, copies: 2, workers: 1, incinerate: true, pay: ['heat:8'], gain: ['plasma:1'], effect: '' },
 ];
 export const JOINED = ACTIONS.filter(a => a.slot);
@@ -131,7 +131,7 @@ export const RULEBOOK: Page[] = [
       `${count(ACTIONS)} actions (${count(JOINED)} joined, ${count(FULL)} full)`,
       `${count(SUPPORTS)} supporting actions`,
       'Engine, Engineering and Plasma boards',
-      '6 Incinerators and the Flammable markers',
+      '2 Incinerators and the Flammable markers',
       '5 resources, reminder card, this rulebook',
     ])}`,
   },
@@ -145,8 +145,8 @@ export const RULEBOOK: Page[] = [
       `Add the ${count(ACTIONS)} actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.`,
       'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
       `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
-      'Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.',
-      'Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.',
+      'Place the Engine, Engineering and Plasma boards and the two Incinerators.',
+      'Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.',
       'Put the resource tokens and Flammable markers in the supply.',
     ]),
   },
@@ -156,7 +156,7 @@ export const RULEBOOK: Page[] = [
   },
   {
     title: 'Incineration',
-    body: `INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).`,
+    body: `INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nBoth Incinerators are shared. Each player has a Heat token on each Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).`,
   },
   {
     title: 'Keywords',
@@ -166,5 +166,5 @@ export const RULEBOOK: Page[] = [
 
 export const REMINDER = {
   keywords: KEYWORDS.map(k => `${k.label.toUpperCase()}  ${k.text}`).join('\n'),
-  tracks: 'ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  your Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board',
+  tracks: 'ENERGY  Engine board · Compressed Energy = 3 Energy\nHEAT  each Incinerator · burn 1 resource per Incinerate\nENGINEERING  Engineering board · also gained by spending Energy\nPLASMA  Plasma board',
 };
