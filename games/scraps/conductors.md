@@ -27,18 +27,18 @@ uncommon
 - (2x) Cogenerator: Gain 4x Energy, or 2x Heat and 2x Heat.
 
 rare
-- (1x) Chief Engineer: Gain 2x Engineering.
+- (1x) Chief Engineer: Gain 2x Efficiency.
 - (1x) Plasma Coil: Move 1x on the Plasma track.
 
-## Engineering
-Operates on the Engine board with two trackers: Energy and Engineering.
+## Harnessing
+Operates on the Engine board with two trackers: Energy and Efficiency.
 
 ### Boards
 Engine x1
 - (track) 0-12 empty slots.
   - Players start at 0.
 
-Engineering x1
+Efficiency x1
 - (track) Track with unlocks and VPs (TBA).
 
 ### Base
@@ -54,7 +54,7 @@ Wires x4
 
 Accumulator x3
 - (cost) 2x [common], 2x Energy (Engine track)
-- (effect) Gain 2x Engineering (Engineering track) (in addition to the Engineering gained from Energy usage).
+- (effect) Gain 2x Efficiency (Efficiency track) (in addition to the Efficiency gained from Energy usage).
 - (uncommon support)
 
 Refueling x1
@@ -77,7 +77,7 @@ Atomic Infuser x1
 Burns resources to produce Heat.
 
 ### Boards
-Incinerator x6
+Incinerator x2
 - (cost) One row per resource tier
   - Each row can fit any number of resources.
   - (TBA) How to spread resources evenly.
@@ -107,20 +107,20 @@ Stoker's Shift x1
 - (overtime) Work for another faction for 1 less worker after this, that action can't have overtime.
 
 Accelerant x3
-- (cost) 1x Heat, 1x Heat, 1x Heat, 1x Heat
+- (cost) 2x Heat, 2x Heat,
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Mark a resource type with Flammable.
   - Until end of round, you can incinerate any amount of that resource as a free action during your turn.
 - (uncommon support)
 
 ### Special
-Blast Furnace x2
-- (cost) 3x Heat, 3x Heat, 3x Heat
+Blast Furnace x1
+- (cost) 3x Heat, 3x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Purchase a Unit for up to 3 common resources less.
 
 Breeder Reactor x1
-- (cost) 1x [uncommon], 1x [common], 1x [common], 2x Heat, 2x Heat, 2x Heat
+- (cost) 1x [uncommon], 1x [common], 1x [common], 2x Heat, 2x Heat
 - (incinerate) Fuel an Incinerator with a single resource, you may do it before paying any cost.
 - (effect) Gain 2x Nuclear Fuel.
 - (rare support)

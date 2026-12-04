@@ -4,7 +4,7 @@ import type { Component } from '../../../src/domain';
 import { ART, RESOURCE_ART, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
 import {
   FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
-  ENGINEERING_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
+  EFFICIENCY_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
 } from './content';
 import {
   type Draw, INK, Layers, MUTED, P, PAPER, TITLE, WHITE, WORDMARK, adjust, bound, circlePts, component, flamePts, gearPts, mix, rgba, roundRectPts,
@@ -41,7 +41,7 @@ const ICON_MAP = { name: 'map', args: [[...ICON_ROWS.map((r, i) => `${r.code}=${
 function trackGlyph(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(22, 6, 56, 88), color, { name: 'Bolt' });
   else if (track === 'heat') d.path(flamePts(50, 6, 64, 88), color, { name: 'Flame' });
-  else if (track === 'engineering') { d.path(gearPts(50, 50, 42, 33, 9, 0.45), color, { name: 'Gear' }); }
+  else if (track === 'efficiency') { d.path(gearPts(50, 50, 42, 33, 9, 0.45), color, { name: 'Gear' }); }
   else d.star(8, 8, 84, 84, 8, 0.4, color, { name: 'Spark' });
 }
 
@@ -226,9 +226,9 @@ export const TYPES = {
 const actionLabel = (a: Action) => MODULES[a.module].label;
 /**
  * An action's header colour: the faction colour with its saturation set by the action's type (production muted,
- * Innovation vivid) and its hue turned slightly by profession (Engineering bluer, Incineration greener).
+ * Innovation vivid) and its hue turned slightly by profession (Harnessing bluer, Incineration greener).
  */
-const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, engineering: 14, incineration: -16 };
+const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, harnessing: 14, incineration: -16 };
 export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, PROFESSION_TURN[module], TYPE_SATURATION[type]);
 const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'innovation' : 'processing';
 /** The footer of an action: the faction on the left, the action type with its icon on a toned disc on the right. */
@@ -469,11 +469,11 @@ function trackSpace(d: Draw, i: number, top: number, track: string, color: strin
 function trackGlyphSmall(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(9, 2, 22, 36), color, { name: 'Bolt' });
   else if (track === 'heat') d.path(flamePts(20, 2, 26, 36), color, { name: 'Flame' });
-  else if (track === 'engineering') d.path(gearPts(20, 20, 18, 14, 9, 0.45), color, { name: 'Gear' });
+  else if (track === 'efficiency') d.path(gearPts(20, 20, 18, 14, 9, 0.45), color, { name: 'Gear' });
   else d.star(2, 2, 36, 36, 8, 0.4, color, { name: 'Spark' });
 }
-export const engineBoard = () => trackBoard('engine', 'ENGINE', `Energy · 0–${ENGINE_MAX}`, 'energy', ENGINE_MAX, 'bolt', false, 'Compressed Energy is worth 3 Energy. Spending Energy also gains Engineering (rate TBA).');
-export const engineeringBoard = () => trackBoard('engineering', 'ENGINEERING', 'Unlocks & VP · TBA (fill r0…r15 in Data bindings)', 'engineering', ENGINEERING_MAX, 'gear', true);
+export const engineBoard = () => trackBoard('engine', 'ENGINE', `Energy · 0–${ENGINE_MAX}`, 'energy', ENGINE_MAX, 'bolt', false, 'Compressed Energy is worth 3 Energy. Spending Energy also gains Efficiency (rate TBA).');
+export const efficiencyBoard = () => trackBoard('efficiency', 'EFFICIENCY', 'Unlocks & VP · TBA (fill r0…r15 in Data bindings)', 'efficiency', EFFICIENCY_MAX, 'gear', true);
 export const plasmaBoard = () => trackBoard('plasma', 'PLASMA', 'Rewards & VP · TBA (fill r0…r10 in Data bindings)', 'plasma', PLASMA_MAX, 'plasma', true);
 
 /** Incinerator: a row per rarity (tall enough for resource tokens) above a Heat track with full-size spaces. */
@@ -501,7 +501,7 @@ export function incinerator(): Component {
 /** Signs naming the action grid's sections on the table. */
 export const SIGNS = [
   { key: 'production', title: 'Production', art: 'factory', tone: toneOf('production', 'production') },
-  { key: 'engineering', title: 'Engineering', art: 'bolt', tone: toneOf('engineering', 'processing') },
+  { key: 'harnessing', title: 'Harnessing', art: 'bolt', tone: toneOf('harnessing', 'processing') },
   { key: 'incineration', title: 'Incineration', art: 'flame', tone: toneOf('incineration', 'processing') },
   { key: 'processing', title: 'Processing', art: TYPES.processing.art, tone: toneOf('production', 'processing') },
   { key: 'innovation', title: 'Innovation', art: TYPES.innovation.art, tone: toneOf('production', 'innovation') },

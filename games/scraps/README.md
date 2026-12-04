@@ -38,7 +38,7 @@ server module is republished, or the page hosting it navigates away) unless the 
 
 ## Conductors
 
-Verdigris and copper. Converts resources into energy (Engineering) or heat (Incineration).
+Verdigris and copper. Converts resources into energy (Harnessing) or heat (Incineration).
 
 | Component | Pieces on the table |
 |---|---|
@@ -47,7 +47,7 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Supporting actions (right half), in three face-down decks by rarity | 18 |
 | Table signs naming the action grid's sections | 5 |
 | Setup button | 1 |
-| Engine, Engineering and Plasma boards | 1 each |
+| Engine, Efficiency and Plasma boards | 1 each |
 | Incinerators (shared) | 2 |
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
@@ -57,10 +57,10 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
 Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid,
-Engineering actions fill the left half and Incineration actions the right half, Innovation actions above Processing
+Harnessing actions fill the left half and Incineration actions the right half, Innovation actions above Processing
 ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of each card
-on either side of the spine, so every row has the same five cells on each side. The Engine and Engineering boards lie
-under the Engineering half with the decks, reminder card and rulebook below them, the two Incinerators and the Plasma
+on either side of the spine, so every row has the same five cells on each side. The Engine and Efficiency boards lie
+under the Harnessing half with the decks, reminder card and rulebook below them, the two Incinerators and the Plasma
 board below them under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
 locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
@@ -74,7 +74,7 @@ actions to its left half and supporting actions to its right half. Each grid onl
 every other component is tagged so it ignores them.
 
 **Set up Conductors** (top of the spine) runs the `setup` function of the **Setup** script. It puts a Conductors marker
-on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator's Heat track (the table starts without them;
+on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator's Heat track (the table starts without them;
 the build hands the script the marker and those places), and deals the supporting actions: every face-up joined action
 (a card with a `slot`) whose slot is empty gets a supporting action of the same rarity from the decks, face up on the
 right half of its cell, at random. Supports go to other factions' actions; only when no other faction's support of
@@ -82,7 +82,7 @@ that rarity is left does one go to its own faction, so a single-faction table st
 already in place stay, so pressing it again only fills what is still empty.
 
 Action headers are coloured by type and profession: Production is greyest, Processing is mid, Innovation is
-the most saturated; Engineering leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
+the most saturated; Harnessing leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
 translucent panel and effects (the Gain row and the effect text) on a cool one.
 
 A faction is played by one player, so it brings one player's pieces: one seat, 16 workers (a placeholder until the core
@@ -104,7 +104,7 @@ Leave `effect` empty when the icons already say what the card does. `reminder` i
 | `Conductors · Buildings` | `name, art, type, effect` |
 | `Conductors · Achievements` | `name, art, vp, cost1…cost6` |
 | `Conductors · Operators` | `name, art, start1…start5, effect` |
-| `Conductors · Engineering board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
+| `Conductors · Efficiency board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
 
 `slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge joints: 1 circle,
 2 hexagons or 4 sawblades, each count at its own heights on the edge. The halves become whole shapes when an action and
@@ -118,7 +118,7 @@ Pay, gain and cost cells take one icon code each:
 - `common:o`: socket (filled with a random resource during setup)
 - `common:A` … `common:C`: lettered; `common:oA` … `common:oC`: lettered socket
 - `common:conductors`: any Conductors resource of that rarity
-- `energy:1`…`energy:12`, `heat:1`…`heat:12`, `engineering:1`…`engineering:6`, `plasma:1`…`plasma:3`: track amounts
+- `energy:1`…`energy:12`, `heat:1`…`heat:12`, `efficiency:1`…`efficiency:6`, `plasma:1`…`plasma:3`: track amounts
 - `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
   are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).
 

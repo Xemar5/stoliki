@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import type { Component, Project } from '../../src/domain';
 import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
-  ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions,
+  ID, INC, achievements, artLibrary, buildings, engineBoard, efficiencyBoard, flammable, flammableSupply, fullActions,
   heatCell, icons, incinerator, joinedActions, operators, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
   markerSupply, markers, rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
 } from './src/components';
@@ -31,10 +31,10 @@ function cli(...args: string[]): any {
 const art = artLibrary();
 setArtChunks(art);
 const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
-const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
+const boards = { engine: engineBoard(), efficiency: efficiencyBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
   markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
-  boards.engine, boards.engineering, boards.plasma, incinerator(),
+  boards.engine, boards.efficiency, boards.plasma, incinerator(),
   workers(), markerSupply(), resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
   units(), buildings(), achievements(), operators(),
 ];
@@ -64,7 +64,7 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
   return id;
 };
 
-// The action grid. Engineering actions fill the left half and Incineration actions the right half, Innovation actions
+// The action grid. Harnessing actions fill the left half and Incineration actions the right half, Innovation actions
 // above Processing ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
 // Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action from
 // another faction.
@@ -106,14 +106,14 @@ const band = (key: string, leftCards: Cells, rightCards: Cells) => {
   top += rows * PITCH_Y + BAND_GAP;
   return { ...placed, rows, y };
 };
-sign('engineering', HALF / 2, top + SIGN.h / 2);
+sign('harnessing', HALF / 2, top + SIGN.h / 2);
 sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
 top += SIGN.h + 24;
 for (const [key, special] of [['innovation', true], ['processing', false]] as const) {
-  const { left, right, rows, y } = band(key, copies(actionsOf('engineering', special)), copies(actionsOf('incineration', special)));
+  const { left, right, rows, y } = band(key, copies(actionsOf('harnessing', special)), copies(actionsOf('incineration', special)));
   const name = TYPES[key].title;
-  sections.push([`engineering-${key}`, `Engineering ${name} actions`, left], [`incineration-${key}`, `Incineration ${name} actions`, right]);
-  addCells(`engineering-${key}`, rows, 0, y);
+  sections.push([`harnessing-${key}`, `Harnessing ${name} actions`, left], [`incineration-${key}`, `Incineration ${name} actions`, right]);
+  addCells(`harnessing-${key}`, rows, 0, y);
   addCells(`incineration-${key}`, rows, RIGHT, y);
 }
 // Production actions below both: one copy of each card on either side of the spine (the first copies on the left).
@@ -122,23 +122,23 @@ const prod = band('production', production.filter(c => c.copy % 2 === 0), produc
 sections.push(['production', 'Production actions', [...prod.left, ...prod.right]]);
 addCells('production', prod.rows, 0, prod.y);
 addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
-// The Setup button (the Setup script) in the spine, between the Engineering and Incineration signs.
+// The Setup button (the Setup script) in the spine, between the Harnessing and Incineration signs.
 put('piece-setup', ID.c('setup'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
-// Boards under their half: Engine and Engineering under the Engineering actions, the two Incinerators (side by side, as
+// Boards under their half: Engine and Efficiency under the Harnessing actions, the two Incinerators (side by side, as
 // wide as the Engine board) and the Plasma board below them under the Incineration actions, all locked. The supplies
 // stand in the spine. The Incinerators start at the spine and may reach past the action grid on the right.
 const boardsTop = gridBottom + 260;  // the boards keep well clear of the action grid
 const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
 const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
-const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
+const efficiency = at(boards.efficiency, (HALF - boards.efficiency.width) / 2, engine.y + engine.h + 40);
 const INC_COLS = 2, INC_GAP_X = 40, INC_GAP_Y = 30, incBlock = INC_COLS * INC.w + (INC_COLS - 1) * INC_GAP_X, rightW = Math.max(HALF, incBlock);
 const incLeft = RIGHT + (rightW - incBlock) / 2;
 const INCINERATORS = 2;
 const incinerators = Array.from({ length: INCINERATORS }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: boardsTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
 const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, incinerators.at(-1)!.y + INC.h + 40);
-for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
+for (const [id, b] of [['engine', engine], ['efficiency', efficiency], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
 const TABLE_W = RIGHT + rightW;
 incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
 const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable'];
@@ -147,18 +147,18 @@ SUPPLIES.forEach((key, i) => {
   commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: alone ? CX : CX + (i % 2 ? 70 : -70), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
 });
 
-// Where the Setup button puts the faction's markers: 0 of the Engine, Engineering and Plasma tracks and of every
+// Where the Setup button puts the faction's markers: 0 of the Engine, Efficiency and Plasma tracks and of every
 // Incinerator's Heat track, relative to the centre of each board (the table starts without them).
 const MARKER_STARTS = [
-  ...[ID.c('engine'), ID.c('engineering'), ID.c('plasma')].map((board, i) => {
-    const b = [boards.engine, boards.engineering, boards.plasma][i], cell = trackCell(0);
+  ...[ID.c('engine'), ID.c('efficiency'), ID.c('plasma')].map((board, i) => {
+    const b = [boards.engine, boards.efficiency, boards.plasma][i], cell = trackCell(0);
     return { board, dx: cell.x - b.width / 2, dy: cell.y - b.height / 2 };
   }),
   { board: ID.c('incinerator'), dx: heatCell(0).x - INC.w / 2, dy: heatCell(0).y - INC.h / 2 },
 ];
 
-// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engineering boards.
-const rulesTop = engineering.y + engineering.h + 90;
+// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engine and Efficiency boards.
+const rulesTop = efficiency.y + efficiency.h + 90;
 const DECK_PITCH = 210, decksWidth = 2 * DECK_PITCH + 175;
 let rx = (HALF - (decksWidth + 60 + 280 + 60 + 420)) / 2;
 RARITIES.forEach((rarity, d) => {
@@ -208,11 +208,11 @@ const group = (id: string, name: string, pieces: string[], groups: string[] = []
   commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
   members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
 };
-const sectionOrder = ['engineering-innovation', 'engineering-processing', 'incineration-innovation', 'incineration-processing', 'production'];
+const sectionOrder = ['harnessing-innovation', 'harnessing-processing', 'incineration-innovation', 'incineration-processing', 'production'];
 sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
 group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
 group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
-group('group-boards', 'Boards', ['piece-engine-board', 'piece-engineering-board', 'piece-plasma-board'], ['group-incinerators']);
+group('group-boards', 'Boards', ['piece-engine-board', 'piece-efficiency-board', 'piece-plasma-board'], ['group-incinerators']);
 group('group-supports', 'Supporting actions', ids('piece-support-'));
 group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
 group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-setup']);
