@@ -54,10 +54,11 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
 In the action grid, Engineering actions fill the left half and Incineration actions the right half, special actions
-above base ones, with signs in the spine between the halves. Production actions run in a row below both. The Engine and
-Engineering boards lie under the Engineering half with the decks, reminder card and rulebook below them, the Plasma
-board and the six Incinerators under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs
-and the button are locked. Every track space, the Incinerators' Heat track included, fits four tokens.
+above base ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of
+each card on either side of the spine, so every row has the same five cells on each side. The Engine and Engineering
+boards lie under the Engineering half with the decks, reminder card and rulebook below them, the Plasma board and the six
+Incinerators under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
+locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
 Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
 supporting actions, rules and setup, supplies, and each player's tokens and workers on top. Their order is locked, so

@@ -66,8 +66,9 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
 };
 
 // The action grid. Engineering actions fill the left half and Incineration actions the right half, special actions above
-// base ones, with a spine of signs between the halves; Production actions run in a centred row below both. Each cell is
-// one sideways card: a joined action takes its left half, leaving the right half for a supporting action from another faction.
+// base ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
+// Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action from
+// another faction.
 const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
 const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
@@ -86,38 +87,44 @@ const sign = (key: string, cx: number, cy: number) => put(`piece-sign-${key}`, I
 const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
 // Every cell of the action grid, filled or not, for its snap points: [point group, point id, left edge, top].
 const cells: [string, string, number, number][] = [];
-const addCells = (group: string, rows: number, x0: number, y: number, columns = COLS) => {
-  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${c + 1}`, x0 + c * PITCH_X, y + r * PITCH_Y]);
+const addCells = (group: string, rows: number, x0: number, y: number, columns = COLS, first = 0) => {
+  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${first + c + 1}`, x0 + c * PITCH_X, y + r * PITCH_Y]);
 };
+type Cells = ReturnType<typeof copies>;
+const BAND_GAP = 40;
 let top = 0;
+/**
+ * A band of rows with the same cells as every other: five on each side of the spine. The left cards hug the spine from
+ * the left and the right cards start at it; the band's sign sits in the spine, halfway down.
+ */
+const band = (key: string, leftCards: Cells, rightCards: Cells) => {
+  const left = chunk(leftCards, COLS), right = chunk(rightCards, COLS), rows = Math.max(left.length, right.length), y = top;
+  const placed = {
+    left: left.flatMap((row, r) => cellRow(row, HALF - rowWidth(row.length), y + r * PITCH_Y)),
+    right: right.flatMap((row, r) => cellRow(row, RIGHT, y + r * PITCH_Y)),
+  };
+  sign(key, CX, y + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
+  top += rows * PITCH_Y + BAND_GAP;
+  return { ...placed, rows, y };
+};
 sign('engineering', HALF / 2, top + SIGN.h / 2);
 sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
 top += SIGN.h + 24;
-for (const [band, special] of [['special', true], ['base', false]] as const) {
-  // Each half hugs the spine: the left half's rows end at it, the right half's rows start at it.
-  const left = chunk(copies(actionsOf('engineering', special)), COLS), right = chunk(copies(actionsOf('incineration', special)), COLS);
-  const rows = Math.max(left.length, right.length);
-  sections.push([`engineering-${band}`, `Engineering ${band} actions`, left.flatMap((row, r) => cellRow(row, HALF - rowWidth(row.length), top + r * PITCH_Y))]);
-  sections.push([`incineration-${band}`, `Incineration ${band} actions`, right.flatMap((row, r) => cellRow(row, RIGHT, top + r * PITCH_Y))]);
-  addCells(`engineering-${band}`, rows, 0, top);
-  addCells(`incineration-${band}`, rows, RIGHT, top);
-  sign(band, CX, top + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
-  top += rows * PITCH_Y + 40;
+for (const [key, special] of [['special', true], ['base', false]] as const) {
+  const { left, right, rows, y } = band(key, copies(actionsOf('engineering', special)), copies(actionsOf('incineration', special)));
+  sections.push([`engineering-${key}`, `Engineering ${key} actions`, left], [`incineration-${key}`, `Incineration ${key} actions`, right]);
+  addCells(`engineering-${key}`, rows, 0, y);
+  addCells(`incineration-${key}`, rows, RIGHT, y);
 }
-top += 10;
-sign('production', CX, top + SIGN.h / 2);
-top += SIGN.h + 24;
-// Production rows are twice as wide, centred under both halves; their actions sit in the middle cells.
-const PROD_COLS = COLS * 2, prodLeft = CX - rowWidth(PROD_COLS) / 2;
-sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), PROD_COLS).flatMap(row => {
-  const placed = cellRow(row, prodLeft + Math.floor((PROD_COLS - row.length) / 2) * PITCH_X, top);
-  addCells('production', 1, prodLeft, top, PROD_COLS);
-  top += PITCH_Y;
-  return placed;
-})]);
+// Production actions below both: one copy of each card on either side of the spine (the first copies on the left).
+const production = copies(actionsOf('production'));
+const prod = band('production', production.filter(c => c.copy % 2 === 0), production.filter(c => c.copy % 2 === 1));
+sections.push(['production', 'Production actions', [...prod.left, ...prod.right]]);
+addCells('production', prod.rows, 0, prod.y);
+addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
 // The Deal supports button (the Setup script) in the spine, between the Engineering and Incineration signs.
 put('piece-deal-supports', ID.g('deal-supports'), 0, CX, SIGN.h / 2, { locked: true });
-const gridBottom = top - (PITCH_Y - CELL_H);
+const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
 // Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators (two
 // columns, as wide as the Engine board) under the Incineration actions, all locked. The supplies stand in the spine.
