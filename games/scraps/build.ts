@@ -12,7 +12,7 @@ import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
   heatCell, icons, incinerator, joinedActions, operators, playerTokens, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, units, workers,
+  rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
 } from './src/components';
 import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
 
@@ -65,8 +65,8 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
   return id;
 };
 
-// The action grid. Engineering actions fill the left half and Incineration actions the right half, special actions above
-// base ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
+// The action grid. Engineering actions fill the left half and Incineration actions the right half, Innovation actions
+// above Processing ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
 // Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action from
 // another faction.
 const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
@@ -110,9 +110,10 @@ const band = (key: string, leftCards: Cells, rightCards: Cells) => {
 sign('engineering', HALF / 2, top + SIGN.h / 2);
 sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
 top += SIGN.h + 24;
-for (const [key, special] of [['special', true], ['base', false]] as const) {
+for (const [key, special] of [['innovation', true], ['processing', false]] as const) {
   const { left, right, rows, y } = band(key, copies(actionsOf('engineering', special)), copies(actionsOf('incineration', special)));
-  sections.push([`engineering-${key}`, `Engineering ${key} actions`, left], [`incineration-${key}`, `Incineration ${key} actions`, right]);
+  const name = TYPES[key].title;
+  sections.push([`engineering-${key}`, `Engineering ${name} actions`, left], [`incineration-${key}`, `Incineration ${name} actions`, right]);
   addCells(`engineering-${key}`, rows, 0, y);
   addCells(`incineration-${key}`, rows, RIGHT, y);
 }
@@ -126,18 +127,18 @@ addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
 put('piece-deal-supports', ID.g('deal-supports'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
-// Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators (two
-// columns, as wide as the Engine board) under the Incineration actions, all locked. The supplies stand in the spine.
-// The Incinerators start at the spine and may reach past the action grid on the right.
+// Boards under their half: Engine and Engineering under the Engineering actions, the six Incinerators (two columns, as
+// wide as the Engine board) and the Plasma board below them under the Incineration actions, all locked. The supplies
+// stand in the spine. The Incinerators start at the spine and may reach past the action grid on the right.
 const boardsTop = gridBottom + 90;
 const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
 const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
 const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
 const INC_COLS = 2, INC_GAP_X = 40, INC_GAP_Y = 30, incBlock = INC_COLS * INC.w + (INC_COLS - 1) * INC_GAP_X, rightW = Math.max(HALF, incBlock);
-const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, boardsTop);
+const incLeft = RIGHT + (rightW - incBlock) / 2;
+const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: boardsTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
+const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, incinerators.at(-1)!.y + INC.h + 40);
 for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
-const incLeft = RIGHT + (rightW - incBlock) / 2, incTop = plasma.y + plasma.h + 40;
-const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: incTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
 const TABLE_W = RIGHT + rightW;
 incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
 const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable', 'gold'];
@@ -174,7 +175,7 @@ rx += 280 + 60;
 put('piece-rulebook', ID.c('rulebook'), 0, rx + 210, rulesTop + 300);
 
 // Seats along the bottom, each with four workers (worker count is a placeholder until the core rules set it).
-const seatsTop = Math.max(rulesTop + 600, incinerators.at(-1)!.y + INC.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 100;
+const seatsTop = Math.max(rulesTop + 600, plasma.y + plasma.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 100;
 SEATS.forEach((seat, i) => {
   const cx = TABLE_W / 8 + i * TABLE_W / 4, key = seat.name.toLowerCase();
   for (let w = 0; w < 4; w++) put(`piece-${key}-worker-${w + 1}`, ID.g('workers'), i, cx - 75 + w * 50, seatsTop);
@@ -206,7 +207,7 @@ const group = (id: string, name: string, pieces: string[], groups: string[] = []
   commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
   members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
 };
-const sectionOrder = ['engineering-special', 'engineering-base', 'incineration-special', 'incineration-base', 'production'];
+const sectionOrder = ['engineering-innovation', 'engineering-processing', 'incineration-innovation', 'incineration-processing', 'production'];
 sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
 group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
 group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
@@ -266,7 +267,8 @@ async function roomTool(url: string, name: string, args: object): Promise<any> {
 /**
  * Rebuilds the room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
  * then one batch, applied completely or not at all, that clears the table, drops what the build no longer makes and
- * replays the table commands above. Taken seats keep their players and places; hands keep their cards.
+ * replays the table commands above. Taken seats keep their players and places; hands keep their cards. The tools can't
+ * move a taken seat, so the empty seats line up with the first taken one instead, their workers moved with them.
  */
 async function rebuildRoom(url: string, built: Project) {
   const current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
@@ -297,6 +299,10 @@ async function rebuildRoom(url: string, built: Project) {
   for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
   for (const c of current.components) if (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) table.push({ type: 'removeComponent', id: c.id });
   const seats = new Map(current.players.map(seat => [seat.id, seat]));
+  const taken = current.players.find(seat => seat.owner);
+  const planned = (commands as { type: string; player?: { id: string; y: number } }[]).find(c => c.type === 'player' && c.player!.id === taken?.id)?.player;
+  const dy = taken && planned ? taken.y - planned.y : 0;
+  const worker = /^piece-[a-z]+-worker-/;
   for (const command of commands as { type: string; [key: string]: any }[]) {
     if (command.type === 'removePlayer') continue;
     // Only a room still on the old single grid turns it into the layer this removes.
@@ -305,7 +311,11 @@ async function rebuildRoom(url: string, built: Project) {
       // A seat a player has taken stays as it is; the tools may only move empty seats, and add seats left empty.
       const seat = seats.get(command.player.id);
       if (!seat) table.push({ ...command, player: { ...command.player, owner: '' } });
-      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, x: command.player.x, y: command.player.y, rotation: command.player.rotation } });
+      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, x: command.player.x, y: command.player.y + dy, rotation: command.player.rotation } });
+      continue;
+    }
+    if (command.type === 'spawn' && dy) {
+      table.push({ ...command, instances: command.instances.map((item: Spawn) => worker.test(item.id) ? { ...item, y: item.y + dy } : item) });
       continue;
     }
     table.push(command);

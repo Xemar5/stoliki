@@ -42,6 +42,13 @@ export const ART: Record<string, (d: Draw) => void> = {
   },
   bolt: d => { d.path(boltPts(18, 4, 64, 92), W); d.star(4, 14, 18, 18, 4, 0.3, S); d.star(80, 70, 14, 14, 4, 0.3, S); },
   flame: d => { d.path(flamePts(50, 4, 66, 92), W); d.path(flamePts(50, 46, 28, 46), D); },
+  bulb: d => {
+    for (const [x, y, w, h] of [[46, 0, 8, 12], [12, 16, 10, 8], [78, 16, 10, 8], [2, 42, 12, 8], [86, 42, 12, 8]]) d.rect(x, y, w, h, S, { radius: 4 });
+    d.ell(24, 14, 52, 52, W);
+    d.rect(36, 58, 28, 14, W);
+    d.line([P(40, 52), P(44, 38), P(50, 48), P(56, 38), P(60, 52)], D, 4);
+    d.rect(36, 74, 28, 7, W, { radius: 3 }); d.rect(38, 83, 24, 7, W, { radius: 3 }); d.rect(43, 92, 14, 7, S, { radius: 3 });
+  },
   gear: d => { d.path(gearPts(50, 50, 46, 37, 10, 0.42), W); d.ell(32, 32, 36, 36, D); d.ell(42, 42, 16, 16, W); },
   steamMachine: d => {
     d.ell(56, 0, 20, 20, S); d.ell(70, 6, 16, 16, S);

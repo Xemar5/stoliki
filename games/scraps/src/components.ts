@@ -207,20 +207,33 @@ function back(w: number, h: number, label: string, rarity = false) {
 }
 
 // ---------------------------------------------------------------- actions
-const actionLabel = (a: Action) => [MODULES[a.module].label, a.special ? 'Special' : ''].filter(Boolean).join(' · ');
+/** Action types: Production, Processing (the professions' regular actions) and Innovation (their special ones). */
+export const TYPES = {
+  production: { title: 'Production', art: 'factory' },
+  processing: { title: 'Processing', art: 'gear' },
+  innovation: { title: 'Innovation', art: 'bulb' },
+} as const;
+const actionLabel = (a: Action) => MODULES[a.module].label;
 /**
  * An action's header colour: the faction colour with its saturation set by the action's type (production muted,
- * special vivid) and its hue turned slightly by profession (Engineering bluer, Incineration greener).
+ * Innovation vivid) and its hue turned slightly by profession (Engineering bluer, Incineration greener).
  */
-const TYPE_SATURATION = { production: 0.2, base: 0.8, special: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, engineering: 14, incineration: -16 };
+const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, engineering: 14, incineration: -16 };
 export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, PROFESSION_TURN[module], TYPE_SATURATION[type]);
-const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'special' : 'base';
+const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'innovation' : 'processing';
+/** The footer of an action: the faction on the left, the action type with its icon on a toned disc on the right. */
+function actionFooter(d: Draw, x: number, y: number, w: number) {
+  footer(d, x, y, w - 78);
+  d.text(x + w - 108, y, 88, 12, '{{type}}', { name: 'Type', size: 6.5, color: MUTED, letterSpacing: 1.5, align: 'end', textTransform: 'uppercase' });
+  backdrop(d, x + w - 7, y + 5, 9, 1, false, true);
+  for (const [key, t] of Object.entries(TYPES)) fixedArt(d, t.art, x + w - 14, y - 2, 14, { visibilityField: '{{type}}', visibilityValue: t.title, name: `${key} icon` });
+}
 const actionRow = (a: Action) => ({
-  name: a.name, art: a.art, label: actionLabel(a), tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
+  name: a.name, art: a.art, label: actionLabel(a), type: TYPES[actionType(a)].title, tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
   open: a.open ? 'yes' : '', incinerate: a.incinerate ? 'yes' : '', overtime: a.overtime ? 'yes' : '',
   ...iconFields(a.pay, a.gain), effect: a.effect, choice: a.choice ? 'yes' : '', copies: String(a.copies),
 });
-const ACTION_COLUMNS = ['name', 'art', 'label', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'choice', 'copies'];
+const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'choice', 'copies'];
 
 /** Joined actions: the left half of a sideways card, with a support slot (rarity texture) on the right edge. */
 export function joinedActions(): Component {
@@ -232,7 +245,7 @@ export function joinedActions(): Component {
   art(d, 119, 13, 30);
   d.text(9, 46, 146, 28, '{{name}}', { name: 'Name', size: 16, minFontSize: 10, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   body(d, 10, 86, 142, 144, 26, 12.5);
-  footer(d, 10, 234, 142);
+  actionFooter(d, 10, 234, 142);
   const edge = d.frame(161, 0, 14, 250, { name: 'Support slot' });
   edge.rect(0, 0, 14, 250, SEAM, { name: 'Edge' });
   seam(edge, 14, 250, 'slot');
@@ -260,7 +273,7 @@ export function fullActions(): Component {
       spot.ring(38, 14, 9, rgba(F.primary, 0.45), 1.5, { name: 'Token spot' });
     }
   } });
-  footer(d, 14, 234, 322);
+  actionFooter(d, 14, 234, 322);
   return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, {
     color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(ACTION_COLUMNS, FULL.map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['action'],
@@ -479,10 +492,10 @@ export function incinerator(): Component {
 /** Signs naming the action grid's sections on the table. */
 export const SIGNS = [
   { key: 'production', title: 'Production', art: 'factory', tone: toneOf('production', 'production') },
-  { key: 'engineering', title: 'Engineering', art: 'bolt', tone: toneOf('engineering', 'base') },
-  { key: 'incineration', title: 'Incineration', art: 'flame', tone: toneOf('incineration', 'base') },
-  { key: 'base', title: 'Base actions', art: '', tone: toneOf('production', 'base') },
-  { key: 'special', title: 'Special actions', art: '', tone: toneOf('production', 'special') },
+  { key: 'engineering', title: 'Engineering', art: 'bolt', tone: toneOf('engineering', 'processing') },
+  { key: 'incineration', title: 'Incineration', art: 'flame', tone: toneOf('incineration', 'processing') },
+  { key: 'processing', title: 'Processing', art: TYPES.processing.art, tone: toneOf('production', 'processing') },
+  { key: 'innovation', title: 'Innovation', art: TYPES.innovation.art, tone: toneOf('production', 'innovation') },
 ];
 export const SIGN = { w: 340, h: 72 };
 export function signs(): Component {

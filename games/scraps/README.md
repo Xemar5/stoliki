@@ -53,11 +53,13 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Reminder card, rulebook (6 pages) | 1 each |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
-In the action grid, Engineering actions fill the left half and Incineration actions the right half, special actions
-above base ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of
-each card on either side of the spine, so every row has the same five cells on each side. The Engine and Engineering
-boards lie under the Engineering half with the decks, reminder card and rulebook below them, the Plasma board and the six
-Incinerators under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
+Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
+Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid,
+Engineering actions fill the left half and Incineration actions the right half, Innovation actions above Processing
+ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of each card
+on either side of the spine, so every row has the same five cells on each side. The Engine and Engineering boards lie
+under the Engineering half with the decks, reminder card and rulebook below them, the six Incinerators and the Plasma
+board below them under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
 locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
 Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
@@ -74,7 +76,7 @@ the right half of its cell, at random. Supports go to other factions' actions; o
 that rarity is left does one go to its own faction, so a single-faction table still fills up. Supports already in place
 stay, so pressing it again only fills slots that are still empty.
 
-Action headers are coloured by type and profession: production is greyest, base actions are mid, special actions are
+Action headers are coloured by type and profession: Production is greyest, Processing is mid, Innovation is
 the most saturated; Engineering leans blue and Incineration leans green.
 
 The table has four seats; each player's tokens start on 0 of the Engine, Engineering, Plasma and Heat tracks, and

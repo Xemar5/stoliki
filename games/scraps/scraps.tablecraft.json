@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-b726755a-583",
+      "id": "project-5ff7edbb-f17",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -476,7 +476,7 @@
             }
           ],
           "back": [],
-          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
+          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 32 actions (18 joined, 14 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
           "rows": [
             {
               "page": "1",
@@ -491,7 +491,7 @@
             {
               "page": "3",
               "title": "Setup",
-              "body": "• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
+              "body": "• Add the 32 actions to the action grid: Engineering actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
             },
             {
               "page": "4",
@@ -5174,7 +5174,7 @@
               "type": "text",
               "x": 10,
               "y": 234,
-              "width": 142,
+              "width": 64,
               "height": 12,
               "text": "CONDUCTORS",
               "fill": "transparent",
@@ -5216,6 +5216,287 @@
             },
             {
               "id": "front-x",
+              "parent": null,
+              "name": "Type",
+              "type": "text",
+              "x": 44,
+              "y": 234,
+              "width": 88,
+              "height": 12,
+              "text": "{{type}}",
+              "fill": "transparent",
+              "color": "#7D808A",
+              "fontSize": 6.5,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "end",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "textTransform": "uppercase",
+              "letterSpacing": 1.5,
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-y",
+              "parent": null,
+              "name": "Art backdrop",
+              "type": "shape",
+              "x": 136,
+              "y": 230,
+              "width": 18,
+              "height": 18,
+              "text": "",
+              "fill": "#376468",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 9,
+                  "y": 0,
+                  "inX": -4.97,
+                  "inY": 0,
+                  "outX": 4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 18,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": -4.97,
+                  "outX": 0,
+                  "outY": 4.97
+                },
+                {
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
+                  "inY": 0,
+                  "outX": -4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": 4.97,
+                  "outX": 0,
+                  "outY": -4.97
+                }
+              ],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "#E39A5F",
+              "strokeWidth": 1,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "bindings": {
+                "fill": {
+                  "value": "{{tone}}",
+                  "converters": [
+                    {
+                      "name": "lighten",
+                      "args": [
+                        "14"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-z",
+              "parent": null,
+              "name": "production icon",
+              "type": "component",
+              "x": 138,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 1,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Production",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-10",
+              "parent": null,
+              "name": "processing icon",
+              "type": "component",
+              "x": 138,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 5,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Processing",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-11",
+              "parent": null,
+              "name": "innovation icon",
+              "type": "component",
+              "x": 138,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 4,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Innovation",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-12",
               "parent": null,
               "name": "Support slot",
               "type": "frame",
@@ -5261,8 +5542,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-y",
-              "parent": "front-x",
+              "id": "front-13",
+              "parent": "front-12",
               "name": "Edge",
               "type": "shape",
               "x": 0,
@@ -5307,8 +5588,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-z",
-              "parent": "front-x",
+              "id": "front-14",
+              "parent": "front-12",
               "name": "common seam",
               "type": "frame",
               "x": 0,
@@ -5353,8 +5634,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-10",
-              "parent": "front-z",
+              "id": "front-15",
+              "parent": "front-14",
               "name": "common",
               "type": "shape",
               "x": 2,
@@ -5432,8 +5713,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
-              "parent": "front-x",
+              "id": "front-16",
+              "parent": "front-12",
               "name": "uncommon seam",
               "type": "frame",
               "x": 0,
@@ -5478,8 +5759,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
-              "parent": "front-11",
+              "id": "front-17",
+              "parent": "front-16",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5573,8 +5854,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
-              "parent": "front-11",
+              "id": "front-18",
+              "parent": "front-16",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5668,8 +5949,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-x",
+              "id": "front-19",
+              "parent": "front-12",
               "name": "rare seam",
               "type": "frame",
               "x": 0,
@@ -5714,8 +5995,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-14",
+              "id": "front-1a",
+              "parent": "front-19",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -5953,8 +6234,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-14",
+              "id": "front-1b",
+              "parent": "front-19",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6192,8 +6473,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
-              "parent": "front-14",
+              "id": "front-1c",
+              "parent": "front-19",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6431,8 +6712,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
-              "parent": "front-14",
+              "id": "front-1d",
+              "parent": "front-19",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -7238,12 +7519,13 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nSteam Machine,steamMachine,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,2\nOil Burner,oilBurner,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,2\nSolar Panel,solarPanel,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,2\nEnergy Compressor,compressor,Engineering,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering · Special,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,1\nBurn Scraps,burnScraps,Incineration,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,2\nAccelerant,accelerant,Incineration,#1d4941,1,uncommon,,yes,,heat:1,heat:1,heat:1,heat:1,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,3\nBreeder Reactor,reactor,Incineration · Special,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,heat:2,nuclear,nuclear,,,,,1",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nSteam Machine,steamMachine,Production,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,2\nOil Burner,oilBurner,Production,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,2\nSolar Panel,solarPanel,Production,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,2\nEnergy Compressor,compressor,Engineering,Processing,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,Processing,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering,Innovation,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,1\nBurn Scraps,burnScraps,Incineration,Processing,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,2\nAccelerant,accelerant,Incineration,Processing,#1d4941,1,uncommon,,yes,,heat:1,heat:1,heat:1,heat:1,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,3\nBreeder Reactor,reactor,Incineration,Innovation,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,heat:2,nuclear,nuclear,,,,,1",
           "rows": [
             {
               "name": "Steam Machine",
               "art": "steamMachine",
               "label": "Production",
+              "type": "Production",
               "tone": "#2d3839",
               "workers": "1",
               "slot": "common",
@@ -7268,6 +7550,7 @@
               "name": "Oil Burner",
               "art": "oilBurner",
               "label": "Production",
+              "type": "Production",
               "tone": "#2d3839",
               "workers": "1",
               "slot": "common",
@@ -7292,6 +7575,7 @@
               "name": "Solar Panel",
               "art": "solarPanel",
               "label": "Production",
+              "type": "Production",
               "tone": "#2d3839",
               "workers": "1",
               "slot": "common",
@@ -7316,6 +7600,7 @@
               "name": "Energy Compressor",
               "art": "compressor",
               "label": "Engineering",
+              "type": "Processing",
               "tone": "#1d3c49",
               "workers": "1",
               "slot": "common",
@@ -7340,6 +7625,7 @@
               "name": "Accumulator",
               "art": "accumulator",
               "label": "Engineering",
+              "type": "Processing",
               "tone": "#1d3c49",
               "workers": "1",
               "slot": "uncommon",
@@ -7363,7 +7649,8 @@
             {
               "name": "Nuclear Power Plant",
               "art": "nuclearPlant",
-              "label": "Engineering · Special",
+              "label": "Engineering",
+              "type": "Innovation",
               "tone": "#064460",
               "workers": "1",
               "slot": "rare",
@@ -7388,6 +7675,7 @@
               "name": "Burn Scraps",
               "art": "burnScraps",
               "label": "Incineration",
+              "type": "Processing",
               "tone": "#1d4941",
               "workers": "1",
               "slot": "common",
@@ -7412,6 +7700,7 @@
               "name": "Accelerant",
               "art": "accelerant",
               "label": "Incineration",
+              "type": "Processing",
               "tone": "#1d4941",
               "workers": "1",
               "slot": "uncommon",
@@ -7435,7 +7724,8 @@
             {
               "name": "Breeder Reactor",
               "art": "reactor",
-              "label": "Incineration · Special",
+              "label": "Incineration",
+              "type": "Innovation",
               "tone": "#06604e",
               "workers": "1",
               "slot": "rare",
@@ -10602,7 +10892,7 @@
               "type": "text",
               "x": 14,
               "y": 234,
-              "width": 322,
+              "width": 244,
               "height": 12,
               "text": "CONDUCTORS",
               "fill": "transparent",
@@ -10639,6 +10929,287 @@
               "visible": true,
               "visibilityField": "",
               "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-18",
+              "parent": null,
+              "name": "Type",
+              "type": "text",
+              "x": 228,
+              "y": 234,
+              "width": 88,
+              "height": 12,
+              "text": "{{type}}",
+              "fill": "transparent",
+              "color": "#7D808A",
+              "fontSize": 6.5,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "end",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "textTransform": "uppercase",
+              "letterSpacing": 1.5,
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-19",
+              "parent": null,
+              "name": "Art backdrop",
+              "type": "shape",
+              "x": 320,
+              "y": 230,
+              "width": 18,
+              "height": 18,
+              "text": "",
+              "fill": "#376468",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 9,
+                  "y": 0,
+                  "inX": -4.97,
+                  "inY": 0,
+                  "outX": 4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 18,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": -4.97,
+                  "outX": 0,
+                  "outY": 4.97
+                },
+                {
+                  "x": 9,
+                  "y": 18,
+                  "inX": 4.97,
+                  "inY": 0,
+                  "outX": -4.97,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 9,
+                  "inX": 0,
+                  "inY": 4.97,
+                  "outX": 0,
+                  "outY": -4.97
+                }
+              ],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "#E39A5F",
+              "strokeWidth": 1,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "bindings": {
+                "fill": {
+                  "value": "{{tone}}",
+                  "converters": [
+                    {
+                      "name": "lighten",
+                      "args": [
+                        "14"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-1a",
+              "parent": null,
+              "name": "production icon",
+              "type": "component",
+              "x": 322,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 1,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Production",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-1b",
+              "parent": null,
+              "name": "processing icon",
+              "type": "component",
+              "x": 322,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 5,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Processing",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-1c",
+              "parent": null,
+              "name": "innovation icon",
+              "type": "component",
+              "x": 322,
+              "y": 232,
+              "width": 14,
+              "height": 14,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-art-1",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 4,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{type}}",
+              "visibilityValue": "Innovation",
               "pivotX": 0,
               "pivotY": 0
             }
@@ -11211,12 +11782,13 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nWires,wires,Engineering,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,4\nRefueling,refuel,Engineering,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",yes,1\nAtomic Infuser,atom,Engineering · Special,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,1\nTurbine Hall,turbine,Incineration,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,4\nStoker’s Shift,shift,Incineration,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration · Special,#06604e,1,,,yes,,heat:3,heat:3,heat:3,,,,,,,,Purchase a Unit for up to 3 common resources less.,,1\nPlasma Torch,plasmaTorch,Incineration · Special,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,2",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nWires,wires,Engineering,Processing,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,4\nRefueling,refuel,Engineering,Processing,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",yes,1\nAtomic Infuser,atom,Engineering,Innovation,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,1\nTurbine Hall,turbine,Incineration,Processing,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,4\nStoker’s Shift,shift,Incineration,Processing,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration,Innovation,#06604e,1,,,yes,,heat:3,heat:3,heat:3,,,,,,,,Purchase a Unit for up to 3 common resources less.,,1\nPlasma Torch,plasmaTorch,Incineration,Innovation,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,2",
           "rows": [
             {
               "name": "Wires",
               "art": "wires",
               "label": "Engineering",
+              "type": "Processing",
               "tone": "#1d3c49",
               "workers": "1",
               "slot": "",
@@ -11241,6 +11813,7 @@
               "name": "Refueling",
               "art": "refuel",
               "label": "Engineering",
+              "type": "Processing",
               "tone": "#1d3c49",
               "workers": "1",
               "slot": "",
@@ -11264,7 +11837,8 @@
             {
               "name": "Atomic Infuser",
               "art": "atom",
-              "label": "Engineering · Special",
+              "label": "Engineering",
+              "type": "Innovation",
               "tone": "#064460",
               "workers": "1",
               "slot": "",
@@ -11289,6 +11863,7 @@
               "name": "Turbine Hall",
               "art": "turbine",
               "label": "Incineration",
+              "type": "Processing",
               "tone": "#1d4941",
               "workers": "1",
               "slot": "",
@@ -11313,6 +11888,7 @@
               "name": "Stoker’s Shift",
               "art": "shift",
               "label": "Incineration",
+              "type": "Processing",
               "tone": "#1d4941",
               "workers": "1",
               "slot": "",
@@ -11336,7 +11912,8 @@
             {
               "name": "Blast Furnace",
               "art": "blastFurnace",
-              "label": "Incineration · Special",
+              "label": "Incineration",
+              "type": "Innovation",
               "tone": "#06604e",
               "workers": "1",
               "slot": "",
@@ -11360,7 +11937,8 @@
             {
               "name": "Plasma Torch",
               "art": "plasmaTorch",
-              "label": "Incineration · Special",
+              "label": "Incineration",
+              "type": "Innovation",
               "tone": "#06604e",
               "workers": "1",
               "slot": "",
@@ -16837,7 +17415,7 @@
             }
           ],
           "back": [],
-          "csv": "key,title,art,tone\nproduction,Production,factory,#2d3839\nengineering,Engineering,bolt,#1d3c49\nincineration,Incineration,flame,#1d4941\nbase,Base actions,,#1d4649\nspecial,Special actions,,#065960",
+          "csv": "key,title,art,tone\nproduction,Production,factory,#2d3839\nengineering,Engineering,bolt,#1d3c49\nincineration,Incineration,flame,#1d4941\nprocessing,Processing,gear,#1d4649\ninnovation,Innovation,bulb,#065960",
           "rows": [
             {
               "key": "production",
@@ -16858,15 +17436,15 @@
               "tone": "#1d4941"
             },
             {
-              "key": "base",
-              "title": "Base actions",
-              "art": "",
+              "key": "processing",
+              "title": "Processing",
+              "art": "gear",
               "tone": "#1d4649"
             },
             {
-              "key": "special",
-              "title": "Special actions",
-              "art": "",
+              "key": "innovation",
+              "title": "Innovation",
+              "art": "bulb",
               "tone": "#065960"
             }
           ],
@@ -22398,7 +22976,7 @@
               "componentId": "sc-art-1",
               "nestedFit": "stretch",
               "dataSource": "row",
-              "dataRow": 4,
+              "dataRow": 5,
               "dataField": "",
               "visible": true,
               "visibilityField": "",
@@ -34372,7 +34950,7 @@
               "componentId": "sc-art-1",
               "nestedFit": "stretch",
               "dataSource": "row",
-              "dataRow": 30,
+              "dataRow": 31,
               "dataField": "",
               "visible": true,
               "visibilityField": "",
@@ -63640,6 +64218,599 @@
             {
               "id": "art1-l",
               "parent": null,
+              "name": "bulb",
+              "type": "frame",
+              "x": 0,
+              "y": 0,
+              "width": 100,
+              "height": 100,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "{{art}}",
+              "visibilityValue": "bulb",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-m",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 46,
+              "y": 0,
+              "width": 8,
+              "height": 12,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 4,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-n",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 12,
+              "y": 16,
+              "width": 10,
+              "height": 8,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 4,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-o",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 78,
+              "y": 16,
+              "width": 10,
+              "height": 8,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 4,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-p",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 2,
+              "y": 42,
+              "width": 12,
+              "height": 8,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 4,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-q",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 86,
+              "y": 42,
+              "width": 12,
+              "height": 8,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 4,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-r",
+              "parent": "art1-l",
+              "name": "Ellipse",
+              "type": "shape",
+              "x": 24,
+              "y": 14,
+              "width": 52,
+              "height": 52,
+              "text": "",
+              "fill": "#FFFFFF",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "ellipse",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-s",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 36,
+              "y": 58,
+              "width": 28,
+              "height": 14,
+              "text": "",
+              "fill": "#FFFFFF",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-t",
+              "parent": "art1-l",
+              "name": "Line",
+              "type": "shape",
+              "x": 40,
+              "y": 38,
+              "width": 20,
+              "height": 14,
+              "text": "",
+              "fill": "rgba(10, 30, 32, 0.45)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "path",
+              "points": [
+                {
+                  "x": 0,
+                  "y": 14,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 4,
+                  "y": 0,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 10,
+                  "y": 10,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 16,
+                  "y": 0,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 20,
+                  "y": 14,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                }
+              ],
+              "pathClosed": false,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 4,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-u",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 36,
+              "y": 74,
+              "width": 28,
+              "height": 7,
+              "text": "",
+              "fill": "#FFFFFF",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 3,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-v",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 38,
+              "y": 83,
+              "width": 24,
+              "height": 7,
+              "text": "",
+              "fill": "#FFFFFF",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 3,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-w",
+              "parent": "art1-l",
+              "name": "Rectangle",
+              "type": "shape",
+              "x": 43,
+              "y": 92,
+              "width": 14,
+              "height": 7,
+              "text": "",
+              "fill": "rgba(255, 255, 255, 0.55)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 3,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "art1-x",
+              "parent": null,
               "name": "gear",
               "type": "frame",
               "x": 0,
@@ -63684,8 +64855,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-m",
-              "parent": "art1-l",
+              "id": "art1-y",
+              "parent": "art1-x",
               "name": "Path",
               "type": "shape",
               "x": 4.76,
@@ -64051,8 +65222,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-n",
-              "parent": "art1-l",
+              "id": "art1-z",
+              "parent": "art1-x",
               "name": "Ellipse",
               "type": "shape",
               "x": 32,
@@ -64097,8 +65268,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-o",
-              "parent": "art1-l",
+              "id": "art1-10",
+              "parent": "art1-x",
               "name": "Ellipse",
               "type": "shape",
               "x": 42,
@@ -64143,7 +65314,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-p",
+              "id": "art1-11",
               "parent": null,
               "name": "steamMachine",
               "type": "frame",
@@ -64189,8 +65360,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-q",
-              "parent": "art1-p",
+              "id": "art1-12",
+              "parent": "art1-11",
               "name": "Ellipse",
               "type": "shape",
               "x": 56,
@@ -64235,8 +65406,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-r",
-              "parent": "art1-p",
+              "id": "art1-13",
+              "parent": "art1-11",
               "name": "Ellipse",
               "type": "shape",
               "x": 70,
@@ -64281,8 +65452,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-s",
-              "parent": "art1-p",
+              "id": "art1-14",
+              "parent": "art1-11",
               "name": "Rectangle",
               "type": "shape",
               "x": 62,
@@ -64327,8 +65498,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-t",
-              "parent": "art1-p",
+              "id": "art1-15",
+              "parent": "art1-11",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -64373,8 +65544,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-u",
-              "parent": "art1-p",
+              "id": "art1-16",
+              "parent": "art1-11",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -64419,8 +65590,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-v",
-              "parent": "art1-p",
+              "id": "art1-17",
+              "parent": "art1-11",
               "name": "Ring",
               "type": "shape",
               "x": 72,
@@ -64498,8 +65669,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-w",
-              "parent": "art1-p",
+              "id": "art1-18",
+              "parent": "art1-11",
               "name": "Line",
               "type": "shape",
               "x": 72,
@@ -64561,8 +65732,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-x",
-              "parent": "art1-p",
+              "id": "art1-19",
+              "parent": "art1-11",
               "name": "Rectangle",
               "type": "shape",
               "x": 2,
@@ -64607,7 +65778,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-y",
+              "id": "art1-1a",
               "parent": null,
               "name": "oilBurner",
               "type": "frame",
@@ -64653,8 +65824,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-z",
-              "parent": "art1-y",
+              "id": "art1-1b",
+              "parent": "art1-1a",
               "name": "Rectangle",
               "type": "shape",
               "x": 8,
@@ -64699,8 +65870,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-10",
-              "parent": "art1-y",
+              "id": "art1-1c",
+              "parent": "art1-1a",
               "name": "Rectangle",
               "type": "shape",
               "x": 8,
@@ -64745,8 +65916,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-11",
-              "parent": "art1-y",
+              "id": "art1-1d",
+              "parent": "art1-1a",
               "name": "Rectangle",
               "type": "shape",
               "x": 8,
@@ -64791,8 +65962,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-12",
-              "parent": "art1-y",
+              "id": "art1-1e",
+              "parent": "art1-1a",
               "name": "Path",
               "type": "shape",
               "x": 57,
@@ -64870,8 +66041,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-13",
-              "parent": "art1-y",
+              "id": "art1-1f",
+              "parent": "art1-1a",
               "name": "Path",
               "type": "shape",
               "x": 67,
@@ -64949,8 +66120,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-14",
-              "parent": "art1-y",
+              "id": "art1-1g",
+              "parent": "art1-1a",
               "name": "Rectangle",
               "type": "shape",
               "x": 56,
@@ -64995,7 +66166,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-15",
+              "id": "art1-1h",
               "parent": null,
               "name": "solarPanel",
               "type": "frame",
@@ -65041,8 +66212,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-16",
-              "parent": "art1-15",
+              "id": "art1-1i",
+              "parent": "art1-1h",
               "name": "Star",
               "type": "shape",
               "x": 58,
@@ -65087,8 +66258,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-17",
-              "parent": "art1-15",
+              "id": "art1-1j",
+              "parent": "art1-1h",
               "name": "Ellipse",
               "type": "shape",
               "x": 66,
@@ -65133,8 +66304,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-18",
-              "parent": "art1-15",
+              "id": "art1-1k",
+              "parent": "art1-1h",
               "name": "Path",
               "type": "shape",
               "x": 6,
@@ -65212,8 +66383,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-19",
-              "parent": "art1-15",
+              "id": "art1-1l",
+              "parent": "art1-1h",
               "name": "Line",
               "type": "shape",
               "x": 25,
@@ -65275,8 +66446,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1a",
-              "parent": "art1-15",
+              "id": "art1-1m",
+              "parent": "art1-1h",
               "name": "Line",
               "type": "shape",
               "x": 45,
@@ -65338,8 +66509,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1b",
-              "parent": "art1-15",
+              "id": "art1-1n",
+              "parent": "art1-1h",
               "name": "Line",
               "type": "shape",
               "x": 14,
@@ -65401,7 +66572,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1c",
+              "id": "art1-1o",
               "parent": null,
               "name": "compressor",
               "type": "frame",
@@ -65447,8 +66618,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1d",
-              "parent": "art1-1c",
+              "id": "art1-1p",
+              "parent": "art1-1o",
               "name": "Rectangle",
               "type": "shape",
               "x": 30,
@@ -65493,8 +66664,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1e",
-              "parent": "art1-1c",
+              "id": "art1-1q",
+              "parent": "art1-1o",
               "name": "Path",
               "type": "shape",
               "x": 39.92,
@@ -65596,8 +66767,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1f",
-              "parent": "art1-1c",
+              "id": "art1-1r",
+              "parent": "art1-1o",
               "name": "Path",
               "type": "shape",
               "x": 4,
@@ -65667,8 +66838,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1g",
-              "parent": "art1-1c",
+              "id": "art1-1s",
+              "parent": "art1-1o",
               "name": "Path",
               "type": "shape",
               "x": 78,
@@ -65738,8 +66909,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1h",
-              "parent": "art1-1c",
+              "id": "art1-1t",
+              "parent": "art1-1o",
               "name": "Rectangle",
               "type": "shape",
               "x": 24,
@@ -65784,8 +66955,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1i",
-              "parent": "art1-1c",
+              "id": "art1-1u",
+              "parent": "art1-1o",
               "name": "Rectangle",
               "type": "shape",
               "x": 24,
@@ -65830,7 +67001,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1j",
+              "id": "art1-1v",
               "parent": null,
               "name": "wires",
               "type": "frame",
@@ -65876,8 +67047,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1k",
-              "parent": "art1-1j",
+              "id": "art1-1w",
+              "parent": "art1-1v",
               "name": "Line",
               "type": "shape",
               "x": 4,
@@ -65955,8 +67126,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1l",
-              "parent": "art1-1j",
+              "id": "art1-1x",
+              "parent": "art1-1v",
               "name": "Rectangle",
               "type": "shape",
               "x": 68,
@@ -66001,8 +67172,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1m",
-              "parent": "art1-1j",
+              "id": "art1-1y",
+              "parent": "art1-1v",
               "name": "Rectangle",
               "type": "shape",
               "x": 71,
@@ -66047,8 +67218,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1n",
-              "parent": "art1-1j",
+              "id": "art1-1z",
+              "parent": "art1-1v",
               "name": "Rectangle",
               "type": "shape",
               "x": 82,
@@ -66093,8 +67264,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1o",
-              "parent": "art1-1j",
+              "id": "art1-20",
+              "parent": "art1-1v",
               "name": "Rectangle",
               "type": "shape",
               "x": 74,
@@ -66139,8 +67310,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1p",
-              "parent": "art1-1j",
+              "id": "art1-21",
+              "parent": "art1-1v",
               "name": "Line",
               "type": "shape",
               "x": 4,
@@ -66202,7 +67373,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1q",
+              "id": "art1-22",
               "parent": null,
               "name": "accumulator",
               "type": "frame",
@@ -66248,8 +67419,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1r",
-              "parent": "art1-1q",
+              "id": "art1-23",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 14,
@@ -66294,8 +67465,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1s",
-              "parent": "art1-1q",
+              "id": "art1-24",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -66340,8 +67511,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1t",
-              "parent": "art1-1q",
+              "id": "art1-25",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 11,
@@ -66386,8 +67557,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1u",
-              "parent": "art1-1q",
+              "id": "art1-26",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 44,
@@ -66432,8 +67603,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1v",
-              "parent": "art1-1q",
+              "id": "art1-27",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -66478,8 +67649,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1w",
-              "parent": "art1-1q",
+              "id": "art1-28",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 41,
@@ -66524,8 +67695,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1x",
-              "parent": "art1-1q",
+              "id": "art1-29",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 74,
@@ -66570,8 +67741,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1y",
-              "parent": "art1-1q",
+              "id": "art1-2a",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 66,
@@ -66616,8 +67787,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-1z",
-              "parent": "art1-1q",
+              "id": "art1-2b",
+              "parent": "art1-22",
               "name": "Rectangle",
               "type": "shape",
               "x": 71,
@@ -66662,8 +67833,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-20",
-              "parent": "art1-1q",
+              "id": "art1-2c",
+              "parent": "art1-22",
               "name": "Path",
               "type": "shape",
               "x": 41.6,
@@ -66765,7 +67936,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-21",
+              "id": "art1-2d",
               "parent": null,
               "name": "refuel",
               "type": "frame",
@@ -66811,8 +67982,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-22",
-              "parent": "art1-21",
+              "id": "art1-2e",
+              "parent": "art1-2d",
               "name": "Rectangle",
               "type": "shape",
               "x": 10,
@@ -66857,8 +68028,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-23",
-              "parent": "art1-21",
+              "id": "art1-2f",
+              "parent": "art1-2d",
               "name": "Rectangle",
               "type": "shape",
               "x": 18,
@@ -66903,8 +68074,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-24",
-              "parent": "art1-21",
+              "id": "art1-2g",
+              "parent": "art1-2d",
               "name": "Rectangle",
               "type": "shape",
               "x": 4,
@@ -66949,8 +68120,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-25",
-              "parent": "art1-21",
+              "id": "art1-2h",
+              "parent": "art1-2d",
               "name": "Line",
               "type": "shape",
               "x": 54,
@@ -67020,8 +68191,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-26",
-              "parent": "art1-21",
+              "id": "art1-2i",
+              "parent": "art1-2d",
               "name": "Path",
               "type": "shape",
               "x": 68,
@@ -67115,7 +68286,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-27",
+              "id": "art1-2j",
               "parent": null,
               "name": "nuclearPlant",
               "type": "frame",
@@ -67161,8 +68332,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-28",
-              "parent": "art1-27",
+              "id": "art1-2k",
+              "parent": "art1-2j",
               "name": "Ellipse",
               "type": "shape",
               "x": 18,
@@ -67207,8 +68378,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-29",
-              "parent": "art1-27",
+              "id": "art1-2l",
+              "parent": "art1-2j",
               "name": "Ellipse",
               "type": "shape",
               "x": 30,
@@ -67253,8 +68424,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2a",
-              "parent": "art1-27",
+              "id": "art1-2m",
+              "parent": "art1-2j",
               "name": "Path",
               "type": "shape",
               "x": 10,
@@ -67348,8 +68519,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2b",
-              "parent": "art1-27",
+              "id": "art1-2n",
+              "parent": "art1-2j",
               "name": "Rectangle",
               "type": "shape",
               "x": 58,
@@ -67394,8 +68565,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2c",
-              "parent": "art1-27",
+              "id": "art1-2o",
+              "parent": "art1-2j",
               "name": "Ellipse",
               "type": "shape",
               "x": 64,
@@ -67440,8 +68611,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2d",
-              "parent": "art1-27",
+              "id": "art1-2p",
+              "parent": "art1-2j",
               "name": "Blade",
               "type": "shape",
               "x": 64,
@@ -67575,8 +68746,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2e",
-              "parent": "art1-27",
+              "id": "art1-2q",
+              "parent": "art1-2j",
               "name": "Blade",
               "type": "shape",
               "x": 70,
@@ -67710,8 +68881,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2f",
-              "parent": "art1-27",
+              "id": "art1-2r",
+              "parent": "art1-2j",
               "name": "Blade",
               "type": "shape",
               "x": 77.8,
@@ -67845,8 +69016,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2g",
-              "parent": "art1-27",
+              "id": "art1-2s",
+              "parent": "art1-2j",
               "name": "Hub",
               "type": "shape",
               "x": 73.84,
@@ -67891,7 +69062,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2h",
+              "id": "art1-2t",
               "parent": null,
               "name": "atom",
               "type": "frame",
@@ -67937,8 +69108,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2i",
-              "parent": "art1-2h",
+              "id": "art1-2u",
+              "parent": "art1-2t",
               "name": "Path",
               "type": "shape",
               "x": 4,
@@ -68016,8 +69187,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2j",
-              "parent": "art1-2h",
+              "id": "art1-2v",
+              "parent": "art1-2t",
               "name": "Path",
               "type": "shape",
               "x": 27,
@@ -68095,8 +69266,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2k",
-              "parent": "art1-2h",
+              "id": "art1-2w",
+              "parent": "art1-2t",
               "name": "Path",
               "type": "shape",
               "x": 27,
@@ -68174,8 +69345,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2l",
-              "parent": "art1-2h",
+              "id": "art1-2x",
+              "parent": "art1-2t",
               "name": "Ellipse",
               "type": "shape",
               "x": 38,
@@ -68220,8 +69391,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2m",
-              "parent": "art1-2h",
+              "id": "art1-2y",
+              "parent": "art1-2t",
               "name": "Ellipse",
               "type": "shape",
               "x": 88,
@@ -68266,7 +69437,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2n",
+              "id": "art1-2z",
               "parent": null,
               "name": "burnScraps",
               "type": "frame",
@@ -68312,8 +69483,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2o",
-              "parent": "art1-2n",
+              "id": "art1-30",
+              "parent": "art1-2z",
               "name": "Path",
               "type": "shape",
               "x": 14,
@@ -68391,8 +69562,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2p",
-              "parent": "art1-2n",
+              "id": "art1-31",
+              "parent": "art1-2z",
               "name": "Path",
               "type": "shape",
               "x": 39,
@@ -68470,8 +69641,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2q",
-              "parent": "art1-2n",
+              "id": "art1-32",
+              "parent": "art1-2z",
               "name": "Path",
               "type": "shape",
               "x": 51,
@@ -68549,8 +69720,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2r",
-              "parent": "art1-2n",
+              "id": "art1-33",
+              "parent": "art1-2z",
               "name": "Path",
               "type": "shape",
               "x": 6.01,
@@ -68820,8 +69991,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2s",
-              "parent": "art1-2n",
+              "id": "art1-34",
+              "parent": "art1-2z",
               "name": "Ellipse",
               "type": "shape",
               "x": 20,
@@ -68866,8 +70037,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2t",
-              "parent": "art1-2n",
+              "id": "art1-35",
+              "parent": "art1-2z",
               "name": "Path",
               "type": "shape",
               "x": 42,
@@ -68945,8 +70116,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2u",
-              "parent": "art1-2n",
+              "id": "art1-36",
+              "parent": "art1-2z",
               "name": "Rectangle",
               "type": "shape",
               "x": 60,
@@ -68991,7 +70162,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2v",
+              "id": "art1-37",
               "parent": null,
               "name": "turbine",
               "type": "frame",
@@ -69037,8 +70208,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2w",
-              "parent": "art1-2v",
+              "id": "art1-38",
+              "parent": "art1-37",
               "name": "Ring",
               "type": "shape",
               "x": 8,
@@ -69116,8 +70287,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2x",
-              "parent": "art1-2v",
+              "id": "art1-39",
+              "parent": "art1-37",
               "name": "Blade 1",
               "type": "frame",
               "x": 0,
@@ -69162,8 +70333,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2y",
-              "parent": "art1-2x",
+              "id": "art1-3a",
+              "parent": "art1-39",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69233,8 +70404,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-2z",
-              "parent": "art1-2v",
+              "id": "art1-3b",
+              "parent": "art1-37",
               "name": "Blade 2",
               "type": "frame",
               "x": 50,
@@ -69279,8 +70450,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-30",
-              "parent": "art1-2z",
+              "id": "art1-3c",
+              "parent": "art1-3b",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69350,8 +70521,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-31",
-              "parent": "art1-2v",
+              "id": "art1-3d",
+              "parent": "art1-37",
               "name": "Blade 3",
               "type": "frame",
               "x": 50,
@@ -69396,8 +70567,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-32",
-              "parent": "art1-31",
+              "id": "art1-3e",
+              "parent": "art1-3d",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69467,8 +70638,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-33",
-              "parent": "art1-2v",
+              "id": "art1-3f",
+              "parent": "art1-37",
               "name": "Blade 4",
               "type": "frame",
               "x": 50,
@@ -69513,8 +70684,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-34",
-              "parent": "art1-33",
+              "id": "art1-3g",
+              "parent": "art1-3f",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69584,8 +70755,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-35",
-              "parent": "art1-2v",
+              "id": "art1-3h",
+              "parent": "art1-37",
               "name": "Blade 5",
               "type": "frame",
               "x": 50,
@@ -69630,8 +70801,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-36",
-              "parent": "art1-35",
+              "id": "art1-3i",
+              "parent": "art1-3h",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69701,8 +70872,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-37",
-              "parent": "art1-2v",
+              "id": "art1-3j",
+              "parent": "art1-37",
               "name": "Blade 6",
               "type": "frame",
               "x": 50,
@@ -69747,8 +70918,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-38",
-              "parent": "art1-37",
+              "id": "art1-3k",
+              "parent": "art1-3j",
               "name": "Path",
               "type": "shape",
               "x": 50,
@@ -69818,8 +70989,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-39",
-              "parent": "art1-2v",
+              "id": "art1-3l",
+              "parent": "art1-37",
               "name": "Ellipse",
               "type": "shape",
               "x": 40,
@@ -69864,8 +71035,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3a",
-              "parent": "art1-2v",
+              "id": "art1-3m",
+              "parent": "art1-37",
               "name": "Ellipse",
               "type": "shape",
               "x": 46,
@@ -69910,7 +71081,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3b",
+              "id": "art1-3n",
               "parent": null,
               "name": "shift",
               "type": "frame",
@@ -69956,8 +71127,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3c",
-              "parent": "art1-3b",
+              "id": "art1-3o",
+              "parent": "art1-3n",
               "name": "Shovel",
               "type": "frame",
               "x": 50,
@@ -70002,8 +71173,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-3d",
-              "parent": "art1-3c",
+              "id": "art1-3p",
+              "parent": "art1-3o",
               "name": "Rectangle",
               "type": "shape",
               "x": 46,
@@ -70048,8 +71219,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3e",
-              "parent": "art1-3c",
+              "id": "art1-3q",
+              "parent": "art1-3o",
               "name": "Rectangle",
               "type": "shape",
               "x": 38,
@@ -70094,8 +71265,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3f",
-              "parent": "art1-3c",
+              "id": "art1-3r",
+              "parent": "art1-3o",
               "name": "Path",
               "type": "shape",
               "x": 34,
@@ -70181,8 +71352,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3g",
-              "parent": "art1-3b",
+              "id": "art1-3s",
+              "parent": "art1-3n",
               "name": "Ellipse",
               "type": "shape",
               "x": 56,
@@ -70227,8 +71398,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3h",
-              "parent": "art1-3b",
+              "id": "art1-3t",
+              "parent": "art1-3n",
               "name": "Ellipse",
               "type": "shape",
               "x": 60,
@@ -70273,8 +71444,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3i",
-              "parent": "art1-3b",
+              "id": "art1-3u",
+              "parent": "art1-3n",
               "name": "Line",
               "type": "shape",
               "x": 77,
@@ -70336,8 +71507,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3j",
-              "parent": "art1-3b",
+              "id": "art1-3v",
+              "parent": "art1-3n",
               "name": "Line",
               "type": "shape",
               "x": 77,
@@ -70399,7 +71570,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3k",
+              "id": "art1-3w",
               "parent": null,
               "name": "accelerant",
               "type": "frame",
@@ -70445,8 +71616,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3l",
-              "parent": "art1-3k",
+              "id": "art1-3x",
+              "parent": "art1-3w",
               "name": "Path",
               "type": "shape",
               "x": 10,
@@ -70532,8 +71703,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3m",
-              "parent": "art1-3k",
+              "id": "art1-3y",
+              "parent": "art1-3w",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -70578,8 +71749,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3n",
-              "parent": "art1-3k",
+              "id": "art1-3z",
+              "parent": "art1-3w",
               "name": "Rectangle",
               "type": "shape",
               "x": 16,
@@ -70624,8 +71795,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3o",
-              "parent": "art1-3k",
+              "id": "art1-40",
+              "parent": "art1-3w",
               "name": "Line",
               "type": "shape",
               "x": 18,
@@ -70687,8 +71858,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3p",
-              "parent": "art1-3k",
+              "id": "art1-41",
+              "parent": "art1-3w",
               "name": "Line",
               "type": "shape",
               "x": 18,
@@ -70750,8 +71921,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3q",
-              "parent": "art1-3k",
+              "id": "art1-42",
+              "parent": "art1-3w",
               "name": "Path",
               "type": "shape",
               "x": 73,
@@ -70829,8 +72000,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3r",
-              "parent": "art1-3k",
+              "id": "art1-43",
+              "parent": "art1-3w",
               "name": "Path",
               "type": "shape",
               "x": 79.5,
@@ -70908,7 +72079,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3s",
+              "id": "art1-44",
               "parent": null,
               "name": "blastFurnace",
               "type": "frame",
@@ -70954,8 +72125,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3t",
-              "parent": "art1-3s",
+              "id": "art1-45",
+              "parent": "art1-44",
               "name": "Rectangle",
               "type": "shape",
               "x": 60,
@@ -71000,8 +72171,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3u",
-              "parent": "art1-3s",
+              "id": "art1-46",
+              "parent": "art1-44",
               "name": "Path",
               "type": "shape",
               "x": 20,
@@ -71079,8 +72250,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3v",
-              "parent": "art1-3s",
+              "id": "art1-47",
+              "parent": "art1-44",
               "name": "Rectangle",
               "type": "shape",
               "x": 18,
@@ -71125,8 +72296,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3w",
-              "parent": "art1-3s",
+              "id": "art1-48",
+              "parent": "art1-44",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -71171,8 +72342,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3x",
-              "parent": "art1-3s",
+              "id": "art1-49",
+              "parent": "art1-44",
               "name": "Path",
               "type": "shape",
               "x": 42,
@@ -71250,8 +72421,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3y",
-              "parent": "art1-3s",
+              "id": "art1-4a",
+              "parent": "art1-44",
               "name": "Path",
               "type": "shape",
               "x": 80,
@@ -71329,8 +72500,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-3z",
-              "parent": "art1-3s",
+              "id": "art1-4b",
+              "parent": "art1-44",
               "name": "Ellipse",
               "type": "shape",
               "x": 88,
@@ -71375,7 +72546,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-40",
+              "id": "art1-4c",
               "parent": null,
               "name": "reactor",
               "type": "frame",
@@ -71421,8 +72592,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-41",
-              "parent": "art1-40",
+              "id": "art1-4d",
+              "parent": "art1-4c",
               "name": "Path",
               "type": "shape",
               "x": 14,
@@ -71508,8 +72679,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-42",
-              "parent": "art1-40",
+              "id": "art1-4e",
+              "parent": "art1-4c",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -71554,8 +72725,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-43",
-              "parent": "art1-40",
+              "id": "art1-4f",
+              "parent": "art1-4c",
               "name": "Blade",
               "type": "shape",
               "x": 28,
@@ -71689,8 +72860,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-44",
-              "parent": "art1-40",
+              "id": "art1-4g",
+              "parent": "art1-4c",
               "name": "Blade",
               "type": "shape",
               "x": 39,
@@ -71824,8 +72995,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-45",
-              "parent": "art1-40",
+              "id": "art1-4h",
+              "parent": "art1-4c",
               "name": "Blade",
               "type": "shape",
               "x": 53.3,
@@ -71959,8 +73130,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-46",
-              "parent": "art1-40",
+              "id": "art1-4i",
+              "parent": "art1-4c",
               "name": "Hub",
               "type": "shape",
               "x": 46.04,
@@ -72005,7 +73176,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-47",
+              "id": "art1-4j",
               "parent": null,
               "name": "plasmaTorch",
               "type": "frame",
@@ -72051,8 +73222,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-48",
-              "parent": "art1-47",
+              "id": "art1-4k",
+              "parent": "art1-4j",
               "name": "Torch",
               "type": "frame",
               "x": 50,
@@ -72097,8 +73268,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-49",
-              "parent": "art1-48",
+              "id": "art1-4l",
+              "parent": "art1-4k",
               "name": "Rectangle",
               "type": "shape",
               "x": 42,
@@ -72143,8 +73314,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4a",
-              "parent": "art1-48",
+              "id": "art1-4m",
+              "parent": "art1-4k",
               "name": "Rectangle",
               "type": "shape",
               "x": 38,
@@ -72189,8 +73360,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4b",
-              "parent": "art1-48",
+              "id": "art1-4n",
+              "parent": "art1-4k",
               "name": "Rectangle",
               "type": "shape",
               "x": 45,
@@ -72235,8 +73406,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4c",
-              "parent": "art1-47",
+              "id": "art1-4o",
+              "parent": "art1-4j",
               "name": "Star",
               "type": "shape",
               "x": 4,
@@ -72281,8 +73452,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4d",
-              "parent": "art1-47",
+              "id": "art1-4p",
+              "parent": "art1-4j",
               "name": "Star",
               "type": "shape",
               "x": 16,
@@ -72327,7 +73498,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4e",
+              "id": "art1-4q",
               "parent": null,
               "name": "valve",
               "type": "frame",
@@ -72373,8 +73544,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4f",
-              "parent": "art1-4e",
+              "id": "art1-4r",
+              "parent": "art1-4q",
               "name": "Rectangle",
               "type": "shape",
               "x": 4,
@@ -72419,8 +73590,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4g",
-              "parent": "art1-4e",
+              "id": "art1-4s",
+              "parent": "art1-4q",
               "name": "Rectangle",
               "type": "shape",
               "x": 42,
@@ -72465,8 +73636,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4h",
-              "parent": "art1-4e",
+              "id": "art1-4t",
+              "parent": "art1-4q",
               "name": "Ring",
               "type": "shape",
               "x": 24,
@@ -72544,8 +73715,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4i",
-              "parent": "art1-4e",
+              "id": "art1-4u",
+              "parent": "art1-4q",
               "name": "Rectangle",
               "type": "shape",
               "x": 47,
@@ -72590,8 +73761,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4j",
-              "parent": "art1-4e",
+              "id": "art1-4v",
+              "parent": "art1-4q",
               "name": "Rectangle",
               "type": "shape",
               "x": 24,
@@ -72636,8 +73807,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4k",
-              "parent": "art1-4e",
+              "id": "art1-4w",
+              "parent": "art1-4q",
               "name": "Ellipse",
               "type": "shape",
               "x": 41,
@@ -72682,8 +73853,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4l",
-              "parent": "art1-4e",
+              "id": "art1-4x",
+              "parent": "art1-4q",
               "name": "Ellipse",
               "type": "shape",
               "x": 80,
@@ -72728,8 +73899,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4m",
-              "parent": "art1-4e",
+              "id": "art1-4y",
+              "parent": "art1-4q",
               "name": "Ellipse",
               "type": "shape",
               "x": 88,
@@ -72774,7 +73945,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4n",
+              "id": "art1-4z",
               "parent": null,
               "name": "pumpjack",
               "type": "frame",
@@ -72820,8 +73991,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4o",
-              "parent": "art1-4n",
+              "id": "art1-50",
+              "parent": "art1-4z",
               "name": "Path",
               "type": "shape",
               "x": 30,
@@ -72899,8 +74070,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4p",
-              "parent": "art1-4n",
+              "id": "art1-51",
+              "parent": "art1-4z",
               "name": "Beam",
               "type": "frame",
               "x": 50,
@@ -72945,8 +74116,8 @@
               "pivotY": 0.5
             },
             {
-              "id": "art1-4q",
-              "parent": "art1-4p",
+              "id": "art1-52",
+              "parent": "art1-51",
               "name": "Rectangle",
               "type": "shape",
               "x": 8,
@@ -72991,8 +74162,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4r",
-              "parent": "art1-4p",
+              "id": "art1-53",
+              "parent": "art1-51",
               "name": "Path",
               "type": "shape",
               "x": 84,
@@ -73062,8 +74233,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4s",
-              "parent": "art1-4n",
+              "id": "art1-54",
+              "parent": "art1-4z",
               "name": "Ellipse",
               "type": "shape",
               "x": 43,
@@ -73108,8 +74279,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4t",
-              "parent": "art1-4n",
+              "id": "art1-55",
+              "parent": "art1-4z",
               "name": "Line",
               "type": "shape",
               "x": 88,
@@ -73171,8 +74342,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4u",
-              "parent": "art1-4n",
+              "id": "art1-56",
+              "parent": "art1-4z",
               "name": "Rectangle",
               "type": "shape",
               "x": 2,
@@ -73217,8 +74388,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4v",
-              "parent": "art1-4n",
+              "id": "art1-57",
+              "parent": "art1-4z",
               "name": "Ring",
               "type": "shape",
               "x": 8,
@@ -73296,7 +74467,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4w",
+              "id": "art1-58",
               "parent": null,
               "name": "sun",
               "type": "frame",
@@ -73342,8 +74513,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4x",
-              "parent": "art1-4w",
+              "id": "art1-59",
+              "parent": "art1-58",
               "name": "Star",
               "type": "shape",
               "x": 4,
@@ -73388,8 +74559,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4y",
-              "parent": "art1-4w",
+              "id": "art1-5a",
+              "parent": "art1-58",
               "name": "Ellipse",
               "type": "shape",
               "x": 24,
@@ -73434,8 +74605,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-4z",
-              "parent": "art1-4w",
+              "id": "art1-5b",
+              "parent": "art1-58",
               "name": "Ellipse",
               "type": "shape",
               "x": 36,
@@ -73480,7 +74651,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-50",
+              "id": "art1-5c",
               "parent": null,
               "name": "thermocouple",
               "type": "frame",
@@ -73526,8 +74697,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-51",
-              "parent": "art1-50",
+              "id": "art1-5d",
+              "parent": "art1-5c",
               "name": "Rectangle",
               "type": "shape",
               "x": 14,
@@ -73572,8 +74743,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-52",
-              "parent": "art1-50",
+              "id": "art1-5e",
+              "parent": "art1-5c",
               "name": "Ellipse",
               "type": "shape",
               "x": 8,
@@ -73618,8 +74789,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-53",
-              "parent": "art1-50",
+              "id": "art1-5f",
+              "parent": "art1-5c",
               "name": "Rectangle",
               "type": "shape",
               "x": 19,
@@ -73664,8 +74835,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-54",
-              "parent": "art1-50",
+              "id": "art1-5g",
+              "parent": "art1-5c",
               "name": "Ellipse",
               "type": "shape",
               "x": 14,
@@ -73710,8 +74881,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-55",
-              "parent": "art1-50",
+              "id": "art1-5h",
+              "parent": "art1-5c",
               "name": "Line",
               "type": "shape",
               "x": 38,
@@ -73781,8 +74952,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-56",
-              "parent": "art1-50",
+              "id": "art1-5i",
+              "parent": "art1-5c",
               "name": "Path",
               "type": "shape",
               "x": 59.2,
@@ -73884,7 +75055,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-57",
+              "id": "art1-5j",
               "parent": null,
               "name": "freight",
               "type": "frame",
@@ -73930,8 +75101,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-58",
-              "parent": "art1-57",
+              "id": "art1-5k",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 12,
@@ -73976,8 +75147,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-59",
-              "parent": "art1-57",
+              "id": "art1-5l",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -74022,8 +75193,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5a",
-              "parent": "art1-57",
+              "id": "art1-5m",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 64,
@@ -74068,8 +75239,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5b",
-              "parent": "art1-57",
+              "id": "art1-5n",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -74114,8 +75285,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5c",
-              "parent": "art1-57",
+              "id": "art1-5o",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 6,
@@ -74160,8 +75331,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5d",
-              "parent": "art1-57",
+              "id": "art1-5p",
+              "parent": "art1-5j",
               "name": "Ellipse",
               "type": "shape",
               "x": 14,
@@ -74206,8 +75377,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5e",
-              "parent": "art1-57",
+              "id": "art1-5q",
+              "parent": "art1-5j",
               "name": "Ellipse",
               "type": "shape",
               "x": 62,
@@ -74252,8 +75423,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5f",
-              "parent": "art1-57",
+              "id": "art1-5r",
+              "parent": "art1-5j",
               "name": "Ellipse",
               "type": "shape",
               "x": 21,
@@ -74298,8 +75469,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5g",
-              "parent": "art1-57",
+              "id": "art1-5s",
+              "parent": "art1-5j",
               "name": "Ellipse",
               "type": "shape",
               "x": 69,
@@ -74344,8 +75515,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5h",
-              "parent": "art1-57",
+              "id": "art1-5t",
+              "parent": "art1-5j",
               "name": "Rectangle",
               "type": "shape",
               "x": 0,
@@ -74390,7 +75561,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5i",
+              "id": "art1-5u",
               "parent": null,
               "name": "capacitor",
               "type": "frame",
@@ -74436,8 +75607,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5j",
-              "parent": "art1-5i",
+              "id": "art1-5v",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 22,
@@ -74482,8 +75653,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5k",
-              "parent": "art1-5i",
+              "id": "art1-5w",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 22,
@@ -74528,8 +75699,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5l",
-              "parent": "art1-5i",
+              "id": "art1-5x",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 30,
@@ -74574,8 +75745,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5m",
-              "parent": "art1-5i",
+              "id": "art1-5y",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 34,
@@ -74620,8 +75791,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5n",
-              "parent": "art1-5i",
+              "id": "art1-5z",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 59,
@@ -74666,8 +75837,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5o",
-              "parent": "art1-5i",
+              "id": "art1-60",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 52,
@@ -74712,8 +75883,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5p",
-              "parent": "art1-5i",
+              "id": "art1-61",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 52,
@@ -74758,8 +75929,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5q",
-              "parent": "art1-5i",
+              "id": "art1-62",
+              "parent": "art1-5u",
               "name": "Rectangle",
               "type": "shape",
               "x": 59,
@@ -74804,7 +75975,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5r",
+              "id": "art1-63",
               "parent": null,
               "name": "cogenerator",
               "type": "frame",
@@ -74850,8 +76021,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5s",
-              "parent": "art1-5r",
+              "id": "art1-64",
+              "parent": "art1-63",
               "name": "Path",
               "type": "shape",
               "x": 4.76,
@@ -75217,8 +76388,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5t",
-              "parent": "art1-5r",
+              "id": "art1-65",
+              "parent": "art1-63",
               "name": "Ellipse",
               "type": "shape",
               "x": 22,
@@ -75263,8 +76434,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5u",
-              "parent": "art1-5r",
+              "id": "art1-66",
+              "parent": "art1-63",
               "name": "Path",
               "type": "shape",
               "x": 27,
@@ -75342,8 +76513,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5v",
-              "parent": "art1-5r",
+              "id": "art1-67",
+              "parent": "art1-63",
               "name": "Path",
               "type": "shape",
               "x": 53.92,
@@ -75445,7 +76616,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5w",
+              "id": "art1-68",
               "parent": null,
               "name": "engineer",
               "type": "frame",
@@ -75491,8 +76662,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5x",
-              "parent": "art1-5w",
+              "id": "art1-69",
+              "parent": "art1-68",
               "name": "Path",
               "type": "shape",
               "x": 10,
@@ -75578,8 +76749,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5y",
-              "parent": "art1-5w",
+              "id": "art1-6a",
+              "parent": "art1-68",
               "name": "Rectangle",
               "type": "shape",
               "x": 4,
@@ -75624,8 +76795,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-5z",
-              "parent": "art1-5w",
+              "id": "art1-6b",
+              "parent": "art1-68",
               "name": "Rectangle",
               "type": "shape",
               "x": 44,
@@ -75670,8 +76841,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-60",
-              "parent": "art1-5w",
+              "id": "art1-6c",
+              "parent": "art1-68",
               "name": "Ellipse",
               "type": "shape",
               "x": 30,
@@ -75716,7 +76887,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-61",
+              "id": "art1-6d",
               "parent": null,
               "name": "teslaCoil",
               "type": "frame",
@@ -75762,8 +76933,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-62",
-              "parent": "art1-61",
+              "id": "art1-6e",
+              "parent": "art1-6d",
               "name": "Ellipse",
               "type": "shape",
               "x": 18,
@@ -75808,8 +76979,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-63",
-              "parent": "art1-61",
+              "id": "art1-6f",
+              "parent": "art1-6d",
               "name": "Ellipse",
               "type": "shape",
               "x": 30,
@@ -75854,8 +77025,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-64",
-              "parent": "art1-61",
+              "id": "art1-6g",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -75900,8 +77071,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-65",
-              "parent": "art1-61",
+              "id": "art1-6h",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -75946,8 +77117,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-66",
-              "parent": "art1-61",
+              "id": "art1-6i",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -75992,8 +77163,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-67",
-              "parent": "art1-61",
+              "id": "art1-6j",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -76038,8 +77209,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-68",
-              "parent": "art1-61",
+              "id": "art1-6k",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -76084,8 +77255,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-69",
-              "parent": "art1-61",
+              "id": "art1-6l",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -76130,8 +77301,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6a",
-              "parent": "art1-61",
+              "id": "art1-6m",
+              "parent": "art1-6d",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -76176,8 +77347,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6b",
-              "parent": "art1-61",
+              "id": "art1-6n",
+              "parent": "art1-6d",
               "name": "Path",
               "type": "shape",
               "x": 26,
@@ -76255,8 +77426,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6c",
-              "parent": "art1-61",
+              "id": "art1-6o",
+              "parent": "art1-6d",
               "name": "Line",
               "type": "shape",
               "x": 0,
@@ -76334,8 +77505,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6d",
-              "parent": "art1-61",
+              "id": "art1-6p",
+              "parent": "art1-6d",
               "name": "Line",
               "type": "shape",
               "x": 82,
@@ -76413,7 +77584,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6e",
+              "id": "art1-6q",
               "parent": null,
               "name": "plasma",
               "type": "frame",
@@ -76459,8 +77630,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6f",
-              "parent": "art1-6e",
+              "id": "art1-6r",
+              "parent": "art1-6q",
               "name": "Ellipse",
               "type": "shape",
               "x": 6,
@@ -76505,8 +77676,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6g",
-              "parent": "art1-6e",
+              "id": "art1-6s",
+              "parent": "art1-6q",
               "name": "Ellipse",
               "type": "shape",
               "x": 18,
@@ -76551,8 +77722,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6h",
-              "parent": "art1-6e",
+              "id": "art1-6t",
+              "parent": "art1-6q",
               "name": "Line",
               "type": "shape",
               "x": 30,
@@ -76622,8 +77793,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6i",
-              "parent": "art1-6e",
+              "id": "art1-6u",
+              "parent": "art1-6q",
               "name": "Star",
               "type": "shape",
               "x": 40,
@@ -76668,7 +77839,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6j",
+              "id": "art1-6v",
               "parent": null,
               "name": "robot",
               "type": "frame",
@@ -76714,8 +77885,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6k",
-              "parent": "art1-6j",
+              "id": "art1-6w",
+              "parent": "art1-6v",
               "name": "Rectangle",
               "type": "shape",
               "x": 48,
@@ -76760,8 +77931,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6l",
-              "parent": "art1-6j",
+              "id": "art1-6x",
+              "parent": "art1-6v",
               "name": "Ellipse",
               "type": "shape",
               "x": 43,
@@ -76806,8 +77977,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6m",
-              "parent": "art1-6j",
+              "id": "art1-6y",
+              "parent": "art1-6v",
               "name": "Rectangle",
               "type": "shape",
               "x": 10,
@@ -76852,8 +78023,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6n",
-              "parent": "art1-6j",
+              "id": "art1-6z",
+              "parent": "art1-6v",
               "name": "Rectangle",
               "type": "shape",
               "x": 81,
@@ -76898,8 +78069,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6o",
-              "parent": "art1-6j",
+              "id": "art1-70",
+              "parent": "art1-6v",
               "name": "Rectangle",
               "type": "shape",
               "x": 18,
@@ -76944,8 +78115,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6p",
-              "parent": "art1-6j",
+              "id": "art1-71",
+              "parent": "art1-6v",
               "name": "Ellipse",
               "type": "shape",
               "x": 30,
@@ -76990,8 +78161,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6q",
-              "parent": "art1-6j",
+              "id": "art1-72",
+              "parent": "art1-6v",
               "name": "Ellipse",
               "type": "shape",
               "x": 55,
@@ -77036,8 +78207,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6r",
-              "parent": "art1-6j",
+              "id": "art1-73",
+              "parent": "art1-6v",
               "name": "Rectangle",
               "type": "shape",
               "x": 36,
@@ -77082,7 +78253,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6s",
+              "id": "art1-74",
               "parent": null,
               "name": "trophy",
               "type": "frame",
@@ -77128,8 +78299,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6t",
-              "parent": "art1-6s",
+              "id": "art1-75",
+              "parent": "art1-74",
               "name": "Ring",
               "type": "shape",
               "x": 8,
@@ -77207,8 +78378,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6u",
-              "parent": "art1-6s",
+              "id": "art1-76",
+              "parent": "art1-74",
               "name": "Ring",
               "type": "shape",
               "x": 68,
@@ -77286,8 +78457,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6v",
-              "parent": "art1-6s",
+              "id": "art1-77",
+              "parent": "art1-74",
               "name": "Path",
               "type": "shape",
               "x": 22,
@@ -77357,8 +78528,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6w",
-              "parent": "art1-6s",
+              "id": "art1-78",
+              "parent": "art1-74",
               "name": "Rectangle",
               "type": "shape",
               "x": 45,
@@ -77403,8 +78574,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6x",
-              "parent": "art1-6s",
+              "id": "art1-79",
+              "parent": "art1-74",
               "name": "Rectangle",
               "type": "shape",
               "x": 28,
@@ -77449,8 +78620,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6y",
-              "parent": "art1-6s",
+              "id": "art1-7a",
+              "parent": "art1-74",
               "name": "Star",
               "type": "shape",
               "x": 39,
@@ -77495,7 +78666,7 @@
               "pivotY": 0
             },
             {
-              "id": "art1-6z",
+              "id": "art1-7b",
               "parent": null,
               "name": "worker",
               "type": "frame",
@@ -77541,8 +78712,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-70",
-              "parent": "art1-6z",
+              "id": "art1-7c",
+              "parent": "art1-7b",
               "name": "Ellipse",
               "type": "shape",
               "x": 36,
@@ -77587,8 +78758,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-71",
-              "parent": "art1-6z",
+              "id": "art1-7d",
+              "parent": "art1-7b",
               "name": "Path",
               "type": "shape",
               "x": 18,
@@ -77674,8 +78845,8 @@
               "pivotY": 0
             },
             {
-              "id": "art1-72",
-              "parent": "art1-6z",
+              "id": "art1-7e",
+              "parent": "art1-7b",
               "name": "Rectangle",
               "type": "shape",
               "x": 40,
@@ -77721,7 +78892,7 @@
             }
           ],
           "back": [],
-          "csv": "art\nemblem\nfactory\nbolt\nflame\ngear\nsteamMachine\noilBurner\nsolarPanel\ncompressor\nwires\naccumulator\nrefuel\nnuclearPlant\natom\nburnScraps\nturbine\nshift\naccelerant\nblastFurnace\nreactor\nplasmaTorch\nvalve\npumpjack\nsun\nthermocouple\nfreight\ncapacitor\ncogenerator\nengineer\nteslaCoil\nplasma\nrobot\ntrophy\nworker",
+          "csv": "art\nemblem\nfactory\nbolt\nflame\nbulb\ngear\nsteamMachine\noilBurner\nsolarPanel\ncompressor\nwires\naccumulator\nrefuel\nnuclearPlant\natom\nburnScraps\nturbine\nshift\naccelerant\nblastFurnace\nreactor\nplasmaTorch\nvalve\npumpjack\nsun\nthermocouple\nfreight\ncapacitor\ncogenerator\nengineer\nteslaCoil\nplasma\nrobot\ntrophy\nworker",
           "rows": [
             {
               "art": "emblem"
@@ -77734,6 +78905,9 @@
             },
             {
               "art": "flame"
+            },
+            {
+              "art": "bulb"
             },
             {
               "art": "gear"
@@ -77866,7 +79040,7 @@
           "group": "group-grid"
         },
         {
-          "id": "piece-sign-special",
+          "id": "piece-sign-innovation",
           "componentId": "sc-conductors-signs",
           "row": 4,
           "x": 2030,
@@ -77881,7 +79055,7 @@
           "group": "group-grid"
         },
         {
-          "id": "piece-sign-base",
+          "id": "piece-sign-processing",
           "componentId": "sc-conductors-signs",
           "row": 3,
           "x": 2030,
@@ -77945,7 +79119,7 @@
           "componentId": "sc-conductors-plasma",
           "row": 0,
           "x": 3252,
-          "y": 1426,
+          "y": 2798,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -77960,7 +79134,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 2731,
-          "y": 1778,
+          "y": 1538,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -77975,7 +79149,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 3773,
-          "y": 1778,
+          "y": 1538,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -77990,7 +79164,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 2731,
-          "y": 2232,
+          "y": 1992,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -78005,7 +79179,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 3773,
-          "y": 2232,
+          "y": 1992,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -78020,7 +79194,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 2731,
-          "y": 2686,
+          "y": 2446,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -78035,7 +79209,7 @@
           "componentId": "sc-conductors-incinerator",
           "row": 0,
           "x": 3773,
-          "y": 2686,
+          "y": 2446,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -78058,7 +79232,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-special"
+          "group": "group-grid-engineering-innovation"
         },
         {
           "id": "piece-atomic-infuser-1",
@@ -78073,7 +79247,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-special"
+          "group": "group-grid-engineering-innovation"
         },
         {
           "id": "piece-breeder-reactor-1",
@@ -78088,7 +79262,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-special"
+          "group": "group-grid-incineration-innovation"
         },
         {
           "id": "piece-blast-furnace-1",
@@ -78103,7 +79277,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-special"
+          "group": "group-grid-incineration-innovation"
         },
         {
           "id": "piece-plasma-torch-1",
@@ -78118,7 +79292,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-special"
+          "group": "group-grid-incineration-innovation"
         },
         {
           "id": "piece-plasma-torch-2",
@@ -78133,7 +79307,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-special"
+          "group": "group-grid-incineration-innovation"
         },
         {
           "id": "piece-energy-compressor-1",
@@ -78148,7 +79322,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-energy-compressor-2",
@@ -78163,7 +79337,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-accumulator-1",
@@ -78178,7 +79352,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-accumulator-2",
@@ -78193,7 +79367,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-accumulator-3",
@@ -78208,7 +79382,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-wires-1",
@@ -78223,7 +79397,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-wires-2",
@@ -78238,7 +79412,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-wires-3",
@@ -78253,7 +79427,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-wires-4",
@@ -78268,7 +79442,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-refueling-1",
@@ -78283,7 +79457,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-engineering-base"
+          "group": "group-grid-engineering-processing"
         },
         {
           "id": "piece-burn-scraps-1",
@@ -78298,7 +79472,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-burn-scraps-2",
@@ -78313,7 +79487,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-accelerant-1",
@@ -78328,7 +79502,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-accelerant-2",
@@ -78343,7 +79517,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-accelerant-3",
@@ -78358,7 +79532,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-turbine-hall-1",
@@ -78373,7 +79547,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-turbine-hall-2",
@@ -78388,7 +79562,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-turbine-hall-3",
@@ -78403,7 +79577,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-turbine-hall-4",
@@ -78418,7 +79592,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-stoker-s-shift-1",
@@ -78433,7 +79607,7 @@
           "stack": null,
           "order": 0,
           "locked": false,
-          "group": "group-grid-incineration-base"
+          "group": "group-grid-incineration-processing"
         },
         {
           "id": "piece-steam-machine-1",
@@ -79052,7 +80226,7 @@
           "componentId": "sc-player-tokens",
           "row": 0,
           "x": 2867,
-          "y": 1416,
+          "y": 2788,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79067,7 +80241,7 @@
           "componentId": "sc-player-tokens",
           "row": 0,
           "x": 2272,
-          "y": 1924,
+          "y": 1684,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79172,7 +80346,7 @@
           "componentId": "sc-player-tokens",
           "row": 1,
           "x": 2897,
-          "y": 1416,
+          "y": 2788,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79187,7 +80361,7 @@
           "componentId": "sc-player-tokens",
           "row": 1,
           "x": 3344,
-          "y": 1924,
+          "y": 1684,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79292,7 +80466,7 @@
           "componentId": "sc-player-tokens",
           "row": 2,
           "x": 2867,
-          "y": 1446,
+          "y": 2818,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79307,7 +80481,7 @@
           "componentId": "sc-player-tokens",
           "row": 2,
           "x": 2272,
-          "y": 2408,
+          "y": 2168,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79412,7 +80586,7 @@
           "componentId": "sc-player-tokens",
           "row": 3,
           "x": 2897,
-          "y": 1446,
+          "y": 2818,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79427,7 +80601,7 @@
           "componentId": "sc-player-tokens",
           "row": 3,
           "x": 3344,
-          "y": 2408,
+          "y": 2168,
           "rotation": 0,
           "scale": 1,
           "flipped": false,
@@ -79538,23 +80712,23 @@
       ],
       "groups": [
         {
-          "id": "group-grid-engineering-special",
-          "name": "Engineering special actions",
+          "id": "group-grid-engineering-innovation",
+          "name": "Engineering Innovation actions",
           "parent": "group-grid"
         },
         {
-          "id": "group-grid-engineering-base",
-          "name": "Engineering base actions",
+          "id": "group-grid-engineering-processing",
+          "name": "Engineering Processing actions",
           "parent": "group-grid"
         },
         {
-          "id": "group-grid-incineration-special",
-          "name": "Incineration special actions",
+          "id": "group-grid-incineration-innovation",
+          "name": "Incineration Innovation actions",
           "parent": "group-grid"
         },
         {
-          "id": "group-grid-incineration-base",
-          "name": "Incineration base actions",
+          "id": "group-grid-incineration-processing",
+          "name": "Incineration Processing actions",
           "parent": "group-grid"
         },
         {
@@ -79713,184 +80887,184 @@
           "offsetY": 0,
           "points": [
             {
-              "id": "engineering-special-1-1",
+              "id": "engineering-innovation-1-1",
               "x": 175,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-2",
+              "id": "engineering-innovation-1-2",
               "x": 545,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-3",
+              "id": "engineering-innovation-1-3",
               "x": 915,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-4",
+              "id": "engineering-innovation-1-4",
               "x": 1285,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-5",
+              "id": "engineering-innovation-1-5",
               "x": 1655,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "incineration-special-1-1",
+              "id": "incineration-innovation-1-1",
               "x": 2405,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-2",
+              "id": "incineration-innovation-1-2",
               "x": 2775,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-3",
+              "id": "incineration-innovation-1-3",
               "x": 3145,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-4",
+              "id": "incineration-innovation-1-4",
               "x": 3515,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-5",
+              "id": "incineration-innovation-1-5",
               "x": 3885,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "engineering-base-1-1",
+              "id": "engineering-processing-1-1",
               "x": 175,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-2",
+              "id": "engineering-processing-1-2",
               "x": 545,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-3",
+              "id": "engineering-processing-1-3",
               "x": 915,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-4",
+              "id": "engineering-processing-1-4",
               "x": 1285,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-5",
+              "id": "engineering-processing-1-5",
               "x": 1655,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-1",
+              "id": "engineering-processing-2-1",
               "x": 175,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-2",
+              "id": "engineering-processing-2-2",
               "x": 545,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-3",
+              "id": "engineering-processing-2-3",
               "x": 915,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-4",
+              "id": "engineering-processing-2-4",
               "x": 1285,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-5",
+              "id": "engineering-processing-2-5",
               "x": 1655,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "incineration-base-1-1",
+              "id": "incineration-processing-1-1",
               "x": 2405,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-2",
+              "id": "incineration-processing-1-2",
               "x": 2775,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-3",
+              "id": "incineration-processing-1-3",
               "x": 3145,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-4",
+              "id": "incineration-processing-1-4",
               "x": 3515,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-5",
+              "id": "incineration-processing-1-5",
               "x": 3885,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-1",
+              "id": "incineration-processing-2-1",
               "x": 2405,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-2",
+              "id": "incineration-processing-2-2",
               "x": 2775,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-3",
+              "id": "incineration-processing-2-3",
               "x": 3145,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-4",
+              "id": "incineration-processing-2-4",
               "x": 3515,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-5",
+              "id": "incineration-processing-2-5",
               "x": 3885,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
               "id": "production-1-1",
@@ -79955,23 +81129,23 @@
           ],
           "pointGroups": [
             {
-              "id": "engineering-special",
-              "name": "Engineering special actions",
+              "id": "engineering-innovation",
+              "name": "Engineering Innovation actions",
               "parent": null
             },
             {
-              "id": "incineration-special",
-              "name": "Incineration special actions",
+              "id": "incineration-innovation",
+              "name": "Incineration Innovation actions",
               "parent": null
             },
             {
-              "id": "engineering-base",
-              "name": "Engineering base actions",
+              "id": "engineering-processing",
+              "name": "Engineering Processing actions",
               "parent": null
             },
             {
-              "id": "incineration-base",
-              "name": "Incineration base actions",
+              "id": "incineration-processing",
+              "name": "Incineration Processing actions",
               "parent": null
             },
             {
@@ -80004,184 +81178,184 @@
           "offsetY": 0,
           "points": [
             {
-              "id": "engineering-special-1-1",
+              "id": "engineering-innovation-1-1",
               "x": 87.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-2",
+              "id": "engineering-innovation-1-2",
               "x": 457.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-3",
+              "id": "engineering-innovation-1-3",
               "x": 827.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-4",
+              "id": "engineering-innovation-1-4",
               "x": 1197.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-5",
+              "id": "engineering-innovation-1-5",
               "x": 1567.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "incineration-special-1-1",
+              "id": "incineration-innovation-1-1",
               "x": 2317.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-2",
+              "id": "incineration-innovation-1-2",
               "x": 2687.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-3",
+              "id": "incineration-innovation-1-3",
               "x": 3057.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-4",
+              "id": "incineration-innovation-1-4",
               "x": 3427.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-5",
+              "id": "incineration-innovation-1-5",
               "x": 3797.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "engineering-base-1-1",
+              "id": "engineering-processing-1-1",
               "x": 87.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-2",
+              "id": "engineering-processing-1-2",
               "x": 457.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-3",
+              "id": "engineering-processing-1-3",
               "x": 827.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-4",
+              "id": "engineering-processing-1-4",
               "x": 1197.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-5",
+              "id": "engineering-processing-1-5",
               "x": 1567.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-1",
+              "id": "engineering-processing-2-1",
               "x": 87.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-2",
+              "id": "engineering-processing-2-2",
               "x": 457.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-3",
+              "id": "engineering-processing-2-3",
               "x": 827.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-4",
+              "id": "engineering-processing-2-4",
               "x": 1197.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-5",
+              "id": "engineering-processing-2-5",
               "x": 1567.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "incineration-base-1-1",
+              "id": "incineration-processing-1-1",
               "x": 2317.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-2",
+              "id": "incineration-processing-1-2",
               "x": 2687.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-3",
+              "id": "incineration-processing-1-3",
               "x": 3057.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-4",
+              "id": "incineration-processing-1-4",
               "x": 3427.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-5",
+              "id": "incineration-processing-1-5",
               "x": 3797.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-1",
+              "id": "incineration-processing-2-1",
               "x": 2317.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-2",
+              "id": "incineration-processing-2-2",
               "x": 2687.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-3",
+              "id": "incineration-processing-2-3",
               "x": 3057.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-4",
+              "id": "incineration-processing-2-4",
               "x": 3427.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-5",
+              "id": "incineration-processing-2-5",
               "x": 3797.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
               "id": "production-1-1",
@@ -80246,23 +81420,23 @@
           ],
           "pointGroups": [
             {
-              "id": "engineering-special",
-              "name": "Engineering special actions",
+              "id": "engineering-innovation",
+              "name": "Engineering Innovation actions",
               "parent": null
             },
             {
-              "id": "incineration-special",
-              "name": "Incineration special actions",
+              "id": "incineration-innovation",
+              "name": "Incineration Innovation actions",
               "parent": null
             },
             {
-              "id": "engineering-base",
-              "name": "Engineering base actions",
+              "id": "engineering-processing",
+              "name": "Engineering Processing actions",
               "parent": null
             },
             {
-              "id": "incineration-base",
-              "name": "Incineration base actions",
+              "id": "incineration-processing",
+              "name": "Incineration Processing actions",
               "parent": null
             },
             {
@@ -80295,184 +81469,184 @@
           "offsetY": 0,
           "points": [
             {
-              "id": "engineering-special-1-1",
+              "id": "engineering-innovation-1-1",
               "x": 262.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-2",
+              "id": "engineering-innovation-1-2",
               "x": 632.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-3",
+              "id": "engineering-innovation-1-3",
               "x": 1002.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-4",
+              "id": "engineering-innovation-1-4",
               "x": 1372.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "engineering-special-1-5",
+              "id": "engineering-innovation-1-5",
               "x": 1742.5,
               "y": 221,
-              "group": "engineering-special"
+              "group": "engineering-innovation"
             },
             {
-              "id": "incineration-special-1-1",
+              "id": "incineration-innovation-1-1",
               "x": 2492.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-2",
+              "id": "incineration-innovation-1-2",
               "x": 2862.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-3",
+              "id": "incineration-innovation-1-3",
               "x": 3232.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-4",
+              "id": "incineration-innovation-1-4",
               "x": 3602.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "incineration-special-1-5",
+              "id": "incineration-innovation-1-5",
               "x": 3972.5,
               "y": 221,
-              "group": "incineration-special"
+              "group": "incineration-innovation"
             },
             {
-              "id": "engineering-base-1-1",
+              "id": "engineering-processing-1-1",
               "x": 262.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-2",
+              "id": "engineering-processing-1-2",
               "x": 632.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-3",
+              "id": "engineering-processing-1-3",
               "x": 1002.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-4",
+              "id": "engineering-processing-1-4",
               "x": 1372.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-1-5",
+              "id": "engineering-processing-1-5",
               "x": 1742.5,
               "y": 531,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-1",
+              "id": "engineering-processing-2-1",
               "x": 262.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-2",
+              "id": "engineering-processing-2-2",
               "x": 632.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-3",
+              "id": "engineering-processing-2-3",
               "x": 1002.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-4",
+              "id": "engineering-processing-2-4",
               "x": 1372.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "engineering-base-2-5",
+              "id": "engineering-processing-2-5",
               "x": 1742.5,
               "y": 801,
-              "group": "engineering-base"
+              "group": "engineering-processing"
             },
             {
-              "id": "incineration-base-1-1",
+              "id": "incineration-processing-1-1",
               "x": 2492.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-2",
+              "id": "incineration-processing-1-2",
               "x": 2862.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-3",
+              "id": "incineration-processing-1-3",
               "x": 3232.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-4",
+              "id": "incineration-processing-1-4",
               "x": 3602.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-1-5",
+              "id": "incineration-processing-1-5",
               "x": 3972.5,
               "y": 531,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-1",
+              "id": "incineration-processing-2-1",
               "x": 2492.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-2",
+              "id": "incineration-processing-2-2",
               "x": 2862.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-3",
+              "id": "incineration-processing-2-3",
               "x": 3232.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-4",
+              "id": "incineration-processing-2-4",
               "x": 3602.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
-              "id": "incineration-base-2-5",
+              "id": "incineration-processing-2-5",
               "x": 3972.5,
               "y": 801,
-              "group": "incineration-base"
+              "group": "incineration-processing"
             },
             {
               "id": "production-1-1",
@@ -80537,23 +81711,23 @@
           ],
           "pointGroups": [
             {
-              "id": "engineering-special",
-              "name": "Engineering special actions",
+              "id": "engineering-innovation",
+              "name": "Engineering Innovation actions",
               "parent": null
             },
             {
-              "id": "incineration-special",
-              "name": "Incineration special actions",
+              "id": "incineration-innovation",
+              "name": "Incineration Innovation actions",
               "parent": null
             },
             {
-              "id": "engineering-base",
-              "name": "Engineering base actions",
+              "id": "engineering-processing",
+              "name": "Engineering Processing actions",
               "parent": null
             },
             {
-              "id": "incineration-base",
-              "name": "Incineration base actions",
+              "id": "incineration-processing",
+              "name": "Incineration Processing actions",
               "parent": null
             },
             {
