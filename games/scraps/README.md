@@ -49,7 +49,7 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Setup button | 1 |
 | Engine, Engineering and Plasma boards | 1 each |
 | Incinerators (shared) | 2 |
-| Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers, gold | endless bags |
+| Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
 | Workers, in a stack by the seat (a placeholder count) | 16 |
 | Conductors markers, by the seat | endless bag |
@@ -103,7 +103,7 @@ Leave `effect` empty when the icons already say what the card does. `reminder` i
 | `Conductors · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
 | `Conductors · Buildings` | `name, art, type, effect` |
 | `Conductors · Achievements` | `name, art, vp, cost1…cost6` |
-| `Conductors · Operators` | `name, art, start1…start5, gold, effect` |
+| `Conductors · Operators` | `name, art, start1…start5, effect` |
 | `Conductors · Engineering board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
 
 `slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge joints: 1 circle,

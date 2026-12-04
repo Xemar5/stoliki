@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import type { Component, Project } from '../../src/domain';
 import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
-  ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
+  ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions,
   heatCell, icons, incinerator, joinedActions, operators, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
   markerSupply, markers, rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
 } from './src/components';
@@ -31,7 +31,6 @@ function cli(...args: string[]): any {
 const art = artLibrary();
 setArtChunks(art);
 const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
-const general: Component[] = [gold(), goldSupply()];
 const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
   markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
@@ -42,13 +41,13 @@ const faction: Component[] = [
 
 // Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
 const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
-for (const c of [...general, ...faction]) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
+for (const c of faction) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
 
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 const created = cli('new', '--out', archive, '--template', 'blank', '--name', GAME.name, '--force');
 let n = 0;
-for (const c of [...shared, ...general, ...faction]) {
+for (const c of [...shared, ...faction]) {
   const file = join(work, `${String(++n).padStart(2, '0')}-${c.id}.json`);
   writeFileSync(file, JSON.stringify(c, null, 2));
   cli('generate', '--file', archive, '--template', 'blank', '--data', file);
@@ -142,7 +141,7 @@ const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, inc
 for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
 const TABLE_W = RIGHT + rightW;
 incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
-const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable', 'gold'];
+const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable'];
 SUPPLIES.forEach((key, i) => {
   const alone = i === SUPPLIES.length - 1 && i % 2 === 0;
   commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: alone ? CX : CX + (i % 2 ? 70 : -70), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
@@ -224,9 +223,9 @@ group(`group-${FACTION.key}`, `${FACTION.name} player`, [...ids('piece-worker-')
 const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', `group-${FACTION.key}`];
 LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
 commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
-// Library: the faction first, player pieces next, shared icons and art last.
+// Library: the faction first, shared icons and art last.
 let last = faction.at(-1)!.id;
-for (const c of [...general, ...shared]) { commands.push({ type: 'reorderComponent', id: c.id, targetId: last, position: 'after' }); last = c.id; }
+for (const c of shared) { commands.push({ type: 'reorderComponent', id: c.id, targetId: last, position: 'after' }); last = c.id; }
 commands.push({ type: 'settings', patch: { turns: true, turn: 0, grid: false } });
 const commandFile = join(work, 'table-setup.commands.json');
 writeFileSync(commandFile, JSON.stringify(commands, null, 2));
@@ -280,7 +279,7 @@ async function rebuildRoom(url: string, built: Project) {
   const sorted = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value;
   const same = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
-  const generated = [...shared, ...general, ...faction].map(c => c.id), rank = (id: string) => (generated.indexOf(id) + 1 || Infinity);
+  const generated = [...shared, ...faction].map(c => c.id), rank = (id: string) => (generated.indexOf(id) + 1 || Infinity);
   const changed = [...built.components].sort((a, b) => rank(a.id) - rank(b.id))
     .filter(c => !same(current.components.find(item => item.id === c.id), c));
   // Large changes go in several steps of up to about 400 KB; the last one goes with the table.
@@ -301,7 +300,9 @@ async function rebuildRoom(url: string, built: Project) {
   if (pieces.length) table.push({ type: 'delete', ids: pieces });
   table.push(...batches.at(-1)!);
   for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
-  for (const c of current.components) if (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) table.push({ type: 'removeComponent', id: c.id });
+  // Bags go before the components they hand out, which can't be removed while a bag uses them.
+  const dropped = current.components.filter(c => c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id));
+  for (const c of [...dropped.filter(c => c.kind === 'bag'), ...dropped.filter(c => c.kind !== 'bag')]) table.push({ type: 'removeComponent', id: c.id });
   const seats = new Map(current.players.map(seat => [seat.id, seat]));
   const planned = (commands as { type: string; player?: { id: string; x: number; y: number } }[]).filter(c => c.type === 'player').map(c => c.player!);
   const taken = current.players.find(seat => seat.owner && planned.some(p => p.id === seat.id));

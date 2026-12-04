@@ -380,12 +380,11 @@ export function operators(): Component {
   backdrop(d, 308, 35, 27);
   art(d, 289, 16, 38);
   const start = ['start1', 'start2', 'start3', 'start4', 'start5'];
-  costRow(d, start, 16, 82, 240, 28, 'Start');
-  d.text(262, 82, 74, 28, '{{gold}} gold', { name: 'Gold', size: 12, font: TITLE, color: '#9C7417', align: 'end', verticalAlign: 'center' });
+  costRow(d, start, 16, 82, 318, 28, 'Start');
   d.text(16, 122, 318, 70, '{{effect}}', { name: 'Effect', size: 12.5, minFontSize: 7, autoFontSize: true, lineHeight: 1.3, verticalAlign: 'start' });
   d.rect(0, 200, 350, 50, rgba(F.primary, 0.1), { name: 'Activate band' });
   d.text(16, 200, 318, 50, 'ACTIVATE (once per round): buy a Unit as a free action.', { name: 'Activate', size: 10.5, color: F.primary, verticalAlign: 'center', fontWeight: 600 });
-  const row = { name: 'New Operator', art: 'engineer', start1: 'steam', start2: 'oil', start3: '', start4: '', start5: '', gold: '2', effect: 'TBA. Add the faction’s operators as rows in Data bindings: starting resources, gold and a minor effect.' };
+  const row = { name: 'New Operator', art: 'engineer', start1: 'steam', start2: 'oil', start3: '', start4: '', start5: '', effect: 'TBA. Add the faction’s operators as rows in Data bindings: starting resources and a minor effect.' };
   return component(ID.c('operators'), `${F.name} · Operators`, 'board', 350, 250, {
     color: PAPER, front: L.nodes, back: back(350, 250, 'Operator'), ...withRows(Object.keys(row), [row]), flippable: true,
   });
@@ -567,13 +566,6 @@ export function markers(): Component {
   d.path(boltPts(9, 6, 12, 18), F.primary, { name: 'Bolt' });
   return component(ID.c('markers'), `${F.name} · Marker`, 'token', 30, 30, { front: L.nodes, hand: true, stackable: true });
 }
-export function gold(): Component {
-  const L = new Layers('front'), d = L.draw();
-  d.path(gearPts(25, 25, 24.5, 22, 18, 0.5), '#C9961F', { name: 'Rim' });
-  d.ell(4, 4, 42, 42, '#E8B83C', { name: 'Face', stroke: '#9C7417', strokeWidth: 1.5 });
-  d.text(0, 0, 50, 50, '1', { name: 'Value', size: 22, font: TITLE, color: '#7A5A0E', align: 'center', verticalAlign: 'center' });
-  return component(ID.g('gold'), 'Gold', 'token', 50, 50, { front: L.nodes, hand: true, stackable: true });
-}
 /** An infinite supply bin: taking its piece leaves another. */
 export function supplyBag(key: string, label: string, componentId: string, row: number, picture: (d: Draw) => void, color = F.primary): Component {
   const L = new Layers('front'), d = L.draw();
@@ -585,9 +577,6 @@ export function supplyBag(key: string, label: string, componentId: string, row: 
 }
 export const resourceSupplies = () => RESOURCES.map((r, row) =>
   supplyBag(r.key, r.plural, ID.c('resources'), row, d => d.nest(30, 38, 60, 60, ID.res(r.key), { name: r.name }), mix(F.primary, '#000000', 0.15)));
-export const goldSupply = () => supplyBag('gold', 'Gold', ID.g('gold'), 0, d => {
-  d.path(gearPts(60, 68, 28, 25, 18, 0.5), '#C9961F', { name: 'Coin rim' }); d.ell(36, 44, 48, 48, '#E8B83C', { name: 'Coin' });
-}, '#4A4D55');
 export const markerSupply = () => supplyBag(`${F.key}-markers`, `${F.name} markers`, ID.c('markers'), 0, d => {
   d.nest(38, 46, 44, 44, ID.c('markers'), { name: 'Marker' });
 });
