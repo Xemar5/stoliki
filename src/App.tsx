@@ -26,7 +26,7 @@ import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
 import type { AgentStep } from './agent';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
-import { AiAccess } from './AiAccess';
+import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { Home } from './Home';
@@ -288,6 +288,8 @@ export default function App() {
   const [liveRoom, setLiveRoom] = useState<RoomSettings>({ closeOnLeave: false, agentKey: '' });
   // Whether a room hosted from here closes when its host leaves: on unless the host turns it off.
   const [closeOnLeave, setCloseOnLeave] = useState(true);
+  // Whether a room hosted from here starts with AI access on (a fresh key once it's open); off unless the host turns it on.
+  const [hostAiAccess, setHostAiAccess] = useState(false);
   const sessionRef = useRef<LiveSession | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState('');
@@ -431,14 +433,15 @@ export default function App() {
       document.removeEventListener('focusin', selectInput);
     };
   }, []);
-  // A project new to this browser (created, or a room's table when joining) goes at the top of Home's list.
-  const setProject = useCallback((next: Project) => {
+  // A project new to this browser (created, or a room's table when joining) goes at the top of Home's list. A live room's
+  // updates only store its table: they reach Home too, without leaving it.
+  const storeProject = useCallback((next: Project) => {
     setArchive(current => ({
       ...current, projects: current.projects.some(p => p.id === next.id) ? current.projects.map(p => p.id === next.id ? next : p) : [next, ...current.projects],
     }));
     setProjectId(next.id);
-    setHome(false);
   }, [setArchive]);
+  const setProject = useCallback((next: Project) => { storeProject(next); setHome(false); }, [storeProject]);
   const send = useCallback((command: Command, target = projectId): Promise<boolean> => {
     if (sessionRef.current && target === projectId) {
       return predict(p => applyCommand(p, command, actor || undefined), sessionRef.current.send(command, actor)).then(() => true).catch(error => {
@@ -817,13 +820,21 @@ export default function App() {
       notify(`Template creation failed: ${error instanceof Error ? error.message : String(error)}`, true);
     }
   };
+  /**
+   * Refreshes the projects' links to each other's components (see src/projectLinks.ts), except in the loaded project
+   * while it's live: its room holds its table, so it changes only through the room.
+   */
+  const relink = (next: Archive) => {
+    const refreshed = refreshProjectLinks(next), liveId = sessionRef.current && openRef.current?.projectId;
+    const kept = liveId && refreshed !== next && next.projects.find(p => p.id === liveId);
+    return kept ? { ...refreshed, projects: refreshed.projects.map(p => p.id === liveId ? kept : p) } : refreshed;
+  };
   const importFile = async (file?: File) => {
     if (!file) return;
     try {
       if (file.size > 60 * 1024 * 1024) throw new Error('ZIP imports must be at most 60 MiB.');
       const imported = readPortableZip(new Uint8Array(await file.arrayBuffer()));
       if (imported.kind === 'archive') {
-        if (session) throw new Error('Leave the live session before importing a project. Component ZIPs can be imported while connected.');
         const incoming = imported.archive;
         const ids = new Map(incoming.projects.map(p => [p.id, uid('project')]));
         const projects = incoming.projects.map(p => ({ ...p, id: ids.get(p.id)!, components: p.components.map(c => c.source && ids.has(c.source.projectId)
@@ -845,7 +856,7 @@ export default function App() {
         catch (error) { written.forEach(removeHistory); throw new Error(`The snapshots couldn't be saved in this browser: ${message(error)}`); }
         historiesRef.current = { ...historiesRef.current, ...Object.fromEntries(imports.map(({ project, history }) => [project.id, history])) };
         setHistories(historiesRef.current);
-        setArchive(refreshProjectLinks({ ...archive, projects: [...imports.map(item => item.project), ...archive.projects] }));
+        setArchive(relink({ ...archive, projects: [...imports.map(item => item.project), ...archive.projects] }));
         setStorageError(null);
         const snapshots = imports.reduce((sum, { history }) => sum + history.snapshots.length + history.sessions.reduce((total, session) => total + session.snapshots.length, 0), 0);
         notify(`Imported ${projects.length} project${projects.length === 1 ? '' : 's'} with ${snapshots} snapshot${snapshots === 1 ? '' : 's'}.${home ? '' : ' Load them from Home.'}`);
@@ -907,14 +918,13 @@ export default function App() {
   const addImportedProject = (project: Project) => {
     let saved = false;
     try {
-      if (session) throw new Error('Leave the live session before importing a project.');
       if (archive.projects.length >= 100) throw new Error('A workspace can contain at most 100 projects.');
       validateProject(project);
       const history = addSnapshot(emptyHistory(), makeSnapshot(project, `${project.name} - initial state`));
       saveHistory(project.id, history); saved = true;
       historiesRef.current = { ...historiesRef.current, [project.id]: history };
       setHistories(historiesRef.current);
-      setArchive(refreshProjectLinks({ ...archive, projects: [project, ...archive.projects] }));
+      setArchive(relink({ ...archive, projects: [project, ...archive.projects] }));
       setStorageError(null);
       notify(`Imported ${project.name}.`);
       return true;
@@ -956,20 +966,29 @@ export default function App() {
   };
   const join = async (host: boolean, code = roomCode) => {
     const fromHome = home;
+    // Already in that room (it carries on in the background while Home shows): back to its table.
+    if (sessionRef.current?.code === code) { setHome(false); setModal(undefined); return; }
     setConnecting(true); setConnectionError('');
     try {
       if (!/^https?:\/\//.test(uri) && !/^wss?:\/\//.test(uri)) throw new Error('Use an http(s) or ws(s) SpaceTimeDB address.');
       if (!/^[A-Z0-9-]{4,40}$/.test(code)) throw new Error('Use 4-40 uppercase letters, digits or hyphens for the room code.');
       const { connectRoom } = await import('./multiplayer');
+      // Once this session is no longer this page's (it was left, or another took its place), its late updates are dropped.
+      let self: LiveSession | undefined;
       const live = await connectRoom({
         uri, database, code, host, project, playerId: host ? actor : '', name: settings.name.trim(), color: settings.color, closeOnLeave: host && closeOnLeave,
-      }, (next, history, room) => { setProject(next); setLiveUndo(history); setLiveRoom(room); }, message => notify(message, true), reason => {
+      }, (next, history, room) => {
+        if (self && sessionRef.current !== self) return;
+        storeProject(next); setLiveUndo(history); setLiveRoom(room);
+      }, message => notify(message, true), reason => {
+        if (self && sessionRef.current !== self) return;
         const ended = sessionRef.current;
         sessionRef.current = undefined; setSession(undefined);
         notify(reason === 'lost' ? 'Disconnected. Your latest table is saved locally.'
           : ended?.host && ended.host === ended.identity ? 'Your room was closed. Your latest table is saved locally.'
           : 'The host closed the room. Your latest table is saved locally.', true);
       });
+      self = live;
       const row = [...live.connection.db.roomState.iter()][0];
       const room = row ? JSON.parse(row.state) as Project : undefined;
       // Joining another project's table closes the loaded project; the room's project is loaded, starting from a
@@ -985,12 +1004,18 @@ export default function App() {
         }
         setOpen({ projectId: room.id, ...(from ? { from } : {}) });
       }
+      // The room left open in the background (when its table is the one joined, it wasn't closed above).
+      if (sessionRef.current) leave();
       sessionRef.current = live; setSession(live);
       const ownPlayer = room?.players.find(p => p.owner === live.identity);
       setActor(ownPlayer?.id ?? '');
-      setCurtain(undefined); setSelected([]);
+      setCurtain(undefined); setSelected([]); setHome(false);
       if (fromHome) setMode('playground');
-      if (ownPlayer) { setModal(undefined); notify(`Connected to ${code}. Welcome to the table.`); }
+      // AI access chosen in the Host online window: a fresh key, shown in the live dialog, which stays open for it.
+      const agentKey = host && hostAiAccess ? newAgentKey() : '';
+      if (agentKey) { setLiveRoom(room => ({ ...room, agentKey })); void live.setAgentKey(agentKey).catch(error => notify(message(error), true)); }
+      if (ownPlayer && agentKey) { setModal('session'); notify(`Connected to ${code}. Copy the AI connector address to your AI tool.`); }
+      else if (ownPlayer) { setModal(undefined); notify(`Connected to ${code}. Welcome to the table.`); }
       else { setMode('playground'); setModal('seat'); notify(`Connected to ${code}. Pick a seat or watch.`); }
     } catch (error) { setConnectionError(error instanceof Error ? error.message : String(error)); }
     finally { setConnecting(false); }
@@ -1014,8 +1039,8 @@ export default function App() {
     setModal(undefined);
     notify('Closed the room for everyone. Your table is saved locally.');
   };
+  /** Shows Home. A live room carries on in the background (Continue goes back to it); closing the project leaves it. */
   const showHome = () => {
-    leave(true);
     setHome(true); setModal(undefined); setCurtain(undefined); setSelected([]);
   };
   /**
@@ -1213,7 +1238,9 @@ export default function App() {
     if (!current) return;
     // Clearing a big table takes a while, so Home shows first, with a progress bar under the project.
     leaveProject(`close ${head?.name ?? 'it'}`, () => withProgress(current.projectId, 'Closing', () => {
-      unloadProject(); setHome(true); setModal(undefined); notify(`Closed ${head?.name ?? 'the project'}.`);
+      const live = sessionRef.current, closes = !!live && live.host === live.identity && liveRoom.closeOnLeave;
+      unloadProject(); setHome(true); setModal(undefined);
+      notify(`Closed ${head?.name ?? 'the project'}${closes ? ' and its live room' : live ? ' and left its live room' : ''}.${live ? ' Your table is saved locally.' : ''}`);
       return true;
     }, true));
   };
@@ -1417,7 +1444,7 @@ export default function App() {
           { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow),
             hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
         ] }] : [],
-        { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: 'Close it and go Home (asks to save unsaved changes first)' },
+        { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: session ? 'Close it, leave its live room and go Home (asks to save unsaved changes first)' : 'Close it and go Home (asks to save unsaved changes first)' },
       ]} />{/* Live, it doesn't show the room code (it may be on a stream or a shared screen); the dialog does. */}<button className="button primary compact-invite" onClick={() => setModal('session')}
         title={session ? 'The live room: its code, the server, and leaving or closing it' : 'Host this table online, or join a room'}>{session ? <><Wifi size={15} />Online settings</> : <><Users size={15} />Host online</>}</button><button className="help-button icon-button" title="How to use Tablecraft" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
       </>}
@@ -1438,17 +1465,24 @@ export default function App() {
       progress={progress && progressView(progress, loadingPictures, finishLoading)}
       onContinue={() => { setHome(false); setModal(undefined); }} onCloseProject={closeProject} onHistory={setHistoryFor}
       onStatus={(id, status, baseId) => historyProps(id).onStatus(status, baseId)}
-      onUpdate={(id, { icon, ...info }, patch) => setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
-        if (p.id !== id) return p;
-        const { icon: _previous, ...rest } = p;
-        return { ...rest, ...info, ...(icon ? { icon } : {}), settings: { ...p.settings, ...patch } };
-      }) } }))}
+      // The live project's settings change through its room, as from its table.
+      live={session && open ? { code: session.code, label: viewer ? 'Live · watching' : 'Live session', settingsLocked: tableSettingsLocked } : undefined}
+      onCloseRoom={closeRoom}
+      onUpdate={(id, info, patch) => {
+        if (sessionRef.current && openRef.current?.projectId === id) { saveProjectSettings(info, patch); return; }
+        const { icon, ...rest } = info;
+        setWorkspace(current => ({ ...current, archive: { ...current.archive, projects: current.archive.projects.map(p => {
+          if (p.id !== id) return p;
+          const { icon: _previous, ...unchanged } = p;
+          return { ...unchanged, ...rest, ...(icon ? { icon } : {}), settings: { ...p.settings, ...patch } };
+        }) } }));
+      }}
       onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)}
-      onImportTts={() => { if (session) notify('Leave the live session before importing a project.', true); else setTtsImport(true); }}
+      onImportTts={() => setTtsImport(true)}
       onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
       rooms={{ uri, database }} notify={notify}
       // Rejoining shows the join dialog, which says how connecting goes.
-      onRejoin={code => { if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
+      onRejoin={code => { if (sessionRef.current?.code === code) { setHome(false); setModal(undefined); } else if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
       onExportAll={() => {
         try { downloadZip('tablecraft-workspace.zip', createPortableZip(archive, Object.fromEntries(archive.projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
         catch (error) { notify(`Export failed: ${message(error)}`, true); }
@@ -1689,8 +1723,9 @@ export default function App() {
         {settings.onboarded ? <p className="settings-footer"><Check size={13} /> Changes are saved automatically.</p> : <div className="settings-start"><button className="button primary" onClick={closeSettings}>Start making <ArrowRight size={15} /></button></div>}
       </div>
     </Modal>}
-    {modal === 'session' && <Modal title={session ? 'Your table is live.' : home ? 'Join a table.' : 'Good games bring people together.'} subtitle={session ? 'Share this room code with your playtesters.' : home ? 'Enter the room code your host shared to play along.' : 'Play together over SpaceTimeDB, or pass the screen with hotseat.'} onClose={() => { if (!connecting) setModal(undefined); }}>
-      <div className="session-dialog">{session ? <>
+    {/* On Home it's the join form, even while the loaded project's room carries on in the background. */}
+    {modal === 'session' && <Modal title={session && !home ? 'Your table is live.' : home ? 'Join a table.' : 'Good games bring people together.'} subtitle={session && !home ? 'Share this room code with your playtesters.' : home ? 'Enter the room code your host shared to play along.' : 'Play together over SpaceTimeDB, or pass the screen with hotseat.'} onClose={() => { if (!connecting) setModal(undefined); }}>
+      <div className="session-dialog">{session && !home ? <>
         <div className="room-code"><span>ROOM CODE</span><strong>{session.code}</strong><button className="button" onClick={() => {
           void navigator.clipboard.writeText(`${session.code}\n${uri}\n${database}`).then(() => notify('Room details copied.')).catch(error => notify(String(error), true));
         }}><CopyIcon /> Copy room details</button></div>
@@ -1710,7 +1745,9 @@ export default function App() {
         <Field label="Database name"><input value={database} onChange={e => setDatabase(e.target.value)} /></Field>
         <Field label="Room code"><input className="room-code-input" maxLength={40} value={roomCode} onChange={e => setRoomCode(e.target.value.toUpperCase())} /></Field>
         {!home && <Toggle label="Close the room when I leave" description={`When you host. ${CLOSE_ON_LEAVE_HINT}`} checked={closeOnLeave} onChange={setCloseOnLeave} />}
-        <p className="help-text">{home ? 'The room opens as a project in your workshop, and you keep a local copy when you leave.' : 'Host publishes this playground to the room. Join opens an existing room.'} A room code grants editing access; use trusted playtesters. Hidden hand faces are a UI feature, not cryptographic privacy.</p>
+        {!home && <Toggle label="Let AI tools edit this room" checked={hostAiAccess} onChange={setHostAiAccess}
+          description={`When you host. ${AI_ACCESS_HINT} Its connector address shows once the room is open.`} />}
+        <p className="help-text">{home ? `The room opens as a project in your workshop, and you keep a local copy when you leave.${session ? ' Joining closes your open project and leaves its live room.' : ''}` : 'Host publishes this playground to the room. Join opens an existing room.'} A room code grants editing access; use trusted playtesters. Hidden hand faces are a UI feature, not cryptographic privacy.</p>
         <Notice message={connectionError} className="inline-error" />
         <div className="button-row"><button className={`button ${home ? 'primary ' : ''}full`} disabled={connecting} onClick={() => void join(false)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Link size={15} />} Join room</button>{!home && <button className="button primary full" disabled={connecting} onClick={() => void join(true)}>{connecting ? <LoaderCircle className="spin" size={15} /> : <Wifi size={15} />} Host this table</button>}</div>
       </>}</div>
@@ -1728,7 +1765,7 @@ export default function App() {
     {historyFor && (() => {
       const item = archive.projects.find(p => p.id === historyFor);
       return item && <Modal title={item.name} subtitle="Draft snapshots, the base of a finished project, and play sessions." wide onClose={() => setHistoryFor(undefined)}>
-        <HistoryManager project={item} {...historyProps(item.id)} />
+        <HistoryManager project={item} {...historyProps(item.id)} readOnly={session && open?.projectId === item.id ? 'Close the project (which leaves its live room) to load its snapshots.' : undefined} />
       </Modal>;
     })()}
     {exportFor && (() => {

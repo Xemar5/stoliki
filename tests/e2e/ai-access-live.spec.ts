@@ -80,3 +80,42 @@ test('the host gives AI tools an address that builds on the table over MCP or a 
     await first.close(); await second.close();
   }
 });
+
+test('AI access turned on in the Host online window opens the live dialog with its address, which keeps working while the host is on Home', async ({ page, request }) => {
+  await setProfileName(page, 'Alice');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Host online', exact: true }).click();
+  await fillServer(page);
+  await page.getByLabel('Room code', { exact: true }).fill(`AIHOST-${Date.now()}`);
+  const toggle = page.getByRole('checkbox', { name: /Let AI tools edit this room/ });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check({ force: true });
+  await page.getByRole('button', { name: 'Host this table', exact: true }).click();
+  await expect(page.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Your table is live.');
+  const field = dialog.getByLabel('AI connector address');
+  await expect(field).toHaveValue(/\/v1\/database\/[^/]+\/route\/mcp\?key=[A-Za-z0-9_-]{32}$/);
+  const address = await field.inputValue();
+  await expect.poll(async () => (await callTool(request, address, 'get_state', {})).isError).toBe(false);
+  await page.keyboard.press('Escape');
+
+  // On Home the room carries on: what the AI builds reaches the project's card.
+  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  const card = page.locator('.home-project-open');
+  await expect(card.locator('.history-badge.live')).toHaveText('Live session');
+  const count = async () => Number(/(\d+) pieces/.exec(await card.textContent() ?? '')?.[1]);
+  const before = await count();
+  expect(await callTool(request, address, 'add_component', { template: 'card', name: 'Omen', fields: { csv: 'name\nRaven' } })).toMatchObject({ isError: false });
+  expect(await callTool(request, address, 'spawn_pieces', { component: 'Omen', everyVariant: true })).toMatchObject({ isError: false });
+  await expect.poll(count).toBe(before + 1);
+
+  // Closing the project leaves the room (which closes with it, as set by default), so the address stops working.
+  await page.getByRole('button', { name: /^Close project / }).click();
+  const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
+  const closed = page.getByText(/^Closed .* and its live room\. Your table is saved locally\.$/);
+  await expect(unsaved.or(closed)).toBeVisible();
+  if (await unsaved.count()) await unsaved.getByRole('button', { name: 'Save snapshot' }).click();
+  await expect(closed).toBeVisible();
+  await expect.poll(async () => (await callTool(request, address, 'get_state', {})).isError).toBe(true);
+});

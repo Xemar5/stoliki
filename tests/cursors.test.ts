@@ -46,6 +46,21 @@ describe('cursors', () => {
     expect(sent).toHaveLength(3);
   });
 
+  it('take the pointer off the table when the table goes away, unless it already was', () => {
+    vi.useFakeTimers();
+    const sent: CursorState[] = [];
+    const sender = cursorSender(state => sent.push(state), 100);
+    sender.update(cursor({ x: 1 }));
+    sender.update(cursor({ x: 2 }));
+    sender.hide();
+    // The waiting move is dropped; the last one sent goes out hidden.
+    expect(sent.map(state => [state.x, state.visible])).toEqual([[1, true], [1, false]]);
+    vi.advanceTimersByTime(300);
+    expect(sent).toHaveLength(2);
+    sender.hide();
+    expect(sent).toHaveLength(2);
+  });
+
   it('match cursors to the seats their players own, and find a seat’s camera', () => {
     const players = [seat('red', 'id-a'), seat('blue', 'id-b'), seat('empty', '')];
     const cursors: RemoteCursor[] = [{ ...cursor(), identity: 'id-a' }, { ...cursor({ visible: false }), identity: 'id-b' }, { ...cursor(), identity: 'id-viewer' }];

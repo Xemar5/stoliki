@@ -12,6 +12,8 @@ export function newAgentKey() {
 export function agentRoutes(server: string, database: string) {
   return `${server.trim().replace(/^ws(s?):/i, 'http$1:').replace(/\/+$/, '')}/v1/database/${encodeURIComponent(database.trim())}/route`;
 }
+/** What AI access does, for its toggle in the live dialog and in the Host online window. */
+export const AI_ACCESS_HINT = "Gives an AI assistant an address to build and change this table with, as you could (players' seats stay theirs). Everyone sees its changes live and can undo them.";
 const LOOPBACK = /^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
 
 /**
@@ -30,7 +32,7 @@ export function AiAccess({ server, database, agentKey, onKey, notify }: {
   };
   return <div className="ai-access">
     <Toggle label="Let AI tools edit this room" checked={!!agentKey} onChange={on => onKey(on ? newAgentKey() : '')}
-      description="Gives an AI assistant an address to build and change this table with, as you could (players' seats stay theirs). Everyone sees its changes live and can undo them." />
+      description={AI_ACCESS_HINT} />
     {agentKey && <div className="ai-access-details">
       <label className="ai-access-field"><span><Bot size={13} /> Connector address (MCP)</span>
         <span className="ai-access-copy"><input readOnly value={mcp} aria-label="AI connector address" onFocus={event => event.currentTarget.select()} />

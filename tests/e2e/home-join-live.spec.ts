@@ -61,8 +61,11 @@ test('a table can be joined from the home screen as a viewer who then takes and 
     await expect(guest.locator('.connection-badge')).toHaveText('Live · watching', { timeout: 20000 });
     await expect(host.locator('[data-player-row="player-2"]')).toContainText('Empty seat');
 
+    // Home keeps the room going: Continue goes back to it, still watching.
     await guest.getByRole('link', { name: 'Tablecraft home' }).click();
-    await expect(guest.getByRole('button', { name: `Continue project ${hostedName}` }).first()).toBeVisible();
+    await expect(guest.locator('.home-project-open .history-badge.live')).toHaveText('Live · watching');
+    await guest.getByRole('button', { name: `Continue project ${hostedName}` }).first().click();
+    await expect(guest.locator('.connection-badge')).toHaveText('Live · watching');
   } finally {
     await first.close(); await second.close();
   }

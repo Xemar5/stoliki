@@ -730,7 +730,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [following, setFollowing] = useState<string>();
   const cursorPointer = useRef<{ x: number; y: number }>(undefined);
   const sender = useMemo(() => cursors ? cursorSender(cursors.send) : undefined, [cursors]);
-  useEffect(() => () => sender?.stop(), [sender]);
+  // The table going away (Home, while the room carries on) takes this pointer off it for the others.
+  useEffect(() => () => sender?.hide(), [sender]);
   useEffect(() => {
     if (!cursors) { setRemoteCursors([]); return; }
     return cursors.watch(setRemoteCursors);

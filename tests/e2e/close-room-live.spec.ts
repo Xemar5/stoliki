@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fillServer, pickSeat, settleJoin, setProfileName } from './liveSeat';
+import { spawnFromLibrary } from './librarySpawn';
 
 const server = process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000';
 const database = process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio';
@@ -31,7 +32,7 @@ const join = async (page: Page, code: string) => {
   await page.getByRole('button', { name: 'Join room', exact: true }).click();
   await pickSeat(page);
 };
-/** Goes Home (which leaves a live room) and opens the window of the rooms this browser opened. */
+/** Goes Home (a live room carries on meanwhile) and opens the window of the rooms this browser opened. */
 const homeRooms = async (page: Page) => {
   await page.getByRole('link', { name: 'Tablecraft home' }).click();
   // Home itself doesn't list rooms: its Your rooms button opens them in a window, which connects as it opens.
@@ -42,6 +43,18 @@ const homeRooms = async (page: Page) => {
   await expect(list.locator('.room-list, .room-list-empty')).toBeVisible({ timeout: 20000 });
   return list;
 };
+
+/** Closes the open project from Home, which leaves its live room, saving its changes first when asked. */
+const closeProject = async (page: Page, left: RegExp) => {
+  await page.getByRole('button', { name: /^Close project / }).click();
+  const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
+  await expect(unsaved.or(page.getByText(left))).toBeVisible();
+  if (await unsaved.count()) await unsaved.getByRole('button', { name: 'Save snapshot' }).click();
+  await expect(page.getByText(left)).toBeVisible();
+  await expect(page.locator('.home-project-open')).toHaveCount(0);
+};
+/** The number of pieces Home's card of the open project shows. */
+const openPieces = async (page: Page) => Number(/(\d+) pieces/.exec(await page.locator('.home-project-open').textContent() ?? '')?.[1]);
 
 /** Rejoins a listed room from Home, saving the loaded table first when asked, and takes Alice's seat back. */
 const rejoin = async (page: Page, row: ReturnType<Page['locator']>) => {
@@ -101,7 +114,7 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await expect(b.getByText('Room not found. Check the code or host a new room.')).toBeVisible();
     await b.keyboard.press('Escape');
 
-    // A room that stays open when Alice leaves: going Home leaves it, and Home lists it with Bob still in it.
+    // A room that stays open when Alice leaves. Going Home doesn't leave it: Your rooms shows it open here, with Bob.
     const kept = `KEEP-${Date.now()}`;
     await a.getByRole('button', { name: 'Host online', exact: true }).click();
     await a.getByLabel('Room code', { exact: true }).fill(kept);
@@ -113,14 +126,33 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await b.getByRole('button', { name: 'Join room', exact: true }).click();
     await pickSeat(b);
     let rooms = await homeRooms(a);
-    await expect(a.getByText('Left the live session. The latest table is saved locally.')).toBeVisible();
     const keptRow = rooms.locator('.room-list-row').filter({ hasText: kept });
+    await expect(keptRow).toContainText('Open here');
     await expect(keptRow).toContainText('1 other player connected');
     await expect(keptRow).not.toContainText('Closes when you leave');
     await expect(rooms.locator('.room-list-row').filter({ hasText: code })).toHaveCount(0);
+    await rooms.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await expect(a.locator('.home-project-open .history-badge.live')).toHaveText('Live session');
+    // Bob's changes reach her project while she's on Home; Continue takes her back to the live table.
+    const pieces = await openPieces(a);
+    await spawnFromLibrary(b, 'Amber token');
+    await expect.poll(() => openPieces(a)).toBe(pieces + 1);
+    await expect(a.getByRole('region', { name: 'Project home' })).toBeVisible();
+    await a.getByRole('button', { name: /^Continue project / }).click();
+    await expect(a.locator('.connection-badge')).toHaveText('Live session');
+    await expect(a.locator('.table-piece')).toHaveCount(await b.locator('.table-piece').count());
+    // Closing the project leaves the room, which stays open for Bob.
+    await a.getByRole('link', { name: 'Tablecraft home' }).click();
+    await closeProject(a, /^Closed .* and left its live room\. Your table is saved locally\.$/);
+    await expect(b.locator('.connection-badge')).toHaveText('Live session');
+    rooms = await homeRooms(a);
+    await expect(keptRow).toContainText('1 other player connected');
+    await expect(keptRow).not.toContainText('Open here');
     await rejoin(a, keptRow);
     await expect(b.locator('.connection-badge')).toHaveText('Live session');
-    // Then close it from Home: Bob is dropped and the list empties.
+    // Then close it from Home once she's left it: Bob is dropped and the list empties.
+    await a.getByRole('link', { name: 'Tablecraft home' }).click();
+    await closeProject(a, /^Closed .* and left its live room\. Your table is saved locally\.$/);
     rooms = await homeRooms(a);
     await rooms.getByRole('button', { name: `Close room ${kept}` }).click();
     await rooms.getByRole('group', { name: `Close room ${kept}?` }).getByRole('button', { name: 'Close room', exact: true }).click();
@@ -156,6 +188,16 @@ test("a room that closes when its host leaves outlasts the host's reload, so the
     await rejoin(a, row);
     await expect(b.locator('.connection-badge')).toHaveText('Live session');
     await expect(b.getByText('The host closed the room.')).toHaveCount(0);
+    // From Home, where her room carries on, she closes it for everyone through her own session.
+    const again = await homeRooms(a);
+    const here = again.locator('.room-list-row').filter({ hasText: code });
+    await expect(here).toContainText('Open here');
+    await here.getByRole('button', { name: `Close room ${code}` }).click();
+    await here.getByRole('group', { name: `Close room ${code}?` }).getByRole('button', { name: 'Close room', exact: true }).click();
+    await expect(a.getByText('Closed the room for everyone. Your table is saved locally.')).toBeVisible();
+    await expect(again.getByText('No open rooms on this server.')).toBeVisible();
+    await expect(b.getByText('The host closed the room. Your latest table is saved locally.')).toBeVisible();
+    await expect(a.locator('.home-project-open .history-badge.live')).toHaveCount(0);
   } finally {
     await first.close(); await second.close();
   }

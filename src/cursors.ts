@@ -50,13 +50,19 @@ export function cursorSender(send: (cursor: CursorState) => void, interval = 70)
     send(next);
     timer = setTimeout(go, interval);
   };
+  const stop = () => { if (timer) clearTimeout(timer); timer = undefined; waiting = undefined; };
   return {
     update(cursor: CursorState) {
       waiting = roundCursor(cursor);
       if (!timer) go();
     },
     flush() { if (timer) { clearTimeout(timer); go(); } },
-    stop() { if (timer) clearTimeout(timer); timer = undefined; waiting = undefined; },
+    stop,
+    /** Stops, saying the pointer has left the table (the table is going away, for Home) unless it already had. */
+    hide() {
+      stop();
+      if (last?.visible) { last = { ...last, visible: false }; send(last); }
+    },
   };
 }
 

@@ -91,9 +91,17 @@ function StorageMeter({ projects, histories }: { projects: Project[]; histories:
  * The workshop: the loaded project (continue or close it) apart from the projects that can be loaded. Loading another
  * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Your
  * rooms opens a window of the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
+ * The loaded project's live room carries on while Home shows; closing the project (or loading another) leaves it.
  */
-export function Home({ projects, open, progress, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, notify }: {
+export function Home({ projects, open, live, progress, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, onCloseRoom, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
+  /**
+   * The open project's live room, which carries on while Home shows (closing the project leaves it): its code, the badge
+   * on its card, and why its table settings can't be changed from here (as at the table), if they can't.
+   */
+  live?: { code: string; label: string; settingsLocked?: string };
+  /** Closes the live room for everyone (from Your rooms). */
+  onCloseRoom: () => Promise<void>;
   /** A project loading or closing: its card shows the progress, and no other project can load or close until it's done. */
   progress?: ProgressView;
   onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void; onDelete: (id: string) => void;
@@ -177,14 +185,14 @@ export function Home({ projects, open, progress, histories, onLoad, onContinue, 
           }}><GripVertical size={18} /></button>}
         {!grid && <ProjectPreview project={project} grid={false} />}
         <div className="home-project-text"><h2>{project.name}</h2>{project.description && <p className="home-project-description">{project.description}</p>}
-          <p className="home-project-status">{status(project.id)}{isOpen && open!.context !== 'Draft' && <span className="history-badge loaded">{open!.context}</span>}{isOpen && open!.dirty && <span className="home-unsaved">Unsaved changes</span>}</p>
+          <p className="home-project-status">{status(project.id)}{isOpen && open!.context !== 'Draft' && <span className="history-badge loaded">{open!.context}</span>}{isOpen && live && <span className="history-badge live" title="Its room carries on while you're on Home: Continue goes back to it, Close leaves it"><span className="live-dot" />{live.label}</span>}{isOpen && open!.dirty && <span className="home-unsaved">Unsaved changes</span>}</p>
           <p>{project.components.length} components · {project.instances.length} pieces · {project.players.length} players · {(() => {
             const size = projectStorageSize(project, histories[project.id]);
             return <span className="home-project-size" title={`Kept in this browser: ${formatSize(size.project)} for the project and ${formatSize(size.snapshots)} for its snapshots and sessions`}>{formatSize(size.total)}</span>;
           })()}</p></div>
         <div className="home-project-actions">{isOpen
           ? <><button className="button primary" aria-label={`Continue project ${project.name}`} disabled={!!progress} onClick={onContinue}><Play size={15} /> Continue</button>
-            <button className="button" aria-label={`Close project ${project.name}`} title={open!.dirty ? 'Close it (asks to save the unsaved changes first)' : 'Close it'} disabled={!!progress} onClick={onCloseProject}><X size={15} /> Close</button></>
+            <button className="button" aria-label={`Close project ${project.name}`} title={`Close it${live ? ' and leave its live room' : ''}${open!.dirty ? ' (asks to save the unsaved changes first)' : ''}`} disabled={!!progress} onClick={onCloseProject}><X size={15} /> Close</button></>
           : <button className="button primary" aria-label={`Load project ${project.name}`} title={loaded ? `Load it (closes ${loaded.name})` : undefined} disabled={!!progress} onClick={() => onLoad(project.id)}>Load</button>}
           <button className="icon-button" aria-label={`Snapshots and sessions of ${project.name}`} title="Snapshots and sessions" onClick={() => onHistory(project.id)}><HistoryIcon size={17} /></button>
           <button className="icon-button" aria-label={`Edit project ${project.name}`} title="Project settings: name, description, icon, status, table and scripts" onClick={() => setEditing(project.id)}><Pencil size={16} /></button>
@@ -218,7 +226,7 @@ export function Home({ projects, open, progress, histories, onLoad, onContinue, 
     {loaded && !others.length && !searching && <p className="empty-note">No other projects. Create a project or import a Tablecraft export.</p>}
     <div className={listClass} aria-label={searching ? 'Matching projects' : undefined}>{shownOthers.map((project, index) => card(project, index))}</div>
     {/* Rejoining closes the window first: joining may ask to save the loaded project's changes in a window of its own. */}
-    {roomsOpen && <RoomsWindow uri={rooms.uri} database={rooms.database} notify={notify} onClose={() => setRoomsOpen(false)}
+    {roomsOpen && <RoomsWindow uri={rooms.uri} database={rooms.database} notify={notify} onClose={() => setRoomsOpen(false)} live={live?.code} onCloseLive={onCloseRoom}
       onRejoin={code => { setRoomsOpen(false); onRejoin(code); }} />}
     {deleting && <Modal title={`Delete ${deleting.name}?`} subtitle="This removes the project from this browser. Export it first to keep a backup. Other projects keep their last linked snapshots." onClose={() => setDeleting(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setDeleting(undefined)}>Cancel</button><button className="button danger" onClick={() => { onDelete(deleting.id); setDeleting(undefined); }}>Delete project</button></div>
@@ -238,7 +246,7 @@ export function Home({ projects, open, progress, histories, onLoad, onContinue, 
       </fieldset>
       <p className="new-project-hint">You can change the name and description later.</p>
       <div className="modal-actions"><button className="button" type="button" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" type="submit"><Plus size={16} /> Create project</button></div></form></Modal>}
-    {edited && <ProjectSettings project={edited} history={histories[edited.id] ?? emptyHistory()}
+    {edited && <ProjectSettings project={edited} history={histories[edited.id] ?? emptyHistory()} locked={edited.id === open?.id ? live?.settingsLocked : undefined}
       onSave={(info, settings) => { onUpdate(edited.id, info, settings); setEditing(undefined); }} onStatus={(status, baseId) => onStatus(edited.id, status, baseId)} onClose={() => setEditing(undefined)} />}
   </section>;
 }

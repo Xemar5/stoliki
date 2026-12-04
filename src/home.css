@@ -62,3 +62,5 @@
 .home-storage.full .home-storage-bar > span { background: #c4574b; }
 .home-storage strong { color: #b0483d; font-weight: 600; }
 .home-project-size { white-space: nowrap; }
+.history-badge.live { gap: 4px; background: #e3efd9; color: #3f6a31; }
+.history-badge.live .live-dot { width: 5px; height: 5px; box-shadow: none; }
