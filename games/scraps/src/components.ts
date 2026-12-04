@@ -158,8 +158,10 @@ const CHIPS: Record<string, { color: string; width: number }> = {
   open: { color: '#2F7F86', width: 40 }, incinerate: { color: '#D9482B', width: 66 }, overtime: { color: '#5B5F97', width: 58 },
 };
 /**
- * A column of the card body: keyword chips, a pay row and a gain row below it, effect text, then `extra`.
+ * A column of the card body: keyword chips, a pay row and a gain row below it, effect text, then `extra`. Costs sit on a
+ * warm translucent panel and effects (gains, effect text and `extra`) on a cool one, so they tell apart at a glance.
  */
+const COST_TINT = rgba('#C0533A', 0.13), EFFECT_TINT = rgba('#2F7F86', 0.13);
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
   const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen('{{open}}{{incinerate}}{{overtime}}') });
@@ -167,16 +169,22 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
     const chip = chips.frame(0, 0, CHIPS[k.key].width, 16, { name: k.label, fill: CHIPS[k.key].color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
     chip.text(0, 0, CHIPS[k.key].width, 16, k.label.toUpperCase(), { name: 'Label', size: 7.5, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 0.8, fontWeight: 600 });
   }
-  const row = (name: string, shown: string) =>
-    col.frame(0, 0, w, size, { name, layout: 'row', gap: 0, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', bindings: shownWhen(shown) });
+  const row = (name: string, shown: string, fill: string) => col.frame(0, 0, w, size, {
+    name, layout: 'row', gap: 0, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', fill, radius: 6, paddingLeft: 3, paddingRight: 1,
+    bindings: shownWhen(shown),
+  });
   const icons = (r: Draw, label: string, fields: string[]) => {
-    r.text(0, 0, 24, size, label.toUpperCase(), { name: label, size: 6.5, color: MUTED, letterSpacing: 0.5, verticalAlign: 'center', fontWeight: 600, bindings: shownWhen(`{{${fields[0]}}}`) });
+    r.text(0, 0, 20, size, label.toUpperCase(), { name: label, size: 6.5, color: MUTED, letterSpacing: 0.5, verticalAlign: 'center', fontWeight: 600, bindings: shownWhen(`{{${fields[0]}}}`) });
     slots(r, fields, size, 3);
   };
-  icons(row('Pay', '{{pay1}}'), 'Pay', PAY);
-  icons(row('Gain', '{{gain1}}'), 'Gain', GAIN);
-  col.text(0, 0, w, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{effect}}') });
-  opts.extra?.(col);
+  icons(row('Pay', '{{pay1}}', COST_TINT), 'Pay', PAY);
+  icons(row('Gain', '{{gain1}}', EFFECT_TINT), 'Gain', GAIN);
+  const effect = col.frame(0, 0, w, 20, {
+    name: 'Effect panel', layout: 'column', gap: 2, align: 'start', fill: EFFECT_TINT, radius: 6, padding: 3, paddingLeft: 5, paddingRight: 5,
+    widthMode: 'fill', heightMode: 'fill', bindings: shownWhen('{{effect}}'),
+  });
+  effect.text(0, 0, w - 10, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start' });
+  opts.extra?.(effect);
 }
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
   d.text(x, y, w, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
@@ -265,7 +273,7 @@ export function fullActions(): Component {
   backdrop(d, 309, 39, 30, 2, false, true);
   art(d, 287, 17, 44);
   body(d, 14, 88, 322, 142, 26, 14, { extra: col => {
-    const choice = col.frame(0, 0, 322, 28, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
+    const choice = col.frame(0, 0, 312, 28, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
     choice.text(0, 0, 92, 28, 'MARK ONE WITH YOUR PLAYER TOKEN', { name: 'Label', size: 6.5, color: MUTED, letterSpacing: 0.6, verticalAlign: 'center', fontWeight: 600 });
     for (const key of ['steam', 'oil', 'solar']) {
       const spot = choice.frame(0, 0, 50, 28, { name: key, fill: rgba(F.primary, 0.08), radius: 14 });

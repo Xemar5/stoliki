@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-5ff7edbb-f17",
+      "id": "project-b40b3c36-c91",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -3526,11 +3526,11 @@
               "width": 142,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(192, 83, 58, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -3540,9 +3540,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -3580,7 +3580,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "PAY",
               "fill": "transparent",
@@ -4464,11 +4464,11 @@
               "width": 142,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(47, 127, 134, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -4478,9 +4478,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -4518,7 +4518,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "GAIN",
               "fill": "transparent",
@@ -5109,11 +5109,68 @@
             {
               "id": "front-v",
               "parent": "front-9",
+              "name": "Effect panel",
+              "type": "frame",
+              "x": 0,
+              "y": 0,
+              "width": 142,
+              "height": 20,
+              "text": "",
+              "fill": "rgba(47, 127, 134, 0.13)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 6,
+              "rotation": 0,
+              "layout": "column",
+              "gap": 2,
+              "padding": 3,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fill",
+              "wrap": false,
+              "paddingTop": 3,
+              "paddingRight": 5,
+              "paddingBottom": 3,
+              "paddingLeft": 5,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "bindings": {
+                "visible": {
+                  "value": "{{effect}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-w",
+              "parent": "front-v",
               "name": "Effect",
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 142,
+              "width": 132,
               "height": 20,
               "text": "{{effect}}",
               "fill": "transparent",
@@ -5154,21 +5211,10 @@
               "pivotX": 0,
               "pivotY": 0,
               "autoFontSize": true,
-              "minFontSize": 7,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "notEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
+              "minFontSize": 7
             },
             {
-              "id": "front-w",
+              "id": "front-x",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -5215,7 +5261,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-x",
+              "id": "front-y",
               "parent": null,
               "name": "Type",
               "type": "text",
@@ -5263,7 +5309,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-y",
+              "id": "front-z",
               "parent": null,
               "name": "Art backdrop",
               "type": "shape",
@@ -5355,7 +5401,7 @@
               }
             },
             {
-              "id": "front-z",
+              "id": "front-10",
               "parent": null,
               "name": "production icon",
               "type": "component",
@@ -5402,7 +5448,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-10",
+              "id": "front-11",
               "parent": null,
               "name": "processing icon",
               "type": "component",
@@ -5449,7 +5495,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
+              "id": "front-12",
               "parent": null,
               "name": "innovation icon",
               "type": "component",
@@ -5496,7 +5542,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
+              "id": "front-13",
               "parent": null,
               "name": "Support slot",
               "type": "frame",
@@ -5542,8 +5588,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
-              "parent": "front-12",
+              "id": "front-14",
+              "parent": "front-13",
               "name": "Edge",
               "type": "shape",
               "x": 0,
@@ -5588,8 +5634,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-12",
+              "id": "front-15",
+              "parent": "front-13",
               "name": "common seam",
               "type": "frame",
               "x": 0,
@@ -5634,8 +5680,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-14",
+              "id": "front-16",
+              "parent": "front-15",
               "name": "common",
               "type": "shape",
               "x": 2,
@@ -5713,8 +5759,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-12",
+              "id": "front-17",
+              "parent": "front-13",
               "name": "uncommon seam",
               "type": "frame",
               "x": 0,
@@ -5759,8 +5805,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
-              "parent": "front-16",
+              "id": "front-18",
+              "parent": "front-17",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5854,8 +5900,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
-              "parent": "front-16",
+              "id": "front-19",
+              "parent": "front-17",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5949,8 +5995,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-19",
-              "parent": "front-12",
+              "id": "front-1a",
+              "parent": "front-13",
               "name": "rare seam",
               "type": "frame",
               "x": 0,
@@ -5995,8 +6041,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1a",
-              "parent": "front-19",
+              "id": "front-1b",
+              "parent": "front-1a",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6234,8 +6280,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1b",
-              "parent": "front-19",
+              "id": "front-1c",
+              "parent": "front-1a",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6473,8 +6519,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1c",
-              "parent": "front-19",
+              "id": "front-1d",
+              "parent": "front-1a",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6712,8 +6758,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1d",
-              "parent": "front-19",
+              "id": "front-1e",
+              "parent": "front-1a",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -8622,11 +8668,11 @@
               "width": 322,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(192, 83, 58, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -8636,9 +8682,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -8676,7 +8722,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "PAY",
               "fill": "transparent",
@@ -9560,11 +9606,11 @@
               "width": 322,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(47, 127, 134, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -9574,9 +9620,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -9614,7 +9660,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "GAIN",
               "fill": "transparent",
@@ -10205,11 +10251,68 @@
             {
               "id": "front-v",
               "parent": "front-9",
+              "name": "Effect panel",
+              "type": "frame",
+              "x": 0,
+              "y": 0,
+              "width": 322,
+              "height": 20,
+              "text": "",
+              "fill": "rgba(47, 127, 134, 0.13)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 6,
+              "rotation": 0,
+              "layout": "column",
+              "gap": 2,
+              "padding": 3,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fill",
+              "wrap": false,
+              "paddingTop": 3,
+              "paddingRight": 5,
+              "paddingBottom": 3,
+              "paddingLeft": 5,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "bindings": {
+                "visible": {
+                  "value": "{{effect}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-w",
+              "parent": "front-v",
               "name": "Effect",
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 322,
+              "width": 312,
               "height": 20,
               "text": "{{effect}}",
               "fill": "transparent",
@@ -10250,27 +10353,16 @@
               "pivotX": 0,
               "pivotY": 0,
               "autoFontSize": true,
-              "minFontSize": 7,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "notEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
+              "minFontSize": 7
             },
             {
-              "id": "front-w",
-              "parent": "front-9",
+              "id": "front-x",
+              "parent": "front-v",
               "name": "Choice",
               "type": "frame",
               "x": 0,
               "y": 0,
-              "width": 322,
+              "width": 312,
               "height": 28,
               "text": "",
               "fill": "transparent",
@@ -10321,8 +10413,8 @@
               }
             },
             {
-              "id": "front-x",
-              "parent": "front-w",
+              "id": "front-y",
+              "parent": "front-x",
               "name": "Label",
               "type": "text",
               "x": 0,
@@ -10370,8 +10462,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-y",
-              "parent": "front-w",
+              "id": "front-z",
+              "parent": "front-x",
               "name": "steam",
               "type": "frame",
               "x": 0,
@@ -10416,8 +10508,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-z",
-              "parent": "front-y",
+              "id": "front-10",
+              "parent": "front-z",
               "name": "steam",
               "type": "component",
               "x": 2,
@@ -10463,8 +10555,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-10",
-              "parent": "front-y",
+              "id": "front-11",
+              "parent": "front-z",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10542,8 +10634,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
-              "parent": "front-w",
+              "id": "front-12",
+              "parent": "front-x",
               "name": "oil",
               "type": "frame",
               "x": 0,
@@ -10588,8 +10680,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
-              "parent": "front-11",
+              "id": "front-13",
+              "parent": "front-12",
               "name": "oil",
               "type": "component",
               "x": 2,
@@ -10635,8 +10727,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
-              "parent": "front-11",
+              "id": "front-14",
+              "parent": "front-12",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10714,8 +10806,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-w",
+              "id": "front-15",
+              "parent": "front-x",
               "name": "solar",
               "type": "frame",
               "x": 0,
@@ -10760,8 +10852,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-14",
+              "id": "front-16",
+              "parent": "front-15",
               "name": "solar",
               "type": "component",
               "x": 2,
@@ -10807,8 +10899,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-14",
+              "id": "front-17",
+              "parent": "front-15",
               "name": "Token spot",
               "type": "shape",
               "x": 29,
@@ -10886,7 +10978,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
+              "id": "front-18",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -10933,7 +11025,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
+              "id": "front-19",
               "parent": null,
               "name": "Type",
               "type": "text",
@@ -10981,7 +11073,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-19",
+              "id": "front-1a",
               "parent": null,
               "name": "Art backdrop",
               "type": "shape",
@@ -11073,7 +11165,7 @@
               }
             },
             {
-              "id": "front-1a",
+              "id": "front-1b",
               "parent": null,
               "name": "production icon",
               "type": "component",
@@ -11120,7 +11212,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-1b",
+              "id": "front-1c",
               "parent": null,
               "name": "processing icon",
               "type": "component",
@@ -11167,7 +11259,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-1c",
+              "id": "front-1d",
               "parent": null,
               "name": "innovation icon",
               "type": "component",
@@ -14135,11 +14227,11 @@
               "width": 143,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(192, 83, 58, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -14149,9 +14241,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -14189,7 +14281,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "PAY",
               "fill": "transparent",
@@ -15073,11 +15165,11 @@
               "width": 143,
               "height": 26,
               "text": "",
-              "fill": "transparent",
+              "fill": "rgba(47, 127, 134, 0.13)",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
-              "radius": 0,
+              "radius": 6,
               "rotation": 0,
               "layout": "row",
               "gap": 0,
@@ -15087,9 +15179,9 @@
               "heightMode": "hug",
               "wrap": true,
               "paddingTop": 0,
-              "paddingRight": 0,
+              "paddingRight": 1,
               "paddingBottom": 0,
-              "paddingLeft": 0,
+              "paddingLeft": 3,
               "opacity": 1,
               "shapeKind": "rectangle",
               "points": [],
@@ -15127,7 +15219,7 @@
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 24,
+              "width": 20,
               "height": 26,
               "text": "GAIN",
               "fill": "transparent",
@@ -15718,11 +15810,68 @@
             {
               "id": "front-14",
               "parent": "front-i",
+              "name": "Effect panel",
+              "type": "frame",
+              "x": 0,
+              "y": 0,
+              "width": 143,
+              "height": 20,
+              "text": "",
+              "fill": "rgba(47, 127, 134, 0.13)",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 6,
+              "rotation": 0,
+              "layout": "column",
+              "gap": 2,
+              "padding": 3,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fill",
+              "wrap": false,
+              "paddingTop": 3,
+              "paddingRight": 5,
+              "paddingBottom": 3,
+              "paddingLeft": 5,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "bindings": {
+                "visible": {
+                  "value": "{{effect}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-15",
+              "parent": "front-14",
               "name": "Effect",
               "type": "text",
               "x": 0,
               "y": 0,
-              "width": 143,
+              "width": 133,
               "height": 20,
               "text": "{{effect}}",
               "fill": "transparent",
@@ -15763,21 +15912,10 @@
               "pivotX": 0,
               "pivotY": 0,
               "autoFontSize": true,
-              "minFontSize": 7,
-              "bindings": {
-                "visible": {
-                  "value": "{{effect}}",
-                  "converters": [
-                    {
-                      "name": "notEmpty",
-                      "args": []
-                    }
-                  ]
-                }
-              }
+              "minFontSize": 7
             },
             {
-              "id": "front-15",
+              "id": "front-16",
               "parent": null,
               "name": "Faction",
               "type": "text",

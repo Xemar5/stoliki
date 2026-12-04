@@ -77,7 +77,8 @@ that rarity is left does one go to its own faction, so a single-faction table st
 stay, so pressing it again only fills slots that are still empty.
 
 Action headers are coloured by type and profession: Production is greyest, Processing is mid, Innovation is
-the most saturated; Engineering leans blue and Incineration leans green.
+the most saturated; Engineering leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
+translucent panel and effects (the Gain row and the effect text) on a cool one.
 
 The table has four seats; each player's tokens start on 0 of the Engine, Engineering, Plasma and Heat tracks, and
 each player has four workers (a placeholder until the core rules set a number).
