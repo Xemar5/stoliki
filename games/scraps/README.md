@@ -28,8 +28,8 @@ TABLECRAFT_ROOM=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>
 ```
 
 or set `TABLECRAFT_ROOM` for one run. The build sends the components that changed, then one batch, applied completely or
-not at all, that resets the table: it clears it and lays it out again from scratch. Taken seats keep their players and
-places, and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`.
+not at all, that resets the table: it clears it and lays it out again from scratch. Players keep their seats (moved to
+the faction's seat first if they sit elsewhere), and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`.
 
 The room is the only place that holds the rebuilt table until the host saves it: right after a build, save it in the
 host's Tablecraft (**Save** in the Actions menu, to the draft or the open session). Closing or reloading the project
@@ -87,7 +87,8 @@ translucent panel and effects (the Gain row and the effect text) on a cool one.
 
 A faction is played by one player, so it brings one player's pieces: one seat, 16 workers (a placeholder until the core
 rules set a number) and an endless bag of Conductors markers, used on every track and space the faction marks. The
-rebuild removes empty seats the build doesn't make; a seat a player has taken stays until they leave it.
+rebuild moves a player sitting in any other seat to the faction's seat while it's empty, then removes the seats the build
+doesn't make.
 
 ## Editing cards in Tablecraft
 

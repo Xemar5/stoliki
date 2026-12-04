@@ -270,12 +270,21 @@ async function roomTool(url: string, name: string, args: object): Promise<any> {
 /**
  * Rebuilds the room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
  * then one batch, applied completely or not at all, that clears the table, drops what the build no longer makes and
- * replays the table commands above. Taken seats keep their players and places; hands keep their cards. The tools can't
- * move or remove a taken seat: if the faction's seat is taken, its workers and markers move to wherever it is, and empty
- * seats the build doesn't make are removed.
+ * replays the table commands above. Hands keep their cards. A player sitting in a seat the build doesn't make moves to
+ * the faction's seat first (move_player) while it is empty, so the build's seats end up the only ones: empty seats the
+ * build doesn't make are removed. The tools can't edit a taken seat, so if the faction's seat is taken somewhere else,
+ * its workers and markers move to wherever it is.
  */
 async function rebuildRoom(url: string, built: Project) {
-  const current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
+  let current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
+  const seatIds = new Set(built.players.map(seat => seat.id));
+  for (const sitting of current.players.filter(seat => seat.owner && !seatIds.has(seat.id))) {
+    const free = current.players.find(seat => seatIds.has(seat.id) && !seat.owner);
+    if (!free) break;
+    await roomTool(url, 'move_player', { from: sitting.id, to: free.id });
+    console.log(`room: moved ${sitting.name} from ${sitting.id} to ${free.id}`);
+    current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
+  }
   // Compares with sorted keys: the room may store a component's fields in another order.
   const sorted = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value;
