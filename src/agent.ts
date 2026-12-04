@@ -4,9 +4,9 @@
 // saves the project when a tool changed it. Tools act as the room's host would, except for seats players have taken.
 import { componentPivot } from './pieceGeometry';
 import { z } from 'zod';
-import { commandSchema, componentSchema, instanceSchema, makeInstance, playerSchema, projectSchema, type Command, type Component, type Instance, type Project } from './domain';
+import { applyCommand, commandSchema, componentSchema, instanceSchema, makeInstance, playerSchema, projectSchema, type Command, type Component, type Instance, type Player, type Project } from './domain';
 import { applyPlaygroundCommand, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
-import { SCRIPT_API, SCRIPT_HANDLERS, scriptFunctions } from './scripting';
+import { SCRIPT_API, SCRIPT_HANDLERS, scriptFunctions, scriptsMention } from './scripting';
 import { templateBundle, type TemplateKind } from './templates';
 import { scriptingGuide } from './scriptingGuide';
 import { SCRIPTING_GUIDE_RAW_URL, SCRIPTING_GUIDE_URL } from './links';
@@ -59,7 +59,8 @@ export const PROJECT_GUIDE = `A project has:
   about and that lands on grid points: its centre unless its component sets pivotX/pivotY (fractions of its size). A table
   usually spans about 0-2000 by 0-1100. row picks the variant, flipped shows the back, stack and order make decks, holder
   puts it in a hand.
-- players: the seats. Seats players have taken are theirs: act as an empty seat or none.
+- players: the seats. Seats players have taken are theirs: act as an empty seat or none. move_player moves a player to an
+  empty seat, or out of their seat to watch.
 - groups (the Pieces panel), grids (snapping), settings (turn tracker, grids, scripting options).
 - scripts: Lua 5.3 run by the game engine, with a game API and persistent memory (see get_script_reference).
 
@@ -107,7 +108,8 @@ const componentNamed = (project: Project, key: string) => {
 
 /**
  * Seats players have taken belong to them: the AI acts as an empty seat or none, and edits or removes only empty seats,
- * never assigning a seat to anyone or choosing game masters. The engine checks everything else.
+ * never assigning a seat to anyone through commands (move_player moves players between seats) or choosing game masters.
+ * The engine checks everything else.
  */
 export function agentRefusal(project: Project, command: Command, actor?: string): string | undefined {
   if (command.type === 'tick') return 'In a live room, the server runs update(dt) by itself.';
@@ -193,6 +195,20 @@ function summary(project: Project) {
 }
 
 const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({ type: 'object', properties, required, additionalProperties: false });
+/**
+ * A seat by id, or by name (any case). Seats can share a name (a seat keeps its player's name when they leave it), so
+ * among those the ones `preferred` picks win; still more than one, and the id is needed.
+ */
+function seatNamed(project: Project, key: unknown, label: string, preferred: (seat: Player) => boolean): Player {
+  if (typeof key !== 'string' || !key.trim()) throw new AgentError(`${label} should be a seat's id or name.`);
+  const byId = project.players.find(seat => seat.id === key);
+  if (byId) return byId;
+  const named = project.players.filter(seat => seat.name.trim().toLowerCase() === key.trim().toLowerCase());
+  const picked = named.filter(preferred).length ? named.filter(preferred) : named;
+  if (!picked.length) throw new AgentError(`There is no seat ${key}. get_state lists the seats.`);
+  if (picked.length > 1) throw new AgentError(`Several seats are called ${key}: name it by id (get_state lists them).`);
+  return picked[0];
+}
 export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'get_guide', title: 'How Tablecraft works', readOnly: true, room: false,
@@ -334,6 +350,33 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (!Array.isArray(input.commands) || !input.commands.length || input.commands.length > 500) throw new AgentError('commands should be a list of 1 to 500 commands.');
       const next = applyAll(current, input.commands, actorOf(input, context), context);
       return { result: { applied: input.commands.length, ...changes(current.project, next.project) }, state: next };
+    },
+  },
+  {
+    name: 'move_player', title: 'Move a player to another seat', readOnly: false, room: true,
+    description: 'Moves the player sitting in a seat (from) to an empty seat (to), or, without to, takes them out of their seat: they stay in the room as a viewer and can take a seat again. As when players change seats themselves: seats keep their hands, colours and places at the table, the seat they move to takes their name, the scripts’ onSeat runs for it, and it isn’t undone by undo. Who is a game master doesn’t change: a player moves only between seats that are both game masters’ seats, or both not. Seats by id or name; get_state lists them.',
+    inputSchema: object({ from: { type: 'string', description: 'The seat the player sits in (id or name).' },
+      to: { type: 'string', description: 'An empty seat to move them to (id or name). Leave it out to take them out of their seat.' } }, ['from']),
+    run: (input, state, context) => {
+      const current = room(state), project = current.project;
+      if (context.as !== undefined) throw new AgentError('Only an AI connected with the room’s AI access can move players between seats; players change seats themselves in Tablecraft.');
+      const from = seatNamed(project, input.from, 'from', seat => !!seat.owner);
+      if (!from.owner) throw new AgentError(`Nobody sits in ${from.name}'s seat.`);
+      if (input.to !== undefined && typeof input.to !== 'string') throw new AgentError('to should be a seat’s id or name.');
+      const to = input.to?.toString().trim() ? seatNamed(project, input.to, 'to', seat => !seat.owner) : undefined;
+      if (to?.id === from.id) throw new AgentError(`They already sit in ${from.name}'s seat.`);
+      if (to?.owner) throw new AgentError(`${to.name}'s seat is taken by another player.`);
+      if (to && !!to.gameMaster !== !!from.gameMaster) throw new AgentError(`Only the host chooses game masters: ${from.gameMaster ? `${from.name} is one, and ${to.name}'s seat isn't a game master's` : `${to.name}'s seat is a game master's`}.`);
+      // The player's identity leaves one seat and takes the other, with their name, as the take_seat reducer does.
+      let next: Project = { ...project, players: project.players.map(seat => seat.id === from.id ? { ...seat, owner: '' }
+        : seat.id === to?.id ? { ...seat, owner: from.owner, name: from.name } : seat) };
+      if (to && scriptsMention(next.scripts, 'onSeat')) {
+        try { next = applyCommand(next, { type: 'interact', event: 'seat', ids: [], previous: from.id, seed: context.seed() }, to.id); }
+        catch (error) { throw new AgentError(error instanceof Error ? error.message : String(error)); }
+      }
+      return { result: to ? { moved: from.name, from: from.id, to: to.id, ...changes(project, next) }
+        : { unseated: from.name, seat: from.id, note: 'They watch as a viewer now, and can take a seat again.', ...changes(project, next) },
+        state: { project: next, history: current.history } };
     },
   },
   {

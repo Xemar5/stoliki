@@ -73,6 +73,35 @@ describe('AI tools', () => {
     expect(run('apply_commands', { commands: [{ type: 'call', name: 'roll' }] }, scripted).state!.project.memory).toEqual({ r: 1 });
   });
 
+  it('move a player to an empty seat or out of their seat, outside undo, never changing who is a game master', () => {
+    const state = room();
+    state.project.players[0].name = 'Ada';
+    state.project.players.push({ ...state.project.players[1], id: 'master', name: 'Master seat', gameMaster: true });
+    state.project.scripts = [{ id: 'rules', name: 'Rules', source: 'function onSeat(player, previous) memory.seated = player.name .. " from " .. previous.id end' }];
+    // By name: the player's identity and name go to the empty seat, which runs onSeat; undo history is untouched.
+    const moved = run('move_player', { from: 'Ada', to: 'player 2' }, state);
+    const seats = moved.state!.project.players;
+    expect(seats.map(seat => [seat.id, seat.owner, seat.name])).toEqual([['host', '', 'Ada'], ['empty', 'abc123', 'Ada'], ['master', '', 'Master seat']]);
+    expect(moved.state!.project.memory).toEqual({ seated: 'Ada from host' });
+    expect(moved.state!.history).toBe(state.history);
+    expect(moved.result).toMatchObject({ moved: 'Ada', from: 'host', to: 'empty' });
+    // Both seats are called Ada now: from picks the taken one, to an empty one.
+    const back = run('move_player', { from: 'Ada', to: 'host' }, moved.state);
+    expect(back.state!.project.players.find(seat => seat.owner === 'abc123')?.id).toBe('host');
+    // Without to, they leave their seat to watch.
+    const unseated = run('move_player', { from: 'empty' }, moved.state);
+    expect(unseated.state!.project.players.every(seat => !seat.owner)).toBe(true);
+    expect(unseated.result).toMatchObject({ unseated: 'Ada', seat: 'empty' });
+    // Refused: an empty seat to move from, a taken seat to move to, a game master's seat, and the copy-paste bridge.
+    expect(() => run('move_player', { from: 'empty' }, state)).toThrow(/Nobody sits/);
+    const two = room();
+    two.project.players[1].owner = 'def456';
+    expect(() => run('move_player', { from: 'host', to: 'empty' }, two)).toThrow(/taken by another player/);
+    expect(() => run('move_player', { from: 'host', to: 'master' }, state)).toThrow(/Only the host chooses game masters/);
+    expect(() => run('move_player', { from: 'host', to: 'nowhere' }, state)).toThrow(/no seat nowhere/);
+    expect(() => run('move_player', { from: 'host', to: 'empty' }, state, { ...context(), as: '' })).toThrow(/AI access/);
+  });
+
   it('undo the latest change', () => {
     const changed = run('apply_commands', { commands: [{ type: 'settings', patch: { snap: true } }] }, room()).state!;
     const undone = run('undo', {}, changed);
