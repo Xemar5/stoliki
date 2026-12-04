@@ -42,7 +42,7 @@ local function placeMarkers()
   return placed
 end
 
--- "Conductors · Joined actions" -> "Conductors".
+-- "Boilerwrights · Joined actions" -> "Boilerwrights".
 local function factionOf(piece)
   return piece.component:match("^(.-) · ") or piece.component
 end

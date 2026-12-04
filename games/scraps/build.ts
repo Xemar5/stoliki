@@ -278,8 +278,15 @@ async function roomTool(url: string, name: string, args: object): Promise<any> {
 async function rebuildRoom(url: string, built: Project) {
   let current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
   const seatIds = new Set(built.players.map(seat => seat.id));
-  for (const sitting of current.players.filter(seat => seat.owner && !seatIds.has(seat.id))) {
-    const free = current.players.find(seat => seatIds.has(seat.id) && !seat.owner);
+  const dry = process.argv.includes('--dry');
+  for (const sitting of dry ? [] : current.players.filter(seat => seat.owner && !seatIds.has(seat.id))) {
+    let free = current.players.find(seat => seatIds.has(seat.id) && !seat.owner);
+    // A seat the room doesn't have yet (a renamed faction's) is added, empty, to move them into.
+    const missing = built.players.find(seat => !current.players.some(item => item.id === seat.id));
+    if (!free && missing) {
+      await roomTool(url, 'apply_commands', { commands: [{ type: 'player', player: { ...missing, owner: '' } }] });
+      free = missing;
+    }
     if (!free) break;
     await roomTool(url, 'move_player', { from: sitting.id, to: free.id });
     console.log(`room: moved ${sitting.name} from ${sitting.id} to ${free.id}`);
@@ -301,7 +308,11 @@ async function rebuildRoom(url: string, built: Project) {
     batches.at(-1)!.push({ type: 'component', component });
     bytes += size;
   }
-  for (const batch of batches.slice(0, -1)) await roomTool(url, 'apply_commands', { commands: batch });
+  if (!dry && batches.length > 1) {
+    for (const batch of batches.slice(0, -1)) await roomTool(url, 'apply_commands', { commands: batch });
+    // Those changes can add pieces (a bag that now hands out another component makes a new one): read the table again.
+    current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
+  }
 
   const table: object[] = [];
   // Bags first (an infinite bag puts its piece back while it stands), then every table piece, which empties the groups.
@@ -310,9 +321,14 @@ async function rebuildRoom(url: string, built: Project) {
   if (pieces.length) table.push({ type: 'delete', ids: pieces });
   table.push(...batches.at(-1)!);
   for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
-  // Bags go before the components they hand out, which can't be removed while a bag uses them.
-  const dropped = current.components.filter(c => c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id));
-  for (const c of [...dropped.filter(c => c.kind === 'bag'), ...dropped.filter(c => c.kind !== 'bag')]) table.push({ type: 'removeComponent', id: c.id });
+  // A component can't go while another uses it (a bag handing it out, a design nesting it), so users go first.
+  let dropped = current.components.filter(c => c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id));
+  while (dropped.length) {
+    const unused = dropped.filter(c => !dropped.some(other => other !== c && JSON.stringify(other).includes(`"${c.id}"`)));
+    const next = unused.length ? unused : dropped;  // a cycle: let the room say what blocks it
+    for (const c of next) table.push({ type: 'removeComponent', id: c.id });
+    dropped = dropped.filter(c => !next.includes(c));
+  }
   const seats = new Map(current.players.map(seat => [seat.id, seat]));
   const planned = (commands as { type: string; player?: { id: string; x: number; y: number } }[]).filter(c => c.type === 'player').map(c => c.player!);
   const taken = current.players.find(seat => seat.owner && planned.some(p => p.id === seat.id));
@@ -342,6 +358,11 @@ async function rebuildRoom(url: string, built: Project) {
   }
   for (const seat of current.players) if (!seat.owner && !planned.some(p => p.id === seat.id)) table.push({ type: 'removePlayer', playerId: seat.id });
   table.push({ type: 'projectInfo', description: built.description });
+  if (dry) {
+    writeFileSync(join(tmpdir(), 'scraps-room-batch.json'), JSON.stringify(table, null, 2));
+    console.log(`room: dry run, batch of ${table.length} commands in ${join(tmpdir(), 'scraps-room-batch.json')}`);
+    return;
+  }
   const result = await roomTool(url, 'apply_commands', { commands: table });
   console.log(`room: ${changed.length} components updated, ${pieces.length} pieces replaced by ${built.instances.length} (${result.applied} commands)`);
 }

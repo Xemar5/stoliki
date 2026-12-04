@@ -2,7 +2,7 @@
 
 A worker-placement engine builder with no base game: every faction is an expansion, and a game uses one faction per
 player. Built as a Tablecraft project. The design documents are [scraps.md](scraps.md) (core) and
-[conductors.md](conductors.md) (the first faction).
+[boilerwrights.md](boilerwrights.md) (the first faction).
 
 | File | What it is |
 |---|---|
@@ -29,14 +29,15 @@ TABLECRAFT_ROOM=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>
 
 or set `TABLECRAFT_ROOM` for one run. The build sends the components that changed, then one batch, applied completely or
 not at all, that resets the table: it clears it and lays it out again from scratch. Players keep their seats (moved to
-the faction's seat first if they sit elsewhere), and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`.
+the faction's seat first if they sit elsewhere), and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`. Add `--dry` to write the table batch to
+`scraps-room-batch.json` in the temp folder instead of sending it.
 
 The room is the only place that holds the rebuilt table until the host saves it: right after a build, save it in the
 host's Tablecraft (**Save** in the Actions menu, to the draft or the open session). Closing or reloading the project
 otherwise returns it to its last saved snapshot, and a room closes when its host's connection drops (for example when the
 server module is republished, or the page hosting it navigates away) unless the host rejoins within a minute.
 
-## Conductors
+## Boilerwrights
 
 Verdigris and copper. Converts resources into energy (Harnessing) or heat (Incineration).
 
@@ -52,7 +53,7 @@ Verdigris and copper. Converts resources into energy (Harnessing) or heat (Incin
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
 | Workers, in a stack by the seat (a placeholder count) | 16 |
-| Conductors markers, by the seat | endless bag |
+| Boilerwrights markers, by the seat | endless bag |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
@@ -65,7 +66,7 @@ board below them under the Incineration half, and the supplies in the spine. Boa
 locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
 Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
-supporting actions, rules and setup, supplies, and the Conductors player's workers and marker bag on top. Their order is
+supporting actions, rules and setup, supplies, and the Boilerwrights player's workers and marker bag on top. Their order is
 locked, so picking up a card doesn't raise it over the pieces on it; markers and pieces taken from the supplies come in
 on top.
 
@@ -73,7 +74,7 @@ The action grid is a set of snap points, one per cell, in three grids: whole act
 actions to its left half and supporting actions to its right half. Each grid only takes its own kind of card, and
 every other component is tagged so it ignores them.
 
-**Set up Conductors** (top of the spine) runs the `setup` function of the **Setup** script. It puts a Conductors marker
+**Set up Boilerwrights** (top of the spine) runs the `setup` function of the **Setup** script. It puts a Boilerwrights marker
 on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator's Heat track (the table starts without them;
 the build hands the script the marker and those places), and deals the supporting actions: every face-up joined action
 (a card with a `slot`) whose slot is empty gets a supporting action of the same rarity from the decks, face up on the
@@ -86,7 +87,7 @@ the most saturated; Harnessing leans blue and Incineration leans green. On every
 translucent panel and effects (the Gain row and the effect text) on a cool one.
 
 A faction is played by one player, so it brings one player's pieces: one seat, 16 workers (a placeholder until the core
-rules set a number) and an endless bag of Conductors markers, used on every track and space the faction marks. The
+rules set a number) and an endless bag of Boilerwrights markers, used on every track and space the faction marks. The
 rebuild moves a player sitting in any other seat to the faction's seat while it's empty, then removes the seats the build
 doesn't make.
 
@@ -99,13 +100,13 @@ Leave `effect` empty when the icons already say what the card does. `reminder` i
 
 | Component | Columns |
 |---|---|
-| `Conductors · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, reminder, choice, copies` |
-| `Conductors · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, reminder, copies` |
-| `Conductors · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
-| `Conductors · Buildings` | `name, art, type, effect` |
-| `Conductors · Achievements` | `name, art, vp, cost1…cost6` |
-| `Conductors · Operators` | `name, art, start1…start5, effect` |
-| `Conductors · Efficiency board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
+| `Boilerwrights · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, reminder, choice, copies` |
+| `Boilerwrights · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, reminder, copies` |
+| `Boilerwrights · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
+| `Boilerwrights · Buildings` | `name, art, type, effect` |
+| `Boilerwrights · Achievements` | `name, art, vp, cost1…cost6` |
+| `Boilerwrights · Operators` | `name, art, start1…start5, effect` |
+| `Boilerwrights · Efficiency board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
 
 `slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge joints: 1 circle,
 2 hexagons or 4 sawblades, each count at its own heights on the edge. The halves become whole shapes when an action and
@@ -118,7 +119,7 @@ Pay, gain and cost cells take one icon code each:
 - `common`, `uncommon`, `rare`: any resource of that rarity
 - `common:o`: socket (filled with a random resource during setup)
 - `common:A` … `common:C`: lettered; `common:oA` … `common:oC`: lettered socket
-- `common:conductors`: any Conductors resource of that rarity
+- `common:boilerwrights`: any Boilerwrights resource of that rarity
 - `energy:1`…`energy:12`, `heat:1`…`heat:12`, `efficiency:1`…`efficiency:6`, `plasma:1`…`plasma:3`: track amounts
 - `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
   are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).

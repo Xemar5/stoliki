@@ -1,4 +1,4 @@
-// Game content for Scraps: the Conductors faction (from games/scraps/conductors.md), its cards and rules text.
+// Game content for Scraps: the Boilerwrights faction (from games/scraps/boilerwrights.md), its cards and rules text.
 //
 // Icon codes (pay/gain columns), one per cell:
 //   "steam", "oil", "solar", "compressed", "nuclear"   that exact resource
@@ -6,7 +6,7 @@
 //   "common:o"                                          socket: filled with a random common at setup, stays for the game
 //   "common:A" … "common:C"                             lettered (same letter = same resource, different = different)
 //   "common:oA" … "common:oC"                           lettered socket
-//   "common:conductors"                                 any Conductors resource of that rarity ([faction common])
+//   "common:boilerwrights"                                 any Boilerwrights resource of that rarity ([faction common])
 //   "energy:2", "heat:3", "efficiency:2", "plasma:1"   track amounts
 //   "or" (or "/")                                       drawn as a slash: the icon right before it (raised) or the icons after it (lowered)
 
@@ -34,8 +34,8 @@ export type Page = { title: string; body: string };
 export const GAME = { name: 'Scraps', primary: '#2B2F36', secondary: '#D9DEE5' };
 
 export const FACTION = {
-  key: 'conductors', name: 'Conductors', tagline: 'Every scrap burns. Every spark is spent.',
-  // Verdigris and copper: the colours of an old conductor.
+  key: 'boilerwrights', name: 'Boilerwrights', tagline: 'Every scrap burns. Every spark is spent.',
+  // Verdigris and copper: the colours of an old boiler's pipework.
   primary: '#174B4F', secondary: '#E39A5F', colourNames: 'verdigris and copper',
   theme: 'Converts resources into energy or heat.',
 };
@@ -62,7 +62,7 @@ export const MODULES: Record<Module, { label: string; art: string }> = {
   incineration: { label: 'Incineration', art: 'flame' },
 };
 
-const FC = 'common:conductors';
+const FC = 'common:boilerwrights';
 export const ACTIONS: Action[] = [
   // ---- Production
   { name: 'Steam Machine', art: 'steamMachine', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['steam', 'steam', 'steam'], effect: '' },
@@ -121,34 +121,34 @@ const count = <T extends { copies: number }>(items: T[]) => items.reduce((n, i) 
 
 export const RULEBOOK: Page[] = [
   {
-    title: 'The Conductors',
-    body: `${FACTION.theme}\n\nThe Conductors feed scraps of every faction into two engines. HARNESSING turns resources into Energy on the Engine board, and Energy into Efficiency and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n${list([
+    title: 'The Boilerwrights',
+    body: `${FACTION.theme}\n\nThe Boilerwrights feed scraps of every faction into two engines. HARNESSING turns resources into Energy on the Engine board, and Energy into Efficiency and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Boilerwrights belong to no one: every player may use their actions.\n\nIN THIS FACTION\n${list([
       `${count(ACTIONS)} actions (${count(JOINED)} joined, ${count(FULL)} full)`,
       `${count(SUPPORTS)} supporting actions`,
       'Engine, Efficiency and Plasma boards',
       '2 Incinerators and the Flammable markers',
-      '16 workers and the Conductors markers (an endless supply), for the player who plays the Conductors',
+      '16 workers and the Boilerwrights markers (an endless supply), for the player who plays the Boilerwrights',
       '5 resources, reminder card, this rulebook',
     ])}`,
   },
   {
     title: 'Resources and tracks',
-    body: `RESOURCES\n${list(RESOURCES.map(r => `${r.name}: ${r.rarity}${r.key === 'compressed' ? ', worth 3 Energy' : ''}`))}\n\nTRACKS\nEnergy, Heat, Efficiency and Plasma are not tokens. The Conductors player marks them with Conductors markers, starting at 0:\n${list(TRACKS.map(t => `${t.name}: ${t.where}`))}\n\nCosts and gains such as 2 Energy or 3 Heat move your marker down or up that track.`,
+    body: `RESOURCES\n${list(RESOURCES.map(r => `${r.name}: ${r.rarity}${r.key === 'compressed' ? ', worth 3 Energy' : ''}`))}\n\nTRACKS\nEnergy, Heat, Efficiency and Plasma are not tokens. The Boilerwrights player marks them with Boilerwrights markers, starting at 0:\n${list(TRACKS.map(t => `${t.name}: ${t.where}`))}\n\nCosts and gains such as 2 Energy or 3 Heat move your marker down or up that track.`,
   },
   {
     title: 'Setup',
     body: list([
       `Add the ${count(ACTIONS)} actions to the action grid: Harnessing actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.`,
       'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
-      `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Set up Conductors, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
+      `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Set up Boilerwrights, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
       'Place the Engine, Efficiency and Plasma boards and the two Incinerators.',
-      'The Conductors player takes the 16 workers and puts a Conductors marker on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator’s Heat track.',
+      'The Boilerwrights player takes the 16 workers and puts a Boilerwrights marker on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator’s Heat track.',
       'Put the resource tokens and Flammable markers in the supply.',
     ]),
   },
   {
     title: 'Harnessing',
-    body: `Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Efficiency (rate TBA), which climbs the Efficiency board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with a Conductors marker. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.`,
+    body: `Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Efficiency (rate TBA), which climbs the Efficiency board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with a Boilerwrights marker. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.`,
   },
   {
     title: 'Incineration',

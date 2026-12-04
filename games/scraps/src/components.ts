@@ -1,7 +1,7 @@
 // Component (template) builders. Every card type is one component whose CSV rows are the cards. Icons, art and
 // resource faces are designed once and nested, so changing them updates every card.
 import type { Component } from '../../../src/domain';
-import { ART, RESOURCE_ART, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
+import { ART, RESOURCE_ART, boiler, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
 import {
   FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
   EFFICIENCY_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
@@ -15,7 +15,7 @@ const F = FACTION;
 const SEAM = '#2B2F36', SEAM_MARK = '#D9DEE5', RULE = rgba(INK, 0.14);
 export const ID = {
   icons: 'sc-icons', res: (key: string) => `sc-resource-${key}`, art: (n: number) => `sc-art-${n}`,
-  c: (part: string) => `sc-conductors-${part}`, g: (part: string) => `sc-${part}`,
+  c: (part: string) => `sc-boilerwrights-${part}`, g: (part: string) => `sc-${part}`,
 };
 
 // ---------------------------------------------------------------- icon system
@@ -53,7 +53,7 @@ export function icons(): Component {
     rarityOutline(d, r, F.primary, 9, { name: `${r} (${F.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${F.key}` });
   }
   const mark = d.frame(0, 0, 100, 100, { name: `${F.name} mark`, visibilityField: '{{faction}}', visibilityValue: F.key });
-  mark.ell(26, 26, 48, 48, F.primary); mark.path(boltPts(35, 31, 30, 38), F.secondary);
+  mark.ell(26, 26, 48, 48, F.primary); boiler(mark, 33, 32, 34, F.secondary, F.primary);
   d.ring(50, 50, 18, INK, 5, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
   d.text(0, 0, 100, 100, '{{letter}}', { name: 'Letter', size: 44, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: '', bindings: shownWhen('{{letter}}') });
   d.text(30, 30, 40, 40, '{{letter}}', { name: 'Socket letter', size: 22, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: 'o', bindings: shownWhen('{{letter}}') });
@@ -188,8 +188,11 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
   opts.extra?.(effect);
   col.text(0, 0, w, 26, '{{reminder}}', { name: 'Reminder', size: textSize - 2.5, minFontSize: 7, autoFontSize: true, italic: true, color: MUTED, lineHeight: 1.25, widthMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{reminder}}') });
 }
+/** The faction's icon (its boiler on a disc of its colour) and name, in a card's bottom-left corner. */
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
-  d.text(x, y, w, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
+  d.ell(x, y - 1.5, 12, 12, F.primary, { name: 'Faction icon' });
+  boiler(d, x + 2, y + 0.5, 8, F.secondary, F.primary);
+  d.text(x + 16, y, w - 16, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
 }
 /** Where each rarity's joints sit on the seam, as fractions of the card height: a different count, and no position shared. */
 export const JOINTS: Record<Rarity, number[]> = { common: [0.5], uncommon: [0.3, 0.7], rare: [0.2, 0.4, 0.6, 0.8] };
@@ -231,10 +234,12 @@ const actionLabel = (a: Action) => MODULES[a.module].label;
 const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, harnessing: 14, incineration: -16 };
 export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, PROFESSION_TURN[module], TYPE_SATURATION[type]);
 const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'innovation' : 'processing';
-/** The footer of an action: the faction on the left, the action type with its icon on a toned disc on the right. */
+/** The footer of an action: the faction on the left, the action type (with its name on whole cards) on a toned disc on the right. */
 function actionFooter(d: Draw, x: number, y: number, w: number) {
-  footer(d, x, y, w - 78);
-  d.text(x + w - 108, y, 88, 12, '{{type}}', { name: 'Type', size: 6.5, color: MUTED, letterSpacing: 1.5, align: 'end', textTransform: 'uppercase' });
+  // Half cards have room for the faction's name or the type's, not both: they show the type by its icon alone.
+  const named = w > 200;
+  footer(d, x, y, named ? w - 78 : w - 20);
+  if (named) d.text(x + w - 108, y, 88, 12, '{{type}}', { name: 'Type', size: 6.5, color: MUTED, letterSpacing: 1.5, align: 'end', textTransform: 'uppercase' });
   backdrop(d, x + w - 7, y + 5, 9, 1, false, true);
   for (const [key, t] of Object.entries(TYPES)) fixedArt(d, t.art, x + w - 14, y - 2, 14, { visibilityField: '{{type}}', visibilityValue: t.title, name: `${key} icon` });
 }
@@ -550,20 +555,21 @@ export function flammable(): Component {
 
 // One player plays each faction, so a faction brings the pieces of a single player: its workers and an endless supply of
 // markers for every track and space it marks, both in its own colours.
-/** A Conductors worker: a verdigris figure with copper trim and a bolt on its chest. */
+/** A Boilerwrights worker: a verdigris figure with copper trim and a pressure gauge on its chest. */
 export function workers(): Component {
   const L = new Layers('front'), d = L.draw();
   d.ell(12, 1, 18, 18, F.secondary, { name: 'Head', stroke: shade(F.secondary), strokeWidth: 1.5 });
   d.path(workerPts(2, 16, 38, 31), mix(F.primary, WHITE, 0.12), { name: 'Body', stroke: F.secondary, sw: 2 });
-  d.path(boltPts(15, 22, 12, 20), F.secondary, { name: 'Bolt' });
+  d.ell(14, 23, 14, 14, F.secondary, { name: 'Gauge' });
+  d.line([P(21, 30), P(25, 26)], F.primary, 1.8, { name: 'Needle' });
   return component(ID.c('workers'), `${F.name} · Worker`, 'token', 42, 48, { front: L.nodes, hand: true, stackable: true });
 }
-/** A Conductors marker: a copper disc with a verdigris bolt, used on every track and space the faction marks. */
+/** A Boilerwrights marker: a copper disc with the verdigris boiler, used on every track and space the faction marks. */
 export function markers(): Component {
   const L = new Layers('front'), d = L.draw();
   d.ell(1, 1, 28, 28, F.secondary, { name: 'Disc', stroke: F.primary, strokeWidth: 2.5 });
   d.ring(15, 15, 9, rgba(F.primary, 0.35), 1.5, { name: 'Ring' });
-  d.path(boltPts(9, 6, 12, 18), F.primary, { name: 'Bolt' });
+  boiler(d, 7, 6, 16, F.primary, F.secondary);
   return component(ID.c('markers'), `${F.name} · Marker`, 'token', 30, 30, { front: L.nodes, hand: true, stackable: true });
 }
 /** An infinite supply bin: taking its piece leaves another. */

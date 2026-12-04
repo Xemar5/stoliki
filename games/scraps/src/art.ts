@@ -26,13 +26,27 @@ export function trefoil(d: Draw, cx: number, cy: number, r: number, color: strin
   d.ell(cx - r * 0.18, cy - r * 0.18, r * 0.36, r * 0.36, color, { name: 'Hub' });
 }
 
+/**
+ * The Boilerwrights' glyph in an s × s box at (x, y): a riveted boiler drum with a pressure gauge on top and a flame
+ * beneath, in fill, with seams, rivets and the gauge needle in dark.
+ */
+export function boiler(d: Draw, x: number, y: number, s: number, fill: string, dark: string) {
+  const at = (px: number, py: number) => P(x + px * s, y + py * s), min1 = (v: number) => Math.max(1, v);
+  d.ell(x + 0.34 * s, y, 0.32 * s, 0.32 * s, fill, { name: 'Gauge' });
+  d.line([at(0.5, 0.16), at(0.6, 0.07)], dark, 0.05 * s, { name: 'Needle' });
+  d.rect(x + 0.45 * s, y + 0.3 * s, min1(0.1 * s), min1(0.07 * s), fill, { name: 'Neck' });
+  d.rect(x + 0.08 * s, y + 0.36 * s, 0.84 * s, 0.38 * s, fill, { name: 'Drum', radius: 0.13 * s });
+  for (const px of [0.34, 0.66]) d.rect(x + (px - 0.02) * s, y + 0.36 * s, min1(0.04 * s), 0.38 * s, dark, { name: 'Seam' });
+  for (const px of [0.2, 0.5, 0.8]) d.ell(x + (px - 0.035) * s, y + 0.43 * s, min1(0.07 * s), min1(0.07 * s), dark, { name: 'Rivet' });
+  d.path(flamePts(x + 0.5 * s, y + 0.76 * s, 0.3 * s, 0.24 * s), fill, { name: 'Flame' });
+}
+
 /** Card illustrations on a 100 × 100 canvas. */
 export const ART: Record<string, (d: Draw) => void> = {
   emblem: d => {
-    // A copper conductor: a bolt between two wire stubs inside a ring.
+    // A boiler inside a ring: the Boilerwrights burn fuel under it and harness the steam it makes.
     d.ring(50, 50, 40, W, 7);
-    d.rect(0, 46, 22, 8, S, { radius: 4 }); d.rect(78, 46, 22, 8, S, { radius: 4 });
-    d.path(boltPts(28, 14, 44, 72), W);
+    boiler(d, 24, 20, 52, W, D);
   },
   factory: d => {
     d.ell(70, 0, 16, 16, S); d.ell(80, 8, 12, 12, S);

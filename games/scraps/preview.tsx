@@ -19,7 +19,7 @@ async function main() {
   const root = createRoot(document.getElementById('root')!);
   if (params.has('pairs')) {
     // Each joined action next to a supporting action of its slot's rarity, as they sit in the action grid.
-    const joined = components.find(c => c.id === 'sc-conductors-joined-actions')!, support = components.find(c => c.id === 'sc-conductors-supports')!;
+    const joined = components.find(c => c.id === 'sc-boilerwrights-joined-actions')!, support = components.find(c => c.id === 'sc-boilerwrights-supports')!;
     root.render(<div className="grid">{joined.rows.map((r, i) => {
       const match = support.rows.findIndex(s => s.rarity === r.slot);
       return <div key={i} style={{ display: 'flex' }}>{view(joined, i, 'a', false)}{view(support, match, 's', false)}</div>;
