@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chooseHeader, closeHeaderMenu, openHeaderMenu, setHeader } from './headerMenus';
 import { spawnFromLibrary } from './librarySpawn';
+import { fillServer, pickSeat } from './liveSeat';
 
 // No saved projects (so Wildwood is the workspace), but a completed profile so the first-launch settings stay closed.
 test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [{ name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Tester', onboarded: true }) }] }] } });
@@ -45,4 +46,31 @@ test('Reset table goes back to the last save, or a finished project’s base, as
   await expect(page.getByRole('menuitem', { name: 'Undo', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /Reset table/ })).toHaveCount(0);
   await closeHeaderMenu(page);
+});
+
+test('In a hosted room the game master’s reset reaches every player, and undo puts the table back for everyone', async ({ browser, storageState }) => {
+  const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
+  const host = await first.newPage(), guest = await second.newPage();
+  try {
+    const code = `RESET-${Date.now()}`;
+    for (const [page, hosting] of [[host, true], [guest, false]] as const) {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
+      await page.getByRole('button', { name: 'Host online', exact: true }).click();
+      await fillServer(page);
+      await page.getByLabel('Room code', { exact: true }).fill(code);
+      await page.getByRole('button', { name: hosting ? 'Host this table' : 'Join room', exact: true }).click();
+      if (hosting) await expect(page.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+      else await pickSeat(page);
+    }
+    const count = await tokens(guest).count();
+    await spawnFromLibrary(host, 'Amber token');
+    await expect(tokens(guest)).toHaveCount(count + 1);
+    await setHeader(host, 'Game master mode', true);
+    await chooseHeader(host, 'Reset table to last save');
+    await expect(tokens(guest)).toHaveCount(count);
+    await expect(tokens(host)).toHaveCount(count);
+    await host.keyboard.press('Control+Z');
+    await expect(tokens(guest)).toHaveCount(count + 1);
+  } finally { await first.close(); await second.close(); }
 });
