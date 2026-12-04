@@ -84,7 +84,7 @@ export const ACTIONS: Action[] = [
   { name: 'Stoker’s Shift', art: 'shift', module: 'incineration', copies: 1, workers: 1, open: true, incinerate: true, overtime: true, effect: '' },
   { name: 'Accelerant', art: 'accelerant', module: 'incineration', copies: 3, workers: 1, slot: 'uncommon', incinerate: true, pay: ['heat:1', 'heat:1', 'heat:1', 'heat:1'],
     effect: 'Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.' },
-  { name: 'Blast Furnace', art: 'blastFurnace', module: 'incineration', special: true, copies: 2, workers: 1, incinerate: true, pay: ['heat:3', 'heat:3', 'heat:3'],
+  { name: 'Blast Furnace', art: 'blastFurnace', module: 'incineration', special: true, copies: 1, workers: 1, incinerate: true, pay: ['heat:3', 'heat:3', 'heat:3'],
     effect: 'Purchase a Unit for up to 3 common resources less.' },
   { name: 'Breeder Reactor', art: 'reactor', module: 'incineration', special: true, copies: 1, workers: 1, slot: 'rare', incinerate: true,
     pay: ['uncommon', 'common', 'common', 'heat:2', 'heat:2', 'heat:2'], gain: ['nuclear', 'nuclear'], effect: '' },
