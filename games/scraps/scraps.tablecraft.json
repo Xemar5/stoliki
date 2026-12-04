@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-b40b3c36-c91",
+      "id": "project-453cfc23-730",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -5215,6 +5215,68 @@
             },
             {
               "id": "front-x",
+              "parent": "front-9",
+              "name": "Reminder",
+              "type": "text",
+              "x": 0,
+              "y": 0,
+              "width": 142,
+              "height": 26,
+              "text": "{{reminder}}",
+              "fill": "transparent",
+              "color": "#7D808A",
+              "fontSize": 10,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "italic": true,
+              "lineHeight": 1.25,
+              "verticalAlign": "start",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "autoFontSize": true,
+              "minFontSize": 7,
+              "bindings": {
+                "visible": {
+                  "value": "{{reminder}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-y",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -5261,7 +5323,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-y",
+              "id": "front-z",
               "parent": null,
               "name": "Type",
               "type": "text",
@@ -5309,7 +5371,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-z",
+              "id": "front-10",
               "parent": null,
               "name": "Art backdrop",
               "type": "shape",
@@ -5401,7 +5463,7 @@
               }
             },
             {
-              "id": "front-10",
+              "id": "front-11",
               "parent": null,
               "name": "production icon",
               "type": "component",
@@ -5448,7 +5510,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-11",
+              "id": "front-12",
               "parent": null,
               "name": "processing icon",
               "type": "component",
@@ -5495,7 +5557,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-12",
+              "id": "front-13",
               "parent": null,
               "name": "innovation icon",
               "type": "component",
@@ -5542,7 +5604,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-13",
+              "id": "front-14",
               "parent": null,
               "name": "Support slot",
               "type": "frame",
@@ -5588,8 +5650,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-14",
-              "parent": "front-13",
+              "id": "front-15",
+              "parent": "front-14",
               "name": "Edge",
               "type": "shape",
               "x": 0,
@@ -5634,8 +5696,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-15",
-              "parent": "front-13",
+              "id": "front-16",
+              "parent": "front-14",
               "name": "common seam",
               "type": "frame",
               "x": 0,
@@ -5680,8 +5742,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-16",
-              "parent": "front-15",
+              "id": "front-17",
+              "parent": "front-16",
               "name": "common",
               "type": "shape",
               "x": 2,
@@ -5759,8 +5821,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-17",
-              "parent": "front-13",
+              "id": "front-18",
+              "parent": "front-14",
               "name": "uncommon seam",
               "type": "frame",
               "x": 0,
@@ -5805,8 +5867,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-18",
-              "parent": "front-17",
+              "id": "front-19",
+              "parent": "front-18",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5900,8 +5962,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-19",
-              "parent": "front-17",
+              "id": "front-1a",
+              "parent": "front-18",
               "name": "uncommon",
               "type": "shape",
               "x": 3.19,
@@ -5995,8 +6057,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1a",
-              "parent": "front-13",
+              "id": "front-1b",
+              "parent": "front-14",
               "name": "rare seam",
               "type": "frame",
               "x": 0,
@@ -6041,8 +6103,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1b",
-              "parent": "front-1a",
+              "id": "front-1c",
+              "parent": "front-1b",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6280,8 +6342,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1c",
-              "parent": "front-1a",
+              "id": "front-1d",
+              "parent": "front-1b",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6519,8 +6581,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1d",
-              "parent": "front-1a",
+              "id": "front-1e",
+              "parent": "front-1b",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -6758,8 +6820,8 @@
               "pivotY": 0
             },
             {
-              "id": "front-1e",
-              "parent": "front-1a",
+              "id": "front-1f",
+              "parent": "front-1b",
               "name": "rare",
               "type": "shape",
               "x": 1.34,
@@ -7565,7 +7627,7 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nSteam Machine,steamMachine,Production,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,2\nOil Burner,oilBurner,Production,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,2\nSolar Panel,solarPanel,Production,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,2\nEnergy Compressor,compressor,Engineering,Processing,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,Processing,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering,Innovation,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,1\nBurn Scraps,burnScraps,Incineration,Processing,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,2\nAccelerant,accelerant,Incineration,Processing,#1d4941,1,uncommon,,yes,,heat:1,heat:1,heat:1,heat:1,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,3\nBreeder Reactor,reactor,Incineration,Innovation,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,heat:2,nuclear,nuclear,,,,,1",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nSteam Machine,steamMachine,Production,Production,#2d3839,1,common,,,,,,,,,,steam,steam,steam,,,,,2\nOil Burner,oilBurner,Production,Production,#2d3839,1,common,,,,,,,,,,oil,oil,oil,,,,,2\nSolar Panel,solarPanel,Production,Production,#2d3839,1,common,,,,,,,,,,solar,solar,solar,,,,,2\nEnergy Compressor,compressor,Engineering,Processing,#1d3c49,1,common,,,,common:conductors,common,energy:2,,,,compressed,compressed,,,,Compressed Energy is worth 3 Energy.,,2\nAccumulator,accumulator,Engineering,Processing,#1d3c49,1,uncommon,,,,common,common,energy:2,,,,engineering:2,,,,,You still gain Engineering for the Energy you spend.,,3\nNuclear Power Plant,nuclearPlant,Engineering,Innovation,#064460,1,rare,,,,uncommon,common,common,energy:6,,,nuclear,nuclear,,,,,,1\nBurn Scraps,burnScraps,Incineration,Processing,#1d4941,1,common,,yes,,common:conductors,common,heat:2,,,,heat:6,,,,,,,2\nAccelerant,accelerant,Incineration,Processing,#1d4941,1,uncommon,,yes,,heat:1,heat:1,heat:1,heat:1,,,,,,,\"Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.\",,,3\nBreeder Reactor,reactor,Incineration,Innovation,#06604e,1,rare,,yes,,uncommon,common,common,heat:2,heat:2,heat:2,nuclear,nuclear,,,,,,1",
           "rows": [
             {
               "name": "Steam Machine",
@@ -7589,6 +7651,7 @@
               "gain3": "steam",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "2"
             },
@@ -7614,6 +7677,7 @@
               "gain3": "oil",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "2"
             },
@@ -7639,6 +7703,7 @@
               "gain3": "solar",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "2"
             },
@@ -7663,7 +7728,8 @@
               "gain2": "compressed",
               "gain3": "",
               "gain4": "",
-              "effect": "Compressed Energy is worth 3 Energy.",
+              "effect": "",
+              "reminder": "Compressed Energy is worth 3 Energy.",
               "choice": "",
               "copies": "2"
             },
@@ -7688,7 +7754,8 @@
               "gain2": "",
               "gain3": "",
               "gain4": "",
-              "effect": "You still gain Engineering for the Energy you spend.",
+              "effect": "",
+              "reminder": "You still gain Engineering for the Energy you spend.",
               "choice": "",
               "copies": "3"
             },
@@ -7714,6 +7781,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "1"
             },
@@ -7739,6 +7807,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "2"
             },
@@ -7764,6 +7833,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.",
+              "reminder": "",
               "choice": "",
               "copies": "3"
             },
@@ -7789,6 +7859,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "1"
             }
@@ -10979,6 +11050,68 @@
             },
             {
               "id": "front-18",
+              "parent": "front-9",
+              "name": "Reminder",
+              "type": "text",
+              "x": 0,
+              "y": 0,
+              "width": 322,
+              "height": 26,
+              "text": "{{reminder}}",
+              "fill": "transparent",
+              "color": "#7D808A",
+              "fontSize": 11.5,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "italic": true,
+              "lineHeight": 1.25,
+              "verticalAlign": "start",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "autoFontSize": true,
+              "minFontSize": 7,
+              "bindings": {
+                "visible": {
+                  "value": "{{reminder}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-19",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -11025,7 +11158,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-19",
+              "id": "front-1a",
               "parent": null,
               "name": "Type",
               "type": "text",
@@ -11073,7 +11206,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-1a",
+              "id": "front-1b",
               "parent": null,
               "name": "Art backdrop",
               "type": "shape",
@@ -11165,7 +11298,7 @@
               }
             },
             {
-              "id": "front-1b",
+              "id": "front-1c",
               "parent": null,
               "name": "production icon",
               "type": "component",
@@ -11212,7 +11345,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-1c",
+              "id": "front-1d",
               "parent": null,
               "name": "processing icon",
               "type": "component",
@@ -11259,7 +11392,7 @@
               "pivotY": 0
             },
             {
-              "id": "front-1d",
+              "id": "front-1e",
               "parent": null,
               "name": "innovation icon",
               "type": "component",
@@ -11874,7 +12007,7 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,choice,copies\nWires,wires,Engineering,Processing,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,4\nRefueling,refuel,Engineering,Processing,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",yes,1\nAtomic Infuser,atom,Engineering,Innovation,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,1\nTurbine Hall,turbine,Incineration,Processing,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,4\nStoker’s Shift,shift,Incineration,Processing,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration,Innovation,#06604e,1,,,yes,,heat:3,heat:3,heat:3,,,,,,,,Purchase a Unit for up to 3 common resources less.,,1\nPlasma Torch,plasmaTorch,Incineration,Innovation,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,2",
+          "csv": "name,art,label,type,tone,workers,slot,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,choice,copies\nWires,wires,Engineering,Processing,#1d3c49,1,,,,yes,common:o,,,,,,energy:3,,,,,,,4\nRefueling,refuel,Engineering,Processing,#1d3c49,1,,yes,,,common,,,,,,energy:2,,,,\"Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.\",,yes,1\nAtomic Infuser,atom,Engineering,Innovation,#064460,1,,,,,uncommon,,,,,,,,,,\"Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.\",,,1\nTurbine Hall,turbine,Incineration,Processing,#1d4941,1,,yes,yes,,common:conductors,common:o,or,heat:3,,,compressed,,,,,,,4\nStoker’s Shift,shift,Incineration,Processing,#1d4941,1,,yes,yes,yes,,,,,,,,,,,,,,1\nBlast Furnace,blastFurnace,Incineration,Innovation,#06604e,1,,,yes,,heat:3,heat:3,heat:3,,,,,,,,Purchase a Unit for up to 3 common resources less.,,,1\nPlasma Torch,plasmaTorch,Incineration,Innovation,#06604e,1,,,yes,,heat:8,,,,,,plasma:1,,,,,,,2",
           "rows": [
             {
               "name": "Wires",
@@ -11898,6 +12031,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "4"
             },
@@ -11923,6 +12057,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.",
+              "reminder": "",
               "choice": "yes",
               "copies": "1"
             },
@@ -11948,6 +12083,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.",
+              "reminder": "",
               "choice": "",
               "copies": "1"
             },
@@ -11973,6 +12109,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "4"
             },
@@ -11998,6 +12135,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "1"
             },
@@ -12023,6 +12161,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "Purchase a Unit for up to 3 common resources less.",
+              "reminder": "",
               "choice": "",
               "copies": "1"
             },
@@ -12048,6 +12187,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "choice": "",
               "copies": "2"
             }
@@ -15916,6 +16056,68 @@
             },
             {
               "id": "front-16",
+              "parent": "front-i",
+              "name": "Reminder",
+              "type": "text",
+              "x": 0,
+              "y": 0,
+              "width": 143,
+              "height": 26,
+              "text": "{{reminder}}",
+              "fill": "transparent",
+              "color": "#7D808A",
+              "fontSize": 10,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fill",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "italic": true,
+              "lineHeight": 1.25,
+              "verticalAlign": "start",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0,
+              "autoFontSize": true,
+              "minFontSize": 7,
+              "bindings": {
+                "visible": {
+                  "value": "{{reminder}}",
+                  "converters": [
+                    {
+                      "name": "notEmpty",
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "front-17",
               "parent": null,
               "name": "Faction",
               "type": "text",
@@ -16943,7 +17145,7 @@
               "pivotY": 0
             }
           ],
-          "csv": "name,art,rarity,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,copies\nBoiler Tap,valve,common,,,,,,,,,,steam,steam,,,,2\nFuel Pump,pumpjack,common,,,,,,,,,,oil,oil,,,,2\nSun Catcher,sun,common,,,,,,,,,,solar,solar,,,,2\nThermocouple,thermocouple,common,,,,,,,,,,energy:2,or,heat:2,,,4\nSupply Train,freight,uncommon,,,,,,,,,,steam,oil,solar,common:conductors,,2\nCapacitor Bank,capacitor,uncommon,,,,,,,,,,compressed,,,,,2\nCogenerator,cogenerator,uncommon,,,,,,,,,,energy:4,or,heat:2,heat:2,,2\nChief Engineer,engineer,rare,,,,,,,,,,engineering:2,,,,,1\nPlasma Coil,teslaCoil,rare,,,,,,,,,,plasma:1,,,,,1",
+          "csv": "name,art,rarity,open,incinerate,overtime,pay1,pay2,pay3,pay4,pay5,pay6,gain1,gain2,gain3,gain4,effect,reminder,copies\nBoiler Tap,valve,common,,,,,,,,,,steam,steam,,,,,2\nFuel Pump,pumpjack,common,,,,,,,,,,oil,oil,,,,,2\nSun Catcher,sun,common,,,,,,,,,,solar,solar,,,,,2\nThermocouple,thermocouple,common,,,,,,,,,,energy:2,or,heat:2,,,,4\nSupply Train,freight,uncommon,,,,,,,,,,steam,oil,solar,common:conductors,,,2\nCapacitor Bank,capacitor,uncommon,,,,,,,,,,compressed,,,,,,2\nCogenerator,cogenerator,uncommon,,,,,,,,,,energy:4,or,heat:2,heat:2,,,2\nChief Engineer,engineer,rare,,,,,,,,,,engineering:2,,,,,,1\nPlasma Coil,teslaCoil,rare,,,,,,,,,,plasma:1,,,,,,1",
           "rows": [
             {
               "name": "Boiler Tap",
@@ -16963,6 +17165,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -16983,6 +17186,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -17003,6 +17207,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -17023,6 +17228,7 @@
               "gain3": "heat:2",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "4"
             },
             {
@@ -17043,6 +17249,7 @@
               "gain3": "solar",
               "gain4": "common:conductors",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -17063,6 +17270,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -17083,6 +17291,7 @@
               "gain3": "heat:2",
               "gain4": "heat:2",
               "effect": "",
+              "reminder": "",
               "copies": "2"
             },
             {
@@ -17103,6 +17312,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "1"
             },
             {
@@ -17123,6 +17333,7 @@
               "gain3": "",
               "gain4": "",
               "effect": "",
+              "reminder": "",
               "copies": "1"
             }
           ],

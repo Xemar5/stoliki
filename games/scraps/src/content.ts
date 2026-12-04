@@ -23,10 +23,12 @@ export type Action = {
   slot?: Rarity;
   open?: boolean; incinerate?: boolean; overtime?: boolean;
   pay?: string[]; gain?: string[]; effect: string;
+  /** A rules reminder, not an effect: printed under the effect panel. */
+  reminder?: string;
   /** Refueling: three resource spaces players mark with a player token. */
   choice?: boolean;
 };
-export type Support = { name: string; art: string; rarity: Rarity; copies: number; pay?: string[]; gain?: string[]; effect: string };
+export type Support = { name: string; art: string; rarity: Rarity; copies: number; pay?: string[]; gain?: string[]; effect: string; reminder?: string };
 export type Page = { title: string; body: string };
 
 export const GAME = { name: 'Scraps', primary: '#2B2F36', secondary: '#D9DEE5' };
@@ -68,10 +70,10 @@ export const ACTIONS: Action[] = [
   { name: 'Solar Panel', art: 'solarPanel', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['solar', 'solar', 'solar'], effect: '' },
   // ---- Engineering
   { name: 'Energy Compressor', art: 'compressor', module: 'engineering', copies: 2, workers: 1, slot: 'common', pay: [FC, 'common', 'energy:2'], gain: ['compressed', 'compressed'],
-    effect: 'Compressed Energy is worth 3 Energy.' },
+    effect: '', reminder: 'Compressed Energy is worth 3 Energy.' },
   { name: 'Wires', art: 'wires', module: 'engineering', copies: 4, workers: 1, overtime: true, pay: ['common:o'], gain: ['energy:3'], effect: '' },
   { name: 'Accumulator', art: 'accumulator', module: 'engineering', copies: 3, workers: 1, slot: 'uncommon', pay: ['common', 'common', 'energy:2'], gain: ['engineering:2'],
-    effect: 'You still gain Engineering for the Energy you spend.' },
+    effect: '', reminder: 'You still gain Engineering for the Energy you spend.' },
   { name: 'Refueling', art: 'refuel', module: 'engineering', copies: 1, workers: 1, open: true, pay: ['common'], gain: ['energy:2'], choice: true,
     effect: 'Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.' },
   { name: 'Nuclear Power Plant', art: 'nuclearPlant', module: 'engineering', special: true, copies: 1, workers: 1, slot: 'rare', pay: ['uncommon', 'common', 'common', 'energy:6'],

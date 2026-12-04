@@ -159,7 +159,8 @@ const CHIPS: Record<string, { color: string; width: number }> = {
 };
 /**
  * A column of the card body: keyword chips, a pay row and a gain row below it, effect text, then `extra`. Costs sit on a
- * warm translucent panel and effects (gains, effect text and `extra`) on a cool one, so they tell apart at a glance.
+ * warm translucent panel and effects (gains, effect text and `extra`) on a cool one, so they tell apart at a glance. A
+ * rules reminder goes under them, outside the panels.
  */
 const COST_TINT = rgba('#C0533A', 0.13), EFFECT_TINT = rgba('#2F7F86', 0.13);
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
@@ -185,6 +186,7 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
   });
   effect.text(0, 0, w - 10, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start' });
   opts.extra?.(effect);
+  col.text(0, 0, w, 26, '{{reminder}}', { name: 'Reminder', size: textSize - 2.5, minFontSize: 7, autoFontSize: true, italic: true, color: MUTED, lineHeight: 1.25, widthMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{reminder}}') });
 }
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
   d.text(x, y, w, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
@@ -239,9 +241,9 @@ function actionFooter(d: Draw, x: number, y: number, w: number) {
 const actionRow = (a: Action) => ({
   name: a.name, art: a.art, label: actionLabel(a), type: TYPES[actionType(a)].title, tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
   open: a.open ? 'yes' : '', incinerate: a.incinerate ? 'yes' : '', overtime: a.overtime ? 'yes' : '',
-  ...iconFields(a.pay, a.gain), effect: a.effect, choice: a.choice ? 'yes' : '', copies: String(a.copies),
+  ...iconFields(a.pay, a.gain), effect: a.effect, reminder: a.reminder ?? '', choice: a.choice ? 'yes' : '', copies: String(a.copies),
 });
-const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'choice', 'copies'];
+const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'reminder', 'choice', 'copies'];
 
 /** Joined actions: the left half of a sideways card, with a support slot (rarity texture) on the right edge. */
 export function joinedActions(): Component {
@@ -301,9 +303,9 @@ export function supports(): Component {
   d.text(22, 46, 145, 28, '{{name}}', { name: 'Name', size: 16, minFontSize: 10, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   body(d, 22, 86, 143, 144, 26, 12.5);
   footer(d, 22, 234, 143);
-  const rows = SUPPORTS.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, open: '', incinerate: '', overtime: '', ...iconFields(s.pay, s.gain), effect: s.effect, copies: String(s.copies) }));
+  const rows = SUPPORTS.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, open: '', incinerate: '', overtime: '', ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
   return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, {
-    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'copies'], rows),
+    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
     flippable: true, hand: true, stackable: true, shufflable: true, gridTags: ['supporting action'],
   });
 }

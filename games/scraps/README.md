@@ -87,12 +87,13 @@ each player has four workers (a placeholder until the core rules set a number).
 
 Every card type is one component whose CSV rows are the cards, so cards can be added or changed in **Data bindings**
 without touching the design. `copies` records how many of each card the faction has. `tone` is the header colour.
-Leave `effect` empty when the icons already say what the card does.
+Leave `effect` empty when the icons already say what the card does. `reminder` is a rules reminder rather than an effect
+("Compressed Energy is worth 3 Energy."): it's printed small, in italics, under the effect panel.
 
 | Component | Columns |
 |---|---|
-| `Conductors · Joined actions` / `· Actions` | `name, art, label, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, choice, copies` |
-| `Conductors · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, copies` |
+| `Conductors · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, reminder, choice, copies` |
+| `Conductors · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, reminder, copies` |
 | `Conductors · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
 | `Conductors · Buildings` | `name, art, type, effect` |
 | `Conductors · Achievements` | `name, art, vp, cost1…cost6` |
