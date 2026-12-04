@@ -25,7 +25,7 @@ export type Action = {
   pay?: string[]; gain?: string[]; effect: string;
   /** A rules reminder, not an effect: printed under the effect panel. */
   reminder?: string;
-  /** Refueling: three resource spaces players mark with a player token. */
+  /** Refueling: three resource spaces players mark with a marker. */
   choice?: boolean;
 };
 export type Support = { name: string; art: string; rarity: Rarity; copies: number; pay?: string[]; gain?: string[]; effect: string; reminder?: string };
@@ -48,7 +48,7 @@ export const RESOURCES: Resource[] = [
   { key: 'nuclear', name: 'Nuclear Fuel', plural: 'Nuclear Fuel', rarity: 'rare', color: '#4E9E2F' },
 ];
 
-/** Track amounts are not tokens: players move their player token on a track. */
+/** Track amounts are not tokens: players move their marker on a track. */
 export const TRACKS = [
   { key: 'energy', name: 'Energy', where: 'Engine board', color: '#E8A800', max: 12 },
   { key: 'heat', name: 'Heat', where: 'each Incinerator', color: '#D9482B', max: 12 },
@@ -116,11 +116,6 @@ export const KEYWORDS = [
 /** The table's track lengths (Engine and Heat come from the design doc; the others are placeholders until their rewards are set). */
 export const ENGINE_MAX = 12, HEAT_MAX = 12, ENGINEERING_MAX = 15, PLASMA_MAX = 10;
 
-export const PLAYER_COLORS = [
-  { name: 'Red', color: '#C8423B' }, { name: 'Blue', color: '#3D72C4' }, { name: 'Green', color: '#3E9455' },
-  { name: 'Yellow', color: '#E0B12E' }, { name: 'Purple', color: '#8253C2' }, { name: 'White', color: '#ECEAE4' },
-];
-
 const list = (items: string[]) => items.map(i => `• ${i}`).join('\n');
 const count = <T extends { copies: number }>(items: T[]) => items.reduce((n, i) => n + i.copies, 0);
 
@@ -132,12 +127,13 @@ export const RULEBOOK: Page[] = [
       `${count(SUPPORTS)} supporting actions`,
       'Engine, Engineering and Plasma boards',
       '2 Incinerators and the Flammable markers',
+      '16 workers and the Conductors markers (an endless supply), for the player who plays the Conductors',
       '5 resources, reminder card, this rulebook',
     ])}`,
   },
   {
     title: 'Resources and tracks',
-    body: `RESOURCES\n${list(RESOURCES.map(r => `${r.name}: ${r.rarity}${r.key === 'compressed' ? ', worth 3 Energy' : ''}`))}\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n${list(TRACKS.map(t => `${t.name}: ${t.where}`))}\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.`,
+    body: `RESOURCES\n${list(RESOURCES.map(r => `${r.name}: ${r.rarity}${r.key === 'compressed' ? ', worth 3 Energy' : ''}`))}\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. The Conductors player marks them with Conductors markers, starting at 0:\n${list(TRACKS.map(t => `${t.name}: ${t.where}`))}\n\nCosts and gains such as 2 Energy or 3 Heat move your marker down or up that track.`,
   },
   {
     title: 'Setup',
@@ -146,7 +142,7 @@ export const RULEBOOK: Page[] = [
       'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
       `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions. Deal supports, above the action grid, does both: it puts a random supporting action of the right rarity next to every empty slot.`,
       'Place the Engine, Engineering and Plasma boards and the two Incinerators.',
-      'Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.',
+      'The Conductors player takes the 16 workers and puts a Conductors marker on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator’s Heat track.',
       'Put the resource tokens and Flammable markers in the supply.',
     ]),
   },

@@ -11,10 +11,10 @@ import type { Component, Project } from '../../src/domain';
 import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
-  heatCell, icons, incinerator, joinedActions, operators, playerTokens, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
+  heatCell, icons, incinerator, joinedActions, operators, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
+  markerSupply, markers, rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
 } from './src/components';
-import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
+import { ACTIONS, FACTION, FULL, GAME, JOINED, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -31,12 +31,12 @@ function cli(...args: string[]): any {
 const art = artLibrary();
 setArtChunks(art);
 const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
-const general: Component[] = [workers(), playerTokens(), gold(), goldSupply()];
+const general: Component[] = [gold(), goldSupply()];
 const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
-  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
+  markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
   boards.engine, boards.engineering, boards.plasma, incinerator(),
-  resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
+  workers(), markerSupply(), resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
   units(), buildings(), achievements(), operators(),
 ];
 
@@ -123,8 +123,8 @@ const prod = band('production', production.filter(c => c.copy % 2 === 0), produc
 sections.push(['production', 'Production actions', [...prod.left, ...prod.right]]);
 addCells('production', prod.rows, 0, prod.y);
 addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
-// The Deal supports button (the Setup script) in the spine, between the Engineering and Incineration signs.
-put('piece-deal-supports', ID.g('deal-supports'), 0, CX, SIGN.h / 2, { locked: true });
+// The Setup button (the Setup script) in the spine, between the Engineering and Incineration signs.
+put('piece-setup', ID.c('setup'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
 // Boards under their half: Engine and Engineering under the Engineering actions, the two Incinerators (side by side, as
@@ -148,19 +148,15 @@ SUPPLIES.forEach((key, i) => {
   commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: alone ? CX : CX + (i % 2 ? 70 : -70), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
 });
 
-// Seats: the first four player colours. Player tokens start on 0 of every track; workers wait by the seat.
-const SEATS = PLAYER_COLORS.slice(0, 4);
-const tokenOffset = (i: number) => ({ x: (i % 2 ? 1 : -1) * 15, y: (i < 2 ? -1 : 1) * 15 });
-SEATS.forEach((seat, i) => {
-  const o = tokenOffset(i), key = seat.name.toLowerCase();
-  for (const [track, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) {
-    const cell = trackCell(0);
-    put(`piece-${key}-${track}`, ID.g('player-tokens'), i, b.x + cell.x + o.x, b.y + cell.y + o.y);
-  }
-  // A Heat token on each Incinerator: the Incinerators are shared, each with every player's Heat.
-  const heat = heatCell(0);
-  incinerators.forEach((inc, n) => put(`piece-${key}-heat-${n + 1}`, ID.g('player-tokens'), i, inc.x + heat.x + o.x, inc.y + heat.y + o.y));
-});
+// Where the Setup button puts the faction's markers: 0 of the Engine, Engineering and Plasma tracks and of every
+// Incinerator's Heat track, relative to the centre of each board (the table starts without them).
+const MARKER_STARTS = [
+  ...[ID.c('engine'), ID.c('engineering'), ID.c('plasma')].map((board, i) => {
+    const b = [boards.engine, boards.engineering, boards.plasma][i], cell = trackCell(0);
+    return { board, dx: cell.x - b.width / 2, dy: cell.y - b.height / 2 };
+  }),
+  { board: ID.c('incinerator'), dx: heatCell(0).x - INC.w / 2, dy: heatCell(0).y - INC.h / 2 },
+];
 
 // Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engineering boards.
 const rulesTop = engineering.y + engineering.h + 90;
@@ -176,13 +172,13 @@ put('piece-reminder', ID.c('reminder'), 0, rx + 140, rulesTop + 200);
 rx += 280 + 60;
 put('piece-rulebook', ID.c('rulebook'), 0, rx + 210, rulesTop + 300);
 
-// Seats along the bottom, each with four workers (worker count is a placeholder until the core rules set it).
+// One seat: a faction is played by one player. Its 16 workers (a placeholder until the core rules set a number) wait in a
+// stack and its markers in an endless bag, on either side of the seat.
 const seatsTop = Math.max(rulesTop + 600, plasma.y + plasma.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 100;
-SEATS.forEach((seat, i) => {
-  const cx = TABLE_W / 8 + i * TABLE_W / 4, key = seat.name.toLowerCase();
-  for (let w = 0; w < 4; w++) put(`piece-${key}-worker-${w + 1}`, ID.g('workers'), i, cx - 75 + w * 50, seatsTop);
-  commands.push({ type: 'player', player: { id: `seat-${key}`, owner: 'local', name: seat.name, color: seat.color, x: cx, y: seatsTop + 120, rotation: 0 } });
-});
+const WORKERS = 16, SEAT = { id: `seat-${FACTION.key}`, x: TABLE_W / 2 };
+stacks.push({ stackId: 'stack-workers', ids: Array.from({ length: WORKERS }, (_, w) => put(`piece-worker-${w + 1}`, ID.c('workers'), 0, SEAT.x - 110, seatsTop)) });
+commands.push({ type: 'addBag', stackId: `bag-${FACTION.key}-markers`, componentId: ID.g(`supply-${FACTION.key}-markers`), x: SEAT.x + 110, y: seatsTop });
+commands.push({ type: 'player', player: { id: SEAT.id, owner: 'local', name: FACTION.name, color: FACTION.secondary, x: SEAT.x, y: seatsTop + 150, rotation: 0 } });
 
 commands.push({ type: 'spawn', instances: spawn });
 stacks.forEach(s => commands.push({ type: 'stack', ...s }));
@@ -200,7 +196,11 @@ actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined actio
 actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC');
 // The first grid command turns the template's old table grid into a layer of its own; the table needs only the above.
 commands.push({ type: 'removeGrid', id: 'grid' });
-commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
+// The script gets the marker and its starting places from the build, ahead of src/setup.lua.
+const lua = (value: unknown): string => Array.isArray(value) ? `{ ${value.map(lua).join(', ')} }`
+  : value && typeof value === 'object' ? `{ ${Object.entries(value).map(([k, v]) => `${k} = ${lua(v)}`).join(', ')} }` : JSON.stringify(value);
+const prelude = `-- Generated by build.ts.\nlocal MARKER = ${lua(ID.c('markers'))}\nlocal MARKER_STARTS = ${lua(MARKER_STARTS)}\n\n`;
+commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: prelude + readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
 
 // Pieces panel groups (a group is made around existing pieces or groups, so children come first). Every piece is in one.
 const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
@@ -216,11 +216,12 @@ group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
 group('group-boards', 'Boards', ['piece-engine-board', 'piece-engineering-board', 'piece-plasma-board'], ['group-incinerators']);
 group('group-supports', 'Supporting actions', ids('piece-support-'));
 group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
-group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-deal-supports']);
-SEATS.forEach(seat => group(`group-${seat.name.toLowerCase()}`, `${seat.name} player`, ids(`piece-${seat.name.toLowerCase()}-`)));
-// The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' tokens and
-// workers on top, so a card never covers the tokens on it. Order locks keep it: picking a piece up doesn't raise its group.
-const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', ...SEATS.map(seat => `group-${seat.name.toLowerCase()}`)];
+group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-setup']);
+group(`group-${FACTION.key}`, `${FACTION.name} player`, [...ids('piece-worker-'), `bag-${FACTION.key}-markers-1`]);
+// The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the player's workers
+// and markers on top, so a card never covers them. Order locks keep it: picking a piece up doesn't raise its group.
+// Markers the Setup button or a player takes from the bag come in on top.
+const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', `group-${FACTION.key}`];
 LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
 commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
 // Library: the faction first, player pieces next, shared icons and art last.
@@ -270,7 +271,8 @@ async function roomTool(url: string, name: string, args: object): Promise<any> {
  * Rebuilds the room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
  * then one batch, applied completely or not at all, that clears the table, drops what the build no longer makes and
  * replays the table commands above. Taken seats keep their players and places; hands keep their cards. The tools can't
- * move a taken seat, so the empty seats line up with the first taken one instead, their workers moved with them.
+ * move or remove a taken seat: if the faction's seat is taken, its workers and markers move to wherever it is, and empty
+ * seats the build doesn't make are removed.
  */
 async function rebuildRoom(url: string, built: Project) {
   const current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
@@ -301,10 +303,11 @@ async function rebuildRoom(url: string, built: Project) {
   for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
   for (const c of current.components) if (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) table.push({ type: 'removeComponent', id: c.id });
   const seats = new Map(current.players.map(seat => [seat.id, seat]));
-  const taken = current.players.find(seat => seat.owner);
-  const planned = (commands as { type: string; player?: { id: string; y: number } }[]).find(c => c.type === 'player' && c.player!.id === taken?.id)?.player;
-  const dy = taken && planned ? taken.y - planned.y : 0;
-  const worker = /^piece-[a-z]+-worker-/;
+  const planned = (commands as { type: string; player?: { id: string; x: number; y: number } }[]).filter(c => c.type === 'player').map(c => c.player!);
+  const taken = current.players.find(seat => seat.owner && planned.some(p => p.id === seat.id));
+  const at = planned.find(p => p.id === taken?.id);
+  const dx = taken && at ? taken.x - at.x : 0, dy = taken && at ? taken.y - at.y : 0;
+  const own = (id: string) => id.startsWith('piece-worker-');
   for (const command of commands as { type: string; [key: string]: any }[]) {
     if (command.type === 'removePlayer') continue;
     // Only a room still on the old single grid turns it into the layer this removes.
@@ -313,15 +316,20 @@ async function rebuildRoom(url: string, built: Project) {
       // A seat a player has taken stays as it is; the tools may only move empty seats, and add seats left empty.
       const seat = seats.get(command.player.id);
       if (!seat) table.push({ ...command, player: { ...command.player, owner: '' } });
-      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, x: command.player.x, y: command.player.y + dy, rotation: command.player.rotation } });
+      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, name: command.player.name, color: command.player.color, x: command.player.x, y: command.player.y, rotation: command.player.rotation } });
       continue;
     }
-    if (command.type === 'spawn' && dy) {
-      table.push({ ...command, instances: command.instances.map((item: Spawn) => worker.test(item.id) ? { ...item, y: item.y + dy } : item) });
+    if (command.type === 'spawn' && (dx || dy)) {
+      table.push({ ...command, instances: command.instances.map((item: Spawn) => own(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item) });
+      continue;
+    }
+    if (command.type === 'addBag' && command.stackId === `bag-${FACTION.key}-markers` && (dx || dy)) {
+      table.push({ ...command, x: command.x + dx, y: command.y + dy });
       continue;
     }
     table.push(command);
   }
+  for (const seat of current.players) if (!seat.owner && !planned.some(p => p.id === seat.id)) table.push({ type: 'removePlayer', playerId: seat.id });
   table.push({ type: 'projectInfo', description: built.description });
   const result = await roomTool(url, 'apply_commands', { commands: table });
   console.log(`room: ${changed.length} components updated, ${pieces.length} pieces replaced by ${built.instances.length} (${result.applied} commands)`);

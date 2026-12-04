@@ -3,7 +3,7 @@
 import type { Component } from '../../../src/domain';
 import { ART, RESOURCE_ART, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
 import {
-  FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, PLAYER_COLORS, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
+  FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
   ENGINEERING_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
 } from './content';
 import {
@@ -520,15 +520,16 @@ export function signs(): Component {
   return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], SIGNS) });
 }
 
-/** The setup button: runs dealSupports from the Setup script (src/setup.lua). Shows the three slot joints. */
+/** The setup button: runs setup from the Setup script (src/setup.lua). Shows a marker and the three slot joints. */
 export const SETUP_BUTTON = { w: SIGN.w, h: 64 };
 export function setupButton(): Component {
   const L = new Layers('front'), d = L.draw(), { w, h } = SETUP_BUTTON;
   d.rect(0, 0, w, h, F.secondary, { name: 'Plate', radius: 14, stroke: shade(F.secondary), strokeWidth: 2 });
-  RARITIES.forEach((r, i) => d.path(rarityShape(r, 20 + i * 22, h / 2, 9), F.primary, { name: `${r} joint` }));
-  d.text(82, 8, w - 94, 28, 'Deal supports', { name: 'Label', size: 22, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.5, verticalAlign: 'center' });
-  d.text(82, 36, w - 94, 18, 'Setup · a supporting action for every empty slot', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center' });
-  return component(ID.g('deal-supports'), 'Setup · Deal supports button', 'button', w, h, { front: L.nodes, action: 'dealSupports' });
+  d.nest(12, h / 2 - 15, 30, 30, ID.c('markers'), { name: 'Marker' });
+  RARITIES.forEach((r, i) => d.path(rarityShape(r, 54 + i * 18, h / 2, 7.5), F.primary, { name: `${r} joint` }));
+  d.text(108, 8, w - 118, 28, `Set up ${F.name}`, { name: 'Label', size: 20, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.2, verticalAlign: 'center', autoFontSize: true, minFontSize: 12 });
+  d.text(108, 36, w - 118, 18, 'Markers on the tracks · supports for empty slots', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center', autoFontSize: true, minFontSize: 6 });
+  return component(ID.c('setup'), `${F.name} · Setup button`, 'button', w, h, { front: L.nodes, action: 'setup' });
 }
 
 // ---------------------------------------------------------------- tokens and supplies
@@ -548,19 +549,23 @@ export function flammable(): Component {
   return component(ID.c('flammable'), `${F.name} · Flammable marker`, 'token', 52, 52, { front: L.nodes, stackable: true });
 }
 
-const players = withRows(['name', 'color'], PLAYER_COLORS);
+// One player plays each faction, so a faction brings the pieces of a single player: its workers and an endless supply of
+// markers for every track and space it marks, both in its own colours.
+/** A Conductors worker: a verdigris figure with copper trim and a bolt on its chest. */
 export function workers(): Component {
   const L = new Layers('front'), d = L.draw();
-  const fill = { fill: bound('{{color}}') };
-  d.ell(12, 1, 18, 18, '#888888', { name: 'Head', stroke: rgba(INK, 0.6), strokeWidth: 1.5, bindings: fill });
-  d.path(workerPts(2, 16, 38, 31), '#888888', { name: 'Body', stroke: rgba(INK, 0.6), sw: 1.5, bindings: fill });
-  return component(ID.g('workers'), 'Player · Worker', 'token', 42, 48, { front: L.nodes, ...players, hand: true, stackable: true });
+  d.ell(12, 1, 18, 18, F.secondary, { name: 'Head', stroke: shade(F.secondary), strokeWidth: 1.5 });
+  d.path(workerPts(2, 16, 38, 31), mix(F.primary, WHITE, 0.12), { name: 'Body', stroke: F.secondary, sw: 2 });
+  d.path(boltPts(15, 22, 12, 20), F.secondary, { name: 'Bolt' });
+  return component(ID.c('workers'), `${F.name} · Worker`, 'token', 42, 48, { front: L.nodes, hand: true, stackable: true });
 }
-export function playerTokens(): Component {
+/** A Conductors marker: a copper disc with a verdigris bolt, used on every track and space the faction marks. */
+export function markers(): Component {
   const L = new Layers('front'), d = L.draw();
-  d.ell(1, 1, 26, 26, '#888888', { name: 'Disc', stroke: WHITE, strokeWidth: 2.5, bindings: { fill: bound('{{color}}') } });
-  d.ring(14, 14, 6, rgba(INK, 0.35), 2, { name: 'Ring' });
-  return component(ID.g('player-tokens'), 'Player · Player token', 'token', 28, 28, { front: L.nodes, ...players, hand: true, stackable: true });
+  d.ell(1, 1, 28, 28, F.secondary, { name: 'Disc', stroke: F.primary, strokeWidth: 2.5 });
+  d.ring(15, 15, 9, rgba(F.primary, 0.35), 1.5, { name: 'Ring' });
+  d.path(boltPts(9, 6, 12, 18), F.primary, { name: 'Bolt' });
+  return component(ID.c('markers'), `${F.name} · Marker`, 'token', 30, 30, { front: L.nodes, hand: true, stackable: true });
 }
 export function gold(): Component {
   const L = new Layers('front'), d = L.draw();
@@ -583,6 +588,9 @@ export const resourceSupplies = () => RESOURCES.map((r, row) =>
 export const goldSupply = () => supplyBag('gold', 'Gold', ID.g('gold'), 0, d => {
   d.path(gearPts(60, 68, 28, 25, 18, 0.5), '#C9961F', { name: 'Coin rim' }); d.ell(36, 44, 48, 48, '#E8B83C', { name: 'Coin' });
 }, '#4A4D55');
+export const markerSupply = () => supplyBag(`${F.key}-markers`, `${F.name} markers`, ID.c('markers'), 0, d => {
+  d.nest(38, 46, 44, 44, ID.c('markers'), { name: 'Marker' });
+});
 export const flammableSupply = () => supplyBag('flammable', 'Flammable', ID.c('flammable'), 0, d => {
   const f = d.frame(36, 44, 48, 48, { name: 'Sign', rotation: 45 }); f.rect(8, 8, 32, 32, WHITE, { radius: 4, stroke: TRACKS[1].color, strokeWidth: 3 });
   d.path(flamePts(60, 52, 18, 24), INK, { name: 'Flame' });

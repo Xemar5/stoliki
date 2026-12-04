@@ -11,7 +11,7 @@ player. Built as a Tablecraft project. The design documents are [scraps.md](scra
 | `build.ts` | Regenerates the project through the Tablecraft CLI, lays out the table and rebuilds the hosted room. |
 | `src/content.ts` | Factions, resources, cards and rules text. |
 | `src/components.ts`, `src/art.ts` | Card templates, boards, tokens and vector art. |
-| `src/setup.lua` | The **Setup** script behind the Deal supports button. |
+| `src/setup.lua` | The **Setup** script behind the Setup button. |
 | `preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/preview.html`; add `?c=supports`, `?pairs` or `?back`). |
 
 Rebuild after editing the content or templates (from the repository root):
@@ -46,11 +46,13 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Actions (whole sideways card) | 15 |
 | Supporting actions (right half), in three face-down decks by rarity | 18 |
 | Table signs naming the action grid's sections | 5 |
-| Deal supports button | 1 |
+| Setup button | 1 |
 | Engine, Engineering and Plasma boards | 1 each |
 | Incinerators (shared) | 2 |
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers, gold | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
+| Workers, in a stack by the seat (a placeholder count) | 16 |
+| Conductors markers, by the seat | endless bag |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
@@ -63,25 +65,29 @@ board below them under the Incineration half, and the supplies in the spine. Boa
 locked. Every track space, the Incinerators' Heat track included, fits four tokens.
 
 Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
-supporting actions, rules and setup, supplies, and each player's tokens and workers on top. Their order is locked, so
-picking up a card doesn't raise it over the tokens on the table; pieces taken from the supplies come in on top.
+supporting actions, rules and setup, supplies, and the Conductors player's workers and marker bag on top. Their order is
+locked, so picking up a card doesn't raise it over the pieces on it; markers and pieces taken from the supplies come in
+on top.
 
 The action grid is a set of snap points, one per cell, in three grids: whole actions snap to the cell's centre, joined
 actions to its left half and supporting actions to its right half. Each grid only takes its own kind of card, and
 every other component is tagged so it ignores them.
 
-**Deal supports** (top of the spine) runs the `dealSupports` function of the **Setup** script. Every face-up joined
-action (a card with a `slot`) whose slot is empty gets a supporting action of the same rarity from the decks, face up on
-the right half of its cell, at random. Supports go to other factions' actions; only when no other faction's support of
-that rarity is left does one go to its own faction, so a single-faction table still fills up. Supports already in place
-stay, so pressing it again only fills slots that are still empty.
+**Set up Conductors** (top of the spine) runs the `setup` function of the **Setup** script. It puts a Conductors marker
+on 0 of the Engine, Engineering and Plasma tracks and of each Incinerator's Heat track (the table starts without them;
+the build hands the script the marker and those places), and deals the supporting actions: every face-up joined action
+(a card with a `slot`) whose slot is empty gets a supporting action of the same rarity from the decks, face up on the
+right half of its cell, at random. Supports go to other factions' actions; only when no other faction's support of
+that rarity is left does one go to its own faction, so a single-faction table still fills up. Markers and supports
+already in place stay, so pressing it again only fills what is still empty.
 
 Action headers are coloured by type and profession: Production is greyest, Processing is mid, Innovation is
 the most saturated; Engineering leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
 translucent panel and effects (the Gain row and the effect text) on a cool one.
 
-The table has four seats; each player's tokens start on 0 of the Engine, Engineering and Plasma tracks and of both
-Incinerators' Heat tracks, and each player has four workers (a placeholder until the core rules set a number).
+A faction is played by one player, so it brings one player's pieces: one seat, 16 workers (a placeholder until the core
+rules set a number) and an endless bag of Conductors markers, used on every track and space the faction marks. The
+rebuild removes empty seats the build doesn't make; a seat a player has taken stays until they leave it.
 
 ## Editing cards in Tablecraft
 
