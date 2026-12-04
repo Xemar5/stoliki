@@ -91,7 +91,7 @@ const addCells = (group: string, rows: number, x0: number, y: number, columns = 
   for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${first + c + 1}`, x0 + c * PITCH_X, y + r * PITCH_Y]);
 };
 type Cells = ReturnType<typeof copies>;
-const BAND_GAP = 40;
+const BAND_GAP = 140;  // the space between action types (Innovation, Processing, Production)
 let top = 0;
 /**
  * A band of rows with the same cells as every other: five on each side of the spine. The left cards hug the spine from
