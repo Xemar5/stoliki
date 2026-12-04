@@ -25,14 +25,23 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 
 | Component | Pieces on the table |
 |---|---|
-| Joined actions (left half of a sideways card, support slot on the right edge) | 17 |
+| Joined actions (left half of a sideways card, support slot on the right edge) | 18 |
 | Actions (whole sideways card) | 15 |
-| Supporting actions (right half), in three face-down decks by rarity | 16 |
+| Supporting actions (right half), in three face-down decks by rarity | 18 |
+| Table signs naming the action grid's sections | 5 |
 | Engine, Engineering and Plasma boards | 1 each |
 | Incinerators | 6 |
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers, gold | endless bags |
 | Reminder card, rulebook (6 pages) | 1 each |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
+
+The action grid puts Production actions on top. Below them, Engineering actions fill the left half and Incineration
+actions the right half, base actions above special ones, with signs in the spine between the halves. The Engine and
+Engineering boards lie under the Engineering half, the Plasma board and the six Incinerators under the Incineration
+half, and the supplies in the spine. Boards, Incinerators and signs are locked.
+
+Action headers are coloured by type and profession: production is greyest, base actions are mid, special actions are
+the most saturated; Engineering leans blue and Incineration leans green.
 
 The table has four seats; each player's tokens start on 0 of the Engine, Engineering, Plasma and Heat tracks, and
 each player has four workers (a placeholder until the core rules set a number).
@@ -40,11 +49,12 @@ each player has four workers (a placeholder until the core rules set a number).
 ## Editing cards in Tablecraft
 
 Every card type is one component whose CSV rows are the cards, so cards can be added or changed in **Data bindings**
-without touching the design. `copies` records how many of each card the faction has.
+without touching the design. `copies` records how many of each card the faction has. `tone` is the header colour.
+Leave `effect` empty when the icons already say what the card does; the icons then sit in the middle of the card.
 
 | Component | Columns |
 |---|---|
-| `Conductors · Joined actions` / `· Actions` | `name, art, label, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, choice, copies` |
+| `Conductors · Joined actions` / `· Actions` | `name, art, label, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, choice, copies` |
 | `Conductors · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, copies` |
 | `Conductors · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
 | `Conductors · Buildings` | `name, art, type, effect` |
@@ -52,8 +62,9 @@ without touching the design. `copies` records how many of each card the faction 
 | `Conductors · Operators` | `name, art, start1…start5, gold, effect` |
 | `Conductors · Engineering board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
 
-`slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge texture: half
-circles, hexagons or sawblades, which become whole shapes when an action and a support of the same rarity sit together.
+`slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge joints: 1 circle,
+2 hexagons or 4 sawblades, each count at its own heights on the edge. The halves become whole shapes when an action and
+a support of the same rarity sit together.
 `open`, `incinerate` and `overtime` show their keyword when filled in.
 
 Pay, gain and cost cells take one icon code each:
@@ -64,7 +75,8 @@ Pay, gain and cost cells take one icon code each:
 - `common:A` … `common:C`: lettered; `common:oA` … `common:oC`: lettered socket
 - `common:conductors`: any Conductors resource of that rarity
 - `energy:1`…`energy:12`, `heat:1`…`heat:12`, `engineering:1`…`engineering:6`, `plasma:1`…`plasma:3`: track amounts
-- `or`: the icons on either side are alternatives
+- `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
+  are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).
 
 An unknown code shows a question mark. The codes are the rows of **Icons · Costs and gains**; `art` picks an
 illustration from **Art · Illustrations 1** (its variant list shows every key).

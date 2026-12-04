@@ -156,6 +156,13 @@ export const ART: Record<string, (d: Draw) => void> = {
     d.line([P(38, 79), C(64, 60, -10, 14, 0, -16), P(66, 32)], S, 4);
     d.path(boltPts(56, 4, 40, 52), W);
   },
+  freight: d => {
+    // A goods wagon with a mixed load: a capsule, a tank and a battery.
+    d.rect(12, 18, 20, 34, S, { radius: 8 }); d.rect(36, 24, 24, 28, S, { radius: 3 }); d.rect(64, 30, 24, 22, S, { radius: 4 });
+    d.rect(6, 50, 88, 22, W, { radius: 4 }); d.rect(6, 58, 88, 4, D);
+    d.ell(14, 64, 24, 24, W); d.ell(62, 64, 24, 24, W); d.ell(21, 71, 10, 10, D); d.ell(69, 71, 10, 10, D);
+    d.rect(0, 90, 100, 6, S, { radius: 2 });
+  },
   capacitor: d => {
     d.rect(22, 6, 56, 70, W, { radius: 12 }); d.rect(22, 18, 56, 6, D); d.rect(30, 30, 8, 36, D, { radius: 4 });
     d.rect(34, 76, 7, 20, S); d.rect(59, 76, 7, 20, S);

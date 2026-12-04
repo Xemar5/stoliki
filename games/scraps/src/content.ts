@@ -8,7 +8,7 @@
 //   "common:oA" … "common:oC"                           lettered socket
 //   "common:conductors"                                 any Conductors resource of that rarity ([faction common])
 //   "energy:2", "heat:3", "engineering:2", "plasma:1"   track amounts
-//   "or"                                                the costs or gains on either side are alternatives
+//   "or" (or "/")                                       drawn as a slash: the icon right before it (raised) or the icons after it (lowered)
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 export const RARITIES: Rarity[] = ['common', 'uncommon', 'rare'];
@@ -63,49 +63,46 @@ export const MODULES: Record<Module, { label: string; art: string }> = {
 const FC = 'common:conductors';
 export const ACTIONS: Action[] = [
   // ---- Production
-  { name: 'Steam Machine', art: 'steamMachine', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['steam', 'steam', 'steam'], effect: 'Gain 3 Steam Capsules.' },
-  { name: 'Oil Burner', art: 'oilBurner', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['oil', 'oil', 'oil'], effect: 'Gain 3 Oil Tanks.' },
-  { name: 'Solar Panel', art: 'solarPanel', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['solar', 'solar', 'solar'], effect: 'Gain 3 Solar Batteries.' },
+  { name: 'Steam Machine', art: 'steamMachine', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['steam', 'steam', 'steam'], effect: '' },
+  { name: 'Oil Burner', art: 'oilBurner', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['oil', 'oil', 'oil'], effect: '' },
+  { name: 'Solar Panel', art: 'solarPanel', module: 'production', copies: 2, workers: 1, slot: 'common', gain: ['solar', 'solar', 'solar'], effect: '' },
   // ---- Engineering
   { name: 'Energy Compressor', art: 'compressor', module: 'engineering', copies: 2, workers: 1, slot: 'common', pay: [FC, 'common', 'energy:2'], gain: ['compressed', 'compressed'],
-    effect: 'Gain 2 Compressed Energy (worth 3 Energy each).' },
-  { name: 'Wires', art: 'wires', module: 'engineering', copies: 4, workers: 1, overtime: true, pay: ['common:o'], gain: ['energy:3'], effect: 'Gain 3 Energy.' },
-  { name: 'Accumulator', art: 'accumulator', module: 'engineering', copies: 2, workers: 1, slot: 'uncommon', pay: ['common', 'common', 'energy:2'], gain: ['engineering:2'],
-    effect: 'Gain 2 Engineering (on top of the Engineering you gain for spending Energy).' },
+    effect: 'Compressed Energy is worth 3 Energy.' },
+  { name: 'Wires', art: 'wires', module: 'engineering', copies: 4, workers: 1, overtime: true, pay: ['common:o'], gain: ['energy:3'], effect: '' },
+  { name: 'Accumulator', art: 'accumulator', module: 'engineering', copies: 3, workers: 1, slot: 'uncommon', pay: ['common', 'common', 'energy:2'], gain: ['engineering:2'],
+    effect: 'You still gain Engineering for the Energy you spend.' },
   { name: 'Refueling', art: 'refuel', module: 'engineering', copies: 1, workers: 1, open: true, pay: ['common'], gain: ['energy:2'], choice: true,
-    effect: 'Gain 2 Energy. Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.' },
+    effect: 'Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.' },
   { name: 'Nuclear Power Plant', art: 'nuclearPlant', module: 'engineering', special: true, copies: 1, workers: 1, slot: 'rare', pay: ['uncommon', 'common', 'common', 'energy:6'],
-    gain: ['nuclear', 'nuclear'], effect: 'Gain 2 Nuclear Fuel.' },
+    gain: ['nuclear', 'nuclear'], effect: '' },
   { name: 'Atomic Infuser', art: 'atom', module: 'engineering', special: true, copies: 1, workers: 1, pay: ['uncommon'],
     effect: 'Purchase a Unit. For each common resource in that Unit’s cost, you may pay 2 Energy instead of that resource.' },
   // ---- Incineration
-  { name: 'Burn Scraps', art: 'burnScraps', module: 'incineration', copies: 2, workers: 1, slot: 'common', incinerate: true, pay: [FC, 'common', 'heat:2'], gain: ['heat:6'],
-    effect: 'Gain 6 Heat.' },
-  { name: 'Turbine Hall', art: 'turbine', module: 'incineration', copies: 4, workers: 1, open: true, incinerate: true, pay: [FC, 'common:o', 'or', 'heat:3'], gain: ['compressed'],
-    effect: 'Pay a Conductors common, plus the socketed resource or 3 Heat. Gain 1 Compressed Energy.' },
-  { name: 'Stoker’s Shift', art: 'shift', module: 'incineration', copies: 1, workers: 1, open: true, incinerate: true, overtime: true,
-    effect: 'Fuel an Incinerator, then work overtime.' },
+  { name: 'Burn Scraps', art: 'burnScraps', module: 'incineration', copies: 2, workers: 1, slot: 'common', incinerate: true, pay: [FC, 'common', 'heat:2'], gain: ['heat:6'], effect: '' },
+  { name: 'Turbine Hall', art: 'turbine', module: 'incineration', copies: 4, workers: 1, open: true, incinerate: true, pay: [FC, 'common:o', 'or', 'heat:3'], gain: ['compressed'], effect: '' },
+  { name: 'Stoker’s Shift', art: 'shift', module: 'incineration', copies: 1, workers: 1, open: true, incinerate: true, overtime: true, effect: '' },
   { name: 'Accelerant', art: 'accelerant', module: 'incineration', copies: 3, workers: 1, slot: 'uncommon', incinerate: true, pay: ['heat:1', 'heat:1', 'heat:1', 'heat:1'],
     effect: 'Mark a resource type as Flammable: until the end of the round, you may incinerate any number of it as a free action on your turn.' },
   { name: 'Blast Furnace', art: 'blastFurnace', module: 'incineration', special: true, copies: 2, workers: 1, incinerate: true, pay: ['heat:3', 'heat:3', 'heat:3'],
     effect: 'Purchase a Unit for up to 3 common resources less.' },
   { name: 'Breeder Reactor', art: 'reactor', module: 'incineration', special: true, copies: 1, workers: 1, slot: 'rare', incinerate: true,
-    pay: ['uncommon', 'common', 'common', 'heat:2', 'heat:2', 'heat:2'], gain: ['nuclear', 'nuclear'], effect: 'Gain 2 Nuclear Fuel.' },
-  { name: 'Plasma Torch', art: 'plasmaTorch', module: 'incineration', special: true, copies: 2, workers: 1, incinerate: true, pay: ['heat:8'], gain: ['plasma:1'],
-    effect: 'Move up the Plasma track.' },
+    pay: ['uncommon', 'common', 'common', 'heat:2', 'heat:2', 'heat:2'], gain: ['nuclear', 'nuclear'], effect: '' },
+  { name: 'Plasma Torch', art: 'plasmaTorch', module: 'incineration', special: true, copies: 2, workers: 1, incinerate: true, pay: ['heat:8'], gain: ['plasma:1'], effect: '' },
 ];
 export const JOINED = ACTIONS.filter(a => a.slot);
 export const FULL = ACTIONS.filter(a => !a.slot);
 
 export const SUPPORTS: Support[] = [
-  { name: 'Boiler Tap', art: 'valve', rarity: 'common', copies: 2, gain: ['steam', 'steam'], effect: 'Gain 2 Steam Capsules.' },
-  { name: 'Fuel Pump', art: 'pumpjack', rarity: 'common', copies: 2, gain: ['oil', 'oil'], effect: 'Gain 2 Oil Tanks.' },
-  { name: 'Sun Catcher', art: 'sun', rarity: 'common', copies: 2, gain: ['solar', 'solar'], effect: 'Gain 2 Solar Batteries.' },
-  { name: 'Thermocouple', art: 'thermocouple', rarity: 'common', copies: 4, gain: ['energy:2', 'or', 'heat:2'], effect: 'Gain 2 Energy or 2 Heat.' },
-  { name: 'Capacitor Bank', art: 'capacitor', rarity: 'uncommon', copies: 2, gain: ['compressed'], effect: 'Gain 1 Compressed Energy.' },
-  { name: 'Cogenerator', art: 'cogenerator', rarity: 'uncommon', copies: 2, gain: ['energy:4', 'or', 'heat:2', 'heat:2'], effect: 'Gain 4 Energy, or 2 Heat and 2 Heat.' },
-  { name: 'Chief Engineer', art: 'engineer', rarity: 'rare', copies: 1, gain: ['engineering:2'], effect: 'Gain 2 Engineering.' },
-  { name: 'Plasma Coil', art: 'teslaCoil', rarity: 'rare', copies: 1, gain: ['plasma:1'], effect: 'Move 1 on the Plasma track.' },
+  { name: 'Boiler Tap', art: 'valve', rarity: 'common', copies: 2, gain: ['steam', 'steam'], effect: '' },
+  { name: 'Fuel Pump', art: 'pumpjack', rarity: 'common', copies: 2, gain: ['oil', 'oil'], effect: '' },
+  { name: 'Sun Catcher', art: 'sun', rarity: 'common', copies: 2, gain: ['solar', 'solar'], effect: '' },
+  { name: 'Thermocouple', art: 'thermocouple', rarity: 'common', copies: 4, gain: ['energy:2', 'or', 'heat:2'], effect: '' },
+  { name: 'Supply Train', art: 'freight', rarity: 'uncommon', copies: 2, gain: ['steam', 'oil', 'solar', FC], effect: '' },
+  { name: 'Capacitor Bank', art: 'capacitor', rarity: 'uncommon', copies: 2, gain: ['compressed'], effect: '' },
+  { name: 'Cogenerator', art: 'cogenerator', rarity: 'uncommon', copies: 2, gain: ['energy:4', 'or', 'heat:2', 'heat:2'], effect: '' },
+  { name: 'Chief Engineer', art: 'engineer', rarity: 'rare', copies: 1, gain: ['engineering:2'], effect: '' },
+  { name: 'Plasma Coil', art: 'teslaCoil', rarity: 'rare', copies: 1, gain: ['plasma:1'], effect: '' },
 ];
 
 export const KEYWORDS = [
@@ -143,9 +140,9 @@ export const RULEBOOK: Page[] = [
   {
     title: 'Setup',
     body: list([
-      'Add the 32 actions to the action grid. Special actions (Nuclear Power Plant, Atomic Infuser, Breeder Reactor, Blast Furnace, Plasma Torch) go in the upper rows.',
+      `Add the ${count(ACTIONS)} actions to the action grid: Production actions on top, then Engineering actions on the left and Incineration actions on the right, base actions above special ones.`,
       'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
-      'Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity. Fill this faction’s 17 slots with other factions’ supporting actions.',
+      `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions.`,
       'Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.',
       'Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.',
       'Put the resource tokens and Flammable markers in the supply.',
@@ -161,7 +158,7 @@ export const RULEBOOK: Page[] = [
   },
   {
     title: 'Keywords',
-    body: `${KEYWORDS.map(k => `${k.label.toUpperCase()}\n${k.text}`).join('\n\n')}\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nOR\nPay (or gain) what is on one side of “or”, not both.`,
+    body: `${KEYWORDS.map(k => `${k.label.toUpperCase()}\n${k.text}`).join('\n\n')}\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.`,
   },
 ];
 

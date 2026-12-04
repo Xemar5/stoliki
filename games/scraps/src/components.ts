@@ -4,10 +4,10 @@ import type { Component } from '../../../src/domain';
 import { ART, RESOURCE_ART, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
 import {
   FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, PLAYER_COLORS, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
-  ENGINEERING_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Resource,
+  ENGINEERING_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
 } from './content';
 import {
-  type Draw, INK, Layers, MUTED, P, PAPER, TITLE, WHITE, WORDMARK, bound, circlePts, component, flamePts, gearPts, mix, rgba, roundRectPts,
+  type Draw, INK, Layers, MUTED, P, PAPER, TITLE, WHITE, WORDMARK, adjust, bound, circlePts, component, flamePts, gearPts, mix, rgba, roundRectPts,
   shownWhen, withRows, workerPts,
 } from './kit';
 
@@ -35,8 +35,8 @@ export const ICON_ROWS: IconRow[] = [
   icon('or', 'or'),
 ];
 export const ICON_CODES = ICON_ROWS.map(r => r.code);
-/** Converter that turns an icon code into its row of the icon component. */
-const ICON_MAP = { name: 'map', args: [ICON_ROWS.map((r, i) => `${r.code}=${i}`).join('; ')] };
+/** Converter that turns an icon code into its row of the icon component ("/" also reads as "or"). */
+const ICON_MAP = { name: 'map', args: [[...ICON_ROWS.map((r, i) => `${r.code}=${i}`), `/=${ICON_CODES.indexOf('or')}`].join('; ')] };
 
 function trackGlyph(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(22, 6, 56, 88), color, { name: 'Bolt' });
@@ -64,25 +64,40 @@ export function icons(): Component {
     trackGlyph(chip, t.key, rgba(WHITE, 0.32));
     chip.text(0, 0, 100, 100, '{{n}}', { name: 'Amount', size: 60, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center', textStroke: shade(t.color), textStrokeWidth: 5 });
   }
-  d.text(0, 0, 100, 100, 'or', { name: 'Or', size: 40, font: TITLE, color: MUTED, align: 'center', verticalAlign: 'center', visibilityField: '{{kind}}', visibilityValue: 'or' });
+  // Drawn in the middle third: card slots show "or" narrow, cropping the sides.
+  d.line([P(39, 94), P(61, 6)], MUTED, 9, { name: 'Or (slash)', visibilityField: '{{kind}}', visibilityValue: 'or' });
   const unknown = d.frame(0, 0, 100, 100, { name: 'Unknown code', visibilityField: '{{kind}}', visibilityValue: 'unknown' });
   unknown.ell(6, 6, 88, 88, '#B8BBC2'); unknown.text(0, 0, 100, 100, '?', { size: 56, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
   return component(ID.icons, 'Icons · Costs and gains', 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(ICON_ROWS[0]), ICON_ROWS) });
 }
 
-/** Each resource is its own artwork: tinted disc, rarity outline in the resource colour and its picture. */
+/** Each resource is its own artwork: a tinted rectangular token, the rarity outline in the resource colour and its picture. */
 export function resourceArt(r: Resource): Component {
   const L = new Layers('res'), d = L.draw();
-  d.ell(1, 1, 98, 98, tint(r.color), { name: 'Token', stroke: shade(r.color), strokeWidth: 2 });
+  d.path(roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
   rarityOutline(d, r.rarity, r.color, 6);
   RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
   return component(ID.res(r.key), `Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
 }
 
-/** A slot showing the icon whose code is in `field` (hidden while the field is empty). */
-function slot(d: Draw, field: string, size: number, x = 0, y = 0) {
-  return d.nest(x, y, size, size, ID.icons, {
-    name: field, dataSource: 'row', dataRow: 0, bindings: { dataRow: bound(`{{${field}}}`, ICON_MAP), ...shownWhen(`{{${field}}}`) },
+/**
+ * A row of icon slots, one per field, each showing the icon whose code is in its field (hidden while empty). "or" is a
+ * narrow slash; the icon right before it is raised and every icon after it lowered, so the alternatives read apart.
+ */
+function slots(d: Draw, fields: string[], size: number) {
+  const lift = String(Math.round(size * 0.5)), narrow = String(Math.round(size * 0.5));
+  const isOr = (value: string) => ({ name: 'map', args: [`or=${value}; /=${value}`, '0'] });
+  fields.forEach((field, i) => {
+    const next = fields[i + 1], before = `|${fields.slice(0, i).map(f => `{{${f}}}`).join('|')}|`;
+    d.nest(0, 0, size, size, ID.icons, {
+      name: field, dataSource: 'row', dataRow: 0, nestedFit: 'cover',
+      bindings: {
+        dataRow: bound(`{{${field}}}`, ICON_MAP), ...shownWhen(`{{${field}}}`),
+        width: bound(`{{${field}}}`, { name: 'map', args: [`or=${narrow}; /=${narrow}`, String(size)] }),
+        ...(next ? { marginBottom: bound(`{{${next}}}`, isOr(lift)) } : {}),
+        ...(i ? { marginTop: bound(before, { name: 'replace', args: ['|/|', '|or|'] }, { name: 'contains', args: ['|or|'] }, { name: 'map', args: [`true=${lift}`, '0'] }) } : {}),
+      },
+    });
   });
 }
 /** A fixed icon, by code. */
@@ -121,9 +136,9 @@ function fixedArt(d: Draw, key: string, x: number, y: number, size: number, prop
   d.nest(x, y, size, size, chunk.id, { name: key, dataSource: 'row', dataRow: chunk.rows.findIndex(r => r.art === key), ...props });
 }
 /** Lighter disc of the faction colour with a copper ring, behind art. */
-function backdrop(d: Draw, cx: number, cy: number, r: number, ring = 2, square = false) {
-  const fill = mix(F.primary, WHITE, 0.14);
-  d.path(square ? roundRectPts(cx - r, cy - r, r * 2, r * 2, r * 0.3) : circlePts(cx, cy, r), fill, { name: 'Art backdrop', stroke: F.secondary, sw: ring });
+function backdrop(d: Draw, cx: number, cy: number, r: number, ring = 2, square = false, toned = false) {
+  const fill = mix(F.primary, WHITE, 0.14), bindings = toned ? { fill: bound('{{tone}}', { name: 'lighten', args: ['14'] }) } : {};
+  d.path(square ? roundRectPts(cx - r, cy - r, r * 2, r * 2, r * 0.3) : circlePts(cx, cy, r), fill, { name: 'Art backdrop', stroke: F.secondary, sw: ring, bindings });
 }
 
 // ---------------------------------------------------------------- card parts
@@ -142,6 +157,9 @@ const CHIPS: Record<string, { color: string; width: number }> = {
  */
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { inline?: boolean; extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
+  // Cards whose icons say everything have no effect text: two spacers then centre the icons in the body.
+  const spacer = (name: string) => col.frame(0, 0, w, 1, { name, widthMode: 'fill', heightMode: 'fill', bindings: { visible: bound('{{effect}}', { name: 'isEmpty', args: [] }) } });
+  spacer('Space above');
   const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen('{{open}}{{incinerate}}{{overtime}}') });
   for (const k of KEYWORDS) {
     const chip = chips.frame(0, 0, CHIPS[k.key].width, 16, { name: k.label, fill: CHIPS[k.key].color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
@@ -151,7 +169,7 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
     col.frame(0, 0, w, size, { name, layout: 'row', gap: 3, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', bindings: shownWhen(shown) });
   const icons = (r: Draw, label: string, fields: string[]) => {
     r.text(0, 0, 24, size, label.toUpperCase(), { name: label, size: 6.5, color: MUTED, letterSpacing: 0.5, verticalAlign: 'center', fontWeight: 600, bindings: shownWhen(`{{${fields[0]}}}`) });
-    fields.forEach(f => slot(r, f, size));
+    slots(r, fields, size);
   };
   if (opts.inline) {
     const r = row('Pay and gain', '{{pay1}}{{gain1}}');
@@ -162,17 +180,20 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
     icons(row('Pay', '{{pay1}}'), 'Pay', PAY);
     icons(row('Gain', '{{gain1}}'), 'Gain', GAIN);
   }
-  col.text(0, 0, w, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start' });
+  col.text(0, 0, w, 20, '{{effect}}', { name: 'Effect', size: textSize, minFontSize: 7, autoFontSize: true, lineHeight: 1.25, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start', bindings: shownWhen('{{effect}}') });
   opts.extra?.(col);
+  spacer('Space below');
 }
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
   d.text(x, y, w, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
 }
+/** Where each rarity's joints sit on the seam, as fractions of the card height: a different count, and no position shared. */
+export const JOINTS: Record<Rarity, number[]> = { common: [0.5], uncommon: [0.3, 0.7], rare: [0.2, 0.4, 0.6, 0.8] };
 /** Half rarity shapes centred on the seam line x, so an action and its support complete each shape. */
 function seam(d: Draw, x: number, h: number, field: string) {
   for (const r of RARITIES) {
     const g = d.frame(0, 0, 14, h, { name: `${r} seam`, visibilityField: `{{${field}}}`, visibilityValue: r });
-    for (let y = 16; y < h; y += 30) g.path(rarityShape(r, x, y, 9), SEAM_MARK, { name: r });
+    for (const at of JOINTS[r]) g.path(rarityShape(r, x, h * at, 12), SEAM_MARK, { name: r });
   }
 }
 
@@ -193,20 +214,27 @@ function back(w: number, h: number, label: string, rarity = false) {
 
 // ---------------------------------------------------------------- actions
 const actionLabel = (a: Action) => [MODULES[a.module].label, a.special ? 'Special' : ''].filter(Boolean).join(' · ');
+/**
+ * An action's header colour: the faction colour with its saturation set by the action's type (production muted,
+ * special vivid) and its hue turned slightly by profession (Engineering bluer, Incineration greener).
+ */
+const TYPE_SATURATION = { production: 0.2, base: 0.8, special: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, engineering: 14, incineration: -16 };
+export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, PROFESSION_TURN[module], TYPE_SATURATION[type]);
+const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'special' : 'base';
 const actionRow = (a: Action) => ({
-  name: a.name, art: a.art, label: actionLabel(a), workers: String(a.workers), slot: a.slot ?? '',
+  name: a.name, art: a.art, label: actionLabel(a), tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
   open: a.open ? 'yes' : '', incinerate: a.incinerate ? 'yes' : '', overtime: a.overtime ? 'yes' : '',
   ...iconFields(a.pay, a.gain), effect: a.effect, choice: a.choice ? 'yes' : '', copies: String(a.copies),
 });
-const ACTION_COLUMNS = ['name', 'art', 'label', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'choice', 'copies'];
+const ACTION_COLUMNS = ['name', 'art', 'label', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'choice', 'copies'];
 
 /** Joined actions: the left half of a sideways card, with a support slot (rarity texture) on the right edge. */
 export function joinedActions(): Component {
   const L = new Layers('front'), d = L.draw();
-  d.rect(0, 0, 175, 78, F.primary, { name: 'Header' });
+  d.rect(0, 0, 175, 78, F.primary, { name: 'Header', bindings: { fill: bound('{{tone}}') } });
   workerBadge(d, 9, 8, 28);
   d.text(44, 8, 64, 34, '{{label}}', { name: 'Type', size: 6.5, color: F.secondary, letterSpacing: 0.8, textTransform: 'uppercase', lineHeight: 1.3 });
-  backdrop(d, 134, 28, 21);
+  backdrop(d, 134, 28, 21, 2, false, true);
   art(d, 119, 13, 30);
   d.text(9, 46, 146, 28, '{{name}}', { name: 'Name', size: 16, minFontSize: 10, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   body(d, 10, 86, 142, 144, 26, 12.5);
@@ -223,11 +251,11 @@ export function joinedActions(): Component {
 /** Full actions: a whole sideways card. */
 export function fullActions(): Component {
   const L = new Layers('front'), d = L.draw();
-  d.rect(0, 0, 350, 78, F.primary, { name: 'Header' });
+  d.rect(0, 0, 350, 78, F.primary, { name: 'Header', bindings: { fill: bound('{{tone}}') } });
   workerBadge(d, 12, 10, 32);
   d.text(54, 12, 220, 14, '{{label}}', { name: 'Type', size: 7, color: F.secondary, letterSpacing: 1.2, textTransform: 'uppercase' });
   d.text(54, 28, 222, 42, '{{name}}', { name: 'Name', size: 22, minFontSize: 12, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
-  backdrop(d, 309, 39, 30);
+  backdrop(d, 309, 39, 30, 2, false, true);
   art(d, 287, 17, 44);
   body(d, 14, 88, 322, 142, 32, 14, { inline: true, extra: col => {
     const choice = col.frame(0, 0, 322, 34, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
@@ -270,7 +298,7 @@ const COST = ['cost1', 'cost2', 'cost3', 'cost4', 'cost5', 'cost6'];
 function costRow(d: Draw, fields: string[], x: number, y: number, w: number, size: number, label = 'Cost') {
   const r = d.frame(x, y, w, size, { name: label, layout: 'row', gap: 4, align: 'center' });
   r.text(0, 0, 34, size, label.toUpperCase(), { name: 'Label', size: 7, color: MUTED, letterSpacing: 0.8, verticalAlign: 'center', fontWeight: 600 });
-  fields.forEach(f => slot(r, f, size));
+  slots(r, fields, size);
 }
 function portraitHeader(d: Draw, label: string) {
   d.rect(0, 0, 250, 64, F.primary, { name: 'Header' });
@@ -450,6 +478,27 @@ export function incinerator(): Component {
     cell.text(0, 0, INC.cell, INC.cell, String(i), { name: 'Value', size: 14, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
   }
   return component(ID.c('incinerator'), `${F.name} · Incinerator`, 'board', INC.w, INC.h, { color: F.primary, front: L.nodes });
+}
+
+/** Signs naming the action grid's sections on the table. */
+export const SIGNS = [
+  { key: 'production', title: 'Production', art: 'factory', tone: toneOf('production', 'production') },
+  { key: 'engineering', title: 'Engineering', art: 'bolt', tone: toneOf('engineering', 'base') },
+  { key: 'incineration', title: 'Incineration', art: 'flame', tone: toneOf('incineration', 'base') },
+  { key: 'base', title: 'Base actions', art: '', tone: toneOf('production', 'base') },
+  { key: 'special', title: 'Special actions', art: '', tone: toneOf('production', 'special') },
+];
+export const SIGN = { w: 340, h: 72 };
+export function signs(): Component {
+  const L = new Layers('front'), d = L.draw();
+  d.rect(0, 0, SIGN.w, SIGN.h, F.primary, { name: 'Field', bindings: { fill: bound('{{tone}}') } });
+  d.path(roundRectPts(6, 6, SIGN.w - 12, SIGN.h - 12, 10), 'transparent', { name: 'Inset', stroke: rgba(F.secondary, 0.6), sw: 1.5 });
+  // A column centres the hugging row across the sign; the row centres its glyph and title vertically.
+  const centre = d.frame(0, 0, SIGN.w, SIGN.h, { name: 'Centre', layout: 'column', align: 'center' });
+  const row = centre.frame(0, 0, 10, SIGN.h, { name: 'Content', layout: 'row', gap: 12, align: 'center', widthMode: 'hug' });
+  art(row.frame(0, 0, 40, 40, { name: 'Glyph', bindings: shownWhen('{{art}}') }), 0, 0, 40);
+  row.text(0, 0, 10, 44, '{{title}}', { name: 'Title', size: 28, font: TITLE, color: WHITE, letterSpacing: 2, textTransform: 'uppercase', widthMode: 'hug', verticalAlign: 'center' });
+  return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], SIGNS) });
 }
 
 // ---------------------------------------------------------------- tokens and supplies

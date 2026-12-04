@@ -10,9 +10,9 @@ import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
   heatCell, icons, incinerator, joinedActions, operators, playerTokens, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  rulebook, setArtChunks, supports, trackCell, units, workers,
+  rulebook, setArtChunks, SIGN, SIGNS, signs, supports, trackCell, units, workers,
 } from './src/components';
-import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action } from './src/content';
+import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -32,7 +32,7 @@ const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
 const general: Component[] = [workers(), playerTokens(), gold(), goldSupply()];
 const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
-  rulebook(), reminder(), joinedActions(), fullActions(), supports(),
+  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(),
   boards.engine, boards.engineering, boards.plasma, incinerator(),
   resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
   units(), buildings(), achievements(), operators(),
@@ -59,34 +59,64 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
   return id;
 };
 
-// The action grid: cells of one sideways card, special actions on top, then Engineering, Incineration and Production.
-// A joined action takes the left half of its cell; the right half is left for a supporting action from another faction.
-const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270;
-const copies = (list: Action[]) => list.flatMap(a => Array.from({ length: a.copies }, (_, copy) => ({ a, copy })));
+// The action grid. Production actions on top, centred; below them Engineering actions on the left and Incineration
+// actions on the right, base actions above special ones, with a spine of signs between the halves. Each cell is one
+// sideways card: a joined action takes its left half, leaving the right half for a supporting action from another faction.
+const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
+const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
+const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2, WIDTH = HALF * 2 + SPINE;
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
 const byJoinedFirst = (list: Action[]) => [...list.filter(a => a.slot), ...list.filter(a => !a.slot)];
-const gridRows = [
-  byJoinedFirst(ACTIONS.filter(a => a.special)),
-  byJoinedFirst(ACTIONS.filter(a => !a.special && a.module === 'engineering')),
-  byJoinedFirst(ACTIONS.filter(a => !a.special && a.module === 'incineration')),
-  ACTIONS.filter(a => a.module === 'production'),
-].map(copies);
-const gridIds = gridRows.map((cells, r) => cells.map(({ a, copy }, c) => {
-  const x = c * PITCH_X, y = r * PITCH_Y + CELL_H / 2, key = a.name.toLowerCase().replace(/[^a-z]+/g, '-');
-  return a.slot ? put(`piece-${key}-${copy + 1}`, ID.c('joined-actions'), JOINED.indexOf(a), x + CELL_W / 4, y)
-    : put(`piece-${key}-${copy + 1}`, ID.c('actions'), FULL.indexOf(a), x + CELL_W / 2, y);
-}));
-const gridBottom = gridRows.length * PITCH_Y;
+const copies = (list: Action[]) => byJoinedFirst(list).flatMap(a => Array.from({ length: a.copies }, (_, copy) => ({ a, copy })));
+const chunk = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+const actionsOf = (module: Module, special = false) => ACTIONS.filter(a => a.module === module && !!a.special === special);
+/** One row of cells starting at x0 (left edge) and y (top); returns the piece ids. */
+const cellRow = (cells: ReturnType<typeof copies>, x0: number, y: number) => cells.map(({ a, copy }, c) => {
+  const x = x0 + c * PITCH_X, cy = y + CELL_H / 2, id = `piece-${slug(a.name)}-${copy + 1}`;
+  return a.slot ? put(id, ID.c('joined-actions'), JOINED.indexOf(a), x + CELL_W / 4, cy) : put(id, ID.c('actions'), FULL.indexOf(a), x + CELL_W / 2, cy);
+});
+const sign = (key: string, cx: number, cy: number) => put(`piece-sign-${key}`, ID.c('signs'), SIGNS.findIndex(s => s.key === key), cx, cy, { locked: true });
 
-// Boards: Engine, Engineering and Plasma in a row, the six Incinerators below.
-const boardsTop = gridBottom + 60;
-const place = (c: Component, x: number) => ({ x, y: boardsTop, w: c.width, h: c.height });
-const engine = place(boards.engine, 0);
-const engineering = place(boards.engineering, engine.x + engine.w + 60);
-const plasma = place(boards.plasma, engineering.x + engineering.w + 60);
+const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
+let top = 0;
+sign('production', CX, top + SIGN.h / 2);
+top += SIGN.h + 24;
+sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), COLS * 2).flatMap(row => {
+  const placed = cellRow(row, CX - rowWidth(row.length) / 2, top);
+  top += PITCH_Y;
+  return placed;
+})]);
+top += 50;
+sign('engineering', HALF / 2, top + SIGN.h / 2);
+sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
+top += SIGN.h + 24;
+for (const [band, special] of [['base', false], ['special', true]] as const) {
+  // Each half hugs the spine: the left half's rows end at it, the right half's rows start at it.
+  const left = chunk(copies(actionsOf('engineering', special)), COLS), right = chunk(copies(actionsOf('incineration', special)), COLS);
+  const rows = Math.max(left.length, right.length);
+  sections.push([`engineering-${band}`, `Engineering ${band} actions`, left.flatMap((row, r) => cellRow(row, HALF - rowWidth(row.length), top + r * PITCH_Y))]);
+  sections.push([`incineration-${band}`, `Incineration ${band} actions`, right.flatMap((row, r) => cellRow(row, RIGHT, top + r * PITCH_Y))]);
+  sign(band, CX, top + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
+  top += rows * PITCH_Y + 40;
+}
+const gridBottom = top - 40 - (PITCH_Y - CELL_H);
+
+// Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators under
+// the Incineration actions, all locked. The supplies stand in the spine between them.
+const boardsTop = gridBottom + 90;
+const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
+const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
+const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
+const plasma = at(boards.plasma, RIGHT + (HALF - boards.plasma.width) / 2, boardsTop);
 for (const [id, b] of [['engine', engine], ['engineering', engineering], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
-const incTop = boardsTop + engineering.h + 50;
-const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: i * (INC.w + 40), y: incTop }));
-incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2));
+const INC_COLS = 3, incLeft = RIGHT + (HALF - (INC_COLS * INC.w + (INC_COLS - 1) * 40)) / 2, incTop = plasma.y + plasma.h + 40;
+const incinerators = Array.from({ length: 6 }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + 40), y: incTop + Math.floor(i / INC_COLS) * (INC.h + 30) }));
+incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
+const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable', 'gold'];
+SUPPLIES.forEach((key, i) => {
+  const alone = i === SUPPLIES.length - 1 && i % 2 === 0;
+  commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: alone ? CX : CX + (i % 2 ? 70 : -70), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
+});
 
 // Seats: the first four player colours. Player tokens start on 0 of every track; workers wait by the seat.
 const SEATS = PLAYER_COLORS.slice(0, 4);
@@ -101,22 +131,24 @@ SEATS.forEach((seat, i) => {
   put(`piece-${key}-heat`, ID.g('player-tokens'), i, inc.x + heat.x, inc.y + heat.y);
 });
 
-// Supplies, supporting-action decks (face down, by rarity), reminder card and rulebook.
-const supplyTop = incTop + INC.h + 80;
-[...RESOURCES.map(r => r.key), 'flammable', 'gold'].forEach((key, i) =>
-  commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: 70 + i * 150, y: supplyTop + 62 }));
+// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under everything, centred.
+const rulesTop = Math.max(engineering.y + engineering.h, incinerators.at(-1)!.y + INC.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 90;
+const DECK_PITCH = 210, decksWidth = 2 * DECK_PITCH + 175;
+let rx = CX - (decksWidth + 60 + 280 + 60 + 420) / 2;
 RARITIES.forEach((rarity, d) => {
-  const ids = SUPPORTS.flatMap((s, row) => s.rarity === rarity ? Array.from({ length: s.copies }, (_, copy) =>
-    put(`piece-support-${s.name.toLowerCase().replace(/[^a-z]+/g, '-')}-${copy + 1}`, ID.c('supports'), row, 1150 + d * 210, supplyTop + 125, { flipped: true })) : []);
-  stacks.push({ stackId: `stack-supports-${rarity}`, ids });
+  const deck = SUPPORTS.flatMap((s, row) => s.rarity === rarity ? Array.from({ length: s.copies }, (_, copy) =>
+    put(`piece-support-${slug(s.name)}-${copy + 1}`, ID.c('supports'), row, rx + d * DECK_PITCH + 175 / 2, rulesTop + 125, { flipped: true })) : []);
+  stacks.push({ stackId: `stack-supports-${rarity}`, ids: deck });
 });
-put('piece-reminder', ID.c('reminder'), 0, 1880, supplyTop + 200);
-put('piece-rulebook', ID.c('rulebook'), 0, 2260, supplyTop + 300);
+rx += decksWidth + 60;
+put('piece-reminder', ID.c('reminder'), 0, rx + 140, rulesTop + 200);
+rx += 280 + 60;
+put('piece-rulebook', ID.c('rulebook'), 0, rx + 210, rulesTop + 300);
 
 // Seats along the bottom, each with four workers (worker count is a placeholder until the core rules set it).
-const seatsTop = supplyTop + 640;
+const seatsTop = rulesTop + 600 + 100;
 SEATS.forEach((seat, i) => {
-  const cx = 400 + i * 800, key = seat.name.toLowerCase();
+  const cx = WIDTH / 8 + i * WIDTH / 4, key = seat.name.toLowerCase();
   for (let w = 0; w < 4; w++) put(`piece-${key}-worker-${w + 1}`, ID.g('workers'), i, cx - 75 + w * 50, seatsTop);
   commands.push({ type: 'player', player: { id: `seat-${key}`, owner: 'local', name: seat.name, color: seat.color, x: cx, y: seatsTop + 120, rotation: 0 } });
 });
@@ -127,12 +159,13 @@ stacks.forEach(s => commands.push({ type: 'stack', ...s }));
 // Pieces panel groups (a group is made around existing pieces or groups, so children come first).
 const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
 const group = (id: string, name: string, pieces: string[], groups: string[] = []) => commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
-['Special actions', 'Engineering actions', 'Incineration actions', 'Production actions'].forEach((name, r) => group(`group-grid-${r}`, name, gridIds[r]));
-group('group-grid', 'Action grid', [], gridRows.map((_, r) => `group-grid-${r}`));
+const sectionOrder = ['production', 'engineering-base', 'engineering-special', 'incineration-base', 'incineration-special'];
+sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
+group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
 group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
 group('group-boards', 'Boards', ['piece-engine-board', 'piece-engineering-board', 'piece-plasma-board'], ['group-incinerators']);
 group('group-supports', 'Supporting actions', ids('piece-support-'));
-group('group-supply', 'Supply', [...RESOURCES.map(r => r.key), 'flammable', 'gold'].map(key => `bag-${key}-1`));
+group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
 group('group-rules', 'Rules', ['piece-reminder', 'piece-rulebook']);
 SEATS.forEach(seat => group(`group-${seat.name.toLowerCase()}`, `${seat.name} player`, ids(`piece-${seat.name.toLowerCase()}-`)));
 // Library: the faction first, player pieces next, shared icons and art last.
