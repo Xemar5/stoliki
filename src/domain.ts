@@ -4,6 +4,7 @@ import { runCommand } from './scripting';
 import { componentGridSchema, gridSchema, placedGrids, placedPointPosition, projectGrids, snapTarget, validateGrids } from './grids';
 import { commonTags, describeFilter, filterFromTags, matchesTags, normalizeTags, sameFilter, tagFilterSchema, tagSchema, type TagFilter } from './tags';
 import { withPivot } from './layerGeometry';
+import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
 import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
 import { bindingValue, layerBindingsSchema, type Binding } from './bindings';
@@ -190,6 +191,11 @@ export const componentSchema = z.object({
   snapToGrid: z.boolean().optional(),
   /** Grids its pieces carry on the table, in its own coordinates and inside their bounds (see src/grids.ts). */
   grids: z.array(componentGridSchema).max(20).optional(),
+  /**
+   * Its pivot, as fractions of its size (0,0 top-left, 0.5,0.5 centre): the point its pieces' X/Y place (so the point
+   * that lands on grid points) and that they turn and scale about (see src/pieceGeometry.ts). The centre when absent.
+   */
+  pivotX: num.min(-PIVOT_LIMIT).max(PIVOT_LIMIT).optional(), pivotY: num.min(-PIVOT_LIMIT).max(PIVOT_LIMIT).optional(),
   /** Degrees each Q/E press or rotate button turns its pieces (90 when absent). */
   rotationStep: z.number().int().min(1).max(180).optional(),
   /**
@@ -1369,8 +1375,16 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
           }
         }
       }
+      const before = index < 0 ? undefined : p.components[index];
       if (index < 0) p.components.push(command.component);
       else p.components[index] = command.component;
+      // A new pivot keeps the pieces (and the slots and bags drawn with it) where they are, as a layer's does.
+      const pivot = componentPivot(command.component);
+      if (before && (componentPivot(before).x !== pivot.x || componentPivot(before).y !== pivot.y)) {
+        const moved = (place: { x: number; y: number; rotation: number; scale?: number }) => Object.assign(place, repivotedPiece(place, before, command.component));
+        p.instances.filter(i => i.componentId === before.id && !i.holder).forEach(moved);
+        (p.stacks ?? []).filter(record => (record.bag ?? record.componentId) === before.id).forEach(moved);
+      }
       for (const i of p.instances.filter(i => i.componentId === command.component.id)) {
         if (!command.component.flippable) i.flipped = false;
         if (!command.component.hand) i.holder = null;
@@ -1493,12 +1507,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       const chosen = new Set(units.filter(members => members.some(item => ids.has(item.id))));
       chosen.forEach(members => members.forEach(editable));
       keepOrder([...chosen].flat());
-      const box = (members: Instance[]) => {
-        const item = members.at(-1)!, c = component(item), turn = item.rotation * Math.PI / 180;
-        const cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-        const halfWidth = (c.width * cos + c.height * sin) * item.scale / 2, halfHeight = (c.width * sin + c.height * cos) * item.scale / 2;
-        return { left: item.x - halfWidth, right: item.x + halfWidth, top: item.y - halfHeight, bottom: item.y + halfHeight };
-      };
+      const box = (members: Instance[]) => { const item = members.at(-1)!; return pieceBounds(item, component(item)); };
       const overlaps = (a: Instance[], b: Instance[]) => {
         const first = box(a), second = box(b);
         return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom;

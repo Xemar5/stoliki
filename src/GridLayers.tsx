@@ -134,7 +134,7 @@ function PointMarker({ x, y, rotation, label }: { x: number; y: number; rotation
 
 /**
  * The edited points grid's points as handles above the pieces, to select and drag them with the grid tool, each in a
- * dashed circle showing its snap distance (how close a piece's centre must come to snap to it).
+ * dashed circle showing its snap distance (how close a piece's pivot must come to snap to it).
  */
 export function GridPointHandles({ grid, color, selected, highlighted, width, height }: {
   grid: Grid; color: string; selected?: string; width: number; height: number;

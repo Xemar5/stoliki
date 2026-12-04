@@ -130,7 +130,7 @@ export function GridEditor<G extends Grid>({ grids, selected, onSelect, point, o
         <NumberField deferred label="Offset Y (px)" value={selected.offsetY} min={-100000} max={100000} onChange={offsetY => update({ offsetY })} onPreview={previewWith((offsetY: number) => ({ offsetY }))} />
       </div>}
       {selected.shape === 'points' && <>
-        <NumberField deferred label="Snap distance (px)" hint="How close a piece's centre must come to a point to snap to it." value={selected.radius ?? DEFAULT_POINT_RADIUS} min={1} max={2000} onChange={radius => update({ radius })}
+        <NumberField deferred label="Snap distance (px)" hint="How close a piece's pivot (its centre unless its component sets another) must come to a point to snap to it." value={selected.radius ?? DEFAULT_POINT_RADIUS} min={1} max={2000} onChange={radius => update({ radius })}
           onPreview={previewWith((radius: number) => ({ radius }))} />
         <p className="help-text">{(selected.points ?? []).length} points. Click {surface} to add one, drag points to move them, and select one to edit it (Delete removes it).</p>
         {pointsList && <Collapsible name="grid-points" title="Points" summary={`${(selected.points ?? []).length} point${(selected.points ?? []).length === 1 ? '' : 's'}`}>{pointsList}</Collapsible>}

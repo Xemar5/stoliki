@@ -2,6 +2,7 @@
 // over HTTP, which most AI providers' connectors speak) and a plain JSON API described by OpenAPI. Everything here is
 // pure: the server module (server/src/index.ts) serves it from HTTP routes, opening the room the access key names, and
 // saves the project when a tool changed it. Tools act as the room's host would, except for seats players have taken.
+import { componentPivot } from './pieceGeometry';
 import { z } from 'zod';
 import { commandSchema, componentSchema, instanceSchema, makeInstance, playerSchema, projectSchema, type Command, type Component, type Instance, type Project } from './domain';
 import { applyPlaygroundCommand, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -52,8 +53,10 @@ export const PROJECT_GUIDE = `A project has:
 - components: designs (cards, tokens, boards, dice, books, artwork, buttons, popups). Each has a size in pixels, front and back
   layers (text, shapes, images, nested components), and optional CSV data: each data row is a variant, and text like {{name}}
   shows that row's column. Behaviour flags say whether it flips, stacks, shuffles or goes into hands.
-- pieces (instances): components placed on the table. x and y are table pixels at the piece's centre (a table usually spans
-  about 0-2000 by 0-1100), row picks the variant, flipped shows the back, stack and order make decks, holder puts it in a hand.
+- pieces (instances): components placed on the table. x and y are table pixels at the piece's pivot, the point it turns
+  about and that lands on grid points: its centre unless its component sets pivotX/pivotY (fractions of its size). A table
+  usually spans about 0-2000 by 0-1100. row picks the variant, flipped shows the back, stack and order make decks, holder
+  puts it in a hand.
 - players: the seats. Seats players have taken are theirs: act as an empty seat or none.
 - groups (the Pieces panel), grids (snapping), settings (turn tracker, grids, scripting options).
 - scripts: Lua 5.3 run by the game engine, with a game API and persistent memory (see get_script_reference).
@@ -173,6 +176,7 @@ function summary(project: Project) {
     name: project.name, description: project.description,
     players: project.players.map(player => ({ id: player.id, name: player.name, color: player.color, seat: player.owner ? 'taken by a player' : 'empty', ...(player.gameMaster ? { gameMaster: true } : {}) })),
     components: project.components.map(component => ({ id: component.id, name: component.name, kind: component.kind, width: component.width, height: component.height,
+      ...(component.pivotX !== undefined || component.pivotY !== undefined ? { pivot: componentPivot(component) } : {}),
       variants: Math.max(1, component.rows.length), pieces: counts.get(component.id) ?? 0 })),
     pieces: { onTable: project.instances.filter(item => !item.holder).length, inHands: project.instances.filter(item => item.holder).length,
       stacks: new Set(project.instances.flatMap(item => item.stack ? [item.stack] : [])).size },

@@ -14,6 +14,7 @@ import { stackPlan, stackSlot } from './stackOrder';
 import { PiecePreview } from './PiecePreview';
 import { hoverPreviewSize, hoverPreviewWidth, previewOnLeft as placePreviewOnLeft } from './playgroundPreview';
 import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids';
+import { pieceCorners, pieceTransform } from './pieceGeometry';
 import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor } from './GridLayers';
 import { GridEditor } from './GridEditor';
 import { PointsPanel } from './GridPoints';
@@ -683,11 +684,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     for (const item of targets) {
       const comp = p.components.find(c => c.id === item.componentId);
       if (!comp) continue;
-      const turn = item.rotation * Math.PI / 180, w = comp.width * item.scale / 2, h = comp.height * item.scale / 2;
-      for (const [cx, cy] of [[-w, -h], [w, -h], [w, h], [-w, h]]) {
-        const x = item.x + cx * Math.cos(turn) - cy * Math.sin(turn), y = item.y + cx * Math.sin(turn) + cy * Math.cos(turn);
-        xs.push(x * cos - y * sin); ys.push(x * sin + y * cos);
-      }
+      for (const { x, y } of pieceCorners(item, comp)) { xs.push(x * cos - y * sin); ys.push(x * sin + y * cos); }
     }
     if (!xs.length) return false;
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -1506,7 +1503,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               aria-label={bag ? `Bag ${bag.component.name}, empty` : `Empty persistent stack${stackFilterOf(p, record.id).anyOf.length ? `, takes ${describeFilter(stackFilterOf(p, record.id))}` : ''}`}
               title={bag ? 'Empty bag: drop pieces here to put them in' : 'Empty persistent stack: drop pieces here to fill it'}
               className={`stack-slot${bag ? ' bag-slot' : ''}${selectedSlot === record.id ? ' selected' : ''}${dropHint?.id === `slot:${record.id}` ? ' drop-target' : ''}`}
-              style={{ left: at.x, top: at.y, width: comp?.width ?? 120, height: comp?.height ?? 168, transform: `translate(-50%, -50%) rotate(${record.rotation}deg) scale(${record.scale ?? 1})` }}
+              style={{ left: at.x, top: at.y, width: comp?.width ?? 120, height: comp?.height ?? 168, ...pieceTransform(comp ?? {}, record.rotation, record.scale ?? 1) }}
               onPointerDown={e => {
                 if (e.button !== 0 || tool === 'pan') return;
                 e.stopPropagation();
@@ -2068,7 +2065,8 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   // A book is one piece whose pages are its rows; it looks like a stack but nothing can be taken from it.
   const pages = comp.kind === 'book' ? Math.max(1, comp.rows.length) : 0;
   const element = useRef<HTMLDivElement>(null);
-  const transform = `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`;
+  // X/Y place the component's pivot, which the piece turns and scales about (see src/pieceGeometry.ts).
+  const { transform, transformOrigin } = pieceTransform(comp, rotation, scale);
   const open = hasOpenFace(comp);
   // The selection, hover and stack-drop outlines trace the face's own shape (see ShapeRing).
   const ring = dropTarget ? { color: '#7d9b60', width: 4, offset: 9 } : selected ? { color: '#89a969', width: 2, offset: 4 }
@@ -2111,7 +2109,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   }, [pinged]);
   return <div ref={element} className={`table-piece ${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
-    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform } as React.CSSProperties}
+    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
     onPointerEnter={e => events.current.enter(e, item.id)} onPointerLeave={e => events.current.leave(e)}
     onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button"
@@ -2198,7 +2196,7 @@ function DrawFlight({ flight, component, components, onDone }: { flight: DrawFli
   done.current = onDone;
   useLayoutEffect(() => {
     const { from, to } = flight;
-    const place = (x: number, y: number, rotation: number, scale: number) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`;
+    const place = (x: number, y: number, rotation: number, scale: number) => `translate(${x}px, ${y}px) ${pieceTransform(component, rotation, scale).transform}`;
     const animation = element.current?.animate([
       { transform: place(from.x, from.y, from.rotation, from.scale), opacity: 1 },
       { transform: place(from.x + (to.x - from.x) * .25, from.y + (to.y - from.y) * .25 - 40, from.rotation, from.scale * 1.08), opacity: 1, offset: .25 },
@@ -2207,8 +2205,8 @@ function DrawFlight({ flight, component, components, onDone }: { flight: DrawFli
     if (!animation) { done.current(); return; }
     animation.onfinish = () => done.current();
     return () => animation.cancel();
-  }, [flight, component.width]);
-  return <div ref={element} className="draw-flight" aria-hidden="true" style={{ width: component.width, height: component.height }}>
+  }, [flight, component]);
+  return <div ref={element} className="draw-flight" aria-hidden="true" style={{ width: component.width, height: component.height, transformOrigin: pieceTransform(component, 0, 1).transformOrigin }}>
     <ComponentView component={component} components={components} row={flight.from.row} back={visibleBack(flight.from)} />
   </div>;
 }
@@ -2249,9 +2247,9 @@ type DragOverlayProps = { item: Instance; component: Component; components: Comp
 /** The dragged piece drawn above the panels. It stays anchored at the piece's table position and moves on the compositor. */
 const DragOverlay = memo(function DragOverlay({ item, component, components, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
   const element = useRef<HTMLDivElement>(null);
-  const transform = `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`;
+  const { transform, transformOrigin } = pieceTransform(component, rotation, scale);
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
-  return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform }}>
+  return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform, transformOrigin }}>
     <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} />
   </div>;
 });

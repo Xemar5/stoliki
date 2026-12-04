@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pieceToTable, tableToPiece } from './pieceGeometry';
 import type { Component, Instance, Project } from './domain';
 import { matchesTags, normalizeTags, tagFilterSchema } from './tags';
 
@@ -13,7 +14,7 @@ import { matchesTags, normalizeTags, tagFilterSchema } from './tags';
  * turns and scales (see placedGrids), and they come before the table's grids, the topmost piece's first.
  *
  * Point ids: square grids use "col,row" (x = offsetX + col × size, y = offsetY + row × cell height), hex grids axial
- * "q,r", points grids their own ids. A piece is snapped to a point when its centre sits exactly on it; that is
+ * "q,r", points grids their own ids. A piece is snapped to a point when its pivot (its X/Y) sits exactly on it; that is
  * derived from positions (see snapOf), never stored.
  */
 const id = z.string().min(1).max(100);
@@ -44,7 +45,7 @@ export const gridSchema = z.object({
   rotation: z.number().finite().min(-360).max(360).optional(),
   points: z.array(gridPointSchema).max(2000).optional(),
   pointGroups: z.array(pointGroupSchema).max(500).optional(),
-  /** Points grids: how close (px) a piece's centre must come to a point to snap (50 when absent). */
+  /** Points grids: how close (px) a piece's pivot must come to a point to snap (50 when absent). */
   radius: z.number().finite().min(1).max(2000).optional(),
   /** Which components snap here, by their grid tags. */
   filter: tagFilterSchema.optional(),
@@ -182,20 +183,15 @@ function withinReach(grid: Grid, bounds: GridBounds, x: number, y: number) {
   return x >= bounds.x - reach.x && x <= bounds.x + bounds.width + reach.x && y >= bounds.y - reach.y && y <= bounds.y + bounds.height + reach.y;
 }
 
-/** Where a piece puts its component's grids on the table: its centre, rotation (degrees) and scale, and the component's size. */
-export type GridFrame = { x: number; y: number; rotation: number; scale: number; width: number; height: number };
+/**
+ * Where a piece puts its component's grids on the table: its X/Y (where the component's pivot is, the centre unless it
+ * sets one), rotation (degrees) and scale, and the component's size and pivot.
+ */
+export type GridFrame = { x: number; y: number; rotation: number; scale: number; width: number; height: number; pivotX?: number; pivotY?: number };
 /** A point in a component (from its top-left corner) on the table, for a piece placed by `frame`. */
-export function fromFrame(frame: GridFrame, x: number, y: number) {
-  const angle = frame.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-  const dx = (x - frame.width / 2) * frame.scale, dy = (y - frame.height / 2) * frame.scale;
-  return { x: frame.x + dx * cos - dy * sin, y: frame.y + dx * sin + dy * cos };
-}
+export const fromFrame = (frame: GridFrame, x: number, y: number) => pieceToTable(frame, frame, x, y);
 /** A table point in a component's own coordinates, for a piece placed by `frame` (the inverse of fromFrame). */
-export function toFrame(frame: GridFrame, x: number, y: number) {
-  const angle = frame.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-  const dx = x - frame.x, dy = y - frame.y;
-  return { x: frame.width / 2 + (dx * cos + dy * sin) / frame.scale, y: frame.height / 2 + (-dx * sin + dy * cos) / frame.scale };
-}
+export const toFrame = (frame: GridFrame, x: number, y: number) => tableToPiece(frame, frame, x, y);
 
 /**
  * A grid where it acts: a table grid, or a component's grid carried by a table piece (`host`, placed by `frame`, inside
@@ -223,7 +219,7 @@ export function placedGrids(project: Pick<Project, 'grids' | 'settings' | 'insta
     .sort((a, b) => (b.component!.kind === 'board' ? 0 : b.index + 2) - (a.component!.kind === 'board' ? 0 : a.index + 2) || b.index - a.index);
   const carried = hosts.flatMap(({ item, component }) => component!.grids!.map(grid => ({
     key: pieceGridKey(item.id, grid.id), grid, host: item.id, hostStack: item.stack ?? undefined, bounds: grid.bounds,
-    frame: { x: item.x, y: item.y, rotation: item.rotation, scale: item.scale, width: component!.width, height: component!.height },
+    frame: { x: item.x, y: item.y, rotation: item.rotation, scale: item.scale, width: component!.width, height: component!.height, pivotX: component!.pivotX, pivotY: component!.pivotY },
   })));
   return [...carried, ...projectGrids(project).map(grid => ({ key: grid.id, grid }))];
 }
@@ -256,7 +252,7 @@ export function placedPointPosition(placed: PlacedGrid, point: string): { x: num
 const pointReach = (placed: PlacedGrid) => (placed.grid.radius ?? DEFAULT_POINT_RADIUS) * (placed.frame?.scale ?? 1);
 
 /**
- * Where a piece of `component` dropped with its centre at (x, y) snaps: the nearest point of the first grid (see
+ * Where a piece of `component` dropped with its pivot at (x, y) snaps: the nearest point of the first grid (see
  * placedGrids) that snaps, takes the component and has a point in range (always, for square and hex grids, though a
  * carried grid only near its bounds). Undefined when it stays where it was dropped. `exclude` are the pieces being
  * moved, whose own grids don't count.
@@ -275,7 +271,7 @@ export function snapTarget(project: Pick<Project, 'grids' | 'settings' | 'instan
 
 /**
  * The grid point a table piece is snapped to: the first grid it snaps to (see placedGrids, never one it carries itself)
- * that has a point exactly at its centre. Pass `placed` when checking many pieces of one project.
+ * that has a point exactly at its pivot (its X/Y). Pass `placed` when checking many pieces of one project.
  */
 export function snapOf(project: Pick<Project, 'grids' | 'settings' | 'components' | 'instances'>, item: Instance, placed = placedGrids(project)): GridSnap | undefined {
   if (item.holder) return undefined;

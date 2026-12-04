@@ -206,8 +206,9 @@ Pieces, stacks and seats can be passed to the API as ids or as the tables it ret
 
 - **Piece:** \`{ id, componentId, component, kind, row, data, x, y, rotation, scale, faceUp, locked, orderLocked, holder,
   stack, group, snap, lock, orderLock, hide }\`. \`row\` is its variant, **counting from 1**; \`data\` is that variant’s CSV
-  row (\`piece.data.name\`); \`component\` is the component’s name; \`holder\` is the seat id holding it in a hand; \`snap\` is
-  \`{ grid, point, label?, piece? }\` when its centre rests on a grid point. Pieces are snapshots: read them again after
+  row (\`piece.data.name\`); \`component\` is the component’s name; \`holder\` is the seat id holding it in a hand; \`x\`, \`y\`
+  are where its component’s pivot is (its centre unless the component sets another), the point it turns about;
+  \`snap\` is \`{ grid, point, label?, piece? }\` when that point rests on a grid point. Pieces are snapshots: read them again after
   changing them.
 - **Seat (player):** \`{ id, name, color, seat, isTurn }\`, where \`seat\` is its number in turn order (from 1). Wherever a
   seat is expected you can pass its id, its name, its number or the table.

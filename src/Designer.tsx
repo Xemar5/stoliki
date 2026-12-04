@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Maximize, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
-import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
+import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, isPlaceable, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
 import { TagListField } from './TagEditors';
 import { boundsReach, componentGridTags, DEFAULT_POINT_RADIUS, type ComponentGrid } from './grids';
 import { ComponentGrids, gridColor, opaqueColor } from './GridLayers';
@@ -34,7 +34,8 @@ import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { ZoomPresets } from './ZoomPresets';
 import { cssPx, uiScale } from './uiScale';
 import { ignoredBecause, layerAxisRules, sizingOf, sizingUnavailable, type Axis, type SizingMode } from './layoutRules';
-import { fromParent, PIVOT_PRESETS, pivotOf, repivoted, toParent } from './layerGeometry';
+import { fromParent, PIVOT_PRESETS, pivotOf, repivoted, toParent, type Point } from './layerGeometry';
+import { componentPivot } from './pieceGeometry';
 
 type Face = 'front' | 'back';
 type BooleanOperation = 'union' | 'subtract' | 'intersect' | 'exclude';
@@ -310,6 +311,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const [hoverLayer, setHoverLayer] = useState<{ id: string; left: number; top: number; width: number; height: number }>();
   useEffect(() => setHoverLayer(undefined), [zoom, pan]);
   const [handlePreview, setHandlePreview] = useState<{ id: string; patch: Partial<DesignNode> }>();
+  // The component's pivot while its marker is dragged (committed on release).
+  const [piecePivotPreview, setPiecePivotPreview] = useState<Point>();
   // Where a new layer visibility condition reads from, until it has a field (one with a field says so itself).
   const [visibilitySource, setVisibilitySource] = useState<'csv' | 'memory'>('csv');
   const memoryFields = useContext(MemoryBindings);
@@ -465,6 +468,20 @@ export function Designer({ component: incoming, components, functions = [], onCh
     if (session) session.recorded = true;
     setFuture([]);
     return commit({ ...component, ...patch }, removedDataRow, !!session);
+  };
+  /**
+   * The component's pivot (see src/pieceGeometry.ts): the point its pieces' X/Y place and they turn and scale about. Only
+   * components with pieces on the table have one; the centre is stored as none.
+   */
+  const hasPieces = isPlaceable(component) || component.kind === 'bag';
+  const piecePivot = piecePivotPreview ?? componentPivot(component);
+  const setPiecePivot = (x: number, y: number) => update(x === .5 && y === .5 ? { pivotX: undefined, pivotY: undefined } : { pivotX: x, pivotY: y });
+  /** The pivot under the pointer, snapping to the corners, edge middles and centre within 8 screen pixels. */
+  const piecePivotAt = (clientX: number, clientY: number): Point => {
+    const rect = artboard.current!.getBoundingClientRect();
+    const along = (offset: number, size: number) => [0, .5, 1].find(fraction => Math.abs(offset - fraction * size) <= 8)
+      ?? Math.round(Math.max(-PIVOT_LIMIT, Math.min(PIVOT_LIMIT, offset / size)) * 100) / 100;
+    return { x: along(clientX - rect.left, rect.width), y: along(clientY - rect.top, rect.height) };
   };
   const updateNode = (patch: Partial<DesignNode>) => {
     try {
@@ -1370,6 +1387,22 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 cursor: RESIZE_CURSORS[Math.round(((Math.atan2(hy, hx) + box.angle) * 180 / Math.PI % 180 + 180) % 180 / 45) % 4] }}
               onPointerDown={event => beginHandle(event, 'resize', hx, hy)} onPointerMove={moveHandle} onPointerUp={endHandle} onPointerCancel={cancelHandle} />)}
           </div>}
+          {hasPieces && !selected.length && !pen && !gridEdit && <button type="button" tabIndex={-1} className="transform-pivot component-pivot" aria-label="Move the component's pivot"
+            title="Pivot: its pieces' X/Y place this point (so it lands on grid points), and they turn and scale about it. Drag to move it; it snaps to the corners, edges and centre."
+            style={{ left: `${piecePivot.x * 100}%`, top: `${piecePivot.y * 100}%` }}
+            onPointerDown={event => {
+              if (event.button !== 0) return;
+              event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+              setPiecePivotPreview(piecePivotAt(event.clientX, event.clientY));
+            }}
+            onPointerMove={event => { if (piecePivotPreview && event.currentTarget.hasPointerCapture(event.pointerId)) setPiecePivotPreview(piecePivotAt(event.clientX, event.clientY)); }}
+            onPointerUp={event => {
+              if (!piecePivotPreview) return;
+              const next = piecePivotAt(event.clientX, event.clientY);
+              setPiecePivotPreview(undefined);
+              void setPiecePivot(next.x, next.y);
+            }}
+            onPointerCancel={() => setPiecePivotPreview(undefined)} />}
           {pen ? <PathOverlay artboard={artboard} node={shownNodes.find(item => item.id === pen.node.id) ?? pen.node} selectedPoint={-1} rubberBand={pen.drag ? undefined : pen.hover}
             closing={pen.node.points.length >= 3} />
             : transformTarget?.type === 'shape' && transformTarget.shapeKind === 'path' && <PathOverlay artboard={artboard} node={transformTarget} selectedPoint={selectedPoint}
@@ -1467,7 +1500,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
 
               </div>
               <p className="help-text grid-reach">{grid.shape === 'points'
-                ? <>Only points inside the bounds take pieces: a piece snaps when its centre comes within the snap distance ({grid.radius ?? DEFAULT_POINT_RADIUS} px, scaled with the piece) of one, shown by the dashed circles.</>
+                ? <>Only points inside the bounds take pieces: a piece snaps when its pivot comes within the snap distance ({grid.radius ?? DEFAULT_POINT_RADIUS} px, scaled with the piece) of one, shown by the dashed circles.</>
                 : <>Pieces snap inside the bounds and up to half a cell outside them ({reach.x === reach.y ? `${+reach.x.toFixed(1)} px` : `${+reach.x.toFixed(1)} px across, ${+reach.y.toFixed(1)} px down`}), shown by the dotted frame.</>}</p>
             </div>;
           }} /> : node ? <>
@@ -1776,6 +1809,20 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <SectionTitle title="Component" hint="Select one or more layers to move, edit, group or delete them. Add transparent groups, responsive frames and grids with the toolbar." />
             <Field label="Name"><input value={component.name} onChange={event => { if (event.target.value) update({ name: event.target.value }); }} /></Field>
             <div className="field-grid"><NumberField label="Width" value={component.width} min={20} max={MAX_SIZE} onChange={width => update({ width })} /><NumberField label="Height" value={component.height} min={20} max={MAX_SIZE} onChange={height => update({ height })} /></div>
+            {hasPieces && <div className="pivot-editor">
+              <div className="field"><span>Pivot<InfoTip text="The point of its pieces that their X/Y place, so the point that lands on grid points, and that they turn and scale about, like a sprite's pivot in game engines (the centre unless you choose another). Changing it keeps pieces already on the table where they are. You can also drag the pivot marker on the canvas while no layer is selected." /></span>
+                <div className="pivot-picker" role="radiogroup" aria-label="Component pivot">
+                  {PIVOT_PRESETS.map(preset => {
+                    const active = piecePivot.x === preset.x && piecePivot.y === preset.y;
+                    return <button key={preset.label} type="button" role="radio" aria-checked={active} aria-label={`Component pivot ${preset.label.toLowerCase()}`} title={preset.label}
+                      className={active ? 'active' : ''} onClick={() => setPiecePivot(preset.x, preset.y)}><span /></button>;
+                  })}
+                </div></div>
+              <NumberField label="Pivot X" value={piecePivot.x} min={-PIVOT_LIMIT} max={PIVOT_LIMIT} step={.05}
+                hint="0 is the left edge, 0.5 the centre, 1 the right edge. Below 0 or above 1 puts it outside the component, for pieces that turn about a point beside them." onChange={x => setPiecePivot(x, piecePivot.y)} />
+              <NumberField label="Pivot Y" value={piecePivot.y} min={-PIVOT_LIMIT} max={PIVOT_LIMIT} step={.05}
+                hint="0 is the top edge, 0.5 the centre, 1 the bottom edge. Below 0 or above 1 puts it outside the component." onChange={y => setPiecePivot(piecePivot.x, y)} />
+            </div>}
             <ColorField label="Component background" value={component.color} onChange={color => update({ color })} />
           </div>
           <div className="inspector-section design-section">
