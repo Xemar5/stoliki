@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-fa477d97-ff9",
+      "id": "project-f8a97237-d92",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -80017,7 +80017,7 @@
               }
             ]
           },
-          "color": "#E39A5F"
+          "color": "#E39A5F66"
         },
         {
           "id": "grid-joined-actions",
@@ -80308,7 +80308,7 @@
               }
             ]
           },
-          "color": "#7FC4C9"
+          "color": "#7FC4C966"
         },
         {
           "id": "grid-supports",
@@ -80599,7 +80599,7 @@
               }
             ]
           },
-          "color": "#C9D3DC"
+          "color": "#C9D3DC66"
         }
       ],
       "settings": {

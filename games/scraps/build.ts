@@ -183,16 +183,17 @@ commands.push({ type: 'spawn', instances: spawn });
 stacks.forEach(s => commands.push({ type: 'stack', ...s }));
 
 // The action grid as three points grids, one per card type, each taking only its own cards: whole actions snap to the
-// middle of a cell, joined actions to its left half and supporting actions to its right half.
+// middle of a cell, joined actions to its left half and supporting actions to its right half. Their colours are 40%
+// opaque, so the grid stays faint under the cards.
 const pointGroups = [...new Set(cells.map(c => c[0]))].map(id => ({ id, name: sections.find(s => s[0] === id)?.[1] ?? id, parent: null }));
 const actionGrid = (id: string, name: string, tag: string, at: number, color: string) => commands.push({ type: 'grid', grid: {
   id, name, shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, radius: 120, color,
   filter: { anyOf: [{ has: [tag], lacks: [] }] }, pointGroups,
   points: cells.map(([group, point, x, y]) => ({ id: point, x: x + at, y: y + CELL_H / 2, group })),
 } });
-actionGrid('grid-actions', 'Action grid · actions', 'action', CELL_W / 2, '#E39A5F');
-actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined action', CELL_W / 4, '#7FC4C9');
-actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC');
+actionGrid('grid-actions', 'Action grid · actions', 'action', CELL_W / 2, '#E39A5F66');
+actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined action', CELL_W / 4, '#7FC4C966');
+actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC66');
 // The first grid command turns the template's old table grid into a layer of its own; the table needs only the above.
 commands.push({ type: 'removeGrid', id: 'grid' });
 // The script gets the marker and its starting places from the build, ahead of src/setup.lua.
