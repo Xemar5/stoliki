@@ -69,7 +69,7 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
 // above Processing ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
 // Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action from
 // another faction.
-const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
+const CELL_W = 350, CELL_H = 250, PITCH_X = 400, PITCH_Y = 300, COLS = 5;  // 50 between actions
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
 const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
@@ -130,7 +130,7 @@ const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 // Boards under their half: Engine and Engineering under the Engineering actions, the two Incinerators (side by side, as
 // wide as the Engine board) and the Plasma board below them under the Incineration actions, all locked. The supplies
 // stand in the spine. The Incinerators start at the spine and may reach past the action grid on the right.
-const boardsTop = gridBottom + 90;
+const boardsTop = gridBottom + 260;  // the boards keep well clear of the action grid
 const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
 const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
 const engineering = at(boards.engineering, (HALF - boards.engineering.width) / 2, engine.y + engine.h + 40);
