@@ -35,8 +35,8 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Reminder card, rulebook (6 pages) | 1 each |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
-The action grid puts Production actions on top. Below them, Engineering actions fill the left half and Incineration
-actions the right half, base actions above special ones, with signs in the spine between the halves. The Engine and
+In the action grid, Engineering actions fill the left half and Incineration actions the right half, special actions
+above base ones, with signs in the spine between the halves. Production actions run in a row below both. The Engine and
 Engineering boards lie under the Engineering half, the Plasma board and the six Incinerators under the Incineration
 half, and the supplies in the spine. Boards, Incinerators and signs are locked.
 

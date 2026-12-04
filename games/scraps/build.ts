@@ -59,9 +59,9 @@ const put = (id: string, componentId: string, row: number, x: number, y: number,
   return id;
 };
 
-// The action grid. Production actions on top, centred; below them Engineering actions on the left and Incineration
-// actions on the right, base actions above special ones, with a spine of signs between the halves. Each cell is one
-// sideways card: a joined action takes its left half, leaving the right half for a supporting action from another faction.
+// The action grid. Engineering actions fill the left half and Incineration actions the right half, special actions above
+// base ones, with a spine of signs between the halves; Production actions run in a centred row below both. Each cell is
+// one sideways card: a joined action takes its left half, leaving the right half for a supporting action from another faction.
 const CELL_W = 350, CELL_H = 250, PITCH_X = 370, PITCH_Y = 270, COLS = 5;
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
 const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2, WIDTH = HALF * 2 + SPINE;
@@ -79,18 +79,10 @@ const sign = (key: string, cx: number, cy: number) => put(`piece-sign-${key}`, I
 
 const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
 let top = 0;
-sign('production', CX, top + SIGN.h / 2);
-top += SIGN.h + 24;
-sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), COLS * 2).flatMap(row => {
-  const placed = cellRow(row, CX - rowWidth(row.length) / 2, top);
-  top += PITCH_Y;
-  return placed;
-})]);
-top += 50;
 sign('engineering', HALF / 2, top + SIGN.h / 2);
 sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
 top += SIGN.h + 24;
-for (const [band, special] of [['base', false], ['special', true]] as const) {
+for (const [band, special] of [['special', true], ['base', false]] as const) {
   // Each half hugs the spine: the left half's rows end at it, the right half's rows start at it.
   const left = chunk(copies(actionsOf('engineering', special)), COLS), right = chunk(copies(actionsOf('incineration', special)), COLS);
   const rows = Math.max(left.length, right.length);
@@ -99,7 +91,15 @@ for (const [band, special] of [['base', false], ['special', true]] as const) {
   sign(band, CX, top + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
   top += rows * PITCH_Y + 40;
 }
-const gridBottom = top - 40 - (PITCH_Y - CELL_H);
+top += 10;
+sign('production', CX, top + SIGN.h / 2);
+top += SIGN.h + 24;
+sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), COLS * 2).flatMap(row => {
+  const placed = cellRow(row, CX - rowWidth(row.length) / 2, top);
+  top += PITCH_Y;
+  return placed;
+})]);
+const gridBottom = top - (PITCH_Y - CELL_H);
 
 // Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators under
 // the Incineration actions, all locked. The supplies stand in the spine between them.
@@ -159,7 +159,7 @@ stacks.forEach(s => commands.push({ type: 'stack', ...s }));
 // Pieces panel groups (a group is made around existing pieces or groups, so children come first).
 const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
 const group = (id: string, name: string, pieces: string[], groups: string[] = []) => commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
-const sectionOrder = ['production', 'engineering-base', 'engineering-special', 'incineration-base', 'incineration-special'];
+const sectionOrder = ['engineering-special', 'engineering-base', 'incineration-special', 'incineration-base', 'production'];
 sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
 group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
 group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
