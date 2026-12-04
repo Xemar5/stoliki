@@ -250,7 +250,7 @@ export function joinedActions(): Component {
   seam(edge, 14, 250, 'slot');
   return component(ID.c('joined-actions'), `${F.name} · Joined actions`, 'card', 175, 250, {
     color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(ACTION_COLUMNS, JOINED.map(actionRow)),
-    flippable: true, hand: true, stackable: true,
+    flippable: true, hand: true, stackable: true, gridTags: ['joined action'],
   });
 }
 
@@ -275,7 +275,7 @@ export function fullActions(): Component {
   footer(d, 14, 234, 322);
   return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, {
     color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(ACTION_COLUMNS, FULL.map(actionRow)),
-    flippable: true, hand: true, stackable: true,
+    flippable: true, hand: true, stackable: true, gridTags: ['action'],
   });
 }
 
@@ -295,7 +295,7 @@ export function supports(): Component {
   const rows = SUPPORTS.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, open: '', incinerate: '', overtime: '', ...iconFields(s.pay, s.gain), effect: s.effect, copies: String(s.copies) }));
   return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, {
     color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'copies'], rows),
-    flippable: true, hand: true, stackable: true, shufflable: true,
+    flippable: true, hand: true, stackable: true, shufflable: true, gridTags: ['supporting action'],
   });
 }
 
@@ -507,6 +507,17 @@ export function signs(): Component {
   art(row.frame(0, 0, 40, 40, { name: 'Glyph', bindings: shownWhen('{{art}}') }), 0, 0, 40);
   row.text(0, 0, 10, 44, '{{title}}', { name: 'Title', size: 28, font: TITLE, color: WHITE, letterSpacing: 2, textTransform: 'uppercase', widthMode: 'hug', verticalAlign: 'center' });
   return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], SIGNS) });
+}
+
+/** The setup button: runs fillSockets from the Setup script (src/setup.lua). */
+export const SOCKET_BUTTON = { w: SIGN.w, h: 64 };
+export function socketButton(): Component {
+  const L = new Layers('front'), d = L.draw(), { w, h } = SOCKET_BUTTON;
+  d.rect(0, 0, w, h, F.secondary, { name: 'Plate', radius: 14, stroke: shade(F.secondary), strokeWidth: 2 });
+  fixedIcon(d, 'common:o', 12, 10, 44);
+  d.text(68, 8, w - 80, 28, 'Fill sockets', { name: 'Label', size: 22, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.5, verticalAlign: 'center' });
+  d.text(68, 36, w - 80, 18, 'Setup · a random resource for every socket', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center' });
+  return component(ID.c('fill-sockets'), `${F.name} · Fill sockets button`, 'button', w, h, { front: L.nodes, action: 'fillSockets' });
 }
 
 // ---------------------------------------------------------------- tokens and supplies

@@ -141,7 +141,7 @@ export const RULEBOOK: Page[] = [
     title: 'Setup',
     body: list([
       `Add the ${count(ACTIONS)} actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.`,
-      'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.',
+      'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction: press Fill sockets above the action grid. The token stays there for the whole game.',
       `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(JOINED)} slots with other factions’ supporting actions.`,
       'Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.',
       'Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.',

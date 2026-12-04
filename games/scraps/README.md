@@ -11,6 +11,7 @@ player. Built as a Tablecraft project. The design documents are [scraps.md](scra
 | `build.ts` | Regenerates the project through the Tablecraft CLI and lays out the table. |
 | `src/content.ts` | Factions, resources, cards and rules text. |
 | `src/components.ts`, `src/art.ts` | Card templates, boards, tokens and vector art. |
+| `src/setup.lua` | The **Setup** script behind the Fill sockets button. |
 | `preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/preview.html`; add `?c=supports`, `?pairs` or `?back`). |
 
 Rebuild after editing the content or templates (from the repository root):
@@ -29,6 +30,7 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 | Actions (whole sideways card) | 15 |
 | Supporting actions (right half), in three face-down decks by rarity | 18 |
 | Table signs naming the action grid's sections | 5 |
+| Fill sockets button | 1 |
 | Engine, Engineering and Plasma boards | 1 each |
 | Incinerators | 6 |
 | Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers, gold | endless bags |
@@ -37,8 +39,19 @@ Verdigris and copper. Converts resources into energy (Engineering) or heat (Inci
 
 In the action grid, Engineering actions fill the left half and Incineration actions the right half, special actions
 above base ones, with signs in the spine between the halves. Production actions run in a row below both. The Engine and
-Engineering boards lie under the Engineering half, the Plasma board and the six Incinerators under the Incineration
-half, and the supplies in the spine. Boards, Incinerators and signs are locked.
+Engineering boards lie under the Engineering half with the decks, reminder card and rulebook below them, the Plasma
+board and the six Incinerators under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs
+and the button are locked. Every track space, the Incinerators' Heat track included, fits four tokens.
+
+The action grid is a set of snap points, one per cell, in three grids: whole actions snap to the cell's centre, joined
+actions to its left half and supporting actions to its right half. Each grid only takes its own kind of card, and
+every other component is tagged so it ignores them.
+
+**Fill sockets** (top of the spine) runs the `fillSockets` function of the **Setup** script: every face-up action
+card on the table with a socket (`common:o`, `uncommon:o`, `rare:o`) gets a random resource of that rarity, from any
+faction's resource tokens, locked on its bottom edge. Sockets with the same letter on one card get the same resource,
+different letters different ones, and never one the card already names. Pressing it again takes those tokens back and
+deals new ones.
 
 Action headers are coloured by type and profession: production is greyest, base actions are mid, special actions are
 the most saturated; Engineering leans blue and Incineration leans green.

@@ -10,7 +10,7 @@ import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, buildings, engineBoard, engineeringBoard, flammable, flammableSupply, fullActions, gold, goldSupply,
   heatCell, icons, incinerator, joinedActions, operators, playerTokens, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  rulebook, setArtChunks, SIGN, SIGNS, signs, supports, trackCell, units, workers,
+  rulebook, setArtChunks, SIGN, SIGNS, signs, socketButton, supports, trackCell, units, workers,
 } from './src/components';
 import { ACTIONS, FACTION, FULL, GAME, JOINED, PLAYER_COLORS, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
 
@@ -32,11 +32,15 @@ const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
 const general: Component[] = [workers(), playerTokens(), gold(), goldSupply()];
 const boards = { engine: engineBoard(), engineering: engineeringBoard(), plasma: plasmaBoard() };
 const faction: Component[] = [
-  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(),
+  rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), socketButton(),
   boards.engine, boards.engineering, boards.plasma, incinerator(),
   resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
   units(), buildings(), achievements(), operators(),
 ];
+
+// Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
+const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
+for (const c of [...general, ...faction]) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
 
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
@@ -78,6 +82,11 @@ const cellRow = (cells: ReturnType<typeof copies>, x0: number, y: number) => cel
 const sign = (key: string, cx: number, cy: number) => put(`piece-sign-${key}`, ID.c('signs'), SIGNS.findIndex(s => s.key === key), cx, cy, { locked: true });
 
 const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
+// Every cell of the action grid, filled or not, for its snap points: [point group, point id, left edge, top].
+const cells: [string, string, number, number][] = [];
+const addCells = (group: string, rows: number, x0: number, y: number, columns = COLS) => {
+  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${c + 1}`, x0 + c * PITCH_X, y + r * PITCH_Y]);
+};
 let top = 0;
 sign('engineering', HALF / 2, top + SIGN.h / 2);
 sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
@@ -88,17 +97,24 @@ for (const [band, special] of [['special', true], ['base', false]] as const) {
   const rows = Math.max(left.length, right.length);
   sections.push([`engineering-${band}`, `Engineering ${band} actions`, left.flatMap((row, r) => cellRow(row, HALF - rowWidth(row.length), top + r * PITCH_Y))]);
   sections.push([`incineration-${band}`, `Incineration ${band} actions`, right.flatMap((row, r) => cellRow(row, RIGHT, top + r * PITCH_Y))]);
+  addCells(`engineering-${band}`, rows, 0, top);
+  addCells(`incineration-${band}`, rows, RIGHT, top);
   sign(band, CX, top + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
   top += rows * PITCH_Y + 40;
 }
 top += 10;
 sign('production', CX, top + SIGN.h / 2);
 top += SIGN.h + 24;
-sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), COLS * 2).flatMap(row => {
-  const placed = cellRow(row, CX - rowWidth(row.length) / 2, top);
+// Production rows are twice as wide, centred under both halves; their actions sit in the middle cells.
+const PROD_COLS = COLS * 2, prodLeft = CX - rowWidth(PROD_COLS) / 2;
+sections.push(['production', 'Production actions', chunk(copies(actionsOf('production')), PROD_COLS).flatMap(row => {
+  const placed = cellRow(row, prodLeft + Math.floor((PROD_COLS - row.length) / 2) * PITCH_X, top);
+  addCells('production', 1, prodLeft, top, PROD_COLS);
   top += PITCH_Y;
   return placed;
 })]);
+// The Fill sockets button (the Setup script) in the spine, between the Engineering and Incineration signs.
+put('piece-fill-sockets', ID.c('fill-sockets'), 0, CX, SIGN.h / 2, { locked: true });
 const gridBottom = top - (PITCH_Y - CELL_H);
 
 // Boards under their half: Engine and Engineering under the Engineering actions, Plasma and the six Incinerators (two
@@ -159,6 +175,21 @@ SEATS.forEach((seat, i) => {
 commands.push({ type: 'spawn', instances: spawn });
 stacks.forEach(s => commands.push({ type: 'stack', ...s }));
 
+// The action grid as three points grids, one per card type, each taking only its own cards: whole actions snap to the
+// middle of a cell, joined actions to its left half and supporting actions to its right half.
+const pointGroups = [...new Set(cells.map(c => c[0]))].map(id => ({ id, name: sections.find(s => s[0] === id)?.[1] ?? id, parent: null }));
+const actionGrid = (id: string, name: string, tag: string, at: number, color: string) => commands.push({ type: 'grid', grid: {
+  id, name, shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, radius: 120, color,
+  filter: { anyOf: [{ has: [tag], lacks: [] }] }, pointGroups,
+  points: cells.map(([group, point, x, y]) => ({ id: point, x: x + at, y: y + CELL_H / 2, group })),
+} });
+actionGrid('grid-actions', 'Action grid · actions', 'action', CELL_W / 2, '#E39A5F');
+actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined action', CELL_W / 4, '#7FC4C9');
+actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC');
+// The first grid command turns the template's old table grid into a layer of its own; the table needs only the above.
+commands.push({ type: 'removeGrid', id: 'grid' });
+commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
+
 // Pieces panel groups (a group is made around existing pieces or groups, so children come first).
 const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
 const group = (id: string, name: string, pieces: string[], groups: string[] = []) => commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
@@ -169,7 +200,7 @@ group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
 group('group-boards', 'Boards', ['piece-engine-board', 'piece-engineering-board', 'piece-plasma-board'], ['group-incinerators']);
 group('group-supports', 'Supporting actions', ids('piece-support-'));
 group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
-group('group-rules', 'Rules', ['piece-reminder', 'piece-rulebook']);
+group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-fill-sockets']);
 SEATS.forEach(seat => group(`group-${seat.name.toLowerCase()}`, `${seat.name} player`, ids(`piece-${seat.name.toLowerCase()}-`)));
 // Library: the faction first, player pieces next, shared icons and art last.
 let last = faction.at(-1)!.id;

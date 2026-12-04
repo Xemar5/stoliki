@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-cad04750-0e5",
+      "id": "project-61fbfb73-dc4",
       "name": "Scraps",
       "description": "Conductors: Converts resources into energy or heat. The first faction of Scraps, a game built only from faction expansions.",
       "components": [
@@ -476,7 +476,7 @@
             }
           ],
           "back": [],
-          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 33 actions (18 joined, 15 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
+          "csv": "page,title,body\n1,The Conductors,\"Converts resources into energy or heat.\n\nThe Conductors feed scraps of every faction into two engines. ENGINEERING turns resources into Energy on the Engine board, and Energy into Engineering and Nuclear Fuel. INCINERATION burns resources in your Incinerator for Heat, and turns Heat into Compressed Energy, cheaper Units and Plasma.\n\nLike every faction, the Conductors belong to no one: every player may use their actions.\n\nIN THIS FACTION\n• 33 actions (18 joined, 15 full)\n• 18 supporting actions\n• Engine, Engineering and Plasma boards\n• 6 Incinerators and the Flammable markers\n• 5 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Steam Capsule: common\n• Oil Tank: common\n• Solar Battery: common\n• Compressed Energy: uncommon, worth 3 Energy\n• Nuclear Fuel: rare\n\nTRACKS\nEnergy, Heat, Engineering and Plasma are not tokens. Each player marks them with a player token, starting at 0:\n• Energy: Engine board\n• Heat: your Incinerator\n• Engineering: Engineering board\n• Plasma: Plasma board\n\nCosts and gains such as 2 Energy or 3 Heat move your token down or up that track.\"\n3,Setup,\"• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction: press Fill sockets above the action grid. The token stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply.\"\n4,Engineering,\"Energy lives on the Engine board (0–12). Wires, Refueling and supporting actions raise it; Energy Compressor, Accumulator, Nuclear Power Plant and Atomic Infuser spend it.\n\nSpending Energy also gains Engineering (rate TBA), which climbs the Engineering board towards its unlocks and VP (TBA).\n\nCompressed Energy is an uncommon resource worth 3 Energy.\n\nRefueling: mark one of the three resources on the card with your player token. Until the end of the round, whenever you pay that resource, gain 1 Energy.\n\nAtomic Infuser: purchase a Unit, paying 2 Energy instead of any of the common resources in its cost.\"\n5,Incineration,\"INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nHeat lives on your Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nINCINERATE\nFuel an Incinerator with a single resource. You may do it before paying any cost.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity, which stays on the card. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
           "rows": [
             {
               "page": "1",
@@ -491,7 +491,7 @@
             {
               "page": "3",
               "title": "Setup",
-              "body": "• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction. It stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
+              "body": "• Add the 33 actions to the action grid: Engineering actions on the left and Incineration actions on the right, special actions above base ones, and Production actions in a row below both.\n• Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction: press Fill sockets above the action grid. The token stays there for the whole game.\n• Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s 18 slots with other factions’ supporting actions.\n• Place the Engine, Engineering and Plasma boards. Each player takes an Incinerator.\n• Each player puts a player token on 0 of the Engine, Engineering and Plasma tracks and of their Incinerator’s Heat track.\n• Put the resource tokens and Flammable markers in the supply."
             },
             {
               "page": "4",
@@ -514,7 +514,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "book"
+          ]
         },
         {
           "id": "sc-conductors-reminder",
@@ -2652,7 +2655,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "card"
+          ]
         },
         {
           "id": "sc-conductors-joined-actions",
@@ -7570,7 +7576,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "joined action"
+          ]
         },
         {
           "id": "sc-conductors-actions",
@@ -11606,7 +11615,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "action"
+          ]
         },
         {
           "id": "sc-conductors-supports",
@@ -16745,7 +16757,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": true,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "supporting action"
+          ]
         },
         {
           "id": "sc-conductors-signs",
@@ -17202,7 +17217,222 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
+        },
+        {
+          "id": "sc-conductors-fill-sockets",
+          "name": "Conductors · Fill sockets button",
+          "kind": "button",
+          "width": 340,
+          "height": 64,
+          "color": "transparent",
+          "front": [
+            {
+              "id": "front-1",
+              "parent": null,
+              "name": "Plate",
+              "type": "shape",
+              "x": 0,
+              "y": 0,
+              "width": 340,
+              "height": 64,
+              "text": "",
+              "fill": "#E39A5F",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 14,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "#8f6343",
+              "strokeWidth": 2,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-2",
+              "parent": null,
+              "name": "common:o",
+              "type": "component",
+              "x": 12,
+              "y": 10,
+              "width": 44,
+              "height": 44,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "componentId": "sc-icons",
+              "nestedFit": "stretch",
+              "dataSource": "row",
+              "dataRow": 2,
+              "dataField": "",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-3",
+              "parent": null,
+              "name": "Label",
+              "type": "text",
+              "x": 68,
+              "y": 8,
+              "width": 260,
+              "height": 28,
+              "text": "Fill sockets",
+              "fill": "transparent",
+              "color": "#174B4F",
+              "fontSize": 22,
+              "font": "Oswald",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "textTransform": "uppercase",
+              "letterSpacing": 1.5,
+              "verticalAlign": "center",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "front-4",
+              "parent": null,
+              "name": "Hint",
+              "type": "text",
+              "x": 68,
+              "y": 36,
+              "width": 260,
+              "height": 18,
+              "text": "Setup · a random resource for every socket",
+              "fill": "transparent",
+              "color": "#174B4F",
+              "fontSize": 9,
+              "font": "Barlow",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "verticalAlign": "center",
+              "visible": true,
+              "visibilityField": "",
+              "visibilityValue": "",
+              "pivotX": 0,
+              "pivotY": 0
+            }
+          ],
+          "back": [],
+          "csv": "",
+          "rows": [],
+          "flippable": false,
+          "hand": false,
+          "hideInHand": false,
+          "stackable": false,
+          "shufflable": false,
+          "stackTag": "",
+          "gridTags": [
+            "button"
+          ],
+          "action": "fillSockets"
         },
         {
           "id": "sc-conductors-engine",
@@ -21998,7 +22228,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
         },
         {
           "id": "sc-conductors-engineering",
@@ -33969,7 +34202,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
         },
         {
           "id": "sc-conductors-plasma",
@@ -39071,7 +39307,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
         },
         {
           "id": "sc-conductors-incinerator",
@@ -44174,7 +44413,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
         },
         {
           "id": "sc-conductors-resources",
@@ -44454,7 +44696,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "token"
+          ]
         },
         {
           "id": "sc-supply-steam",
@@ -44729,6 +44974,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-resources",
@@ -45009,6 +45257,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-resources",
@@ -45289,6 +45540,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-resources",
@@ -45569,6 +45823,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-resources",
@@ -45849,6 +46106,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-resources",
@@ -46090,7 +46350,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "token"
+          ]
         },
         {
           "id": "sc-supply-flammable",
@@ -46489,6 +46752,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-conductors-flammable",
@@ -48502,7 +48768,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": true,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "card"
+          ]
         },
         {
           "id": "sc-conductors-buildings",
@@ -49540,7 +49809,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "card"
+          ]
         },
         {
           "id": "sc-conductors-achievements",
@@ -51590,7 +51862,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "card"
+          ]
         },
         {
           "id": "sc-conductors-operators",
@@ -53422,7 +53697,10 @@
           "hideInHand": false,
           "stackable": false,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "board"
+          ]
         },
         {
           "id": "sc-workers",
@@ -53609,7 +53887,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "token"
+          ]
         },
         {
           "id": "sc-player-tokens",
@@ -53783,7 +54064,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "token"
+          ]
         },
         {
           "id": "sc-gold",
@@ -54518,7 +54802,10 @@
           "hideInHand": false,
           "stackable": true,
           "shufflable": false,
-          "stackTag": ""
+          "stackTag": "",
+          "gridTags": [
+            "token"
+          ]
         },
         {
           "id": "sc-supply-gold",
@@ -55415,6 +55702,9 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "gridTags": [
+            "supply"
+          ],
           "bag": {
             "infinite": {
               "componentId": "sc-gold",
@@ -78674,6 +78964,21 @@
           }
         },
         {
+          "id": "piece-fill-sockets",
+          "componentId": "sc-conductors-fill-sockets",
+          "row": 0,
+          "x": 2030,
+          "y": 36,
+          "rotation": 0,
+          "scale": 1,
+          "flipped": false,
+          "holder": null,
+          "stack": null,
+          "order": 0,
+          "locked": true,
+          "group": "group-rules"
+        },
+        {
           "id": "piece-reminder",
           "componentId": "sc-conductors-reminder",
           "row": 0,
@@ -79275,7 +79580,7 @@
         },
         {
           "id": "group-rules",
-          "name": "Rules",
+          "name": "Rules and setup",
           "parent": null
         },
         {
@@ -79369,6 +79674,888 @@
           "scale": 1,
           "componentId": "sc-gold",
           "bag": "sc-supply-gold"
+        }
+      ],
+      "scripts": [
+        {
+          "id": "script-setup",
+          "name": "Setup",
+          "source": "-- Scraps setup: fills the sockets on the action cards.\n--\n-- A socket is a cost or gain written as a rarity with \"o\" (common:o, uncommon:o, rare:o), or lettered (common:oA).\n-- At the start of the game each socket takes a random resource of its rarity, from any faction, and that resource stays\n-- next to the action for the whole game. On one card, sockets with the same letter take the same resource and sockets\n-- with different letters different ones, never one the card already names.\n--\n-- Resources are the variants of every token component with \"key\" and \"rarity\" columns, so other factions' resources\n-- join the draw. Pressing the button again takes back the resources it placed and deals new ones.\n\nlocal FIELDS = { \"pay1\", \"pay2\", \"pay3\", \"pay4\", \"pay5\", \"pay6\", \"gain1\", \"gain2\", \"gain3\", \"gain4\" }\nlocal CARD_HALF_HEIGHT = 125  -- action cards (and their halves) are 250 tall\nlocal TOKEN_SCALE = 0.75      -- resource tokens are 64 wide; 48 on the card\nlocal TOKEN_STEP = 52\n\n-- Every resource on the table's components, by rarity: { component, row, key, name }.\nlocal function resourcePool()\n  local pool = { common = {}, uncommon = {}, rare = {} }\n  for _, component in ipairs(game.components()) do\n    if component.kind == \"token\" then\n      for row, data in ipairs(component.data) do\n        if data.key and data.rarity and pool[data.rarity] then\n          table.insert(pool[data.rarity], { component = component.id, row = row, key = data.key, name = data.name or data.key })\n        end\n      end\n    end\n  end\n  return pool\nend\n\n-- The resources one card's sockets take, in field order.\nlocal function resourcesFor(card, pool, known)\n  local named, used, byLetter, chosen = {}, {}, {}, {}\n  for _, field in ipairs(FIELDS) do\n    local code = card.data[field]\n    if code and known[code] then named[code] = true end\n  end\n  for _, field in ipairs(FIELDS) do\n    local rarity, letter = tostring(card.data[field] or \"\"):match(\"^(%a+):o(%u?)$\")\n    local options = rarity and pool[rarity]\n    if options and #options > 0 then\n      local choice = letter ~= \"\" and byLetter[letter]\n      if not choice then\n        local allowed = options\n        if letter ~= \"\" then\n          allowed = {}\n          for _, resource in ipairs(options) do\n            if not named[resource.key] and not used[resource.key] then table.insert(allowed, resource) end\n          end\n          if #allowed == 0 then allowed = options end\n        end\n        choice = allowed[math.random(#allowed)]\n        if letter ~= \"\" then byLetter[letter] = choice; used[choice.key] = true end\n      end\n      table.insert(chosen, choice)\n    end\n  end\n  return chosen\nend\n\n-- Takes back the resources an earlier press placed.\nlocal function clearSockets()\n  local ids = {}\n  for _, id in ipairs(memory.sockets or {}) do\n    if game.piece(id) then table.insert(ids, id) end\n  end\n  if #ids > 0 then\n    game.unlock(ids)\n    game.delete(ids)\n  end\n  memory.sockets = {}\nend\n\n-- The Fill sockets button.\nfunction fillSockets(button, player)\n  clearSockets()\n  local pool, known = resourcePool(), {}\n  for _, list in pairs(pool) do\n    for _, resource in ipairs(list) do known[resource.key] = true end\n  end\n  local placed, cards = {}, 0\n  for _, card in ipairs(game.pieces({ holder = false })) do\n    if card.kind == \"card\" and card.faceUp and card.data then\n      local chosen = resourcesFor(card, pool, known)\n      if #chosen > 0 then\n        cards = cards + 1\n        -- In a row along the card's bottom edge, centred under it.\n        for i, resource in ipairs(chosen) do\n          local x = card.x + (i - (#chosen + 1) / 2) * TOKEN_STEP\n          local y = card.y + CARD_HALF_HEIGHT - 30\n          table.insert(placed, game.spawn(resource.component, { x = x, y = y, row = resource.row, scale = TOKEN_SCALE, locked = true }))\n        end\n      end\n    end\n  end\n  memory.sockets = placed\n  local who = player and player.name or \"Setup\"\n  game.announce(who .. \" filled \" .. #placed .. \" sockets on \" .. cards .. \" actions.\")\nend\n"
+        }
+      ],
+      "grids": [
+        {
+          "id": "grid-actions",
+          "name": "Action grid · actions",
+          "shape": "points",
+          "visible": true,
+          "snap": true,
+          "size": 50,
+          "offsetX": 0,
+          "offsetY": 0,
+          "points": [
+            {
+              "id": "engineering-special-1-1",
+              "x": 175,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-2",
+              "x": 545,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-3",
+              "x": 915,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-4",
+              "x": 1285,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-5",
+              "x": 1655,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "incineration-special-1-1",
+              "x": 2405,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-2",
+              "x": 2775,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-3",
+              "x": 3145,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-4",
+              "x": 3515,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-5",
+              "x": 3885,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "engineering-base-1-1",
+              "x": 175,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-2",
+              "x": 545,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-3",
+              "x": 915,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-4",
+              "x": 1285,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-5",
+              "x": 1655,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-1",
+              "x": 175,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-2",
+              "x": 545,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-3",
+              "x": 915,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-4",
+              "x": 1285,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-5",
+              "x": 1655,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "incineration-base-1-1",
+              "x": 2405,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-2",
+              "x": 2775,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-3",
+              "x": 3145,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-4",
+              "x": 3515,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-5",
+              "x": 3885,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-1",
+              "x": 2405,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-2",
+              "x": 2775,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-3",
+              "x": 3145,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-4",
+              "x": 3515,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-5",
+              "x": 3885,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "production-1-1",
+              "x": 365,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-2",
+              "x": 735,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-3",
+              "x": 1105,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-4",
+              "x": 1475,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-5",
+              "x": 1845,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-6",
+              "x": 2215,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-7",
+              "x": 2585,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-8",
+              "x": 2955,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-9",
+              "x": 3325,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-10",
+              "x": 3695,
+              "y": 1217,
+              "group": "production"
+            }
+          ],
+          "pointGroups": [
+            {
+              "id": "engineering-special",
+              "name": "Engineering special actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-special",
+              "name": "Incineration special actions",
+              "parent": null
+            },
+            {
+              "id": "engineering-base",
+              "name": "Engineering base actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-base",
+              "name": "Incineration base actions",
+              "parent": null
+            },
+            {
+              "id": "production",
+              "name": "Production actions",
+              "parent": null
+            }
+          ],
+          "radius": 120,
+          "filter": {
+            "anyOf": [
+              {
+                "has": [
+                  "action"
+                ],
+                "lacks": []
+              }
+            ]
+          },
+          "color": "#E39A5F"
+        },
+        {
+          "id": "grid-joined-actions",
+          "name": "Action grid · joined actions",
+          "shape": "points",
+          "visible": true,
+          "snap": true,
+          "size": 50,
+          "offsetX": 0,
+          "offsetY": 0,
+          "points": [
+            {
+              "id": "engineering-special-1-1",
+              "x": 87.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-2",
+              "x": 457.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-3",
+              "x": 827.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-4",
+              "x": 1197.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-5",
+              "x": 1567.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "incineration-special-1-1",
+              "x": 2317.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-2",
+              "x": 2687.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-3",
+              "x": 3057.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-4",
+              "x": 3427.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-5",
+              "x": 3797.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "engineering-base-1-1",
+              "x": 87.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-2",
+              "x": 457.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-3",
+              "x": 827.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-4",
+              "x": 1197.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-5",
+              "x": 1567.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-1",
+              "x": 87.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-2",
+              "x": 457.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-3",
+              "x": 827.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-4",
+              "x": 1197.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-5",
+              "x": 1567.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "incineration-base-1-1",
+              "x": 2317.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-2",
+              "x": 2687.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-3",
+              "x": 3057.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-4",
+              "x": 3427.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-5",
+              "x": 3797.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-1",
+              "x": 2317.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-2",
+              "x": 2687.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-3",
+              "x": 3057.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-4",
+              "x": 3427.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-5",
+              "x": 3797.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "production-1-1",
+              "x": 277.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-2",
+              "x": 647.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-3",
+              "x": 1017.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-4",
+              "x": 1387.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-5",
+              "x": 1757.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-6",
+              "x": 2127.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-7",
+              "x": 2497.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-8",
+              "x": 2867.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-9",
+              "x": 3237.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-10",
+              "x": 3607.5,
+              "y": 1217,
+              "group": "production"
+            }
+          ],
+          "pointGroups": [
+            {
+              "id": "engineering-special",
+              "name": "Engineering special actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-special",
+              "name": "Incineration special actions",
+              "parent": null
+            },
+            {
+              "id": "engineering-base",
+              "name": "Engineering base actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-base",
+              "name": "Incineration base actions",
+              "parent": null
+            },
+            {
+              "id": "production",
+              "name": "Production actions",
+              "parent": null
+            }
+          ],
+          "radius": 120,
+          "filter": {
+            "anyOf": [
+              {
+                "has": [
+                  "joined action"
+                ],
+                "lacks": []
+              }
+            ]
+          },
+          "color": "#7FC4C9"
+        },
+        {
+          "id": "grid-supports",
+          "name": "Action grid · supporting actions",
+          "shape": "points",
+          "visible": true,
+          "snap": true,
+          "size": 50,
+          "offsetX": 0,
+          "offsetY": 0,
+          "points": [
+            {
+              "id": "engineering-special-1-1",
+              "x": 262.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-2",
+              "x": 632.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-3",
+              "x": 1002.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-4",
+              "x": 1372.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "engineering-special-1-5",
+              "x": 1742.5,
+              "y": 221,
+              "group": "engineering-special"
+            },
+            {
+              "id": "incineration-special-1-1",
+              "x": 2492.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-2",
+              "x": 2862.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-3",
+              "x": 3232.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-4",
+              "x": 3602.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "incineration-special-1-5",
+              "x": 3972.5,
+              "y": 221,
+              "group": "incineration-special"
+            },
+            {
+              "id": "engineering-base-1-1",
+              "x": 262.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-2",
+              "x": 632.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-3",
+              "x": 1002.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-4",
+              "x": 1372.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-1-5",
+              "x": 1742.5,
+              "y": 531,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-1",
+              "x": 262.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-2",
+              "x": 632.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-3",
+              "x": 1002.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-4",
+              "x": 1372.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "engineering-base-2-5",
+              "x": 1742.5,
+              "y": 801,
+              "group": "engineering-base"
+            },
+            {
+              "id": "incineration-base-1-1",
+              "x": 2492.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-2",
+              "x": 2862.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-3",
+              "x": 3232.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-4",
+              "x": 3602.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-1-5",
+              "x": 3972.5,
+              "y": 531,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-1",
+              "x": 2492.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-2",
+              "x": 2862.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-3",
+              "x": 3232.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-4",
+              "x": 3602.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "incineration-base-2-5",
+              "x": 3972.5,
+              "y": 801,
+              "group": "incineration-base"
+            },
+            {
+              "id": "production-1-1",
+              "x": 452.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-2",
+              "x": 822.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-3",
+              "x": 1192.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-4",
+              "x": 1562.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-5",
+              "x": 1932.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-6",
+              "x": 2302.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-7",
+              "x": 2672.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-8",
+              "x": 3042.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-9",
+              "x": 3412.5,
+              "y": 1217,
+              "group": "production"
+            },
+            {
+              "id": "production-1-10",
+              "x": 3782.5,
+              "y": 1217,
+              "group": "production"
+            }
+          ],
+          "pointGroups": [
+            {
+              "id": "engineering-special",
+              "name": "Engineering special actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-special",
+              "name": "Incineration special actions",
+              "parent": null
+            },
+            {
+              "id": "engineering-base",
+              "name": "Engineering base actions",
+              "parent": null
+            },
+            {
+              "id": "incineration-base",
+              "name": "Incineration base actions",
+              "parent": null
+            },
+            {
+              "id": "production",
+              "name": "Production actions",
+              "parent": null
+            }
+          ],
+          "radius": 120,
+          "filter": {
+            "anyOf": [
+              {
+                "has": [
+                  "supporting action"
+                ],
+                "lacks": []
+              }
+            ]
+          },
+          "color": "#C9D3DC"
         }
       ],
       "settings": {
