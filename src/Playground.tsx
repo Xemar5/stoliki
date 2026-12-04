@@ -76,7 +76,8 @@ type Props = {
 const ROLL_MS = 650;
 const SHUFFLE_MS = 700;
 const DRAW_MS = 480;
-const MAX_ZOOM = 3;
+/** How far the table zooms: 5% to 1000%. */
+const MIN_ZOOM = .05, MAX_ZOOM = 10;
 /** Each project's camera when its table was last shown, for this session only (never saved with the project). */
 const cameras = new Map<string, { zoom: number; pan: { x: number; y: number }; camera: number; view: { width: number; height: number } }>();
 /** How much one wheel step zooms the table in (out divides by it). */
@@ -594,7 +595,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const width = viewport.current.clientWidth, height = viewport.current.clientHeight;
     if (!width || !height) return;
     fitted.current = true;
-    const z = Math.max(.15, Math.min(width / 1680, height / 1030, 1));
+    const z = Math.max(MIN_ZOOM, Math.min(width / 1680, height / 1030, 1));
     setCamera(0); setZoom(z); setPan({ x: width / 2 - 950 * z, y: height / 2 - 500 * z }); setCameraReady(true);
   }, []);
   // Coming back to a project's table shows it as it was left (this session only): the camera it had, centred the same
@@ -651,7 +652,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
    */
   const changeZoom = (next: number, cursor?: { x: number; y: number }) => {
     ownCamera();
-    const z = Math.max(.15, Math.min(MAX_ZOOM, next));
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
     const rect = viewport.current?.getBoundingClientRect();
     if (rect) {
       const g = gesture.current;
@@ -691,7 +692,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (!xs.length) return false;
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const width = cssPx(rect.width), height = cssPx(rect.height);
-    const z = Math.max(.15, Math.min(MAX_ZOOM, width * .6 / Math.max(1, maxX - minX), height * .6 / Math.max(1, maxY - minY)));
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, width * .6 / Math.max(1, maxX - minX), height * .6 / Math.max(1, maxY - minY)));
     setZoom(z); setPan({ x: width / 2 - (minX + maxX) / 2 * z, y: height / 2 - (minY + maxY) / 2 * z });
     return true;
   };
@@ -767,7 +768,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     }
     const element = viewport.current;
     if (!element?.clientWidth) return;
-    const z = Math.max(.15, Math.min(MAX_ZOOM, followedCamera.zoom));
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, followedCamera.zoom));
     setZoom(z); setCamera(followedCamera.rotation);
     setPan(panFor({ x: followedCamera.cameraX, y: followedCamera.cameraY }, z, followedCamera.rotation, { width: element.clientWidth, height: element.clientHeight }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
