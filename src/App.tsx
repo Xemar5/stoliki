@@ -431,9 +431,10 @@ export default function App() {
       document.removeEventListener('focusin', selectInput);
     };
   }, []);
+  // A project new to this browser (created, or a room's table when joining) goes at the top of Home's list.
   const setProject = useCallback((next: Project) => {
     setArchive(current => ({
-      ...current, projects: current.projects.some(p => p.id === next.id) ? current.projects.map(p => p.id === next.id ? next : p) : [...current.projects, next],
+      ...current, projects: current.projects.some(p => p.id === next.id) ? current.projects.map(p => p.id === next.id ? next : p) : [next, ...current.projects],
     }));
     setProjectId(next.id);
     setHome(false);
@@ -821,8 +822,9 @@ export default function App() {
           ? { ...c, source: { ...c.source, projectId: ids.get(c.source.projectId)! } } : c) }));
         if (archive.projects.length + projects.length > 100) throw new Error('A workspace can contain at most 100 projects.');
         if (!projects.length) throw new Error('The imported archive has no projects.');
-        // Imported snapshots and sessions come along; a project without draft snapshots starts with one of itself. Each
-        // project rests at its latest draft (or base), like every project that isn't loaded.
+        // Imported projects go at the top of Home's list, in the archive's order. Their snapshots and sessions come along;
+        // a project without draft snapshots starts with one of itself. Each project rests at its latest draft (or base),
+        // like every project that isn't loaded.
         const imports = projects.map((project, n) => {
           const old = incoming.projects[n].id, saved = imported.histories[old];
           let history = saved ? remapHistory(saved, ids, project.id) : emptyHistory();
@@ -835,7 +837,7 @@ export default function App() {
         catch (error) { written.forEach(removeHistory); throw new Error(`The snapshots couldn't be saved in this browser: ${message(error)}`); }
         historiesRef.current = { ...historiesRef.current, ...Object.fromEntries(imports.map(({ project, history }) => [project.id, history])) };
         setHistories(historiesRef.current);
-        setArchive(refreshProjectLinks({ ...archive, projects: [...archive.projects, ...imports.map(item => item.project)] }));
+        setArchive(refreshProjectLinks({ ...archive, projects: [...imports.map(item => item.project), ...archive.projects] }));
         setStorageError(null);
         const snapshots = imports.reduce((sum, { history }) => sum + history.snapshots.length + history.sessions.reduce((total, session) => total + session.snapshots.length, 0), 0);
         notify(`Imported ${projects.length} project${projects.length === 1 ? '' : 's'} with ${snapshots} snapshot${snapshots === 1 ? '' : 's'}.${home ? '' : ' Load them from Home.'}`);
@@ -893,7 +895,7 @@ export default function App() {
         ? `Added ${title}. Drag it onto the table to use it.${reused}` : `${title} is already in this project: drag more onto the table from the library.`);
     } catch (error) { notify(`${title} could not be added: ${message(error)}`, true); }
   };
-  /** Adds a project made from another app's save (a Tabletop Simulator import) to Home, starting with a snapshot of itself. */
+  /** Adds a project made from another app's save (a Tabletop Simulator import) at the top of Home, starting with a snapshot of itself. */
   const addImportedProject = (project: Project) => {
     let saved = false;
     try {
@@ -904,7 +906,7 @@ export default function App() {
       saveHistory(project.id, history); saved = true;
       historiesRef.current = { ...historiesRef.current, [project.id]: history };
       setHistories(historiesRef.current);
-      setArchive(refreshProjectLinks({ ...archive, projects: [...archive.projects, project] }));
+      setArchive(refreshProjectLinks({ ...archive, projects: [project, ...archive.projects] }));
       setStorageError(null);
       notify(`Imported ${project.name}.`);
       return true;

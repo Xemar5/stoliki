@@ -294,10 +294,13 @@ test('Home creates, reorders, exports, imports and deletes projects including th
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
   await page.getByRole('button', { name: 'Close project My prototype', exact: true }).click();
-  const moving = page.getByRole('button', { name: 'Reorder project My prototype', exact: true });
+  // A new project goes at the top of the list.
+  const titles = page.locator('.home-project h2');
+  await expect(titles).toHaveText(['My prototype', 'Wildwood']);
+  const moving = page.getByRole('button', { name: 'Reorder project Wildwood', exact: true });
   const first = page.locator('.home-project').first();
   await moving.dragTo(first, { targetPosition: { x: 100, y: 2 } });
-  await expect(page.locator('.home-project h2')).toHaveText(['My prototype', 'Wildwood']);
+  await expect(titles).toHaveText(['Wildwood', 'My prototype']);
   await page.getByRole('button', { name: 'Export project My prototype', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('dialog', { name: 'Export My prototype' }).getByRole('button', { name: 'Export ZIP', exact: true }).click();
@@ -305,6 +308,10 @@ test('Home creates, reorders, exports, imports and deletes projects including th
   const exported: Archive = { format: 'tablecraft', version: 1, projects: [{ ...starterTable(), id: 'imported', name: 'Imported project' }] };
   await page.locator('input[type=file]').first().setInputFiles({ name: 'import.tablecraft.zip', mimeType: 'application/zip', buffer: Buffer.from(createPortableZip(exported)) });
   await expect(page.getByRole('button', { name: 'Load project Imported project', exact: true })).toBeVisible();
+  // So does an imported one, and the order stays after a reload.
+  await expect(titles).toHaveText(['Imported project', 'Wildwood', 'My prototype']);
+  await page.reload();
+  await expect(titles).toHaveText(['Imported project', 'Wildwood', 'My prototype']);
   // New and imported projects start with a snapshot of their initial state.
   for (const name of ['My prototype', 'Imported project']) {
     await page.getByRole('button', { name: `Snapshots and sessions of ${name}`, exact: true }).click();

@@ -100,8 +100,10 @@ test('Home lists TTS saves and workshop mods, imports one with a report, and mar
 
   // The imported table: the deck, the bag and seats from the hand zones, with the save's turn.
   await expect(page.locator('.project-heading h1')).toHaveText('Sample Treasure Hunt');
-  const stored = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects
-    .find((project: { name: string }) => project.name === 'Sample Treasure Hunt'));
+  // It went at the top of Home's list.
+  const projects = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects);
+  expect(projects[0].name).toBe('Sample Treasure Hunt');
+  const stored = projects.find((project: { name: string }) => project.name === 'Sample Treasure Hunt');
   expect(stored.players.map((player: { name: string }) => player.name)).toEqual(['White', 'Red']);
   expect(stored.instances.filter((piece: { stack: string }) => piece.stack === 'tts-d00001')).toHaveLength(3);
   expect(stored.scripts.map((script: { name: string }) => script.name)).toEqual(['TTS compatibility', 'TTS Global', 'TTS objects 1', 'TTS events']);
