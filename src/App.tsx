@@ -654,6 +654,11 @@ export default function App() {
     panelsBeforeHiding.current[mode] = anyPanel ? viewPanels.map(([visible]) => visible) : undefined;
     viewPanels.forEach(([, show], index) => show(anyPanel ? false : before?.[index] ?? true));
   };
+  // Switching to the designer (or designing another component) scrolls the library to the component being designed.
+  const libraryList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode === 'designer' && libraryVisible) libraryList.current?.querySelector('.library-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [mode, activeComponent?.id, libraryVisible]);
   /** Shift+1–4 toggle the library, the Pieces (or Layers) panel, the hand panel and the inspector; Shift+0 all of them. */
   const togglePanel = (digit: string) => {
     if (digit === '0') toggleAllPanels();
@@ -1677,7 +1682,7 @@ export default function App() {
         <div className="library-section-label"><span>PROJECT LIBRARY <span className="library-count">{visible.length + visibleScripts.length}</span></span>
           <span className="library-views" role="radiogroup" aria-label="Library view">{([['large', 'Large grid', LayoutGrid], ['small', 'Small grid', Grid3x3], ['list', 'List', LayoutList]] as const).map(([view, label, Icon]) =>
             <button key={view} type="button" role="radio" aria-checked={libraryView === view} aria-label={label} title={label} className={libraryView === view ? 'active' : ''} onClick={() => setLibraryView(view)}><Icon size={13} /></button>)}</span></div>
-        <div className={`component-library library-${libraryView}`} role="list" aria-label="Project library">{componentCards}
+        <div ref={libraryList} className={`component-library library-${libraryView}`} role="list" aria-label="Project library">{componentCards}
         {/* Scripts sit after the components, as library items of their own kind. */}
         {visibleScripts.map((script, index) => {
           const count = scriptFunctions([script]).length, lines = script.source.replace(/\n$/, '').split('\n').length;

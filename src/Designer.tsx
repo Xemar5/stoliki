@@ -353,6 +353,25 @@ export function Designer({ component: incoming, components, functions = [], onCh
     return () => element.removeEventListener('change', change);
   }, []);
   const nodes = component[face];
+  // A layer picked (on the canvas too) shows in the Layers panel: frames closed around it open, and the list scrolls to
+  // it. Once per selection, so closing a frame around it later stays closed.
+  const layerList = useRef<HTMLDivElement>(null);
+  const revealedLayers = useRef('');
+  useEffect(() => {
+    const key = selected.join(' ');
+    if (revealedLayers.current === key) return;
+    const around = new Set<string>();
+    for (const id of selected) {
+      for (let parent = nodes.find(item => item.id === id)?.parent; parent && !around.has(parent); parent = nodes.find(item => item.id === parent)?.parent) around.add(parent);
+    }
+    if ([...around].some(id => collapsed.has(id))) {
+      setCollapsed(current => new Set([...current].filter(id => !around.has(id))));
+      return;
+    }
+    revealedLayers.current = key;
+    const last = selected.at(-1);
+    if (last) layerList.current?.querySelector(`[data-layer-id="${CSS.escape(last)}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
   const componentGrids = component.grids ?? [];
   // A grid being dragged on the canvas (gridDraft) shows in its settings too; one whose settings are being changed
   // (gridPreview, from a field being scrubbed or typed) shows on the canvas only, until the field reports it.
@@ -1185,7 +1204,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
       <div className="panel-heading"><span><Layers size={15} /> Layers</span><span className="subtle">{nodes.length}</span></div>
       <HorizontalScroll contentClassName="face-tabs" label="Component faces"><button className={face === 'front' ? 'active' : ''} onClick={() => { setFace('front'); setSelected([]); }}>Front</button>
         <button className={face === 'back' ? 'active' : ''} title={component.flippable ? undefined : 'This component can’t be flipped: its back is only used when printing'} onClick={() => { setFace('back'); setSelected([]); }}>Back</button></HorizontalScroll>
-      <div className="layer-list">
+      <div className="layer-list" ref={layerList}>
         {/* The component's grids, above its layers as they're drawn over its face, in the order pieces snap to them. */}
         {!!shownGrids.length && <div className="grid-layer-rows" role="group" aria-label="Grids">{shownGrids.map((grid, index) => {
           const active = editedGrid?.id === grid.id;

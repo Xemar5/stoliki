@@ -84,7 +84,25 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
     if (ok && hidden && !gameMaster && !groups.includes(id)) onSelect([], [id]);
   });
   const isActive = (row: PieceTreeRow) => row.kind === 'group' ? groups.includes(row.group.id) : row.kind === 'piece' && row.ids.length > 0 && row.ids.every(id => chosen.has(id));
-  useEffect(() => { list.current?.querySelector('.layer-row.active')?.scrollIntoView({ block: 'nearest' }); }, [selected, groups]);
+  // A new selection (on the table too) shows in the panel: groups closed around it open, and the list scrolls to its
+  // first row, or to the stack holding a picked piece. Once per selection, so closing a group around it later stays.
+  const revealed = useRef('');
+  useEffect(() => {
+    const key = JSON.stringify([selected, groups]);
+    if (revealed.current === key) return;
+    const all = p.groups ?? [];
+    const around = new Set([
+      ...selected.flatMap(id => groupAncestors(all, p.instances.find(item => item.id === id)?.group)),
+      ...groups.flatMap(id => groupAncestors(all, all.find(group => group.id === id)?.parent)),
+    ]);
+    if ([...around].some(id => collapsedGroups.has(id))) {
+      setCollapsedGroups(current => new Set([...current].filter(id => !around.has(id))));
+      return;
+    }
+    revealed.current = key;
+    const target = rows.find(isActive) ?? rows.find(row => row.kind === 'piece' && row.ids.some(id => chosen.has(id)));
+    if (target) list.current?.querySelector(`[data-row-key="${CSS.escape(target.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
   const select = (row: ItemRow, event: MouseEvent) => {
     const toggle = event.ctrlKey || event.metaKey;
     const from = event.shiftKey ? rows.findIndex(item => item.key === anchor.current) : -1;
