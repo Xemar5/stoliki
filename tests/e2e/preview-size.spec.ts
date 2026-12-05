@@ -43,3 +43,27 @@ test('the hover preview’s size is a setting, which Ctrl+wheel over the preview
   await expect(page.getByLabel(/^Custom size/)).toHaveValue('83');
   await expect(page.getByRole('radiogroup', { name: 'Hover preview size' }).getByRole('radio', { checked: true })).toHaveCount(0);
 });
+
+test('the stack search’s piece preview follows the hover preview size too', async ({ page }) => {
+  await page.goto('/');
+  const stack = page.locator('.table-piece').filter({ has: page.locator('.stack-count') }).first();
+  const preview = page.locator('.stack-search-preview');
+  const width = async () => {
+    await stack.hover();
+    await page.keyboard.press('s');
+    const dialog = page.getByRole('dialog', { name: 'Inside the stack' });
+    await dialog.locator('.stack-search-row').nth(1).locator('.stack-search-face').hover();
+    await expect(preview).toBeVisible();
+    const measured = (await preview.boundingBox())!.width;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    return measured;
+  };
+  const normal = await width();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Hover preview size' }).getByRole('radio', { name: '125%', exact: true }).click();
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  const larger = await width();
+  expect(larger).toBeGreaterThan(normal * 1.15);
+  expect(larger).toBeLessThan(normal * 1.3);
+});

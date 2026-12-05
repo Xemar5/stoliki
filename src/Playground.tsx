@@ -2045,7 +2045,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div className="table-tip"><span>MADE FOR THE MESSY MIDDLE</span><p>Try a rule. Break a rule.<br />Make something worth playing.</p><span className="tip-sparkle">✳</span></div>
       </>}</div></>}
     </aside>
-    {search && <StackSearch items={searchedItems} components={p.components} componentOf={pieceComp} viewer={viewer} drawable={!!currentPlayer && p.settings.hands} actor={actor} dispatch={dispatch}
+    {search && <StackSearch items={searchedItems} components={p.components} previewScale={previewScale} componentOf={pieceComp} viewer={viewer} drawable={!!currentPlayer && p.settings.hands} actor={actor} dispatch={dispatch}
       flipAll={!searchedItems[0]?.stack || stackSearchFlipOf(p, searchedItems[0].stack)} onClose={() => setSearch(undefined)}
       onFlipAll={viewer || !searchedItems[0]?.stack ? undefined : flip => dispatch({ type: 'setStackSearchFlip', stackId: searchedItems[0].stack!, flip })} />}
     {removingSeat && <Modal title={`Remove ${removingSeat.name}?`} subtitle={`The seat is removed from the table. ${(() => { const n = p.instances.filter(i => i.holder === removingSeat.id).length; return n ? `Its ${n} held ${n === 1 ? 'piece is' : 'pieces are'} spread on the table where the seat was. ` : ''; })()}${seatOverride(removingSeat) ? `Game master override: this seat is normally ${removingSeat.name}'s to remove. ` : ''}This also clears undo history.`} onClose={() => setRemovingSeat(undefined)}>

@@ -27,7 +27,7 @@ const fitWidth = (component: Component, box: number) => Math.min(box, box * comp
  * stack's setting, or one at a time with F or their flip button); the pieces in the stack stay as they are. Hovering a
  * piece previews it at the side, and Z shows it fullscreen, where Shift+Q/E steps through the pieces shown.
  */
-export function StackSearch({ items, components, componentOf, viewer, drawable, flipAll, onFlipAll, dispatch, actor, onClose }: {
+export function StackSearch({ items, components, componentOf, viewer, drawable, flipAll, onFlipAll, dispatch, actor, onClose, previewScale = 1 }: {
   /** The stack's pieces on the table, bottom to top. */
   items: Instance[]; components: Component[];
   /** A piece's component as its bindings set it (see pieceComponent); its own component when left out. */
@@ -43,6 +43,8 @@ export function StackSearch({ items, components, componentOf, viewer, drawable, 
   dispatch: (command: Command) => Promise<boolean>;
   actor: string;
   onClose: () => void;
+  /** The hover preview's size, as a factor of its default (the Hover preview size setting), for the piece preview. */
+  previewScale?: number;
 }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState(storedView);
@@ -205,7 +207,7 @@ export function StackSearch({ items, components, componentOf, viewer, drawable, 
         })}
       </div>
       {previewed && <StackPiecePreview item={previewed} component={comps.get(previewed.id)!} components={components} name={nameOf(previewed)}
-        back={backOf(previewed)} left={hovered!.left} flippable={!!comps.get(previewed.id)?.flippable} reorderable={reorderable} />}
+        back={backOf(previewed)} left={hovered!.left} flippable={!!comps.get(previewed.id)?.flippable} reorderable={reorderable} scale={previewScale} />}
       {/* The search shows either side of a piece already, so its fullscreen view can turn any piece over. */}
       {fullItem && fullComp && <PiecePreview key={fullItem.id} item={{ ...fullItem, flipped: backOf(fullItem), stackReversed: false }} component={fullComp}
         components={components} actor={actor} viewer={false} pointer={lastPointer.current} onClose={closeFull}
@@ -215,13 +217,15 @@ export function StackSearch({ items, components, componentOf, viewer, drawable, 
 }
 
 /** The hovered piece, larger, at the side of the window away from the pointer; it never takes the pointer. */
-function StackPiecePreview({ item, component, components, name, back, left, flippable, reorderable }: {
+function StackPiecePreview({ item, component, components, name, back, left, flippable, reorderable, scale }: {
   item: Instance; component: Component; components: Component[]; name: string; back: boolean;
   /** Shown at the left of the window (the pointer is in its right half). */
   left: boolean; flippable: boolean; reorderable: boolean;
+  /** Its size, as a factor of the default, as the table's hover preview takes it (fitted to the window). */
+  scale: number;
 }) {
   const rows = 1 + (flippable ? 1 : 0) + (reorderable ? 1 : 0);
-  const size = hoverPreviewSize(1, component.height / component.width, { width: cssPx(window.innerWidth), height: cssPx(window.innerHeight) }, 44 + rows * 18);
+  const size = hoverPreviewSize(scale, component.height / component.width, { width: cssPx(window.innerWidth), height: cssPx(window.innerHeight) }, 44 + rows * 18);
   return createPortal(<div className="stack-search-preview" role="img" aria-label={`Preview ${name}`} data-side={left ? 'left' : 'right'}
     style={{ width: size.width, ...left ? { left: 16 } : { right: 16 } }}>
     <ComponentThumbnail component={component} components={components} row={item.row} back={back} width={size.art} piece={item.id} inputs={item.inputs} />
