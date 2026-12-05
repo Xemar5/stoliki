@@ -1502,8 +1502,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   };
   // What long presses do when their time comes, read then (not when the press began), so they see the selection the
   // press itself made.
-  const touchActions = useRef({ holdPiece: (_id: string, _at: { x: number; y: number }) => {}, holdCard: (_id: string, _at: { x: number; y: number }) => {},
-    holdTable: (_pointer: number, _at: { x: number; y: number }) => {} });
+  const touchActions = useRef({ holdPiece: (_id: string, _at: { x: number; y: number }) => {}, holdCard: (_id: string, _at: { x: number; y: number }) => {} });
   touchActions.current = {
     holdPiece: (id, at) => {
       const item = p.instances.find(i => i.id === id);
@@ -1517,15 +1516,6 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       if (!item || handGesture.current?.carry) return;
       handGesture.current = null; endCarry();
       menuFor(item, at, multiSelect);
-    },
-    // Held still on the empty table, a finger starts a box selection where it pressed (adding to the selection with
-    // Select several), instead of panning.
-    holdTable: (pointer, at) => {
-      if (gesture.current?.pointer !== pointer || gesture.current.moved) return;
-      cancelGestures();
-      marqueeGesture.current = { x: at.x, y: at.y, ids: multiSelect ? selected : [] };
-      if (!multiSelect) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
-      setMarquee({ x: at.x, y: at.y, width: 0, height: 0 });
     },
   };
   // The menu belongs to the selection it opened for: it closes when the selection changes.
@@ -1749,14 +1739,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             gridGesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld, grid, point, added, moved: false };
             e.currentTarget.setPointerCapture(e.pointerId);
           } else if (e.button === 0 && e.pointerType === 'touch') {
-            // A finger on the empty table pans it, as on any map; lifted where it pressed, it was a tap, which clears
-            // the selection (see endGesture); held still, it starts a box selection there (holdTable).
+            // A finger on the empty table pans it, as on any map, and lifted where it pressed, it was a tap, which
+            // clears the selection (see endGesture). A finger never draws a selection box: Select several picks pieces.
             gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, pan };
             emptyTap.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
             e.currentTarget.setPointerCapture(e.pointerId);
             longPress.current?.();
-            const pointerId = e.pointerId;
-            longPress.current = watchLongPress(e, at => touchActions.current.holdTable(pointerId, at));
           } else if (e.button === 0) {
             marqueeGesture.current = { x: e.clientX, y: e.clientY, ids: e.shiftKey ? selected : [] };
             if (!e.shiftKey) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
@@ -2091,8 +2079,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       </div>
       {p.settings.hands && handVisible && !viewer && currentPlayer && <><PanelSeparator label="Resize hand tray" controls="hand-tray-panel" value={panels.sizes.hand} {...panels.limits.hand} orientation="horizontal" direction={-1} onResize={value => panels.resize('hand', value)} /><div id="hand-tray-panel" className="hand-tray" style={{ height: panels.sizes.hand, minHeight: 0, flex: `0 0 ${panels.sizes.hand}px` }} aria-label={`${currentPlayer.name}'s hand tray`}
         onPointerDown={e => {
-          // Box selection in the tray selects hand cards; Shift/Ctrl/Cmd adds them to the selection (table pieces too).
-          if (e.button !== 0 || (e.target as Element).closest('button,[data-hand-id]')) return;
+          // Box selection in the tray selects hand cards; Shift/Ctrl/Cmd adds them to the selection (table pieces too). A
+          // finger never draws a box: it scrolls the tray.
+          if (e.button !== 0 || e.pointerType === 'touch' || (e.target as Element).closest('button,[data-hand-id]')) return;
           const ids = e.shiftKey || e.ctrlKey || e.metaKey ? selected : [];
           handMarquee.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, ids };
           handSelectionAnchor.current = undefined;

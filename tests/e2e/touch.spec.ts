@@ -133,6 +133,30 @@ test('a long press opens a piece\'s actions, and taps add to the selection with 
   await page.touchscreen.tap(token.x, token.y);
   await expect(page.locator('.table-piece.selected')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Actions for 2 pieces', exact: true })).toBeVisible();
+  // A finger held on the empty table draws no selection box (dragged, it pans).
+  const empty = await page.evaluate(() => {
+    const view = document.querySelector('.table-viewport')!.getBoundingClientRect();
+    for (let y = view.top + 40; y < view.bottom - 40; y += 16) for (let x = view.left + 16; x < view.right - 70; x += 16) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.table-viewport') && !hit.closest('.table-piece, button, [role="toolbar"], .floating-tools')) return { x, y };
+    }
+    throw new Error('No empty table in view');
+  });
+  await touch.down(empty);
+  await page.waitForTimeout(800);
+  await touch.slide([empty], [{ x: empty.x + 60, y: empty.y + 60 }]);
+  await expect(page.locator('.selection-marquee')).toHaveCount(0);
+  await touch.up();
+});
+
+test.describe('without a touch screen', () => {
+  test.use({ hasTouch: false, isMobile: false });
+
+  test('a narrow window gets the phone layout, but no Select several: a mouse has Ctrl-click and box selection', async ({ page }) => {
+    await expect(page.locator('html')).toHaveAttribute('data-layout', 'compact');
+    await expect(page.getByRole('button', { name: 'Rotate camera left', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Select several', exact: true })).toBeHidden();
+  });
 });
 
 test('fingers drag cards into the hand, double-tap the deck to draw, reorder the hand and play from it', async ({ page }) => {

@@ -12,10 +12,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 /* With viewport-fit=cover the page runs under the notch and the home indicator: the shell keeps its content out of them. */
 .app-shell { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
-/* "Select several" stands in for Ctrl-click on screens without a keyboard. */
+/* "Select several" stands in for Ctrl-click, for fingers: only devices with a touch screen show it. */
 .floating-tools .touch-tool { display: none; }
 @media (any-pointer: coarse) { .floating-tools .touch-tool { display: inline-flex; } }
-:root[data-layout="compact"] .floating-tools .touch-tool { display: inline-flex; }
 
 /* The selection bar (touch screens and the phone layout): rotate, flip, and every action behind the selection's name. */
 .touch-selection-bar { position: absolute; left: 10px; bottom: 10px; z-index: 110; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 80px); padding: 3px;

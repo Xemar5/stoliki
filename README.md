@@ -390,7 +390,7 @@ Stoliki works with fingers and pens as well as a mouse and keyboard, with the ge
 | Move a piece or a stack | Drag it |
 | Pan, zoom and turn | Drag the empty table with one finger; pinch with two, which zooms about the point between them, and turn them together to turn the table (past a 15° threshold, so a pinch alone never tilts it), which settles on the nearest quarter turn when they lift, as the turn buttons step. On touch screens the zoom and turn buttons stand as a column on the right. |
 | A piece's actions | Long-press it (Android buzzes as the menu opens). On touch screens, selecting pieces also shows a bar at the bottom left of the table with the most used actions (rotate back, rotate on, and flip, which Q, E and F do with a keyboard) and every other action behind the selection's name. |
-| Select several | Long-press the empty table, then drag a box; or turn on **Select several** in the table tools (on touch screens only: it does what Ctrl-click does) and tap pieces to add them or take them away |
+| Select several | Turn on **Select several** in the table tools (it shows on devices with a touch screen, and does what Ctrl-click does) and tap pieces to add them or take them away. A finger never draws a selection box (on the table it pans, in the hand tray it scrolls); a mouse still drags one. |
 | Draw into your hand | Double-tap the piece or stack, as a double click does |
 | Tooltips | Tap a piece: its tooltip stays until the next tap |
 | Your hand | Swipe sideways to scroll it, drag a card up onto the table to play it (moved sideways once lifted, it reorders), double-tap a card to turn it over, long-press it for its actions |
