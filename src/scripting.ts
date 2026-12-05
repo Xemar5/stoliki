@@ -603,9 +603,10 @@ function pieceInfo(project: Project, item: Instance): PieceInfo {
     row: item.row + 1, data: component?.rows[item.row] ?? {},
     x: item.x, y: item.y, rotation: item.rotation, scale: item.scale,
     faceUp: !visibleBack(item), locked: item.locked, orderLocked: !!item.orderLocked, holder: item.holder ?? undefined, stack: item.stack ?? undefined,
-    // Its own settings, each { everyone, players }, and the seats it's hidden from now.
+    // Its own settings, each { everyone, players }, and the seats it's hidden from now (no one while it's in a hand,
+    // which keeps its hide setting for when it's back on the table).
     lock: accessInfo(item, 'lock'), orderLock: accessInfo(item, 'orderLock'), hide: accessInfo(item, 'hide'),
-    hiddenFrom: seatsCovered(scopeOf(item, 'hide'), project.players.map(player => player.id)),
+    hiddenFrom: item.holder ? [] : seatsCovered(scopeOf(item, 'hide'), project.players.map(player => player.id)),
     group: item.group, snap: snapInfo(project, item),
     ...inputInfo(project, item, component),
   };

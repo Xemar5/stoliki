@@ -5,7 +5,7 @@ import { componentGridSchema, gridSchema, placedGrids, placedPointPosition, proj
 import { commonTags, describeFilter, filterFromTags, matchesTags, normalizeTags, sameFilter, tagFilterSchema, tagSchema, type TagFilter } from './tags';
 import { withPivot } from './layerGeometry';
 import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
-import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
+import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
 import { applyComponentBindings, bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, componentBindingsSchema, layerBindingsSchema, sourceOf, type Binding } from './bindings';
 import { flattenMemory, pieceMemoryFields } from './memoryFields';
@@ -1182,7 +1182,6 @@ function validateGroups(project: Project) {
   for (const item of project.instances) {
     if (item.group) {
       if (!groups.has(item.group)) throw new Error('A piece references a missing group.');
-      if (item.holder) throw new Error('Held pieces cannot belong to a piece group.');
     }
     if (!item.stack) continue;
     const seen = stackGroups.get(item.stack);
@@ -1224,7 +1223,11 @@ export const groupOrderLocked = (groups: PieceGroup[], id: string | null | undef
 /** Rotations land on tenths of a degree, so steps such as 3 × 0.1 or 360 / 7 don't leave floating-point leftovers. */
 export const snapAngle = (degrees: number) => { const snapped = Math.round(degrees * 10) / 10; return snapped === 0 ? 0 : snapped; };
 
-/** Keeps piece groups consistent after a tabletop change: held pieces leave groups, stacks share their bottom piece's group, empty groups disappear. */
+/**
+ * Keeps piece groups consistent after a tabletop change: stacks share their bottom piece's group, and empty groups
+ * disappear. Held pieces keep their groups (so a group whose pieces are all in hands stays): played back onto the
+ * table, a piece returns to its group.
+ */
 function normalizeGroups(p: Project) {
   const groups = p.groups ?? [];
   // A table without groups has no `groups` field, so ungrouped projects keep their original shape.
@@ -1232,7 +1235,7 @@ function normalizeGroups(p: Project) {
   const known = new Set(groups.map(group => group.id));
   const bottoms = new Map<string, Instance>();
   for (const item of p.instances) {
-    if (item.holder || (item.group && !known.has(item.group))) delete item.group;
+    if (item.group && !known.has(item.group)) delete item.group;
     if (item.stack && (!bottoms.has(item.stack) || item.order < bottoms.get(item.stack)!.order)) bottoms.set(item.stack, item);
   }
   for (const item of p.instances) if (item.stack) {
@@ -1251,13 +1254,13 @@ function normalizeGroups(p: Project) {
   if (remaining.length) p.groups = remaining; else delete p.groups;
 }
 
-/** Stacks take their bottom piece's layer, under or over the table's grids (see `underGrids`); held pieces have none. */
+/** Stacks take their bottom piece's layer, under or over the table's grids (see `underGrids`); held pieces keep theirs for when they're back. */
 function normalizeGridLayers(p: Project) {
   if (!p.instances.some(item => item.underGrids)) return;
   const bottoms = new Map<string, Instance>();
   for (const item of p.instances) if (item.stack && !item.holder && (!bottoms.has(item.stack) || item.order < bottoms.get(item.stack)!.order)) bottoms.set(item.stack, item);
   for (const item of p.instances) {
-    if (!item.holder && (item.stack ? bottoms.get(item.stack)?.underGrids : item.underGrids)) item.underGrids = true;
+    if (item.stack && !item.holder ? bottoms.get(item.stack)?.underGrids : item.underGrids) item.underGrids = true;
     else delete item.underGrids;
   }
 }
@@ -2347,8 +2350,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     }
   });
   normalizeStackFilters(p);
-  // Held pieces are never hidden on the table, and a stack is hidden as its bottom piece is (older saves' hiddenFrom
-  // lists become hidePlayers). Removed seats leave every seat list, of pieces and groups.
+  // A stack is hidden as its bottom piece is (older saves' hiddenFrom lists become hidePlayers); held pieces keep their
+  // own hiding for when they're back on the table (it doesn't cover them in a hand, see covers in src/access.ts).
+  // Removed seats leave every seat list, of pieces and groups.
   const seats = new Set(p.players.map(player => player.id));
   const known = (players: string[]) => players.filter(player => seats.has(player));
   const stackBottoms = new Map<string, Instance>();
@@ -2356,7 +2360,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   const hideOf = new Map(p.instances.map(item => [item, scopeOf(item.stack ? stackBottoms.get(item.stack)! : item, 'hide')]));
   for (const item of p.instances) {
     const hide = hideOf.get(item)!;
-    applyScope(item, 'hide', item.holder ? NO_ONE : { all: hide.all, players: known(hide.players) });
+    applyScope(item, 'hide', { all: hide.all, players: known(hide.players) });
     for (const kind of ['lock', 'orderLock'] as const) {
       const scope = scopeOf(item, kind);
       applyScope(item, kind, { all: scope.all, players: known(scope.players) }, kind === 'lock');

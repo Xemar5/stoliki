@@ -303,6 +303,10 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .playground-piece.gm-hidden > .layer-row, .playground-piece.gm-hidden .playground-piece-lock, .playground-piece.gm-hidden .group-lock,
 .playground-piece.gm-hidden .playground-piece-count { color: #c0392b; }
 .playground-piece.gm-hidden .playground-piece-count { background: #fbecea; }
+/* Pieces in hands (game master mode only): tinted blue, with a hand icon, in the groups they return to. */
+.playground-piece.in-hand { background: #f2f5fc; }
+.playground-piece.in-hand.active { background: #d7e0f6; }
+.playground-piece.in-hand > .layer-row, .playground-piece.in-hand .playground-piece-lock { color: #4a62a8; }
 /* Ping pins (PingPins.tsx): a fixed-size pin with the pinging player's avatar and name above what was pinged, or at
    the table's edge pointing towards it. The pin's origin is the point it marks. */
 .ping-pins { position: absolute; inset: 0; z-index: 140; pointer-events: none; overflow: hidden; }

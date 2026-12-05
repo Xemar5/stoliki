@@ -57,13 +57,16 @@ describe('pieces under the table grids', () => {
     expect(under(next, tokens[2].id)).toBeUndefined();
   });
 
-  it('are shared by a stack from its bottom piece, and left behind in a hand', () => {
+  it('are shared by a stack from its bottom piece, and kept in a hand for when it\'s back', () => {
     const p = starterTable(), cards = pieces(p, 'card');
     let next = applyCommand(p, { type: 'gridLayer', ids: [cards[0].id], groups: [], under: true });
     next = applyCommand(next, { type: 'stack', ids: [cards[0].id, cards[1].id], stackId: 'pair' });
     expect([under(next, cards[0].id), under(next, cards[1].id)]).toEqual([true, true]);
     const held = applyCommand(applyCommand(p, { type: 'gridLayer', ids: [cards[2].id], groups: [], under: true }), { type: 'transferToHand', ids: [cards[2].id], playerId: 'player-1' }, 'player-1');
-    expect(under(held, cards[2].id)).toBeUndefined();
+    expect(under(held, cards[2].id)).toBe(true);
+    // Drawn from a stack, a card keeps the stack's layer too.
+    const drawn = applyCommand(next, { type: 'draw', id: cards[1].id, playerId: 'player-1' }, 'player-1');
+    expect(drawn.instances.filter(item => item.holder === 'player-1').every(item => item.underGrids)).toBe(true);
   });
 
   it('respect order locks', () => {

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setHeader } from './headerMenus';
+import { savedWorkspace } from './savedWorkspace';
+import { wildwoodProject } from '../../src/wildwood';
 
 const rows = (page: Page) => page.locator('#playground-pieces-panel').locator('button.layer-row');
 
@@ -96,4 +99,53 @@ test('dragging rows or Alt+Up/Down rearranges render order, moving a group as on
   // Dropping on the middle of a group still puts the row inside it.
   await dieRow.dragTo(group);
   await expect(panel.getByRole('button', { name: /^Group Group 1, 3 pieces/ })).toBeVisible();
+});
+
+test.describe('pieces in hands', () => {
+  // Wildwood, whose deck is in the Spirit cards group.
+  const wildwood = wildwoodProject();
+  const deckTop = wildwood.instances.filter(item => item.stack === 'starter-deck').sort((a, b) => b.order - a.order)[0];
+  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [
+    { name: 'tablecraft.workspace.v1', value: JSON.stringify({ format: 'tablecraft', version: 1, projects: [wildwood] }) },
+    { name: 'tablecraft.last-project', value: wildwood.id },
+    { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
+  ] }] } });
+
+test('a card drawn to a hand stays in its group, listed for game masters only, and goes back to it when played', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.locator('#playground-pieces-panel');
+  const inHand = panel.locator('.playground-piece.in-hand');
+  // A draft opens in game master mode.
+  await page.locator(`.table-piece[data-piece-id="${deckTop.id}"]`).hover();
+  await page.keyboard.press('1');
+  await expect(page.locator('.hand-card')).toHaveCount(1);
+  const id = (await page.locator('.hand-card').first().getAttribute('data-hand-id'))!;
+  await expect.poll(async () => (await savedWorkspace(page)).projects[0].instances.find(item => item.id === id))
+    .toMatchObject({ holder: 'player-1', group: 'group-spirits' });
+  // Game masters see it in its group, marked with a hand and its own background.
+  await expect(inHand).toHaveCount(1);
+  await expect(inHand).toHaveAttribute('aria-level', '2');
+  await expect(inHand.locator('button.layer-row')).toHaveAttribute('aria-label', /, in your hand$/);
+  await expect(inHand.locator('.playground-piece-held')).toBeVisible();
+  expect(await inHand.evaluate(row => getComputedStyle(row).backgroundColor)).not.toBe(await panel.locator('.playground-piece:not(.in-hand):not(.piece-group)').first().evaluate(row => getComputedStyle(row).backgroundColor));
+  // It's listed under the group's row (at the group's members' level).
+  const labels = await panel.locator('[role=treeitem] button.layer-row').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label') ?? ''));
+  expect(labels.findIndex(label => label.endsWith(', in your hand'))).toBeGreaterThan(labels.findIndex(label => label.startsWith('Group Spirit cards')));
+  await page.screenshot({ path: test.info().outputPath('held-in-group.png'), clip: (await panel.boundingBox())! });
+  // Out of game master mode, the hierarchy lists table pieces only.
+  await setHeader(page, 'Game master mode', false);
+  await expect(inHand).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Group Spirit cards/ })).toBeVisible();
+  await setHeader(page, 'Game master mode', true);
+  await expect(inHand).toHaveCount(1);
+  // Played back onto the table, it's in its group again.
+  const from = (await page.locator('.hand-card').first().boundingBox())!, viewport = (await page.locator('.table-viewport').boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(viewport.x + viewport.width * .7, viewport.y + viewport.height * .6, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await savedWorkspace(page)).projects[0].instances.find(item => item.id === id))
+    .toMatchObject({ holder: null, group: 'group-spirits' });
+  await expect(inHand).toHaveCount(0);
+});
 });

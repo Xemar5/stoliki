@@ -8,7 +8,8 @@
  * - hide (`hidden`, `hidePlayers`): they don't see it on the table (visual privacy only, like hidden hands).
  *
  * A piece is affected for a seat by its own setting or that of any group around it. Actions without a seat (scripts,
- * viewers) are affected only by settings switched on for everyone.
+ * viewers) are affected only by settings switched on for everyone. A piece in a hand keeps its group and its settings
+ * for when it's back on the table, but while it's held it's never hidden and its groups' settings don't cover it.
  */
 
 export type AccessKind = 'lock' | 'orderLock' | 'hide';
@@ -90,6 +91,6 @@ export function groupChain<G extends { id: string; parent: string | null }>(grou
 export const groupCovers = (groups: readonly (AccessHolder & { id: string; parent: string | null })[], id: string | null | undefined, kind: AccessKind, seat?: string) =>
   groupChain(groups, id).some(group => appliesTo(scopeOf(group, kind), seat));
 
-/** Whether a piece's setting of a kind covers a seat: its own, or that of a group it's in. */
-export const covers = (item: AccessHolder & { group?: string }, groups: readonly (AccessHolder & { id: string; parent: string | null })[], kind: AccessKind, seat?: string) =>
-  appliesTo(scopeOf(item, kind), seat) || groupCovers(groups, item.group, kind, seat);
+/** Whether a piece's setting of a kind covers a seat: its own, or that of a group it's in (held pieces: see above). */
+export const covers = (item: AccessHolder & { group?: string; holder?: string | null }, groups: readonly (AccessHolder & { id: string; parent: string | null })[], kind: AccessKind, seat?: string) =>
+  item.holder ? kind !== 'hide' && appliesTo(scopeOf(item, kind), seat) : appliesTo(scopeOf(item, kind), seat) || groupCovers(groups, item.group, kind, seat);

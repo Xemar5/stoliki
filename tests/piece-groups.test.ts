@@ -82,7 +82,7 @@ describe('piece groups', () => {
     expect(() => applyCommand(p, { type: 'createGroup', id: 'x', name: 'X', parent: null, ids: [], groups: [] })).toThrow('Select pieces or groups');
   });
 
-  it('keeps stacks in one group, drops held pieces from groups and validates references', () => {
+  it('keeps stacks in one group, keeps held pieces in theirs and validates references', () => {
     const p = starterTable(), { cards } = ids(p);
     let next = group(p, 'played', 'Played', [cards[0]]);
     // Stacking adopts the group of the bottom piece.
@@ -92,10 +92,22 @@ describe('piece groups', () => {
     next = group(next, 'pile-group', 'Pile', [cards[0]]);
     expect(next.instances.filter(i => i.stack === 'pile').every(i => i.group === 'pile-group')).toBe(true);
     next = applyCommand(next, { type: 'drawSelection', ids: next.instances.filter(i => i.stack === 'pile').map(i => i.id), playerId: 'player-1' }, 'player-1');
-    expect(next.instances.filter(i => i.holder).every(i => i.group === undefined)).toBe(true);
-    expect(next.groups).toBeUndefined();
+    // Held pieces keep their group, which stays while all its pieces are in a hand; the panel lists it only with them.
+    expect(next.instances.filter(i => i.holder).every(i => i.group === 'pile-group')).toBe(true);
+    expect(next.groups).toEqual([{ id: 'pile-group', name: 'Pile', parent: null }]);
+    expect(() => validateProject(next)).not.toThrow();
+    expect(groupMembers(next, 'pile-group')).toEqual([]);
+    expect(pieceTree(next, new Set(), new Set()).some(row => row.kind === 'group' && row.key === 'pile-group')).toBe(false);
+    const listed = pieceTree(next, new Set(), new Set(), undefined, true);
+    expect(listed.filter(row => row.kind === 'piece' && row.held && row.depth === 1).map(row => row.key).sort())
+      .toEqual(next.instances.filter(i => i.holder).map(i => i.id).sort());
+    expect(listed.some(row => row.kind === 'group' && row.key === 'pile-group')).toBe(true);
     const held = next.instances.find(i => i.holder)!;
     expect(() => applyCommand(next, { type: 'createGroup', id: 'h', name: 'Hand', parent: null, ids: [held.id], groups: [] })).toThrow('Only table pieces');
+    // Played back onto the table, it returns to its group.
+    const played = applyCommand(next, { type: 'release', id: held.id, x: 40, y: 40 }, 'player-1');
+    expect(played.instances.find(i => i.id === held.id)).toMatchObject({ holder: null, group: 'pile-group' });
+    expect(groupMembers(played, 'pile-group')).toEqual([held.id]);
     expect(() => validateProject({ ...p, instances: p.instances.map((i, n) => n ? i : { ...i, group: 'nope' }) })).toThrow('missing group');
     expect(() => validateProject({ ...p, groups: [{ id: 'g', name: 'G', parent: 'g' }] })).toThrow();
     const split = p.instances.map(i => i.id === ids(p).deck[0] ? { ...i, group: 'g' } : i);

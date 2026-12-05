@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand } from '../src/domain';
+import { applyCommand, withGroupLocks } from '../src/domain';
 import { applyPlaygroundCommand, emptyPlaygroundHistory } from '../src/playgroundHistory';
 import { starterTable } from './fixtures';
 
@@ -15,16 +15,19 @@ describe('pinging and hiding pieces', () => {
     expect(applyCommand(pinged.project, { type: 'ping', ids: [id] }).instances[1].pings).toBe(2);
   });
 
-  it('hide whole stacks from seats, and forget it in hands and for removed seats', () => {
+  it('hide whole stacks from seats, keep it inactive in hands, and forget it for removed seats', () => {
     const p = starterTable();
     const deck = p.instances.filter(i => i.stack === 'starter-deck');
     let next = applyCommand(p, { type: 'hideFrom', ids: [deck[0].id], players: ['player-2'] });
     expect(next.instances.filter(i => i.stack === 'starter-deck').every(i => i.hidePlayers?.[0] === 'player-2')).toBe(true);
-    // A card drawn into a hand isn't hidden any more; one dropped onto the hidden stack is hidden like it.
+    // A card drawn into a hand keeps its hiding for when it's back on the table, but isn't hidden while it's held;
+    // one dropped onto the hidden stack is hidden like it.
     next = applyCommand(next, { type: 'draw', id: deck[0].id, playerId: 'player-1' }, 'player-1');
     const drawn = next.instances.find(i => i.holder === 'player-1')!;
-    expect(drawn.hidePlayers).toBeUndefined();
+    expect(drawn.hidePlayers).toEqual(['player-2']);
+    expect(withGroupLocks(next, 'player-2').instances.find(i => i.id === drawn.id)!.hidden).toBeUndefined();
     const top = next.instances.find(i => i.stack === 'starter-deck')!;
+    expect(withGroupLocks(next, 'player-2').instances.find(i => i.id === top.id)!.hidden).toBe(true);
     next = applyCommand(next, { type: 'dropFromHand', id: drawn.id, targetId: top.id, stackId: 'again' }, 'player-1');
     expect(next.instances.find(i => i.id === drawn.id)!.hidePlayers).toEqual(['player-2']);
     expect(() => applyCommand(next, { type: 'hideFrom', ids: [top.id], players: ['nobody'] })).toThrow('no longer exists');
@@ -39,6 +42,15 @@ describe('pinging and hiding pieces', () => {
     const token = next.instances.find(i => next.components.find(c => c.id === i.componentId)?.kind === 'token')!;
     expect(token).toMatchObject({ pings: 1, pingedBy: 'player-1', hidePlayers: ['player-2'] });
     expect(next.memory).toEqual({ hidden: 'player-2' });
+  });
+
+  it('let scripts read a held piece as hidden from no one, with its hide setting kept', () => {
+    const source = 'function go() local c = game.hand("Player 1")[1]; memory.n = #c.hiddenFrom; memory.kept = c.hide.players[1] end';
+    let p = applyCommand(starterTable(), { type: 'script', script: { id: 's', name: 'Rules', source } });
+    const deck = p.instances.filter(i => i.stack === 'starter-deck');
+    p = applyCommand(p, { type: 'hideFrom', ids: [deck[0].id], players: ['player-2'] });
+    p = applyCommand(p, { type: 'draw', id: deck[0].id, playerId: 'player-1' }, 'player-1');
+    expect(applyCommand(p, call('go'), 'player-1').memory).toEqual({ n: 0, kept: 'player-2' });
   });
 
   it('let scripts show pieces again, and clear lists, with an empty table {}', () => {

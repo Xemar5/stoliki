@@ -2,7 +2,9 @@ import { groupAncestors, uid, type Command, type Instance, type PieceGroup, type
 
 export type PieceTreeRow =
   | { kind: 'group'; key: string; group: PieceGroup; depth: number; ids: string[]; count: number; expanded: boolean }
-  | { kind: 'piece'; key: string; item: Instance; depth: number; ids: string[]; count: number; expanded: boolean; member?: boolean }
+  | { kind: 'piece'; key: string; item: Instance; depth: number; ids: string[]; count: number; expanded: boolean; member?: boolean;
+    /** In a seat's hand, not on the table: listed (in its group) only when the tree asks for held pieces. */
+    held?: boolean }
   /** The table's grids, at the top level: the rows below it are drawn under them. `count` is how many grids. */
   | { kind: 'grids'; key: 'grids'; depth: 0; ids: string[]; count: number; expanded: false };
 
@@ -55,16 +57,20 @@ export function groupMembers(p: Project, groupId: string): string[] {
 /**
  * The Pieces panel tree: groups and table pieces, topmost first at every level. Groups sort by their topmost piece;
  * expanded stacks list their members from the top down. With `grids` (how many the table has), a Table grids row sits
- * at the top level between the pieces drawn over the grids and those under them.
+ * at the top level between the pieces drawn over the grids and those under them. With `held` (game master mode), the
+ * pieces in hands are listed too, in the groups they keep while held; without it, a group whose pieces are all in
+ * hands isn't listed.
  */
-export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expandedStacks: ReadonlySet<string>, grids?: number): PieceTreeRow[] {
+export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expandedStacks: ReadonlySet<string>, grids?: number, held = false): PieceTreeRow[] {
   const groups = p.groups ?? [];
   const { tops, stacks } = topPieces(p);
+  const holding = p.instances.filter(item => item.holder);
+  const holds = (id: string) => holding.some(item => groupAncestors(groups, item.group).includes(id));
   const kinds = new Map(p.components.map(component => [component.id, component.kind]));
   const index = new Map(p.instances.map((item, position) => [item.id, position]));
   const rank = (item: Instance) => pieceDepth(index.get(item.id)!, p.instances.length, kinds.get(item.componentId) === 'board', item.underGrids);
   const pieces = new Map<string | null, Instance[]>(), children = new Map<string | null, PieceGroup[]>();
-  for (const item of tops) pieces.set(item.group ?? null, [...pieces.get(item.group ?? null) ?? [], item]);
+  for (const item of held ? [...tops, ...holding] : tops) pieces.set(item.group ?? null, [...pieces.get(item.group ?? null) ?? [], item]);
   for (const group of groups) children.set(group.parent, [...children.get(group.parent) ?? [], group]);
   const groupRank = new Map<string, number>();
   const rankGroup = (group: PieceGroup, seen = new Set<string>()): number => {
@@ -88,15 +94,16 @@ export function pieceTree(p: Project, collapsedGroups: ReadonlySet<string>, expa
       else if (entry.group) {
         if (path.has(entry.group.id)) continue;
         const ids = groupMembers(p, entry.group.id), expanded = !collapsedGroups.has(entry.group.id);
-        // A combined group whose pieces are all off the table with its reference (in a hand or a stack) isn't listed.
-        if (!ids.length && entry.group.combined?.stowed?.length) continue;
+        // A group whose pieces are all in hands (or ride along with a combined group's reference there or in a stack)
+        // isn't listed, unless the held pieces are.
+        if (!ids.length && (held ? !holds(entry.group.id) && entry.group.combined?.stowed?.length : holds(entry.group.id) || entry.group.combined?.stowed?.length)) continue;
 
         rows.push({ kind: 'group', key: entry.group.id, group: entry.group, depth, ids, count: ids.length, expanded });
         if (expanded) visit(entry.group.id, depth + 1, new Set([...path, entry.group.id]));
       } else {
         const item = entry.item!, members = item.stack ? stacks.get(item.stack)! : [item];
         const key = item.stack ?? item.id, expanded = members.length > 1 && expandedStacks.has(key);
-        rows.push({ kind: 'piece', key, item, depth, ids: members.map(member => member.id), count: members.length, expanded });
+        rows.push({ kind: 'piece', key, item, depth, ids: members.map(member => member.id), count: members.length, expanded, ...item.holder ? { held: true } : {} });
         if (expanded) for (const member of [...(item.stackReversed ? members : [...members].reverse())]) {
           rows.push({ kind: 'piece', key: member.id, item: member, depth: depth + 1, ids: [member.id], count: 1, expanded: false, member: true });
         }

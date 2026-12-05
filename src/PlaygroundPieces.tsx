@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Layers, ListOrdered, LockKeyhole, MousePointerClick, TextCursorInput, Palette, Square, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Hand, Layers, ListOrdered, LockKeyhole, MousePointerClick, TextCursorInput, Palette, Square, UnlockKeyhole } from 'lucide-react';
 import { groupAncestors, groupOrderLocked, type Command, type Component, type Project } from './domain';
 import { covers, groupCovers, scopeActive, scopeOf, type AccessKind } from './access';
 import { scopeSummary } from './AccessControls';
@@ -31,6 +31,10 @@ type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;
  * table, unless game master mode is on (then they show in red) or they're selected: a selected piece, or a picked group
  * with what's in it, stays, faded, so hiding it doesn't take it away while it's being set up. Rows hidden from anyone
  * show an eye icon (groups: their Hide button stays shown).
+ *
+ * Pieces in hands keep their groups (and settings) for when they're played back onto the table. Like hidden pieces,
+ * they're listed only in game master mode: tinted, with a hand icon, in their groups. They can't be dragged or dropped
+ * on; a group whose pieces are all in hands is listed only then.
  */
 // Memoized: it lists every piece and group, and the table renders far more often than they change.
 export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, groups = [], onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = () => false, onOpenGrids }: {
@@ -73,7 +77,7 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   // The Table grids row shows while there are table pieces and grids (or pieces still under grids that were removed).
   const gridCount = projectGrids(p).length;
   const gridRow = shown.instances.some(item => !item.holder) && (gridCount > 0 || p.instances.some(item => item.underGrids)) ? gridCount : undefined;
-  const rows = useMemo(() => pieceTree(shown, collapsedGroups, expandedStacks, gridRow), [shown, collapsedGroups, expandedStacks, gridRow]);
+  const rows = useMemo(() => pieceTree(shown, collapsedGroups, expandedStacks, gridRow, gameMaster), [shown, collapsedGroups, expandedStacks, gridRow, gameMaster]);
   const components = useMemo(() => new Map(p.components.map(component => [component.id, component])), [p.components]);
   // Whether hiding covers anyone at all (a seat, or viewers and scripts), for the eye icon.
   const watchers = useMemo(() => [undefined, ...p.players.map(player => player.id)], [p.players]);
@@ -141,13 +145,17 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
     : mode === 'inside' && row.kind === 'group'
     ? dispatch({ type: 'moveToGroup', parent: row.group.id, ids: units.ids, groups: units.groups })
     : dispatch({ type: 'arrangePieces', parent: parentOf(row), ids: units.ids, groups: units.groups, target: row.ids, position: mode === 'below' ? 'below' : 'above' });
+  // A piece in a hand takes no drops (nor does the list behind it).
+  const heldRow = (event: DragEvent, row?: PieceTreeRow) => { if (row?.kind !== 'piece' || !row.held) return false; event.stopPropagation(); return true; };
   const over = (event: DragEvent, row?: PieceTreeRow) => {
+    if (heldRow(event, row)) return;
     const mode = row && modeAt(event, row);
     if (!canDrop(dragging, row && mode ? dropParent(row, mode) : null)) return;
     event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move';
     setDropTarget(row && mode ? { key: row.key, mode } : null);
   };
   const drop = (event: DragEvent, row?: PieceTreeRow) => {
+    if (heldRow(event, row)) return;
     const mode = row && modeAt(event, row);
     if (!dragging || !canDrop(dragging, row && mode ? dropParent(row, mode) : null)) return;
     event.preventDefault(); event.stopPropagation();
@@ -164,7 +172,7 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   };
   const keyDown = (event: KeyboardEvent<HTMLButtonElement>, row: ItemRow) => {
     if (readOnly || !event.altKey || event.ctrlKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-    if (row.kind === 'piece' && row.member) return;
+    if (row.kind === 'piece' && (row.member || row.held)) return;
     event.preventDefault(); event.stopPropagation();
     nudge(row, event.key === 'ArrowUp' ? -1 : 1);
   };
@@ -195,14 +203,16 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
       const hiddenFromYou = row.kind === 'group' ? groupCovers(p.groups ?? [], row.group.id, 'hide', seat) : covers(row.item, p.groups ?? [], 'hide', seat);
       const hidden = hiddenFromYou || hiddenFromAnyone(row);
       const target = dropTarget?.key === row.key ? dropTarget.mode : undefined;
+      // In a seat's hand (listed in game master mode only).
+      const held = row.kind === 'piece' && row.held;
       const rowProps = {
         role: 'treeitem', 'aria-level': row.depth + 1, 'aria-selected': active,
         'aria-expanded': row.kind === 'group' || row.count > 1 ? row.expanded : undefined,
-        className: `layer-tree-row playground-piece${row.kind === 'group' ? ' piece-group' : ''}${active ? ' active' : ''}${hiddenFromYou ? gameMaster ? ' gm-hidden' : ' hidden-kept' : ''}${target === 'inside' ? ' group-drop-target' : target ? ` piece-drop-${target}` : ''}`,
+        className: `layer-tree-row playground-piece${row.kind === 'group' ? ' piece-group' : ''}${active ? ' active' : ''}${hiddenFromYou ? gameMaster ? ' gm-hidden' : ' hidden-kept' : ''}${held ? ' in-hand' : ''}${target === 'inside' ? ' group-drop-target' : target ? ` piece-drop-${target}` : ''}`,
         style: { paddingLeft: 8 + row.depth * 14 },
         onDragOver: (event: DragEvent) => over(event, row), onDrop: (event: DragEvent) => drop(event, row),
       };
-      const dragProps = readOnly || orderLocked || row.kind === 'piece' && row.member ? {} : {
+      const dragProps = readOnly || orderLocked || row.kind === 'piece' && (row.member || row.held) ? {} : {
         draggable: true,
         onDragStart: (event: DragEvent) => { event.dataTransfer.setData(DRAG_TYPE, row.key); event.dataTransfer.effectAllowed = 'move'; setDragging(dragUnits(row)); },
         onDragEnd: () => { setDragging(undefined); setDropTarget(undefined); },
@@ -260,16 +270,19 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
       const component = bag ? components.get(bag.bag!) : components.get(row.item.componentId);
       const variant = bag ? undefined : labels[row.item.componentId]?.[row.item.row];
       const name = `${bag ? 'Bag: ' : ''}${component?.name ?? 'Missing component'}${row.member || row.count === 1 ? variant ? ` · ${variant}` : '' : ''}`;
+      const hand = held ? row.item.holder === seat ? 'your hand' : `${p.players.find(player => player.id === row.item.holder)?.name ?? 'a removed seat'}’s hand` : '';
       return <div key={row.key} {...rowProps}>
         {row.count > 1 ? <button className="tree-disclosure" aria-label={`${row.expanded ? 'Collapse' : 'Expand'} ${component?.name ?? 'stack'} stack`}
           onClick={() => toggle(setExpandedStacks, row.key)}>
           {row.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </button> : <span className="tree-disclosure-spacer" aria-hidden="true" />}
-        <button className={`layer-row ${active ? 'active' : ''}`} aria-pressed={active} title={`${name}${orderLocked ? ' · Its order is locked' : ''}`} {...dragProps}
-          aria-label={`${name}${row.count > 1 ? `, stack of ${row.count}` : ''}${hidden ? ', hidden' : ''}${pieceLocked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}${row.item.underGrids ? ', under the grids' : ''}`} onClick={event => select(row, event)}
+        <button className={`layer-row ${active ? 'active' : ''}`} aria-pressed={active} {...dragProps}
+          title={`${name}${held ? ` · In ${hand}: played back onto the table, it returns to its group with its settings` : ''}${orderLocked ? ' · Its order is locked' : ''}`}
+          aria-label={`${name}${held ? `, in ${hand}` : ''}${row.count > 1 ? `, stack of ${row.count}` : ''}${hidden ? ', hidden' : ''}${pieceLocked ? ', locked' : ''}${orderLocked ? ', order locked' : ''}${row.item.underGrids ? ', under the grids' : ''}`} onClick={event => select(row, event)}
           data-row-key={row.key} onKeyDown={event => keyDown(event, row)}>
           {kindIcon(component)}<span>{name}</span>
           {row.count > 1 && <small className="playground-piece-count">{row.count}</small>}
+          {held && <Hand size={11} className="playground-piece-lock playground-piece-held" aria-hidden="true" />}
           {row.item.underGrids && <Grid3x3 size={11} className="playground-piece-lock playground-piece-under" aria-hidden="true" />}
           {hidden && <EyeOff size={11} className="playground-piece-lock playground-piece-hidden" aria-hidden="true" />}
 
