@@ -46,7 +46,8 @@ test('S searches the stack, which shows its pieces turned over, one at a time wi
   // The grid shows the same pieces as tiles, with the same controls.
   await dialog.getByRole('radio', { name: 'Grid view' }).click();
   await expect(dialog.locator('.stack-search-tile')).toHaveCount(12);
-  await expect(dialog.locator('.stack-search-tile').first().getByRole('button', { name: /^Move .+ up$/ })).toBeVisible();
+  await expect(dialog.locator('.stack-search-tile').first().getByRole('button', { name: /^Reorder / })).toHaveCount(1);
+  await expect(dialog.locator('.stack-search-tile').first()).toHaveAttribute('draggable', 'true');
   await dialog.locator('.toggle-row').click();
   await expect(all).toBeChecked();
   if (shots) await page.screenshot({ path: `${shots}/4-grid.png` });
@@ -74,4 +75,66 @@ test('S searches the stack, which shows its pieces turned over, one at a time wi
   await page.locator('.selected-inspector .toggle-row').filter({ hasText: 'Show the other side when searching' }).click();
   await expect(setting).not.toBeChecked();
   await expect.poll(async () => (await project()).instances.find(i => i.stack)?.stackSearchFlip).toBe(false);
+});
+
+test('stack search: drag a piece to a new place, hover to preview it, Z shows it fullscreen and Shift+Q/E steps through the stack', async ({ page }) => {
+  await page.goto('/');
+  const stack = page.locator('.table-piece').filter({ has: page.locator('.stack-count') }).first();
+  await stack.hover();
+  await page.keyboard.press('s');
+  const dialog = page.getByRole('dialog', { name: 'Inside the stack' });
+  const rows = dialog.locator('.stack-search-row');
+  await expect(rows).toHaveCount(12);
+  const order = () => rows.evaluateAll(all => all.map(row => (row as HTMLElement).dataset.piece!));
+  const before = await order();
+  // No move buttons: pieces are dragged, before or after another (the half of the row they're dropped on).
+  await expect(dialog.getByRole('button', { name: /^Move / })).toHaveCount(0);
+  const third = (await rows.nth(2).boundingBox())!;
+  await rows.nth(0).dragTo(rows.nth(2), { targetPosition: { x: third.width / 2, y: third.height - 4 } });
+  await expect.poll(order).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+  await rows.nth(3).dragTo(rows.nth(0), { targetPosition: { x: third.width / 2, y: 4 } });
+  await expect.poll(order).toEqual([before[3], before[1], before[2], before[0], ...before.slice(4)]);
+  // A piece's handle moves it with the arrow keys, and keeps the focus.
+  const grip = rows.nth(0).getByRole('button', { name: /^Reorder / });
+  await grip.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(order).toEqual([before[1], before[3], before[2], before[0], ...before.slice(4)]);
+  await expect(rows.nth(1).getByRole('button', { name: /^Reorder / })).toBeFocused();
+
+  // Hovering a piece previews it at the side away from the pointer, without taking the pointer.
+  const preview = page.locator('.stack-search-preview');
+  const name = (await rows.nth(1).locator('strong').textContent())!;
+  await rows.nth(1).locator('.stack-search-face').hover();
+  await expect(preview).toHaveAttribute('aria-label', `Preview ${name}`);
+  await expect(preview).toHaveAttribute('data-side', 'right');
+  expect(await preview.evaluate(element => getComputedStyle(element).pointerEvents)).toBe('none');
+  await rows.nth(1).getByRole('button', { name: 'Draw', exact: true }).hover();
+  await expect(preview).toHaveAttribute('data-side', 'left');
+  await dialog.locator('.modal-header h2').hover();
+  await expect(preview).toHaveCount(0);
+
+  // Z shows the hovered piece fullscreen; Shift+Q/E step through the pieces shown, and Escape closes only the preview.
+  await rows.nth(1).locator('.stack-search-face').hover();
+  await page.keyboard.press('z');
+  const fullscreen = page.getByRole('dialog', { name: /^Fullscreen preview/ });
+  const place = fullscreen.getByRole('group', { name: 'Pieces in the stack' });
+  await expect(place).toContainText('Piece 2 of 12');
+  await expect(preview).toHaveCount(0);
+  await page.keyboard.press('Shift+E');
+  await expect(place).toContainText('Piece 3 of 12');
+  await page.keyboard.press('Shift+Q');
+  await page.keyboard.press('Shift+Q');
+  await expect(place).toContainText('Piece 1 of 12');
+  await page.keyboard.press('Shift+Q');
+  await expect(place).toContainText('Piece 1 of 12');
+  await place.getByRole('button', { name: 'Next piece' }).click();
+  await expect(place).toContainText('Piece 2 of 12');
+  await expect(fullscreen.locator('.piece-preview-help')).toContainText('Previous / next piece');
+  await page.keyboard.press('Escape');
+  await expect(fullscreen).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  // Typing z in the search box only types.
+  await dialog.getByPlaceholder('Find a component...').press('z');
+  await expect(fullscreen).toHaveCount(0);
+  await expect(dialog.getByPlaceholder('Find a component...')).toHaveValue('z');
 });

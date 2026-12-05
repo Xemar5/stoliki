@@ -1,0 +1,18 @@
+/* Dragging a piece to a new place in the stack search (see StackSearch.tsx). */
+.stack-search-row, .stack-search-tile { position: relative; }
+.stack-search-row[draggable="true"], .stack-search-tile[draggable="true"] { cursor: grab; }
+.stack-search-row.dragging, .stack-search-tile.dragging { opacity: .45; }
+.stack-search-row .stack-search-grip { flex: none; width: 20px; height: 28px; margin-right: -8px; color: #b9c7aa; cursor: grab; }
+.stack-search-tile .stack-search-grip { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; color: #b9c7aa; cursor: grab; opacity: 0; transition: opacity .12s; }
+.stack-search-tile:hover .stack-search-grip, .stack-search-tile .stack-search-grip:focus-visible { opacity: 1; }
+.stack-search-drop-before::before, .stack-search-drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--green); z-index: 3; pointer-events: none; }
+.stack-search-drop-before::before { top: -2px; }
+.stack-search-drop-after::after { bottom: -2px; }
+.stack-search.grid .stack-search-drop-before::before, .stack-search.grid .stack-search-drop-after::after { top: 0; bottom: 0; width: 3px; height: auto; }
+.stack-search.grid .stack-search-drop-before::before { left: -8px; right: auto; }
+.stack-search.grid .stack-search-drop-after::after { right: -8px; left: auto; }
+
+/* The hovered piece, at the side of the window away from the pointer, over the search. */
+.stack-search-preview { position: fixed; top: 16px; z-index: 1001; pointer-events: none; box-sizing: border-box; padding: 8px; display: grid; gap: 5px; font-size: 12px; background: #fff; border: 1px solid #dce5d2; border-radius: 8px; box-shadow: 0 5px 18px #29433133; }
+.stack-search-preview .component-thumbnail { justify-self: center; overflow: clip; }
+.stack-search-preview strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

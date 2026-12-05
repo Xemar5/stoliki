@@ -23,10 +23,15 @@ function previewCentre(size: number, start: number, end: number, pointer: number
 /** The zoom the last fullscreen preview was left at, for the next one (until the page reloads). */
 let lastZoom = 1;
 
-export function PiecePreview({ item, component, components, actor, viewer, pointer: openedAt, stackCount = 1, onClose }: {
+export function PiecePreview({ item, component, components, actor, viewer, pointer: openedAt, stackCount = 1, stack, onClose }: {
   item: Instance; component: Component; components: Component[]; actor: string; viewer: boolean;
   /** How many pieces the previewed stack holds, shown as on the table. */
   stackCount?: number;
+  /**
+   * The pieces a stack search shows, which Shift+Q/E (and the title's buttons) step through: this one's place among
+   * them, how many there are, and a step to the previous (-1) or next (1). A book then can't rotate.
+   */
+  stack?: { position: number; count: number; onStep: (delta: number) => void };
   /** The pointer position (viewport pixels) when the preview opened. */
   pointer?: { x: number; y: number }; onClose: () => void;
 }) {
@@ -40,6 +45,8 @@ export function PiecePreview({ item, component, components, actor, viewer, point
   const pages = component.kind === 'book' && !permission.hidden ? Math.max(1, component.rows.length) : 0;
   const [page, setPage] = useState(item.row);
   const turn = useCallback((delta: number) => setPage(value => Math.max(0, Math.min(pages - 1, value + delta))), [pages]);
+  const steps = useRef(stack);
+  steps.current = stack;
   const root = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLDivElement>(null);
@@ -107,10 +114,12 @@ export function PiecePreview({ item, component, components, actor, viewer, point
       if (key === 'escape' || (key === 'z' && !event.ctrlKey && !event.metaKey && !event.altKey)) onClose();
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (key === 'f' && permission.canFlip) setFlipped(value => !value);
-      // A book turns its pages with Q/E and rotates with Shift+Q/E; other pieces rotate with Q/E.
+      // A book turns its pages with Q/E and rotates with Shift+Q/E; other pieces rotate with Q/E. In a stack search,
+      // Shift+Q/E steps to the previous or next piece instead.
       if (key === 'q' || key === 'e') {
         const delta = key === 'q' ? -1 : 1;
-        if (pages && !event.shiftKey) turn(delta);
+        if (steps.current && event.shiftKey) steps.current.onStep(delta);
+        else if (pages && !event.shiftKey) turn(delta);
         else if (pages || !event.shiftKey) setRotation(value => value + delta * (component.rotationStep ?? 90));
       }
     };
@@ -129,6 +138,13 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     }}><ComponentView component={component} components={components} row={pages ? page : item.row} back={back} hidden={permission.hidden} piece={item.id} inputs={item.inputs} /></div>
     <div ref={title} className="piece-preview-title"><strong>{component.name}</strong>
       {stackCount > 1 && <span className="piece-preview-stack-count" aria-label={`Stack of ${stackCount}`}><Layers size={13} aria-hidden="true" /> {stackCount}</span>}
+      {stack && stack.count > 1 && <span className="piece-preview-pages" role="group" aria-label="Pieces in the stack" onClick={event => event.stopPropagation()}>
+        <button type="button" aria-label="Previous piece" title="Previous piece (Shift+Q)" disabled={stack.position <= 0} onClick={() => stack.onStep(-1)}>
+          <ChevronLeft size={15} aria-hidden="true" /><kbd>⇧Q</kbd></button>
+        <span className="piece-preview-page" aria-live="polite" style={{ minWidth: `${`Piece ${stack.count} of ${stack.count}`.length + 1}ch` }}>Piece {stack.position + 1} of {stack.count}</span>
+        <button type="button" aria-label="Next piece" title="Next piece (Shift+E)" disabled={stack.position >= stack.count - 1} onClick={() => stack.onStep(1)}>
+          <kbd>⇧E</kbd><ChevronRight size={15} aria-hidden="true" /></button>
+      </span>}
       {pages > 0 && <span className="piece-preview-pages" role="group" aria-label="Book pages" onClick={event => event.stopPropagation()}>
         <button type="button" aria-label="Previous page" title="Previous page (Q)" disabled={page <= 0} onClick={() => turn(-1)}>
           <ChevronLeft size={15} aria-hidden="true" /><kbd>Q</kbd></button>
@@ -141,7 +157,8 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     <div ref={help} className="piece-preview-help">
       <span>Wheel · Zoom</span><span>Move pointer · Pan</span>
       {permission.canFlip ? <span>F · Flip</span> : <span>Back only</span>}
-      {pages > 0 ? <><span>Q / E · Turn page</span><span>Shift+Q / Shift+E · Rotate</span></> : <span>Q / E · Rotate</span>}<span>Click / Z / Esc · Close</span>
+      {pages > 0 ? <><span>Q / E · Turn page</span>{!stack && <span>Shift+Q / Shift+E · Rotate</span>}</> : <span>Q / E · Rotate</span>}
+      {stack && <span>Shift+Q / Shift+E · Previous / next piece</span>}<span>Click / Z / Esc · Close</span>
       <small>Preview only · Your table stays unchanged</small>
     </div>
   </div>, document.body);
