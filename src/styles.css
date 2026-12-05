@@ -349,6 +349,10 @@
 .search-select-popover li[data-active=true]{background:#eef4e6}
 .search-select-popover li[aria-selected=true]{font-weight:600;color:#365c45}
 .search-select-popover li.search-select-empty{cursor:default;color:#9ca990}
+.search-select-popover li.search-select-group{display:block;padding:0;cursor:default}
+.search-select-popover li.search-select-group>span{position:sticky;top:0;z-index:1;display:block;padding:7px 9px 3px;background:#fff;color:#8e9c82;font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.search-select-popover li.search-select-group>ul{margin:0;overflow:visible}
+.search-select-group li{scroll-margin-top:24px}
 .button .subtle{margin-left:auto;font-size:10px;opacity:.7}
 /* Info tips sit beside their label with a small gap, centred on the text. */
 .field>span{display:flex;align-items:center;gap:4px;min-width:0}

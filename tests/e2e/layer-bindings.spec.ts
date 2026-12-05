@@ -51,7 +51,23 @@ test('any layer property binds to the data through built-in and project converte
   // The Bindings section lists them, and binds properties without a field of their own.
   const section = inspector.locator('.bindings-section');
   await expect(section.getByRole('list', { name: 'Bound properties' })).toContainText('Text');
-  await section.getByRole('combobox', { name: 'Bind a property', exact: true }).selectOption('textDecoration');
+  // Its picker lists them by section, says which are bound, and searches labels, sections and bound values.
+  await section.getByRole('button', { name: /^Properties to bind/ }).click();
+  const picker = page.getByRole('listbox', { name: 'Properties to bind', exact: true });
+  const search = page.getByRole('combobox', { name: 'Search properties to bind', exact: true });
+  await expect(search).toBeFocused();
+  await expect(picker.getByRole('group', { name: 'Typography', exact: true })).toBeVisible();
+  await expect(picker.getByRole('option').filter({ hasText: 'Bound:' })).toHaveCount(1);
+  await expect(picker.getByRole('option').filter({ hasText: 'Bound:' })).toContainText('{{name}} → shout');
+  await page.screenshot({ path: test.info().outputPath('binding-picker.png') });
+  await search.fill('shout');
+  await expect(picker.getByRole('option')).toHaveCount(1);
+  await search.fill('typography');
+  await expect(picker.getByRole('group')).toHaveCount(1);
+  await search.fill('decor');
+  await expect(picker.getByRole('option')).toHaveText(['Decoration']);
+  await search.press('Enter');
+  await expect(picker).toHaveCount(0);
   await section.getByLabel('Binding value', { exact: true }).fill('underline');
   await expect.poll(async () => (await spiritCards(page)).front.find(node => node.name === 'Card name')?.bindings?.textDecoration).toEqual({ value: 'underline' });
 

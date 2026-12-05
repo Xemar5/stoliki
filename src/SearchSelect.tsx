@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { cssPx } from './uiScale';
 
-export type SearchOption = { value: string; label: string; detail?: string; icon?: ReactNode };
+/** `group` puts the option under a heading with the options next to it of the same group (keep a group's options together). */
+export type SearchOption = { value: string; label: string; detail?: string; icon?: ReactNode; group?: string };
 
 /** Space between the trigger and its list, and the least room kept to the window edges, in page CSS pixels. */
 const GAP = 4, EDGE = 8, MIN_WIDTH = 200, MAX_HEIGHT = 280;
 
 /**
  * A select with a search box, used for every list whose options come from the project's data (rows, pages, imported
- * assets, components). Typing filters by label and detail; arrow keys move, Enter picks and Escape closes. The list
- * opens in a layer above the page, so scrolling toolbars and panels never clip it.
+ * assets, components) and for long lists. Typing filters by label, detail and group; arrow keys move, Enter picks and
+ * Escape closes. The list opens in a layer above the page, so scrolling toolbars and panels never clip it.
  */
 export function SearchSelect({ label, value, options, onChange, placeholder = 'Choose…', disabled = false, hint, hideLabel = false, className = '' }: {
   label: string; value: string | undefined; options: SearchOption[]; onChange: (value: string) => void;
@@ -31,7 +32,14 @@ export function SearchSelect({ label, value, options, onChange, placeholder = 'C
   const listId = useId();
   const selected = options.find(option => option.value === value);
   const terms = query.trim().toLowerCase();
-  const shown = terms ? options.filter(option => `${option.label} ${option.detail ?? ''}`.toLowerCase().includes(terms)) : options;
+  const shown = terms ? options.filter(option => `${option.label} ${option.detail ?? ''} ${option.group ?? ''}`.toLowerCase().includes(terms)) : options;
+  // Options of one group, one after another, go under its heading.
+  const runs: { group?: string; start: number; options: SearchOption[] }[] = [];
+  shown.forEach((option, index) => {
+    const last = runs.at(-1);
+    if (last && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, start: index, options: [option] });
+  });
   // Below the trigger when it fits, otherwise above; as wide as the trigger but never narrower than MIN_WIDTH.
   const place = () => {
     const button = trigger.current;
@@ -106,10 +114,18 @@ export function SearchSelect({ label, value, options, onChange, placeholder = 'C
           onChange={event => { setQuery(event.target.value); setActive(0); }} onKeyDown={keyDown} />
       </label>
       <ul ref={list} id={listId} role="listbox" aria-label={label}>
-        {shown.map((option, index) => <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} data-active={index === active}
-          onPointerDown={event => event.preventDefault()} onPointerEnter={() => setActive(index)} onClick={() => pick(option)}>
-          {option.icon}<span>{option.label}{option.detail && <small>{option.detail}</small>}</span>{option.value === value && <Check size={13} aria-hidden="true" />}
-        </li>)}
+        {runs.map(run => {
+          const items = run.options.map((option, offset) => {
+            const index = run.start + offset;
+            return <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} data-active={index === active}
+              onPointerDown={event => event.preventDefault()} onPointerEnter={() => setActive(index)} onClick={() => pick(option)}>
+              {option.icon}<span>{option.label}{option.detail && <small>{option.detail}</small>}</span>{option.value === value && <Check size={13} aria-hidden="true" />}
+            </li>;
+          });
+          return run.group === undefined ? items : <li key={`${run.group}-${run.start}`} className="search-select-group" role="group" aria-label={run.group}>
+            <span aria-hidden="true">{run.group}</span><ul role="presentation">{items}</ul>
+          </li>;
+        })}
         {!shown.length && <li className="search-select-empty" role="presentation">No matches for “{query.trim()}”</li>}
       </ul>
     </div>, document.body)}

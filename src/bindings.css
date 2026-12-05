@@ -60,7 +60,7 @@
 .binding-actions .text-link { font-size: 10px; color: #4e6f3d; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
 .binding-actions .danger { margin-left: auto; }
 
-.bindings-section > select { margin: 2px 0 10px; font-size: 11px; }
+.bindings-section > .binding-picker.search-select { width: auto; margin: 2px 0 10px; }
 .binding-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .binding-list-item { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; padding: 5px 7px; border-radius: 6px; background: #f4f8ec; text-align: left; font-size: 10px; }
 .binding-list-item strong { flex: none; color: #3d5a34; font-weight: 600; }

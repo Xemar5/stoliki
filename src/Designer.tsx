@@ -1042,11 +1042,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
           onClick={() => { setBindingOpen(undefined); setListBinding(key => key === `@${property.key}` ? undefined : `@${property.key}`); }}>
           <strong>{property.label}</strong><span>{bindingSummary(component.bindings![property.key as keyof ComponentBindings]!)}</span></button>
       </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
-      <select aria-label="Bind a component setting" value="" onChange={event => { if (event.target.value) { setBindingOpen(undefined); setListBinding(`@${event.target.value}`); } }}>
-        <option value="">Bind a setting…</option>
-        {sections.map(section => <optgroup key={section} label={section}>{all.filter(property => property.section === section).map(property =>
-          <option key={property.key} value={property.key}>{property.label}{component.bindings?.[property.key as keyof ComponentBindings] ? ' (bound)' : ''}</option>)}</optgroup>)}
-      </select>
+      <SearchSelect label="Settings to bind" hideLabel className="binding-picker" value={undefined} placeholder="Bind a setting…"
+        options={sections.flatMap(section => all.filter(property => property.section === section).map(property => {
+          const binding = component.bindings?.[property.key as keyof ComponentBindings];
+          return { value: property.key, label: property.label, group: section, detail: binding ? `Bound: ${bindingSummary(binding)}` : undefined };
+        }))}
+        onChange={key => { setBindingOpen(undefined); setListBinding(`@${key}`); }} />
       {open && componentBindingEditor(open, () => setListBinding(undefined))}
     </div>;
   };
@@ -1867,11 +1868,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
                   onClick={() => { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }}>
                   <strong>{property.label}</strong><span>{bindingSummary(node.bindings![property.key]!)}</span></button>
               </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
-              <select aria-label="Bind a property" value="" onChange={event => { if (event.target.value) { setBindingOpen(undefined); setListBinding(event.target.value); } }}>
-                <option value="">Bind a property…</option>
-                {sections.map(section => <optgroup key={section} label={section}>{all.filter(property => property.section === section).map(property =>
-                  <option key={property.key} value={property.key}>{property.label}{node.bindings?.[property.key] ? ' (bound)' : ''}</option>)}</optgroup>)}
-              </select>
+              <SearchSelect label="Properties to bind" hideLabel className="binding-picker" value={undefined} placeholder="Bind a property…"
+                options={sections.flatMap(section => all.filter(property => property.section === section).map(property => {
+                  const binding = node.bindings?.[property.key];
+                  return { value: property.key, label: property.label, group: section, detail: binding ? `Bound: ${bindingSummary(binding)}` : undefined };
+                }))}
+                onChange={key => { setBindingOpen(undefined); setListBinding(key); }} />
               {open && <BindingEditor property={open} binding={node.bindings?.[open.key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
                 converters={projectConverters} fallback={(node as Record<string, unknown>)[open.key]} onChange={binding => setBinding(open.key, binding)}
                 onClose={() => setListBinding(undefined)} onEditConverters={onEditConverters} directions={node.type === 'text' && open.key === 'text'} />}

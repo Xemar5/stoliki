@@ -47,7 +47,9 @@ test('the component’s own background and Behavior settings bind to data, and t
   await page.screenshot({ path: test.info().outputPath('tags.png'), clip: (await inspector.boundingBox())! });
   // The Behavior tab has the Bindings section too, which binds any of its settings.
   await expect(bound.getByRole('button')).toHaveText([/Component background/, /Flippable/]);
-  await inspector.getByRole('combobox', { name: 'Bind a component setting', exact: true }).selectOption('rotationStep');
+  await inspector.getByRole('button', { name: /^Settings to bind/ }).click();
+  await page.getByRole('combobox', { name: 'Search settings to bind', exact: true }).fill('rotation step');
+  await page.getByRole('option', { name: /^Rotation step/ }).click();
   await inspector.getByRole('group', { name: 'Binding of Rotation step (°)' }).getByLabel('Binding value', { exact: true }).fill('45');
   await expect.poll(async () => (await spiritCards(page)).bindings?.rotationStep).toEqual({ value: '45' });
   await expect(bound.getByRole('button')).toHaveText([/Component background/, /Flippable/, /Rotation step/]);
