@@ -44,6 +44,19 @@ test('the component’s own background and Behavior settings bind to data, and t
     expect(Math.abs(bind.y + bind.height / 2 - (summary.y + summary.height / 2)), JSON.stringify({ bind, summary })).toBeLessThan(3);
     expect(bind.x + bind.width).toBeLessThanOrEqual(summary.x + summary.width);
   }
+  // A toggle's bind button sits just before its switch, centred on it, clear of its label: bound or not, with a
+  // description or without.
+  for (const label of ['Flippable', 'Can be put in hand', 'Hide front in hand']) {
+    const field = inspector.locator('.bindable-toggle').filter({ has: page.locator('.toggle-row > span:first-child', { hasText: label }) }).first();
+    await field.hover();
+    const bind = (await field.locator(':scope > .bind-button').boundingBox())!;
+    const track = (await field.locator('.toggle-track').boundingBox())!;
+    const text = (await field.locator('.toggle-row > span:first-child').boundingBox())!;
+    expect(bind.x + bind.width, JSON.stringify({ label, bind, track })).toBeLessThanOrEqual(track.x);
+    expect(track.x - (bind.x + bind.width), label).toBeLessThan(10);
+    expect(Math.abs(bind.y + bind.height / 2 - (track.y + track.height / 2)), JSON.stringify({ label, bind, track })).toBeLessThan(1.5);
+    expect(text.x + text.width, label).toBeLessThanOrEqual(bind.x);
+  }
   await page.screenshot({ path: test.info().outputPath('tags.png'), clip: (await inspector.boundingBox())! });
   // The Behavior tab has the Bindings section too, which binds any of its settings.
   await expect(bound.getByRole('button')).toHaveText([/Component background/, /Flippable/]);

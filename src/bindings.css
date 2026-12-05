@@ -13,11 +13,15 @@
 /* A number field's up and down arrows take the input's right edge, so there the button sits just before them. */
 .transform-grid .bindable:has(.number-input) > .bind-button { right: 19px; }
 .transform-grid .bindable .number-input input { padding-right: 38px !important; }
-/* A toggle has its switch on the right: the button sits before it, and the chip and editor wrap below. */
-.bindable-toggle { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
-.bindable-toggle > .toggle-row { flex: 1; min-width: 0; }
-.bindable-toggle > .bind-button { position: static; order: -1; flex: none; }
-.bindable-toggle > .binding-chip, .bindable-toggle > .binding-editor { flex-basis: 100%; }
+/* A toggle has its switch on the right: the button sits just before the switch, centred on its row (it shares the row's
+   grid cell), its label keeps clear of it, and the chip and editor go below. Centring counts margins, so the row's own
+   (10px above it in the inspector) move to the wrapper as padding: the spacing stays the same. */
+.bindable-toggle { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding-block: 1px; }
+.inspector-section .bindable-toggle { padding-top: 10px; }
+.design-section .bindable-toggle { padding-top: 0; }
+.bindable.bindable-toggle > .toggle-row { grid-area: 1 / 1; margin-block: 0; }
+.bindable-toggle > .toggle-row > span:first-child { margin-right: 20px; }
+.bindable-toggle > .bind-button { grid-area: 1 / 1; position: relative; top: 0; right: 0; justify-self: end; margin-right: 33px; }
 /* A folding block (stack and grid tags) has its info button at its title row's right: the button sits just before it,
    centred in the row, in room the row keeps for it. */
 .bindable:has(> .collapsible-block) > .bind-button { top: 7px; right: 26px; }
