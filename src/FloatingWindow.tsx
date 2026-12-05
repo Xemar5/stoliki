@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { cssPx } from './uiScale';
 // The windows' and button pieces' styles load with the app, before the editors themselves.
 import './scripting.css';
@@ -18,20 +18,23 @@ function fit(rect: Rect, minWidth: number, minHeight: number): Rect {
 
 /**
  * A movable, resizable window over the workspace that stays open while you play (the script editor and the memory
- * editor). Its place and size are remembered per browser. It is not a dialog: the table keeps its shortcuts, except
- * while typing inside the window.
+ * editor). Its place and size are remembered per browser, and so is whether it fills the page (its fullscreen button,
+ * or double-clicking its title bar; it keeps its place and size for when it's back). It is not a dialog: the table
+ * keeps its shortcuts, except while typing inside the window.
  */
 export function FloatingWindow({ id, title, icon, actions, onClose, children, initial, minWidth = 340, minHeight = 220 }: {
   id: string; title: string; icon?: ReactNode; actions?: ReactNode; onClose: () => void; children: ReactNode;
   initial: (page: { width: number; height: number }) => Rect; minWidth?: number; minHeight?: number;
 }) {
   const key = `tablecraft.window.${id}`;
+  const [saved] = useState(() => {
+    try { return (JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined) as (Rect & { maximized?: boolean }) | undefined; } catch { return undefined; /* ignore a broken entry */ }
+  });
   const [rect, setRect] = useState<Rect>(() => {
-    let saved: Rect | undefined;
-    try { saved = JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined; } catch { /* ignore a broken entry */ }
     const valid = saved && [saved.x, saved.y, saved.width, saved.height].every(Number.isFinite);
     return fit(valid ? saved! : initial(viewport()), minWidth, minHeight);
   });
+  const [maximized, setMaximized] = useState(saved?.maximized === true);
   const [layer, setLayer] = useState(() => ++topLayer);
   const gesture = useRef<{ pointer: number; x: number; y: number; start: Rect; mode: 'move' | 'right' | 'bottom' | 'corner' } | null>(null);
   const raise = useCallback(() => setLayer(current => current === topLayer ? current : ++topLayer), []);
@@ -41,11 +44,12 @@ export function FloatingWindow({ id, title, icon, actions, onClose, children, in
     return () => window.removeEventListener('resize', resized);
   }, [minWidth, minHeight]);
   useLayoutEffect(() => {
-    const timer = window.setTimeout(() => { try { localStorage.setItem(key, JSON.stringify(rect)); } catch { /* storage full or blocked */ } }, 250);
+    const timer = window.setTimeout(() => { try { localStorage.setItem(key, JSON.stringify(maximized ? { ...rect, maximized } : rect)); } catch { /* storage full or blocked */ } }, 250);
     return () => window.clearTimeout(timer);
-  }, [key, rect]);
+  }, [key, rect, maximized]);
+  // While it fills the page, it neither moves nor resizes.
   const start = (mode: 'move' | 'right' | 'bottom' | 'corner') => (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (mode === 'move' && (event.target as HTMLElement).closest('button, input, select, textarea'))) return;
+    if (maximized || event.button !== 0 || (mode === 'move' && (event.target as HTMLElement).closest('button, input, select, textarea'))) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, start: rect, mode };
@@ -60,15 +64,22 @@ export function FloatingWindow({ id, title, icon, actions, onClose, children, in
   };
   const end = (event: ReactPointerEvent<HTMLElement>) => { if (gesture.current?.pointer === event.pointerId) gesture.current = null; };
   const handlers = (mode: 'move' | 'right' | 'bottom' | 'corner') => ({ onPointerDown: start(mode), onPointerMove: move, onPointerUp: end, onPointerCancel: end });
-  return <section className="floating-window" role="region" aria-label={title} data-window={id}
-    style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: layer }} onPointerDownCapture={raise} onFocusCapture={raise}>
-    <header className="floating-window-header" {...handlers('move')}>
+  return <section className={`floating-window${maximized ? ' maximized' : ''}`} role="region" aria-label={title} data-window={id}
+    style={maximized ? { zIndex: layer } : { left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: layer }} onPointerDownCapture={raise} onFocusCapture={raise}>
+    <header className="floating-window-header" {...handlers('move')}
+      onDoubleClick={event => { if (!(event.target as HTMLElement).closest('button, input, select, textarea')) setMaximized(current => !current); }}>
       <h2>{icon}{title}</h2>
-      <div className="floating-window-actions">{actions}<button className="icon-button" aria-label={`Close ${title}`} title="Close" onClick={onClose}><X size={15} /></button></div>
+      <div className="floating-window-actions">{actions}
+        <button className="icon-button" aria-label={maximized ? `Exit fullscreen ${title}` : `Fullscreen ${title}`} aria-pressed={maximized}
+          title={maximized ? 'Exit fullscreen (or double-click the title bar)' : 'Fullscreen (or double-click the title bar)'}
+          onClick={() => setMaximized(current => !current)}>{maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+        <button className="icon-button" aria-label={`Close ${title}`} title="Close" onClick={onClose}><X size={15} /></button></div>
     </header>
     <div className="floating-window-body">{children}</div>
-    <div className="floating-window-resize resize-right" aria-hidden="true" {...handlers('right')} />
-    <div className="floating-window-resize resize-bottom" aria-hidden="true" {...handlers('bottom')} />
-    <div className="floating-window-resize resize-corner" aria-hidden="true" {...handlers('corner')} />
+    {!maximized && <>
+      <div className="floating-window-resize resize-right" aria-hidden="true" {...handlers('right')} />
+      <div className="floating-window-resize resize-bottom" aria-hidden="true" {...handlers('bottom')} />
+      <div className="floating-window-resize resize-corner" aria-hidden="true" {...handlers('corner')} />
+    </>}
   </section>;
 }

@@ -6,6 +6,9 @@
 .floating-window-actions { display: flex; align-items: center; gap: 4px; }
 .floating-window-actions .icon-button { width: 26px; height: 26px; color: #6d8063; }
 .floating-window-body { flex: 1; min-height: 0; display: flex; }
+/* Fullscreen: the whole page, without the corners, shadow or move cursor. */
+.floating-window.maximized { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+.floating-window.maximized .floating-window-header { cursor: default; }
 .floating-window-resize { position: absolute; touch-action: none; }
 .floating-window-resize.resize-right { top: 40px; right: 0; bottom: 12px; width: 6px; cursor: ew-resize; }
 .floating-window-resize.resize-bottom { left: 0; right: 12px; bottom: 0; height: 6px; cursor: ns-resize; }

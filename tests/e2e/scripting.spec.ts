@@ -140,3 +140,28 @@ test('scripts are listed in the component library and can be created from Add co
   await expect.poll(async () => (await savedWorkspace(page)).projects[0].scripts?.map(script => script.name)).toEqual(['Script', 'Rules']);
   await expect(items.first()).toContainText('Script');
 });
+
+test('the scripting windows go fullscreen and back, and remember it', async ({ page }) => {
+  await page.goto('/');
+  await toggleHeader(page, 'Memory');
+  const memory = page.getByRole('region', { name: 'Memory', exact: true });
+  await expect(memory).toBeVisible();
+  const before = (await memory.boundingBox())!;
+  await memory.getByRole('button', { name: 'Fullscreen Memory', exact: true }).click();
+  const viewport = page.viewportSize()!;
+  await expect.poll(async () => { const box = (await memory.boundingBox())!; return [box.x, box.y, box.width, box.height].map(Math.round); })
+    .toEqual([0, 0, viewport.width, viewport.height]);
+  await expect(memory.locator('.floating-window-resize')).toHaveCount(0);
+  // It's remembered with the window.
+  await page.waitForTimeout(400);
+  await page.reload();
+  await toggleHeader(page, 'Memory');
+  await expect(memory.getByRole('button', { name: 'Exit fullscreen Memory', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Double-clicking the title bar brings it back to its place and size.
+  await memory.locator('.floating-window-header h2').dblclick();
+  await expect.poll(async () => { const box = (await memory.boundingBox())!; return Math.max(...[box.x - before.x, box.y - before.y, box.width - before.width, box.height - before.height].map(Math.abs)); })
+    .toBeLessThanOrEqual(1);
+  // Every scripting window has it.
+  await toggleHeader(page, 'Scripts');
+  await expect(page.getByRole('region', { name: 'Scripts', exact: true }).getByRole('button', { name: 'Fullscreen Scripts', exact: true })).toBeVisible();
+});
