@@ -12,6 +12,7 @@ import { DescriptionField, ProjectPreview } from './projectLook';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { RoomsWindow } from './RoomList';
 import { browserStorage, formatSize, projectStorageSize } from './storageUsage';
+import { useCompactLayout } from './compactLayout';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -139,7 +140,9 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
   const others = projects.filter(project => project !== loaded);
   const shownLoaded = loaded && projectMatches(loaded, query) ? loaded : undefined;
   const shownOthers = others.filter(project => projectMatches(project, query));
-  const grid = view === 'grid';
+  // A phone shows the tiles: a list row has no room there for a project's details beside its name.
+  const compact = useCompactLayout();
+  const grid = compact || view === 'grid';
   const status = (id: string) => {
     const history = histories[id];
     const snapshots = history?.snapshots.length ?? 0, sessions = history?.sessions.length ?? 0;
@@ -216,8 +219,8 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
           onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery(''); } }} />
         {query && <button type="button" className="icon-button" aria-label="Clear search" title="Clear search" onClick={() => setQuery('')}><X size={14} /></button>}
       </label>
-      <span className="library-views home-views" role="radiogroup" aria-label="Project view">{([['list', 'List view', LayoutList], ['grid', 'Grid view', LayoutGrid]] as const).map(([value, label, Icon]) =>
-        <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label} className={view === value ? 'active' : ''} onClick={() => chooseView(value)}><Icon size={16} /></button>)}</span>
+      {!compact && <span className="library-views home-views" role="radiogroup" aria-label="Project view">{([['list', 'List view', LayoutList], ['grid', 'Grid view', LayoutGrid]] as const).map(([value, label, Icon]) =>
+        <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label} className={view === value ? 'active' : ''} onClick={() => chooseView(value)}><Icon size={16} /></button>)}</span>}
     </div>}
     {shownLoaded && <section className="home-open" aria-label="Open project"><h2 className="home-section-title">Open project</h2><div className={listClass}>{card(shownLoaded, -1)}</div></section>}
     {shownLoaded && (shownOthers.length > 0 || !searching) && <h2 className="home-section-title">Other projects</h2>}
