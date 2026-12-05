@@ -6,7 +6,7 @@ test('a table can be joined from the home screen as a viewer who then takes and 
   const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
   const host = await first.newPage(), guest = await second.newPage();
   const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
-  const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
+  const database = process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio';
   try {
     const code = `HOME-${Date.now()}`;
     await host.goto('/');

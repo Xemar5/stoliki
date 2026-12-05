@@ -1,7 +1,7 @@
 @echo off
 rem Shared setup for the Stoliki-*.bat launchers. Puts Node, npm and the SpaceTimeDB CLI on PATH for the launcher
-rem that calls it: installed copies when there are any, otherwise the portable tools in %LOCALAPPDATA%\prototyper-tools.
-set "STOLIKI_TOOLS=%LOCALAPPDATA%\prototyper-tools"
+rem that calls it: installed copies when there are any, otherwise the portable tools in %LOCALAPPDATA%\stoliki-tools.
+set "STOLIKI_TOOLS=%LOCALAPPDATA%\stoliki-tools"
 where node >nul 2>nul || set "PATH=%STOLIKI_TOOLS%;%PATH%"
 rem The portable npm can't run from its own folder (its npm.cmd expects a Node.js install around it), so the
 rem scripts\windows-bin\npm shims run it through node.

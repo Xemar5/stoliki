@@ -3,6 +3,7 @@ import { access, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:f
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DbConnection } from '../src/module_bindings';
+import { formerDatabaseNames } from '../src/renamedDatabases';
 import { applyCommand, commandSchema, projectSchema, validateProject, type Command, type Project } from '../src/domain';
 
 type LiveOptions = { uri: string; database: string; code: string; name: string; color: string; timeout: number; initial?: Project };
@@ -28,15 +29,20 @@ export async function live(options: LiveOptions, commands: Command[], actorId?: 
     if (parent === ancestor) break;
     ancestor = parent;
   }
-  const key = createHash('sha256').update(`${uri.href}\n${options.database}`).digest('hex');
+  const keyOf = (database: string) => createHash('sha256').update(`${uri.href}\n${database}`).digest('hex');
+  const key = keyOf(options.database);
   const tokenPath = join(directory, `${key}.json`);
   let token: string | undefined;
-  try {
-    const saved: unknown = JSON.parse(await readFile(tokenPath, 'utf8'));
-    if (!saved || typeof saved !== 'object' || !('token' in saved) || typeof saved.token !== 'string' || !saved.token) throw new Error('Invalid identity file.');
-    token = saved.token;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Unable to read the private identity file.');
+  // The identity saved for this database, or for its name before the rename (the same database); it's saved under this name.
+  for (const path of [tokenPath, ...formerDatabaseNames(options.database).map(name => join(directory, `${keyOf(name)}.json`))]) {
+    try {
+      const saved: unknown = JSON.parse(await readFile(path, 'utf8'));
+      if (!saved || typeof saved !== 'object' || !('token' in saved) || typeof saved.token !== 'string' || !saved.token) throw new Error('Invalid identity file.');
+      token = saved.token;
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Unable to read the private identity file.');
+    }
   }
   let conn: DbConnection | undefined;
   let timer: ReturnType<typeof setTimeout>;

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { UI_SCALE_MAX, UI_SCALE_MIN } from './uiScale';
+import { currentDatabaseName } from './renamedDatabases';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 const SETTINGS_KEY = 'tablecraft.settings.v1';
 export const DEFAULT_SERVER = import.meta.env.VITE_SPACETIMEDB_URI ?? 'http://127.0.0.1:3000';
-export const DEFAULT_DATABASE = import.meta.env.VITE_SPACETIMEDB_DATABASE ?? 'tablecraft-studio';
+export const DEFAULT_DATABASE = import.meta.env.VITE_SPACETIMEDB_DATABASE ?? 'stoliki-studio';
 export const DEFAULT_COLOR = '#b7cc91';
 
 export const NAME_LIMIT = 32;
@@ -31,7 +32,8 @@ export const userSettingsSchema = z.object({
   // The default color is always opaque; older saves with alpha keep their RGB.
   color: z.string().regex(/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/).transform(color => color.slice(0, 7).toLowerCase()).catch(DEFAULT_COLOR),
   server: z.string().min(1).max(500).catch(DEFAULT_SERVER),
-  database: z.string().min(1).max(100).catch(DEFAULT_DATABASE),
+  // A database saved by its name from before the rename (the same database) moves to its new name.
+  database: z.string().min(1).max(100).transform(currentDatabaseName).catch(DEFAULT_DATABASE),
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
   /** Interface scale in percent (50–200), applied to the whole page. */
   uiScale: z.number().int().min(UI_SCALE_MIN).max(UI_SCALE_MAX).catch(100),

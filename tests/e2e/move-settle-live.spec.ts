@@ -4,7 +4,7 @@ test('a moved piece stays at its drop position while the live room confirms the 
   const context = await browser.newContext({ storageState });
   const page = await context.newPage();
   const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
-  const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
+  const database = process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio';
   try {
     await page.goto('/');
     await page.getByRole('button', { name: 'Host online', exact: true }).click();

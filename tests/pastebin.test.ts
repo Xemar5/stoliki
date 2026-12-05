@@ -10,7 +10,7 @@ describe('pastebin pastes', () => {
       expect(pastebinRaw(url)).toBeUndefined();
   });
   it('are read through the server\'s route, by its http address', () => {
-    expect(pastebinRoute('wss://maincloud.spacetimedb.com/', 'tablecraft-xemar5', 'https://pastebin.com/raw/xAbABVf9'))
-      .toBe('https://maincloud.spacetimedb.com/v1/database/tablecraft-xemar5/route/pastebin?url=https%3A%2F%2Fpastebin.com%2Fraw%2FxAbABVf9');
+    expect(pastebinRoute('wss://maincloud.spacetimedb.com/', 'stoliki-xemar5', 'https://pastebin.com/raw/xAbABVf9'))
+      .toBe('https://maincloud.spacetimedb.com/v1/database/stoliki-xemar5/route/pastebin?url=https%3A%2F%2Fpastebin.com%2Fraw%2FxAbABVf9');
   });
 });

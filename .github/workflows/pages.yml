@@ -29,7 +29,7 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SPACETIMEDB_URI: ${{ vars.SPACETIMEDB_URI || 'https://maincloud.spacetimedb.com' }}
-          VITE_SPACETIMEDB_DATABASE: ${{ vars.SPACETIMEDB_DATABASE || 'tablecraft-xemar5' }}
+          VITE_SPACETIMEDB_DATABASE: ${{ vars.SPACETIMEDB_DATABASE || 'stoliki-xemar5' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -50,7 +50,7 @@ Usage: npm --silent run cli -- <command> [options]
   live undo --code CODE [--actor PLAYER_ID] [live options]
 
 Live options: --uri URL (default http://127.0.0.1:3000), --database NAME
-  (default tablecraft-studio), --name NAME, --color COLOR, --timeout MS.
+  (default stoliki-studio), --name NAME, --color COLOR, --timeout MS.
 Project and component files are ZIP saves containing project.json and assets.
 Groups organise table pieces in the Pieces panel; IDS are comma-separated, pieces
 bring their whole stack, and empty groups are removed. group lock/unlock lock the
@@ -175,7 +175,7 @@ async function main(args: string[]) {
     if (!['dispatch', 'undo'].includes(sub) && o.actor) throw new Error('--actor is only valid for live dispatch or undo.');
     const initial = sub === 'host' ? (await load(option(o, 'file'), o.project as string | undefined)).project : undefined;
     result = await live({
-      uri: option(o, 'uri', 'http://127.0.0.1:3000'), database: option(o, 'database', 'tablecraft-studio'),
+      uri: option(o, 'uri', 'http://127.0.0.1:3000'), database: option(o, 'database', 'stoliki-studio'),
       code: option(o, 'code'), name: option(o, 'name', 'CLI player'), color: option(o, 'color', '#b7cc91'),
       timeout: numberOption(o, 'timeout', 12000, 100, 120000, true), initial,
     }, sub === 'dispatch' ? await commands(option(o, 'commands')) as z.infer<typeof commandSchema>[] : [], o.actor as string | undefined, sub === 'undo');

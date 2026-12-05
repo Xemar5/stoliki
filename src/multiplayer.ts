@@ -1,6 +1,7 @@
 import { DbConnection } from './module_bindings';
 import { projectSchema, shareComponents, upgradeBagContents, validateProject, type Command, type Component, type Project } from './domain';
 import type { CursorState, RemoteCursor } from './cursors';
+import { formerDatabaseNames } from './renamedDatabases';
 
 /**
  * `playerId` is the seat a host keeps when creating a room; guests join as viewers. `closeOnLeave` (for a room opened
@@ -54,6 +55,9 @@ export interface RoomWatch {
   disconnect: () => void;
 }
 const tokenKey = (uri: string, database: string) => `tablecraft.token:${uri}:${database}`;
+/** This browser's identity on a database: the one saved for it, or for its name before the rename (the same database). */
+const savedToken = (uri: string, database: string) => [database, ...formerDatabaseNames(database)]
+  .map(name => localStorage.getItem(tokenKey(uri, name))).find(token => token !== null) ?? undefined;
 /** Waits for a reducer at most `ms`; leaving shouldn't hang on a server that's gone. */
 const within = <T,>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out.')), ms))]);
 const LOCAL_SERVER = /^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
@@ -96,7 +100,7 @@ export function connectRoom(options: ConnectionOptions,
     const connection = DbConnection.builder()
       .withUri(options.uri)
       .withDatabaseName(options.database)
-      .withToken(localStorage.getItem(key) ?? undefined)
+      .withToken(savedToken(options.uri, options.database))
       .onConnect(async (conn, identity, token) => {
         try {
           localStorage.setItem(key, token);
@@ -220,7 +224,7 @@ export function watchMyRooms(uri: string, database: string, onRooms: (rooms: Hos
     const connection = DbConnection.builder()
       .withUri(uri)
       .withDatabaseName(database)
-      .withToken(localStorage.getItem(key) ?? undefined)
+      .withToken(savedToken(uri, database))
       .onConnect((conn, _identity, token) => {
         localStorage.setItem(key, token);
         const emit = () => onRooms([...conn.db.myRooms.iter()]

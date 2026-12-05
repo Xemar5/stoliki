@@ -11,7 +11,7 @@ test('in game master mode the room host can change other seats, marked as overri
       await page.goto('/');
       await page.getByRole('button', { name: 'Host online', exact: true }).click();
       await page.getByLabel('SpaceTimeDB server', { exact: true }).fill(process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000');
-      await page.getByLabel('Database name', { exact: true }).fill(process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio');
+      await page.getByLabel('Database name', { exact: true }).fill(process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio');
       await page.getByLabel('Room code', { exact: true }).fill(code);
       await page.getByRole('button', { name: hosting ? 'Host this table' : 'Join room', exact: true }).click();
       if (hosting) await expect(page.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });

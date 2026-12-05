@@ -10,7 +10,7 @@ async function state(page: Page): Promise<Project> {
 }
 
 const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
-const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
+const database = process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio';
 
 async function connect(page: Page, code: string, host: boolean, name: string, seat: 'new' | { seat: string } = 'new') {
   await setProfileName(page, name);

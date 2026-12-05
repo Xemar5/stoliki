@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if ($Database -and $Publish) { throw 'Choose either -Database or -Publish, not both.' }
 
-$portableTools = Join-Path $env:LOCALAPPDATA 'prototyper-tools'
+$portableTools = Join-Path $env:LOCALAPPDATA 'stoliki-tools'
 $node = Get-Command node -ErrorAction SilentlyContinue
 if ($node) {
     $nodePath = $node.Source
@@ -30,7 +30,7 @@ if ($Database -or $Publish) {
     if ($Database) {
         & $cliPath start --listen-addr 127.0.0.1:3000 --data-dir "$env:LOCALAPPDATA\tablecraft-spacetimedb" --non-interactive
     } else {
-        & $cliPath publish tablecraft-studio --module-path server --server http://127.0.0.1:3000 --delete-data=never -y
+        & $cliPath publish stoliki-studio --module-path server --server http://127.0.0.1:3000 --delete-data=never -y
     }
 } else {
     if (!(Test-Path 'node_modules\vite\bin\vite.js')) { throw 'Dependencies are missing. Run npm ci first.' }

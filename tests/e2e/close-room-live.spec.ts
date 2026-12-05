@@ -3,7 +3,7 @@ import { fillServer, pickSeat, settleJoin, setProfileName } from './liveSeat';
 import { spawnFromLibrary } from './librarySpawn';
 
 const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
-const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
+const database = process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio';
 /** Name the player and point Settings (which Home's room list starts from) at the test server. */
 const setUp = async (page: Page, name: string) => {
   await setProfileName(page, name);
