@@ -8,9 +8,15 @@ const minimum: Sizes = { library: 120, layers: 110, designerInspector: 150, play
 const maximum: Sizes = { library: 480, layers: 400, designerInspector: 480, playgroundInspector: 480, hand: 400 };
 const storageKey = 'tablecraft.panel-sizes.v1';
 
-/** Which panels show: the library, the Layers or Pieces panel, the hand panel and the table and designer inspectors. */
-export type PanelVisibility = { library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean };
-const allShown: PanelVisibility = { library: true, layers: true, hand: true, inspector: true, designerInspector: true };
+/**
+ * Which panels show, apart for the table (the library, the Pieces panel, the hand panel and the table inspector) and the
+ * component designer (its library, the Layers panel and the designer inspector).
+ */
+export type PanelVisibility = {
+  library: boolean; layers: boolean; hand: boolean; inspector: boolean;
+  designerLibrary: boolean; designerLayers: boolean; designerInspector: boolean;
+};
+const allShown: PanelVisibility = { library: true, layers: true, hand: true, inspector: true, designerLibrary: true, designerLayers: true, designerInspector: true };
 const visibilityKey = 'tablecraft.panel-visibility.v1';
 
 /** The panels shown when the app was last used in this browser (all of them the first time, or if it can't be read). */
@@ -23,6 +29,10 @@ export function readPanelVisibility(): PanelVisibility {
       const value = (saved as Record<string, unknown>)[name];
       if (typeof value === 'boolean') shown[name] = value;
     }
+    // Saved before the designer had its own library and Layers panel: it starts with the table's.
+    const own = saved as Record<string, unknown>;
+    if (typeof own.designerLibrary !== 'boolean') shown.designerLibrary = shown.library;
+    if (typeof own.designerLayers !== 'boolean') shown.designerLayers = shown.layers;
     return shown;
   } catch {
     return allShown;

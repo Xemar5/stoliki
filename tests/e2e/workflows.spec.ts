@@ -668,7 +668,7 @@ test('multiplayer synchronizes atomic hand and stack interactions', async ({ bro
   await first.close(); await second.close();
 });
 
-test('compact chrome toggles panes without resetting camera and retains library visibility in designer', async ({ page }) => {
+test('compact chrome toggles panes without resetting camera, and the designer keeps its own library visibility', async ({ page }) => {
   await page.goto('/');
   const header = (await page.locator('.app-header').boundingBox())!;
   const table = (await page.locator('.table-viewport').boundingBox())!;
@@ -689,7 +689,7 @@ test('compact chrome toggles panes without resetting camera and retains library 
   await expect(page.locator('.player-list')).toBeVisible();
   await toggleHeader(page, 'Table inspector');
   await page.getByRole('button', { name: 'Component designer', exact: true }).click();
-  await expect(page.locator('.library-panel')).toBeHidden();
+  await expect(page.locator('.library-panel')).toBeVisible();
   await expect(page.locator('.designer-layout .inspector')).toBeVisible();
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
   await expect(page.locator('.library-panel')).toBeHidden();

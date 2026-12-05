@@ -237,24 +237,32 @@ export default function App() {
   const [selected, setSelected] = useState<string[]>([]);
   // The panels start as they were left in this browser (see savePanelVisibility below).
   const [startPanels] = useState(readPanelVisibility);
-  const [libraryVisible, setLibraryVisible] = useState(startPanels.library);
+  // The table and the component designer each show and hide their own panels: the library and the Pieces or Layers
+  // panel below are the current view's.
+  const [tableLibraryVisible, setTableLibraryVisible] = useState(startPanels.library);
+  const [designerLibraryVisible, setDesignerLibraryVisible] = useState(startPanels.designerLibrary);
   const [inspectorVisible, setInspectorVisible] = useState(startPanels.inspector);
-  // The designer's inspector (right panel) is shown and hidden on its own, apart from the table inspector.
   const [designerInspectorVisible, setDesignerInspectorVisible] = useState(startPanels.designerInspector);
   // Game master mode, as you've switched it (it only applies while you may use it; see gameMasterAllowed), and the loaded
   // project (and session) it was last set for: it starts again with each project you load.
   const [gameMasterMode, setGameMasterMode] = useState(false);
   const [gameMasterFor, setGameMasterFor] = useState<string>();
-  const [layersVisible, setLayersVisible] = useState(startPanels.layers);
+  const [tableLayersVisible, setTableLayersVisible] = useState(startPanels.layers);
+  const [designerLayersVisible, setDesignerLayersVisible] = useState(startPanels.designerLayers);
   const [handVisible, setHandVisible] = useState(startPanels.hand);
-  useEffect(() => savePanelVisibility({ library: libraryVisible, layers: layersVisible, hand: handVisible, inspector: inspectorVisible, designerInspector: designerInspectorVisible }),
-    [libraryVisible, layersVisible, handVisible, inspectorVisible, designerInspectorVisible]);
+  const designing = mode === 'designer';
+  const libraryVisible = designing ? designerLibraryVisible : tableLibraryVisible, setLibraryVisible = designing ? setDesignerLibraryVisible : setTableLibraryVisible;
+  const layersVisible = designing ? designerLayersVisible : tableLayersVisible, setLayersVisible = designing ? setDesignerLayersVisible : setTableLayersVisible;
+  useEffect(() => savePanelVisibility({ library: tableLibraryVisible, layers: tableLayersVisible, hand: handVisible, inspector: inspectorVisible,
+    designerLibrary: designerLibraryVisible, designerLayers: designerLayersVisible, designerInspector: designerInspectorVisible }),
+  [tableLibraryVisible, tableLayersVisible, handVisible, inspectorVisible, designerLibraryVisible, designerLayersVisible, designerInspectorVisible]);
   // Whether this screen draws the table's grids (and those pieces carry); a view setting, not the table's.
   const [gridsVisible, setGridsVisible] = useState(true);
   // Names beside the other players' cursors in a live room (Visibility → Player names on cursors), on this screen.
   const [cursorNames, setCursorNames] = useState(true);
   // The panels showing before Shift+0 hid them all, to bring back with it.
-  const panelsBeforeHiding = useRef<{ library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean }>(undefined);
+  // What each view showed before Shift+0 hid its panels, to bring back.
+  const panelsBeforeHiding = useRef<Partial<Record<'playground' | 'designer', boolean[]>>>({});
   // The seat playing at this screen: offline, a loaded table starts at the seat whose turn it is (or the first seat).
   const [actor, setActor] = useState(() => startingSeat(initialProject));
   // Hotseat seat switches show a privacy curtain first. With the turn tracker on, the screen follows the turn, and `pass`
@@ -636,14 +644,15 @@ export default function App() {
   const undo = useCallback(() => historyStep('undo'), [historyStep]);
   const redo = useCallback(() => historyStep('redo'), [historyStep]);
   /** Whether any of this view's panels show (Shift+0 hides them all, or brings back the ones that showed). */
-  const anyPanel = libraryVisible || layersVisible || (mode === 'playground' ? handVisible || inspectorVisible : designerInspectorVisible);
+  const viewPanels: [boolean, (visible: boolean) => void][] = designing
+    ? [[designerLibraryVisible, setDesignerLibraryVisible], [designerLayersVisible, setDesignerLayersVisible], [designerInspectorVisible, setDesignerInspectorVisible]]
+    : [[tableLibraryVisible, setTableLibraryVisible], [tableLayersVisible, setTableLayersVisible], [handVisible, setHandVisible], [inspectorVisible, setInspectorVisible]];
+  const anyPanel = viewPanels.some(([visible]) => visible);
+  // Only this view's panels: the other view keeps its own.
   const toggleAllPanels = () => {
-    const shown = { library: libraryVisible, layers: layersVisible, hand: handVisible, inspector: inspectorVisible, designerInspector: designerInspectorVisible };
-    const next = anyPanel ? { library: false, layers: false, hand: false, inspector: false, designerInspector: false }
-      : panelsBeforeHiding.current ?? { library: true, layers: true, hand: true, inspector: true, designerInspector: true };
-    panelsBeforeHiding.current = anyPanel ? shown : undefined;
-    setLibraryVisible(next.library); setLayersVisible(next.layers); setHandVisible(next.hand);
-    setInspectorVisible(next.inspector); setDesignerInspectorVisible(next.designerInspector);
+    const before = panelsBeforeHiding.current[mode];
+    panelsBeforeHiding.current[mode] = anyPanel ? viewPanels.map(([visible]) => visible) : undefined;
+    viewPanels.forEach(([, show], index) => show(anyPanel ? false : before?.[index] ?? true));
   };
   /** Shift+1–4 toggle the library, the Pieces (or Layers) panel, the hand panel and the inspector; Shift+0 all of them. */
   const togglePanel = (digit: string) => {

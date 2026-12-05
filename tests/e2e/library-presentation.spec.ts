@@ -96,7 +96,7 @@ test('pieces and layers panels toggle in both modes with their own icon, separat
   }
 });
 
-test('component library can be toggled in the designer and stays hidden across modes', async ({ page }) => {
+test('component library can be toggled in the designer, apart from the table’s', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
   const library = page.locator('#component-library-panel');
@@ -108,8 +108,9 @@ test('component library can be toggled in the designer and stays hidden across m
   await expect(separator).toHaveCount(0);
   await expectHeaderChecked(page, 'Component library', false);
   await expect(page.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
+  // The table keeps its own library showing; the designer's stays hidden.
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
-  await expect(library).toBeHidden();
+  await expect(library).toBeVisible();
   await page.getByRole('button', { name: 'Component designer', exact: true }).click();
   await expect(library).toBeHidden();
   await toggleHeader(page, 'Component library');
