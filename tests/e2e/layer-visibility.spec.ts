@@ -27,8 +27,10 @@ test('layer and group visibility controls preserve the design and support undo',
   await expect(face).not.toContainText('Unique child text');
   await expect(groupRow.getByRole('button', { name: 'Show Visibility group' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Visible', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#designer-inspector-panel .design-section').last()).toHaveClass(/visibility-rules/);
-  await expect(page.locator('#designer-inspector-panel .design-section').last().getByLabel('Show when CSV field', { exact: true })).toBeVisible();
+  // Conditional visibility comes right above the last section, Bindings.
+  await expect(page.locator('#designer-inspector-panel .design-section').last()).toHaveClass(/bindings-section/);
+  await expect(page.locator('#designer-inspector-panel .design-section.visibility-rules + .design-section.bindings-section')).toHaveCount(1);
+  await expect(page.locator('#designer-inspector-panel .visibility-rules').getByLabel('Show when CSV field', { exact: true })).toBeVisible();
   await expect.poll(async () => (await stored()).find(node => node.name === 'Visibility group')?.visible).toBe(false);
   const after = await stored();
   expect(after).toEqual(before.map(node => node.name === 'Visibility group' ? { ...node, visible: false } : node));
