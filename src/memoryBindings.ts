@@ -15,7 +15,7 @@ export function usesMemory(component: Component): boolean {
   if (known === undefined) {
     const reads = (text: string) => text.includes('memory.') || /\{\{\s*piece\b/.test(text);
     known = componentBindingTexts(component).some(reads)
-      || [...component.front, ...component.back].some(node => [node.text, node.font, node.visibilityField, node.visibilityValue, ...bindingTexts(node)].some(reads));
+      || [...component.front, ...component.back].some(node => [node.text, node.font, ...bindingTexts(node)].some(reads));
     readsMemory.set(component, known);
   }
   return known;

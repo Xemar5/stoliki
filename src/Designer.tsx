@@ -314,9 +314,6 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const [handlePreview, setHandlePreview] = useState<{ id: string; patch: Partial<DesignNode> }>();
   // The component's pivot while its marker is dragged (committed on release).
   const [piecePivotPreview, setPiecePivotPreview] = useState<Point>();
-  // Where a new layer visibility condition reads from, until it has a field (one with a field says so itself).
-  // The layer whose visibility rule (beside its eye button) is open.
-  const [visibilityOpen, setVisibilityOpen] = useState<string>();
   const memoryFields = useContext(MemoryBindings);
   const projectConverters = useContext(ProjectConverters) ?? [];
   // The layer property whose binding is being edited under its field (see bindable below).
@@ -986,36 +983,24 @@ export function Designer({ component: incoming, components, functions = [], onCh
   };
   /** A field with its bind button, the chip under it while bound, and its binding editor when open (by `open`). */
   const bindingShell = (open: string, property: BindableProperty, binding: Binding | undefined, field: ReactNode, editor: () => ReactNode, variant?: 'toggle' | 'wide') => {
-    const bound = binding && propertyValue(property, bindingValue(binding, previewData, projectConverters).value);
     return <div className={`bindable${binding ? ' is-bound' : ''}${variant ? ` bindable-${variant}` : ''}${bindingOpen === open ? ' binding-open' : ''}`} key={`bind-${open}`}>
       {field}
       {/* Named by its title, not aria-label, so the field's own label stays the only one that says e.g. "Vector shape". */}
       <button type="button" className="bind-button" aria-pressed={!!binding} aria-expanded={bindingOpen === open}
         title={binding ? `Edit the binding of ${property.label} (${bindingSummary(binding)})` : `Bind ${property.label}`}
         onClick={() => { setListBinding(undefined); setBindingOpen(current => current === open ? undefined : open); }}><Link2 size={11} /></button>
-      {binding && bindingOpen !== open && <button type="button" className="binding-chip" title="Edit the binding" onClick={() => { setListBinding(undefined); setBindingOpen(open); }}>
-        <Link2 size={10} aria-hidden="true" /><span>{bindingSummary(binding)}</span>{bound !== undefined && <em>= {shownValue(property.percent && typeof bound === 'number' ? bound * 100 : bound)}</em>}</button>}
+      {binding && bindingOpen !== open && bindingChip(open, property, binding)}
       {bindingOpen === open && editor()}
     </div>;
   };
-  /**
-   * A layer's visibility rule in words, empty when it has none: its condition (a CSV field, or memory.path, that must
-   * equal a value; either side can be bound) and Visible's own binding.
-   */
-  const visibilityRule = (item: DesignNode) => {
-    const field = item.bindings?.visibilityField ? bindingSummary(item.bindings.visibilityField) : item.visibilityField;
-    const value = item.bindings?.visibilityValue ? bindingSummary(item.bindings.visibilityValue) : item.visibilityValue;
-    return [field ? `Shown when ${field} = ${value || '(empty)'}` : '', item.bindings?.visible ? `Visible: ${bindingSummary(item.bindings.visible)}` : ''].filter(Boolean).join(' · ');
+  /** The chip under a bound field: its binding in short and the value it gives here. It opens the binding (by `open`). */
+  const bindingChip = (open: string, property: BindableProperty, binding: Binding, className?: string) => {
+    const bound = propertyValue(property, bindingValue(binding, previewData, projectConverters).value);
+    return <button type="button" className={`binding-chip${className ? ` ${className}` : ''}`} title="Edit the binding" onClick={() => { setListBinding(undefined); setBindingOpen(open); }}>
+      <Link2 size={10} aria-hidden="true" /><span>{bindingSummary(binding)}</span>{bound !== undefined && <em>= {shownValue(property.percent && typeof bound === 'number' ? bound * 100 : bound)}</em>}</button>;
   };
-  /** The visibility rule's properties, which the eye button's rule edits rather than the Bindings section. */
-  const VISIBILITY_KEYS = ['visible', 'visibilityField', 'visibilityValue'];
-  /** Opens or closes the layer's visibility rule; `key` opens one of its bindings there. */
-  const openVisibilityRule = (id: string | undefined, key?: string) => {
-    setVisibilityOpen(id);
-    setListBinding(undefined);
-    setBindingOpen(current => key ?? (current && VISIBILITY_KEYS.includes(current) ? undefined : current));
-    if (id && key) requestAnimationFrame(() => document.querySelector('#designer-inspector-panel .visibility-rules .binding-editor')?.scrollIntoView({ block: 'nearest' }));
-  };
+  /** Opens or closes the binding of a layer property that has its bind button somewhere of its own (Visible, by the eye). */
+  const toggleBinding = (key: string) => { setListBinding(undefined); setBindingOpen(current => current === key ? undefined : key); };
   /** A field of the selected layer with its bind button, and its binding editor when open. */
   const bindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
     const property = node && selected.length === 1 ? bindableProperty(node.type, key) : undefined;
@@ -1601,33 +1586,26 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <div className="selection-header">
               <Field label="Layer name"><input value={selected.length > 1 ? `${selected.length} layers` : node.name} disabled={selected.length > 1} onChange={event => updateNode({ name: event.target.value })} /></Field>
               <div className="selection-actions">
-                {/* The eye shows or hides the layer; beside it, its rule shows it only when a field or memory value fits. */}
+                {/* The eye shows or hides the layer; beside it is Visible's bind button, as every bindable field has one. Bound,
+                    Visible follows the binding (the eye is its value for when the bound value doesn't fit): "only for fern
+                    cards" is {{art}} through Equals fern. Named by its title, like the others, so "Visible" stays the eye's name. */}
                 {selected.length === 1 && <span className="visibility-control">
                   <button className={`icon-button visibility-toggle${node.visible === false ? ' is-hidden' : ''}`} aria-label="Visible" aria-pressed={node.visible !== false}
                     title={node.visible === false ? 'Show layer' : 'Hide layer'} onClick={() => toggleLayerVisibility(node)}>{node.visible === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-                  <button type="button" className={`icon-button visibility-rule-toggle${visibilityRule(node) ? ' is-set' : ''}`} aria-label="Visibility rule" aria-expanded={visibilityOpen === node.id}
-                    title={visibilityRule(node) || 'Show this layer only when a CSV field or memory value equals a value'}
-                    onClick={() => openVisibilityRule(visibilityOpen === node.id ? undefined : node.id)}><Link2 size={13} /></button>
+                  <button type="button" className={`icon-button visibility-bind${node.bindings?.visible ? ' is-set' : ''}`} aria-pressed={!!node.bindings?.visible} aria-expanded={bindingOpen === 'visible'}
+                    title={node.bindings?.visible ? `Edit the binding of Visible (${bindingSummary(node.bindings.visible)})` : 'Bind Visible'}
+                    onClick={() => toggleBinding('visible')}><Link2 size={13} /></button>
                 </span>}
                 {canUngroup && <button className="button compact-action" title="Ungroup selected groups (Ctrl/Cmd+G)" aria-label="Ungroup selected groups (Ctrl/Cmd+G)" onClick={ungroupSelection}><Ungroup size={14} /><span>Ungroup</span></button>}
                 <button className="icon-button danger" title="Delete selected layers" aria-label="Delete selected layers" onClick={removeNode}><Trash2 size={14} /></button>
               </div>
             </div>
             {selected.length === 1 && (() => {
-              // Closed, a rule shows as a chip under the name; open, its condition and Visible's binding are edited here.
-              const rule = visibilityRule(node);
-              if (visibilityOpen !== node.id) return rule ? <button type="button" className="binding-chip visibility-rule-chip" title="Edit the visibility rule"
-                onClick={() => openVisibilityRule(node.id)}><Link2 size={10} aria-hidden="true" /><span>{rule}</span></button> : null;
-              return <div className="visibility-rules" role="group" aria-label="Visibility rule">
-                <p className="help-text">Show this layer only when a CSV field of the data row, or a value in the scripts’ memory (memory. and its path, such as memory.round or memory.score.red), equals a value. Memory values follow memory as it changes, on every piece. Leave it empty to always show the layer.</p>
-                {bindable('visibilityField', <Field label="Show when"><input value={node.visibilityField} list="visibility-fields" placeholder="Always visible" spellCheck={false}
-                  onChange={event => updateNode({ visibilityField: event.target.value })} /></Field>, 'wide')}
-                <datalist id="visibility-fields">{variantFields.map(field => <option key={field} value={field} />)}{memoryPaths.map(path => <option key={`memory.${path}`} value={`memory.${path}`} />)}</datalist>
-                {(!!node.visibilityField || !!node.bindings?.visibilityField) && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue}
-                  placeholder="Text, a number, true or false" onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>, 'wide')}
-                {bindable('visible', <div className="field visibility-other"><span>Any other rule</span>
-                  <small>Bind Visible itself, through converters such as Greater than, Between or Is not empty. The eye button is its value for when the bound value doesn’t fit.</small></div>, 'wide')}
-              </div>;
+              // Visible's binding sits under the layer name, as other fields have theirs under them: its chip, or its editor while open.
+              const property = bindableProperty(node.type, 'visible'), binding = node.bindings?.visible;
+              if (!property) return null;
+              if (bindingOpen === 'visible') return bindingPanel('visible');
+              return binding ? bindingChip('visible', property, binding, 'visibility-chip') : null;
             })()}
             {vectorSelection && <div className="boolean-actions" role="toolbar" aria-label="Boolean operations">
               {BOOLEAN_OPERATIONS.map(({ operation, label }) => <button key={operation} className="icon-button" title={`${label} (select two or more shapes)`} aria-label={label}
@@ -1878,21 +1856,17 @@ export function Designer({ component: incoming, components, functions = [], onCh
             // Every binding of the layer in one place, and the properties without a field of their own (text decoration).
             const all = bindableFor(node.type);
             const bound = all.filter(property => node.bindings?.[property.key]);
-            const pickable = all.filter(property => !VISIBILITY_KEYS.includes(property.key));
-            const sections = [...new Set(pickable.map(property => property.section))];
+            const sections = [...new Set(all.map(property => property.section))];
             const open = listBinding ? all.find(property => property.key === listBinding) : undefined;
             return <div className="inspector-section design-section bindings-section">
-              <SectionTitle title="Bindings" hint="Any property of a layer can take its value from the data row or the scripts’ memory, through converters. Use the link button beside a field, or pick a property here; whether it shows is the visibility rule beside the eye button at the top. A bound field keeps its own value for when the bound value doesn’t fit." />
+              <SectionTitle title="Bindings" hint="Any property of a layer can take its value from the data row or the scripts’ memory, through converters. Use the link button beside a field (Visible’s is beside the eye button at the top), or pick a property here. A bound field keeps its own value for when the bound value doesn’t fit." />
               {bound.length ? <ul className="binding-list" aria-label="Bound properties">{bound.map(property => <li key={property.key}>
                 <button type="button" className={`binding-list-item${listBinding === property.key ? ' active' : ''}`} aria-expanded={listBinding === property.key}
-                  onClick={() => {
-                    if (VISIBILITY_KEYS.includes(property.key)) openVisibilityRule(node.id, property.key);
-                    else { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }
-                  }}>
+                  onClick={() => { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }}>
                   <strong>{property.label}</strong><span>{bindingSummary(node.bindings![property.key]!)}</span></button>
               </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
               <SearchSelect label="Properties to bind" hideLabel className="binding-picker" value={undefined} placeholder="Bind a property…"
-                options={sections.flatMap(section => pickable.filter(property => property.section === section).map(property => {
+                options={sections.flatMap(section => all.filter(property => property.section === section).map(property => {
                   const binding = node.bindings?.[property.key];
                   return { value: property.key, label: property.label, group: section, detail: binding ? `Bound: ${bindingSummary(binding)}` : undefined };
                 }))}

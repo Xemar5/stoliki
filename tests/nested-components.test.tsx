@@ -101,7 +101,7 @@ describe('nested linked components', () => {
     const art0 = botanicalArt(), card = spiritCards(art0.id);
     const bundle = { root: card, components: [art0, card] };
     validateProject(project(bundle.components));
-    const art = bundle.components.find(item => item.name.includes('Botanical artwork') && item.front.some(node => node.visibilityField))!;
+    const art = bundle.components.find(item => item.name.includes('Botanical artwork') && item.front.some(node => node.bindings?.visible))!;
     expect(art.front.every(node => node.type === 'shape' || node.type === 'compound')).toBe(true);
     expect(art.rows.map(row => row.art)).toEqual(['fern', 'moon', 'sun']);
     expect(renderToStaticMarkup(<ComponentView component={art} />)).toContain('#b5c391');

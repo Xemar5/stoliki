@@ -66,17 +66,14 @@
 
 .bindings-section > .binding-picker.search-select { width: auto; margin: 2px 0 10px; }
 
-/* The eye button and its visibility rule, joined, at the top of a layer's Design tab; the rule opens under the name. */
+/* The eye button and Visible's bind button, joined, at the top of a layer's Design tab; the binding opens under the name. */
 .visibility-control { display: flex; align-items: center; border-radius: 7px; background: #f4f7ef; }
 .visibility-control > .icon-button { border-radius: 6px; }
-.visibility-control > .visibility-rule-toggle { width: 22px; color: #a3b096; }
-.visibility-control > .visibility-rule-toggle:hover { color: #4e6f3d; }
-.visibility-control > .visibility-rule-toggle.is-set, .visibility-control > .visibility-rule-toggle[aria-expanded=true] { background: #e3eed3; color: #3d6130; }
-.visibility-rule-chip { margin: 8px 0 0; }
-.visibility-rules { margin-top: 10px; padding: 10px 10px 2px; border: 1px solid #d3e1c1; border-radius: 8px; background: #fbfdf7; }
-.visibility-rules > .help-text { margin: 0 0 8px; line-height: 1.6; }
-.visibility-other small { font-size: 9px; color: #a1ad95; line-height: 1.5; }
-.bindable:has(> .visibility-other) > .bind-button { opacity: 1; }
+.visibility-control > .visibility-bind { width: 22px; color: #a3b096; }
+.visibility-control > .visibility-bind:hover { color: #4e6f3d; }
+.visibility-control > .visibility-bind.is-set, .visibility-control > .visibility-bind[aria-expanded=true] { background: #e3eed3; color: #3d6130; }
+/* Visible's chip and editor sit just under the layer name, as other fields' do under them (the section's 10px gap less 7). */
+.selection-section > .visibility-chip, .selection-section > .binding-editor { margin: -7px 0 0; }
 .binding-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .binding-list-item { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; padding: 5px 7px; border-radius: 6px; background: #f4f8ec; text-align: left; font-size: 10px; }
 .binding-list-item strong { flex: none; color: #3d5a34; font-weight: 600; }

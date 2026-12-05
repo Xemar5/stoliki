@@ -94,7 +94,8 @@ export function BindingEditor({ property, binding, data, fields, memoryPaths, co
           </div>
           {builtIn && <small className="binding-step-help">{builtIn.description}</small>}
           {!!args.length && <div className="binding-step-args">{args.map((arg, at) => <label key={at} className="field"><span>{arg.label}</span>
-            <input aria-label={`Converter ${index + 1} ${arg.label}`} value={step.args[at] ?? ''} placeholder={arg.placeholder}
+            <input aria-label={`Converter ${index + 1} ${arg.label}`} value={step.args[at] ?? ''} placeholder={arg.placeholder} list={`${id}-fields`}
+              title="Can have placeholders too, such as {{column}} or {{memory.path}}, filled in like the value"
               onChange={event => { const next = [...step.args]; next[at] = event.target.value; while (next.length && next.at(-1) === '') next.pop(); setSteps(steps.map((item, n) => n === index ? { ...item, args: next } : item)); }} /></label>)}</div>}
         </div>;
       })}

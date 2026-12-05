@@ -1,4 +1,5 @@
 import { componentTags, makeInstance, makeNode, nextSeatPlacement, uid, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { visibleWhen } from './bindings';
 import { hexCorners, type Grid } from './grids';
 import { filterFromTags } from './tags';
 import { TIDEWATER_AWARDS, TIDEWATER_COLORS, TIDEWATER_ISLAND, TIDEWATER_SCRIPT, TIDEWATER_SEATS } from './tidewaterScript';
@@ -42,7 +43,7 @@ function component(name: string, kind: Component['kind'], width: number, height:
 }
 const shape = (name: string, values: Partial<DesignNode>) => makeNode('shape', { name, ...values });
 const label = (name: string, values: Partial<DesignNode>) => makeNode('text', { name, align: 'center', verticalAlign: 'center', ...values });
-const when = (field: string, value: string): Partial<DesignNode> => ({ visibilityField: field, visibilityValue: value });
+const when = (field: string, value: string): Partial<DesignNode> => ({ bindings: { visible: visibleWhen(field, value) } });
 const outline = (points: [number, number][]) => points.map(([x, y]) => ({ x, y, inX: 0, inY: 0, outX: 0, outY: 0 }));
 const round = (value: number) => Math.round(value * 100) / 100;
 

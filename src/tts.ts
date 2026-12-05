@@ -16,6 +16,7 @@
  * fits Stoliki's view (see tableFrame).
  */
 import Papa from 'papaparse';
+import { visibleWhen } from './bindings';
 import { MAX_ASSET_BYTES, MAX_COMPONENTS, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
@@ -492,12 +493,13 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const cellLayer = (side: 'front' | 'back', field: 'face' | 'back') => {
       const nodes = target[side];
       if (wide * high === 1) { if (!nodes.length) nodes.push(imageLayer(side === 'front' ? 'Face' : 'Back', `{{${field}}}`, target)); return; }
-      if (nodes.some(node => node.visibilityValue === String(cell))) return;
+      const shown = JSON.stringify(visibleWhen('cell', String(cell)));
+      if (nodes.some(node => JSON.stringify(node.bindings?.visible) === shown)) return;
       if (nodes.length >= MAX_LAYERS) { notes.add('unsupported', 'limits', 'Card sheet cells', `A card face holds at most ${MAX_LAYERS} layers; cards in further sheet cells show blank.`, label(object)); return; }
       const col = cell % wide, line = Math.floor(cell / wide);
       nodes.push(imageLayer(`${side === 'front' ? 'Face' : 'Back'} cell ${cell}`, `{{${field}}}`, target, {
         imageScaleX: wide, imageScaleY: high, imageOffsetX: round(target.width * (wide / 2 - col - 0.5)), imageOffsetY: round(target.height * (high / 2 - line - 0.5)),
-        visibilityField: 'cell', visibilityValue: String(cell),
+        bindings: { visible: visibleWhen('cell', String(cell)) },
       }));
     };
     cellLayer('front', 'face');
@@ -568,14 +570,14 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       const cx = (fx - 0.5) * size.width * scale, cy = (fy - 0.5) * size.height * scale;
       return imageLayer(`Face ${index + 1}`, texture, size, { imageScaleX: round(scale, 0.001), imageScaleY: round(scale, 0.001), imageRotation: turn,
         imageOffsetX: round(-(cx * Math.cos(rad) - cy * Math.sin(rad))), imageOffsetY: round(-(cx * Math.sin(rad) + cy * Math.cos(rad))),
-        visibilityField: 'face', visibilityValue: String(index + 1), radius: size.width * 0.14 });
+        bindings: { visible: visibleWhen('face', String(index + 1)) }, radius: size.width * 0.14 });
     };
     const textured = !!(texture && template);
     // TTS's standard d6s show pips: each face's pips are layers shown on that face.
     const pips = !custom && (name === 'Die_6' || name === 'Die_6_Rounded') && faces.every(value => /^[1-6]$/.test(value.trim()));
     const pipLayers = () => faces.flatMap((value, index) => PIPS[Number(value.trim())].map(([px, py], n) => makeNode('shape', {
       name: `Pip ${index + 1}.${n + 1}`, shapeKind: 'ellipse', x: round(size.width * (px - 0.09)), y: round(size.height * (py - 0.09)), width: round(size.width * 0.18), height: round(size.height * 0.18),
-      fill: contrast(color) === '#253d37' ? '#1f2421' : '#fbf8ef', visibilityField: 'face', visibilityValue: String(index + 1) })));
+      fill: contrast(color) === '#253d37' ? '#1f2421' : '#fbf8ef', bindings: { visible: visibleWhen('face', String(index + 1)) } })));
     const die = () => makeNode('shape', { name: 'Die', x: 0, y: 0, width: size.width, height: size.height, fill: color, stroke: '#00000040', strokeWidth: 1, radius: size.width * (name === 'Die_6_Rounded' ? 0.26 : 0.18), shapeKind: 'rectangle' });
     const target = component(`dice|${name}|${faces.join('\u0001')}|${color}|${texture}`, () => base(named(object) === name ? `d${faces.length}` : named(object), 'dice', size, { color: 'transparent',
       front: textured ? faces.map(faceLayer) : pips ? [die(), ...pipLayers()] : [die(),
@@ -788,7 +790,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const box = { x: 0, y: 0, width: size.width, height: size.height };
     const target = component('text', () => base('3D text', 'artwork', size, {
       front: textInks.map(ink => textLayer(textInks.length > 1 ? `Text ${ink}` : 'Text', '{{text}}', box, {
-        color: ink, fontSize: Math.round(em), lineHeight: 1.2, ...(textInks.length > 1 ? { visibilityField: 'color', visibilityValue: ink } : {}) })),
+        color: ink, fontSize: Math.round(em), lineHeight: 1.2, ...(textInks.length > 1 ? { bindings: { visible: visibleWhen('color', ink) } } : {}) })),
     }));
     if (!target) return undefined;
     return { target, row: row(target, { text: wordsOf(object), color: inkOf(object) }), scale: clamp(numberOf(objectOf(object.Text).fontSize, 64), 1, 1000) / 64 };

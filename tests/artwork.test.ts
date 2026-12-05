@@ -36,7 +36,7 @@ describe('Artwork components', () => {
       expect(bundle.root.kind).toBe(kind);
       expect(bundle.components).toEqual([bundle.root]);
       const art = bundle.root.front.find(node => node.type === 'frame' && node.name === 'Art')!;
-      expect(bundle.root.front.filter(node => node.parent === art.id).every(node => node.type === 'shape' && !node.visibilityField)).toBe(true);
+      expect(bundle.root.front.filter(node => node.parent === art.id).every(node => node.type === 'shape' && !node.bindings?.visible)).toBe(true);
       expect(bundle.root.front.some(node => node.type === 'component')).toBe(false);
       validateProject(project(bundle.components));
     }

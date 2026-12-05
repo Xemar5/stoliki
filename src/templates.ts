@@ -1,4 +1,5 @@
 import { bind, makeNode, uid, upgradeBagContents, type Component, type DesignNode, type Project } from './domain';
+import { visibleWhen } from './bindings';
 import { amberToken, forestClearing, spiritCards, spiritDie, wildwoodProject } from './wildwood';
 
 const bookRows = [
@@ -94,7 +95,7 @@ function botanicalComponent(variant: string, expression: string, sourceRows: Com
     artwork.csv = [fields.map(csvCell).join(','), ...artwork.rows.map(row => fields.map(field => csvCell(row[field])).join(','))].join('\n');
   }
   const add = (name: string, values: Partial<DesignNode>, visible: string) => artwork.front.push(makeNode('shape', {
-    id: createId('layer'), name, fill: '#b5c391', ...values, ...(expression ? { visibilityField: expression, visibilityValue: visible } : {}),
+    id: createId('layer'), name, fill: '#b5c391', ...values, ...(expression ? { bindings: { visible: visibleWhen(expression, visible) } } : {}),
   }));
   const variants = expression ? ['fern', 'moon', 'sun'] : [variant];
   if (variants.includes('fern')) {

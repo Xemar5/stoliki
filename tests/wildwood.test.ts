@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyCommand, validateProject } from '../src/domain';
-import { applyBindings } from '../src/bindings';
+import { applyBindings, visibleWhen } from '../src/bindings';
 import { gridAccepts, placedGrids, placedPointPosition } from '../src/grids';
 import { gridColor } from '../src/GridLayers';
 import { templateBundle } from '../src/templates';
@@ -92,7 +92,7 @@ describe('Wildwood sample', () => {
   it('marks the supply empty in memory, which the Amber tally shows, and full again once amber goes back', () => {
     let p = wildwoodProject();
     const tally = p.components.find(component => component.name === 'Amber tally')!;
-    expect(tally.front.find(node => node.name === 'Supply empty')).toMatchObject({ visibilityField: 'memory.supplyEmpty', visibilityValue: 'true' });
+    expect(tally.front.find(node => node.name === 'Supply empty')).toMatchObject({ bindings: { visible: visibleWhen('memory.supplyEmpty', 'true') } });
     const count = p.instances.filter(item => item.stack === 'amber-supply').length;
     for (let n = 0; n < count; n++) p = applyCommand(p, { type: 'call', name: 'gatherAmber', args: [], seed: n }, 'player-1');
     expect(p.memory).toMatchObject({ gathered: count, supplyEmpty: true });

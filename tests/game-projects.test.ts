@@ -3,6 +3,7 @@ import { scopeOf, seatsCovered } from '../src/access';
 import { applyCommand, projectSchema, validateProject, withGroupLocks, type Instance, type Project } from '../src/domain';
 import { GAME_PROJECTS, gameProject } from '../src/gameProjects';
 import { hasOpenFace } from '../src/ComponentView';
+import { applyBindings } from '../src/bindings';
 import { snapToGrid } from '../src/playgroundPreview';
 import { snapOf, snapTarget } from '../src/grids';
 import { checkScriptSyntax, scriptFunctions } from '../src/scripting';
@@ -1011,7 +1012,7 @@ describe('game projects', () => {
     for (const { id } of GAME_PROJECTS) for (const component of build(id).components.filter(item => hasOpenFace(item) && item.kind !== 'popup' && item.kind !== 'bag')) {
       // Every variant shows something on its back.
       const rows = component.rows.length ? component.rows : [{}];
-      const shown = rows.every(row => component.back.some(node => !node.visibilityField || (row as Record<string, string>)[node.visibilityField] === node.visibilityValue));
+      const shown = rows.every(row => component.back.some(node => applyBindings(node, row as Record<string, string>).visible !== false));
       if (!shown) backless.push(`${id}: ${component.name}`);
     }
     expect(backless).toEqual([]);

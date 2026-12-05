@@ -7,7 +7,7 @@ import { withPivot } from './layerGeometry';
 import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
 import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
-import { applyComponentBindings, bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, componentBindingsSchema, layerBindingsSchema, sourceOf, type Binding } from './bindings';
+import { applyComponentBindings, bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, componentBindingsSchema, layerBindingsSchema, sourceOf, withoutVisibilityRule, type Binding } from './bindings';
 import { flattenMemory, pieceMemoryFields } from './memoryFields';
 import { cleanInput, fieldAt, fieldBinding, inputProblem, INPUT_ACCEPT_KEYS, MAX_INPUT_LENGTH } from './inputFields';
 import { converterSchema, isBuiltInConverter } from './converters';
@@ -126,8 +126,9 @@ const nodeFields = z.object({
   textShadow: color.optional(), textShadowX: num.min(-200).max(200).optional(), textShadowY: num.min(-200).max(200).optional(),
   textShadowBlur: num.min(0).max(200).optional(),
   visible: z.boolean().default(true),
-  visibilityField: z.string().max(10000).default(''),
-  visibilityValue: z.string().max(10000).default(''),
+  /** Deprecated: older saves' visibility rule, read as a Visible binding (bindings.visible; see withoutVisibilityRule). */
+  visibilityField: z.string().max(10000).optional().describe('Deprecated: bind Visible instead (bindings.visible), e.g. { value: "{{art}}", converters: [{ name: "equals", args: ["fern"] }] }'),
+  visibilityValue: z.string().max(10000).optional().describe('Deprecated: see visibilityField'),
   /**
    * The layer's pivot, as fractions of its size (0,0 top-left, 0.5,0.5 centre): X/Y place it, the layer turns about it
    * and grows around it (see src/layerGeometry.ts). Older saves have none and get the one that keeps them in place.
@@ -142,7 +143,7 @@ const nodeFields = z.object({
    */
   bindings: layerBindingsSchema.optional(),
 });
-export const nodeSchema = nodeFields.transform(node => withPivot(node));
+export const nodeSchema = nodeFields.transform(node => withoutVisibilityRule(withPivot(node)));
 export type DesignNode = z.infer<typeof nodeSchema>;
 /**
  * A rule a linked sheet's rows pass on Refresh: `keep` imports only the rows that match it, `skip` leaves those out. A
@@ -2531,7 +2532,6 @@ export function makeNode(type: DesignNode['type'], values: Partial<DesignNode> =
     dataSource: values.dataSource ?? 'inherit', dataRow: values.dataRow ?? 0, dataField: values.dataField ?? '',
     nestedFit: values.nestedFit ?? 'stretch',
     visible: values.visible ?? true,
-    visibilityField: values.visibilityField ?? '', visibilityValue: values.visibilityValue ?? '',
     widthMode: values.widthMode ?? 'fixed', heightMode: values.heightMode ?? 'fixed', wrap: values.wrap ?? false,
     paddingTop: values.paddingTop ?? values.padding ?? 0, paddingRight: values.paddingRight ?? values.padding ?? 0,
     paddingBottom: values.paddingBottom ?? values.padding ?? 0, paddingLeft: values.paddingLeft ?? values.padding ?? 0,

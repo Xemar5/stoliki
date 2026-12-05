@@ -594,7 +594,7 @@ function gatherAmber(button, player)
   end
   game.draw(SUPPLY, seat, 1, true)
   memory.gathered = (memory.gathered or 0) + 1
-  -- The Amber tally's "Supply empty" note shows while memory.supplyEmpty is true (its visibility rule).
+  -- The Amber tally's "Supply empty" note shows while memory.supplyEmpty is true (its Visible is bound to it).
   local left = game.stackOf(SUPPLY)
   memory.supplyEmpty = not left or left.count == 0
   game.announce(seat.name .. " gathers amber.")

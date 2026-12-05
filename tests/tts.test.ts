@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_COMPONENTS, applyCommand, projectSchema, type Command, type Instance, type Project } from '../src/domain';
 import { importTts, parseTtsSave, reportMarkdown, summarizeTts, tableFrame, ttsCacheNames, ttsKind, ttsModelUrls, ttsUrl, type TtsJson } from '../src/tts';
 import { quaternionOf, ttsView } from '../src/modelMath';
+import { visibleWhen } from '../src/bindings';
 import { unityModel } from '../src/unityModel';
 import { pawnBundle } from './unityFixture';
 import { analyzeTtsLua, convertTtsScripts, luaLiteral, moonSharpToLua } from '../src/ttsScripts';
@@ -62,8 +63,8 @@ describe('Tabletop Simulator saves', () => {
     expect(card.back[0].text).toBe('https://steamusercontent-a.akamaihd.net/ugc/222/BACK/');
     expect(card.csv.split('\n')[0]).toBe('name,description,face,cell,card_id');
     // Each cell's layer shows the sheet at twice the card's size, moved so that cell fills the card.
-    const cell3 = card.front.find(node => node.visibilityValue === '3')!;
-    expect(cell3).toMatchObject({ type: 'image', text: '{{face}}', visibilityField: 'cell', imageScaleX: 2, imageScaleY: 2, imageFit: 'stretch' });
+    const cell3 = card.front.find(node => node.name === 'Face cell 3')!;
+    expect(cell3).toMatchObject({ type: 'image', text: '{{face}}', bindings: { visible: visibleWhen('cell', '3') }, imageScaleX: 2, imageScaleY: 2, imageFit: 'stretch' });
     expect(cell3.imageOffsetX).toBeCloseTo(-card.width / 2);
     expect(cell3.imageOffsetY).toBeCloseTo(-card.height / 2);
     expect(card.front).toHaveLength(4);
@@ -85,9 +86,9 @@ describe('Tabletop Simulator saves', () => {
     const die = byId(project, 'tts-e00001');
     expect(componentOf(project, die).rows[die.row]).toEqual({ value: '3', face: '3' });
     // A standard d6 shows pips: three on its 3 face, in a colour that reads on the die's.
-    const pips = componentOf(project, die).front.filter(node => node.name.startsWith('Pip ') && node.visibilityValue === '3');
+    const pips = componentOf(project, die).front.filter(node => node.name.startsWith('Pip 3.'));
     expect(pips).toHaveLength(3);
-    expect(pips[0]).toMatchObject({ type: 'shape', shapeKind: 'ellipse', visibilityField: 'face', fill: '#fbf8ef' });
+    expect(pips[0]).toMatchObject({ type: 'shape', shapeKind: 'ellipse', bindings: { visible: visibleWhen('face', '3') }, fill: '#fbf8ef' });
     // Notecards read upright for the bottom seat at TTS's rotY 0 (other objects at 180).
     expect(byId(project, 'tts-n00001').rotation).toBe(0);
     expect(project.stacks).toEqual([expect.objectContaining({ id: 'tts-g00001', tag: '' })]);
@@ -283,7 +284,7 @@ describe('Tabletop Simulator saves', () => {
     expect(components).toHaveLength(1);
     const [component] = components;
     expect(component.rows).toEqual([{ text: 'Market', color: '#ffffff' }, { text: 'Mission 10', color: '#000000' }]);
-    expect(component.front.map(node => [node.color, node.visibilityValue])).toEqual([['#ffffff', '#ffffff'], ['#000000', '#000000']]);
+    expect(component.front.map(node => [node.color, node.bindings?.visible])).toEqual([['#ffffff', visibleWhen('color', '#ffffff')], ['#000000', visibleWhen('color', '#000000')]]);
     expect(byId(project, 'tts-x00002')).toMatchObject({ row: 1, rotation: 0, scale: 2 });
     expect(byId(project, 'tts-x00003').row).toBe(0);
   });
@@ -334,7 +335,7 @@ describe('Tabletop Simulator saves', () => {
     expect(component.front).toHaveLength(6);
     // Face 1 sits upside down in the template's bottom-left cell.
     const one = component.front[0];
-    expect(one).toMatchObject({ type: 'image', text: 'https://example.com/d6.png', visibilityField: 'face', visibilityValue: '1', imageRotation: 180 });
+    expect(one).toMatchObject({ type: 'image', text: 'https://example.com/d6.png', bindings: { visible: visibleWhen('face', '1') }, imageRotation: 180 });
     expect(one.imageScaleX).toBeCloseTo(1 / 0.32, 2);
     expect(one.imageOffsetX).toBeCloseTo((1 / 6 - 0.5) * component.width / 0.32, 0);
     expect(one.imageOffsetY).toBeCloseTo((5 / 6 - 0.5) * component.height / 0.32, 0);

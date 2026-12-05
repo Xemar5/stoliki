@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ComponentView } from '../src/ComponentView';
 import { applyCommand, makeNode, nodeSchema } from '../src/domain';
+import { visibleWhen } from '../src/bindings';
 import { starterTable } from './fixtures';
 
 describe('layer visibility', () => {
@@ -25,7 +26,7 @@ describe('layer visibility', () => {
     const group = makeNode('frame', { visible: false, layout: 'row', width: 300 });
     const child = makeNode('text', { parent: group.id, text: 'Group child' });
     const hiddenChild = makeNode('text', { parent: group.id, text: 'Hidden child', visible: false });
-    const conditional = makeNode('text', { text: 'Conditional', visibilityField: 'show', visibilityValue: 'yes' });
+    const conditional = makeNode('text', { text: 'Conditional', bindings: { visible: visibleWhen('show', 'yes') } });
     const component = { ...starterTable().components[0], front: [group, child, hiddenChild, conditional], rows: [{ show: 'no' }, { show: 'yes' }] };
     const original = structuredClone(component);
     expect(renderToStaticMarkup(<ComponentView component={component} row={1} />)).not.toContain('Group child');

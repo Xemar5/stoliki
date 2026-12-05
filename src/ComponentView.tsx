@@ -84,7 +84,6 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   const render = (layer: DesignNode, parent?: DesignNode, contextData = data, sourceOutline = false): React.ReactNode => {
     const node = applyBindings(layer, contextData, converters);
     if (node.visible === false) return null;
-    if (node.visibilityField && (node.visibilityField.includes('{{') ? bind(node.visibilityField, contextData) : contextData[node.visibilityField]) !== node.visibilityValue) return null;
     const flow = !!parent && parent.layout !== 'absolute';
     const text = bind(node.text, contextData);
     // Sizing and placement follow src/layoutRules.ts (Hug on a layer without contents to hug counts as Fixed).

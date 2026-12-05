@@ -1,7 +1,8 @@
 /**
  * Layer bindings: any property of a design layer (text, colours, sizes, positions, visibility, pictures…) can take its
  * value from the component's data instead of the designer. A binding is text with `{{column}}` (or `{{memory.path}}`)
- * placeholders, filled in from the piece's data row, then run through converters (src/converters.ts). The layer's own
+ * placeholders, filled in from the piece's data row, then run through converters (src/converters.ts), whose arguments
+ * can have placeholders too (Equals {{other}}), filled from the same row. The layer's own
  * value stays as the fallback: a bound value that doesn't fit the property (a word or nothing where a number, colour or
  * choice belongs) leaves the layer's own value in place; numbers are clamped to the property's limits. Text properties
  * take any value, empty included, and true/false ones read words (yes, on, 1, visible… or no, off, 0, empty…).
@@ -52,10 +53,8 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   // Sizing a layer can't use (see layoutRules' sizingOf) falls back as it does when chosen directly.
   { key: 'widthMode', label: 'Width sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'heightMode', label: 'Height sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
+  // Bound beside the eye button; a condition such as "only for fern cards" is this binding with a converter (visibleWhen).
   { key: 'visible', label: 'Visible', kind: 'boolean', section: 'Visibility' },
-  // The visibility rule (beside the eye button): the field it reads (a CSV field, or memory.path) and the value that field must equal.
-  { key: 'visibilityField', label: 'Show when (visibility rule)', kind: 'text', section: 'Visibility' },
-  { key: 'visibilityValue', label: 'Equals value (visibility rule)', kind: 'text', section: 'Visibility' },
   { key: 'layout', label: 'Child layout', kind: 'enum', section: 'Layout', types: ['frame'], options: ['absolute', 'row', 'column'], aliases: { horizontal: 'row', vertical: 'column', none: 'absolute' } },
   { key: 'gap', label: 'Gap', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
   { key: 'wrap', label: 'Wrap children', kind: 'boolean', section: 'Layout', types: ['frame'] },
@@ -151,13 +150,49 @@ export function sourceOf(binding: Pick<Binding, 'value'>, piece?: string): (stri
 /** The source value a layer's value turns into on its way back: its converters run backwards. */
 export const bindingSourceValue = (binding: Binding, value: string, custom?: readonly Pick<Converter, 'name' | 'source'>[]) =>
   convertBack(value, binding.converters as ConverterStep[] | undefined, custom);
-export const layerBindingsSchema = z.partialRecord(z.enum(BINDABLE_KEYS), bindingSchema);
+/** Older saves' visibility rule, which a layer's schema still reads (and turns into a Visible binding: withoutVisibilityRule). */
+export const LEGACY_VISIBILITY_KEYS = ['visibilityField', 'visibilityValue'] as const;
+export const layerBindingsSchema = z.partialRecord(z.enum([...BINDABLE_KEYS, ...LEGACY_VISIBILITY_KEYS]), bindingSchema);
 export type LayerBindings = z.infer<typeof layerBindingsSchema>;
 
-/** Fills a binding's placeholders from a data row (`{{name}}`; a missing field reads as empty), then runs its converters. */
+/**
+ * Fills a binding's placeholders from a data row (`{{name}}`; a missing field reads as empty), in its value and its
+ * converters' arguments, then runs its converters.
+ */
 export function bindingValue(binding: Binding, data: Record<string, string>, custom?: readonly Pick<Converter, 'name' | 'source'>[]) {
-  const filled = binding.value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, key: string) => data[key] ?? '');
-  return convert(filled, binding.converters as ConverterStep[] | undefined, custom);
+  const fill = (text: string) => text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, key: string) => data[key] ?? '');
+  const steps = (binding.converters as ConverterStep[] | undefined)?.map(step => step.args.some(arg => arg.includes('{{')) ? { ...step, args: step.args.map(fill) } : step);
+  return convert(fill(binding.value), steps, custom);
+}
+
+/**
+ * A Visible binding that shows a layer only while something equals a value (the Equals converter: any case, numbers by
+ * value): `field` is a data column or memory.path, or text with placeholders such as {{kind}}:{{rarity}}; `value` can
+ * have placeholders too.
+ */
+export const visibleWhen = (field: string, value: string): Binding =>
+  ({ value: field.includes('{{') ? field : `{{${field.trim()}}}`, converters: [{ name: 'equals', args: [value] }] });
+
+/**
+ * Older saves had a visibility rule beside Visible: a field (or text with placeholders) that had to equal a value, each
+ * possibly bound. It's a Visible binding now (visibleWhen, with a bound side's text in its place). When Visible was
+ * bound as well, both had to allow the layer, so the binding keeps Visible's own and goes on: its converters, then
+ * True/false text turning true into the rule's field and false into something the value can't equal, then Equals.
+ */
+export function withoutVisibilityRule<T extends { visibilityField?: string; visibilityValue?: string; bindings?: LayerBindings }>(node: T): Omit<T, typeof LEGACY_VISIBILITY_KEYS[number]> {
+  const { visibilityField, visibilityValue, ...rest } = node;
+  if (visibilityField === undefined && visibilityValue === undefined && !node.bindings?.visibilityField && !node.bindings?.visibilityValue) return node;
+  const { visibilityField: boundField, visibilityValue: boundValue, ...bindings } = node.bindings ?? {};
+  // Within the binding limits (a value of 10,000 characters, arguments of 2,000).
+  const field = (boundField?.value ?? visibilityField ?? '').slice(0, 9_990), value = (boundValue?.value ?? visibilityValue ?? '').slice(0, 2_000);
+  let visible = bindings.visible;
+  if (field.trim()) {
+    const rule = visibleWhen(field, value), own = visible?.converters ?? [];
+    if (!visible) visible = rule;
+    else if (own.length <= 6) visible = { ...visible, converters: [...own, { name: 'boolText', args: [rule.value.slice(0, 2_000), value.trim() ? '' : 'false'] }, ...rule.converters!] };
+  }
+  const next: LayerBindings = visible ? { ...bindings, visible } : bindings;
+  return Object.keys(next).length ? { ...rest, bindings: next } : { ...rest, bindings: undefined };
 }
 
 const SAFE_COLOR = /^[#(),.%\s\w-]{1,80}$/;
@@ -304,7 +339,9 @@ export function applyComponentBindings(component: Component, data: Record<string
 }
 
 /** The binding texts of a component's own settings (for what they read, such as memory). */
-export const componentBindingTexts = (component: Pick<Component, 'bindings'>) => Object.values(component.bindings ?? {}).flatMap(binding => binding ? [binding.value] : []);
+export const componentBindingTexts = (component: Pick<Component, 'bindings'>) => Object.values(component.bindings ?? {}).flatMap(textsOf);
+/** A binding's value and its converters' arguments, which can have placeholders too. */
+const textsOf = (binding: Binding | undefined) => binding ? [binding.value, ...(binding.converters ?? []).flatMap(step => step.args)] : [];
 
 /** The binding texts of a layer (for what they read, such as memory). */
-export const bindingTexts = (node: Pick<DesignNode, 'bindings'>) => Object.values(node.bindings ?? {}).flatMap(binding => binding ? [binding.value] : []);
+export const bindingTexts = (node: Pick<DesignNode, 'bindings'>) => Object.values(node.bindings ?? {}).flatMap(textsOf);

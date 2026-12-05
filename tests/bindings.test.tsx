@@ -48,7 +48,8 @@ describe('layer bindings', () => {
     expect(node.fontSize).toBe(20);
     const plain = makeNode('text');
     expect(applyBindings(plain, { size: '9' })).toBe(plain);
-    expect(bindingTexts(node)).toEqual(['{{size}}', '{{element}}', '{{nothing}}']);
+    // What a layer's bindings read: their values and their converters' arguments (which can have placeholders too).
+    expect(bindingTexts(node)).toEqual(['{{size}}', '2', '{{element}}', 'fire=#d9603b; water=#3b7bd9', '#333333', '{{nothing}}']);
   });
 
   it('are checked by the shared schema', () => {
@@ -75,13 +76,14 @@ describe('layer bindings', () => {
     expect(renderToStaticMarkup(<ComponentView component={withConverter.components[0]} row={0} />)).toContain('Ember');
   });
 
-  it('size layers and set the value conditional visibility compares with', () => {
-    expect(bindableFor('text').map(item => item.key)).toEqual(expect.arrayContaining(['widthMode', 'heightMode', 'visibilityValue']));
+  it('size layers, and compare with values from the row in their converters', () => {
+    expect(bindableFor('text').map(item => item.key)).toEqual(expect.arrayContaining(['widthMode', 'heightMode', 'visible']));
+    expect(bindableFor('text').map(item => item.key)).not.toContain('visibilityField');
     expect(propertyValue(property('frame', 'widthMode'), 'Stretch')).toBe('fill');
     expect(propertyValue(property('frame', 'heightMode'), 'auto')).toBe('hug');
     expect(propertyValue(property('frame', 'widthMode'), 'huge')).toBeUndefined();
-    // A row's element field shows the layer only on the row whose element matches its own bound value.
-    const badge = makeNode('text', { text: 'Strong against', visibilityField: 'element', visibilityValue: 'never', bindings: { visibilityValue: { value: '{{strong}}' } } });
+    // A row's element field shows the layer only on the row whose element matches its own strong field: Equals {{strong}}.
+    const badge = makeNode('text', { text: 'Strong against', bindings: { visible: { value: '{{element}}', converters: [{ name: 'equals', args: ['{{strong}}'] }] } } });
     const component: Component = { ...starterTable().components[0], front: [badge], rows: [{ element: 'fire', strong: 'fire' }, { element: 'water', strong: 'fire' }] };
     const face = (row: number) => renderToStaticMarkup(<ComponentView component={component} row={row} />);
     expect(face(0)).toContain('Strong against');
@@ -98,7 +100,7 @@ describe('layer bindings', () => {
     expect(face(0)).toContain('MOON FACE');
     expect(face(1)).toContain('SUN FACE');
     expect(face(2)).toContain('SUN FACE');
-    expect(bindableFor('component').map(item => item.key)).toEqual(expect.arrayContaining(['componentId', 'dataSource', 'dataField', 'visibilityField']));
+    expect(bindableFor('component').map(item => item.key)).toEqual(expect.arrayContaining(['componentId', 'dataSource', 'dataField', 'visible']));
     expect(propertyValue(property('component', 'dataSource'), 'own')).toBe('row');
     expect(propertyValue(property('shape', 'pathClosed'), 'false')).toBe(false);
   });

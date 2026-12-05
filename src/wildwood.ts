@@ -2,7 +2,7 @@ import { makeInstance, makeNode, uid, type Component, type DesignNode, type Inst
 import type { ComponentGrid, Grid } from './grids';
 import { filterFromTags } from './tags';
 import { WILDWOOD_SPIRITS_URL } from './links';
-import type { Binding } from './bindings';
+import { visibleWhen, type Binding } from './bindings';
 import type { Tooltip } from './tooltips';
 
 /**
@@ -33,7 +33,7 @@ const guidePages = [
   { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows, linked to a sheet on the web: Actions → Data sources shows them as a sheet to edit, and Refresh reads the sheet again, where a rule skips the cards marked DRAFT. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.' },
   { page: '4', title: 'Fitting text', text: 'Card names, rules and these pages use Auto font size: the text shrinks to fit its box, so The elder oak of the deep wood fits on one line.\n\nThe power number has its pivot at its bottom-right corner and hugs its digits, so a 10 grows to the left. Page numbers are pivoted at their bottom middle and stay centred.' },
   { page: '5', title: 'Grids', text: 'The table has a faint square grid (the Grids tool, under the select and pan tools, edits it). The stepping stones are a grid the Wanderer’s path board carries, so they travel with it: unlock and move the board, and they go along. It only takes wanderers, by their grid tag: drop one near a stone and it snaps on.\n\nOpen the path in the designer: its Stepping stones grid sits above its layers in the Layers panel. Select it to list its stones and see how close a wanderer must come to snap to each.' },
-  { page: '6', title: 'Scripts and memory', text: 'Gather amber runs a Lua function from Actions → Scripting → Scripts. It draws from the amber supply, a stack that keeps its place even when empty, and counts in memory, which the Amber tally shows. When the supply runs out, the tally shows Supply empty: a layer whose visibility rule reads memory. Every fifth amber, the Amber milestone popup shows on the gatherer’s screen only (game.popup with players), filled in with data; its buttons run a script action. Bringing a wanderer to the Heart of the wood puts its player first in turn order (game.setTurnOrder).' },
+  { page: '6', title: 'Scripts and memory', text: 'Gather amber runs a Lua function from Actions → Scripting → Scripts. It draws from the amber supply, a stack that keeps its place even when empty, and counts in memory, which the Amber tally shows. When the supply runs out, the tally shows Supply empty: a layer whose Visible is bound to memory. Every fifth amber, the Amber milestone popup shows on the gatherer’s screen only (game.popup with players), filled in with data; its buttons run a script action. Bringing a wanderer to the Heart of the wood puts its player first in turn order (game.setTurnOrder).' },
   { page: '7', title: 'Popups', text: 'Popups are components scripts show on screen, each placed and behaving its own way. A wanderer reaching a stone shows Stone reached in the corner, which closes by itself; at the Heart of the wood, a popup fills the blurred table with that wanderer’s row. Quick rules opens a panel at a fixed spot that you can drag, with the amber count kept live, and closes it again.\n\nRest the pointer on a piece for its tooltip: the Piece tip popup, filled from that piece’s data (Behavior → Hover tooltip).\n\nWhile playing, click a popup in the library to preview it.' },
   { page: '8', title: 'Make it yours', text: 'Change anything, add components from the library, or start a new game from Home, where the pencil also picks a project’s icon.\n\nSave snapshots with Actions → Save (or save over one), load them with Actions → Load (panels and scripting are in that menu too), and play together online with Host online (your room closes when you leave, unless you keep it open). Clone a game’s session in Load to try another line of play.\n\nSharing one screen? With Table → Turn tracker on, the screen follows the turn.' },
 ];
@@ -76,7 +76,7 @@ function gatherAmber(button, player)
   end
   game.draw(SUPPLY, seat, 1, true)
   memory.gathered = (memory.gathered or 0) + 1
-  -- The Amber tally's "Supply empty" note shows while memory.supplyEmpty is true (its visibility rule).
+  -- The Amber tally's "Supply empty" note shows while memory.supplyEmpty is true (its Visible is bound to it).
   local left = game.stackOf(SUPPLY)
   memory.supplyEmpty = not left or left.count == 0
   game.announce(seat.name .. " gathers amber.")
@@ -141,7 +141,7 @@ end
 `;
 
 const outline = (points: [number, number][]) => points.map(([x, y]) => ({ x, y, inX: 0, inY: 0, outX: 0, outY: 0 }));
-const when = (field: string, value: string): Partial<DesignNode> => ({ visibilityField: field, visibilityValue: value });
+const when = (field: string, value: string): Partial<DesignNode> => ({ bindings: { visible: visibleWhen(field, value) } });
 const csvCell = (value: string) => /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 const csv = (rows: Record<string, string>[]) => rows.length
   ? [Object.keys(rows[0]), ...rows.map(row => Object.keys(rows[0]).map(field => row[field] ?? ''))].map(line => line.map(csvCell).join(',')).join('\n') : '';
