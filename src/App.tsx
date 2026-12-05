@@ -1569,14 +1569,15 @@ export default function App() {
           { label: 'Component library', icon: <LibraryBig size={16} />, checked: libraryVisible, onToggle: () => setLibraryVisible(!libraryVisible), shortcut: 'Shift 1' },
           { label: mode === 'playground' ? 'Pieces panel' : 'Layers panel', icon: <PanelLeft size={16} />, checked: layersVisible, onToggle: () => setLayersVisible(!layersVisible), shortcut: 'Shift 2' },
           ...mode === 'playground' ? [{ label: 'Hand panel', icon: <PanelBottom size={16} />, checked: handVisible, onToggle: () => setHandVisible(!handVisible), shortcut: 'Shift 3' },
-            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' },
-            { label: 'Grids', icon: <Grid3x3 size={16} />, checked: gridsVisible, onToggle: () => setGridsVisible(!gridsVisible),
+            { label: 'Table inspector', icon: <PanelRight size={16} />, checked: inspectorVisible, onToggle: () => setInspectorVisible(!inspectorVisible), shortcut: 'Shift 4' }]
+            : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible), shortcut: 'Shift 4' }],
+          // Hiding them all closes the panels' part; a line then sets the table's own overlays apart.
+          { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0', divider: mode === 'playground',
+            hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
+          ...mode === 'playground' ? [{ label: 'Grids', icon: <Grid3x3 size={16} />, checked: gridsVisible, onToggle: () => setGridsVisible(!gridsVisible),
               hint: 'On your screen only: the table’s grids and the grids pieces carry. Snapping still works, and the grid tool shows them.' },
             { label: 'Player names on cursors', icon: <MousePointer2 size={16} />, checked: cursorNames, onToggle: () => setCursorNames(!cursorNames),
-              hint: 'In a live room, the other players’ cursors show on the table in their colours; this shows their names beside them.' }]
-            : [{ label: 'Designer inspector', icon: <PanelRight size={16} />, checked: designerInspectorVisible, onToggle: () => setDesignerInspectorVisible(!designerInspectorVisible), shortcut: 'Shift 4' }],
-          { label: anyPanel ? 'Hide all panels' : 'Show the panels again', icon: <Eye size={16} />, onToggle: toggleAllPanels, shortcut: 'Shift 0',
-            hint: anyPanel ? 'Leave only the table (or the canvas)' : 'Bring back the panels that were showing' },
+              hint: 'In a live room, the other players’ cursors show on the table in their colours; this shows their names beside them.' }] : [],
         ] },
         // The scripting windows are game master mode's, or everyone's when players can edit scripts (a script in the
         // library still opens the Scripts window).
