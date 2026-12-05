@@ -64,7 +64,8 @@
 /* Home: the loaded project, apart from the projects that can be loaded. */
 .home-section-title { max-width: 1200px; margin: 0 auto 10px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #8d9c80; }
 .home-open { max-width: 1200px; margin: 0 auto 26px; }
-.home-project.home-project-open { border-color: #b9cfa2; box-shadow: 0 6px 22px #2f4f3b14; }
+/* The loaded project's card is set apart: a green edge and a faintly green background (night mode derives its own). */
+.home-project.home-project-open { background: #f5f9ef; border-color: #b9cfa2; box-shadow: 0 6px 22px #2f4f3b14; }
 .home-project-status { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 4px; }
 .home-unsaved { color: #9a5a2e; font-size: 11px; font-weight: 600; }
 .project-heading .project-context { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 16px; }

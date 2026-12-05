@@ -137,7 +137,7 @@ test('list rows show the project icon, or four components two by two, and Edit p
   const dialog = page.getByRole('dialog', { name: 'Project settings' });
   await expect(dialog.getByRole('radio', { name: 'Icon: Spirit cards' })).toBeChecked();
   // Fonts draw nothing, so they aren't offered.
-  await expect(dialog.getByRole('radio')).toHaveCount(1 + 16);
+  await expect(dialog.getByRole('radio')).toHaveCount(1 + 17);
   await dialog.getByRole('radio', { name: 'Icon: automatic' }).check();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(row.locator('.home-project-square-cell')).toHaveCount(4);
@@ -163,6 +163,8 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   // The loaded project is shown apart from the others, and can't be loaded twice: it continues where it was.
   const open = page.getByRole('region', { name: 'Open project' });
   await expect(open.getByRole('heading', { name: 'Wildwood' })).toBeVisible();
+  const tint = (card: ReturnType<typeof page.locator>) => card.evaluate(element => getComputedStyle(element).backgroundColor);
+  const openTint = await tint(open.locator('.home-project'));
   await expect(page.getByRole('button', { name: 'Load project Wildwood', exact: true })).toHaveCount(0);
   await open.locator('.home-project summary').click();
   await expect(page.locator('.home-components')).toContainText('Spirit cards');
@@ -182,6 +184,8 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   await unsaved.getByRole('textbox', { name: 'Snapshot name' }).fill('With a token');
   await unsaved.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await expect(open).toHaveCount(0);
+  // Closed, its card has the others' background again.
+  expect(await tint(page.locator('.home-project').first())).not.toBe(openTint);
   await expect(page.locator('.home-project')).toContainText('2 snapshots');
   await expect(page.locator('.home-project')).toContainText(`${starterProject().instances.length + 1} pieces`);
   await page.reload();
