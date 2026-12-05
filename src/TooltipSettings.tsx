@@ -6,8 +6,8 @@ import type { Converter } from './converters';
 import type { Component } from './domain';
 import type { BindField } from './InputFieldSettings';
 import { SearchSelect } from './SearchSelect';
-import { popupFields, TOOLTIP_DELAY, withTooltipField, type Tooltip } from './tooltips';
-import { NumberField } from './ui';
+import { popupFields, TOOLTIP_DELAY, tooltipWhenFlipped, withTooltipField, type Tooltip } from './tooltips';
+import { NumberField, Toggle } from './ui';
 import './bindings.css';
 
 /**
@@ -33,12 +33,16 @@ export function TooltipSettings({ component, components, data, columns, memoryPa
     <p className="help-text">A popup that shows beside the pointer while it rests on one of its pieces, face up, on that player’s screen only. The popup’s {'{{fields}}'} read the piece’s data row; bind a field to fill it another way.</p>
     {bind('tooltip.popup', <SearchSelect label="Tooltip popup" value={tooltip?.popup ?? ''} placeholder="No tooltip"
       options={[{ value: '', label: 'No tooltip' }, ...popups.map(item => ({ value: item.id, label: item.name }))]}
-      onChange={id => onChange(id ? { popup: id, ...id === tooltip?.popup ? { fields: tooltip.fields, delay: tooltip.delay } : {} } : undefined)} />)}
+      onChange={id => onChange(id ? { popup: id, ...id === tooltip?.popup ? { fields: tooltip.fields, delay: tooltip.delay, flipped: tooltip.flipped } : {} } : undefined)} />)}
     {!popups.length && <p className="help-text">Add a popup component (Add component → Popup) to show it as a tooltip.</p>}
     {tooltip && popup && <>
       {bind('tooltip.delay', <NumberField deferred label="Show after (ms)" value={tooltip.delay ?? TOOLTIP_DELAY} min={0} max={5000} step={50}
         hint="How long the pointer rests on a piece before its tooltip shows."
         onChange={delay => onChange({ ...tooltip, delay: delay === TOOLTIP_DELAY ? undefined : delay })} />)}
+      {/* Cards keep it to their fronts by default (their backs keep the front secret); other pieces show it either way. */}
+      {bind('tooltip.flipped', <Toggle label="Show when flipped" checked={tooltipWhenFlipped(tooltip, component.kind)}
+        description={component.kind === 'card' ? 'Also while a piece shows its back (cards don’t by default: the tooltip reads the front’s data)' : 'Also while a piece shows its back'}
+        onChange={flipped => onChange({ ...tooltip, flipped: flipped === tooltipWhenFlipped({}, component.kind) ? undefined : flipped })} />, 'toggle')}
       {fields.length ? <ul className="tooltip-fields" aria-label="Tooltip fields">
         {fields.map(field => {
           const binding = tooltip.fields?.[field];

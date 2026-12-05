@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { bindingSchema, bindingValue, type Binding } from './bindings';
 import type { Converter } from './converters';
+import type { Component } from './domain';
 
 /**
  * Hover tooltips. A component's `tooltip` names a popup component that its pieces show next to the pointer while it
- * rests on them face up: on that screen only, as presentation (nothing is shared, saved or undone). The popup's
+ * rests on them (face up, or showing their back too when `flipped` allows it; see tooltipWhenFlipped): on that screen
+ * only, as presentation (nothing is shared, saved or undone). The popup's
  * {{fields}} read the piece's data row; `fields` fills some of them another way, through bindings over that row (with
  * converters), as layer bindings do.
  */
@@ -16,8 +18,16 @@ export const tooltipSchema = z.object({
   fields: z.record(z.string().min(1).max(100), bindingSchema).refine(fields => Object.keys(fields).length <= 50, 'A tooltip binds at most 50 fields.').optional(),
   /** How long (ms) the pointer rests on a piece before it shows (TOOLTIP_DELAY when absent). */
   delay: z.number().int().min(0).max(5000).optional(),
+  /** Whether it also shows while a piece shows its back; absent, as tooltipWhenFlipped says for the component's kind. */
+  flipped: z.boolean().optional(),
 });
 export type Tooltip = z.infer<typeof tooltipSchema>;
+
+/**
+ * Whether a tooltip shows while its piece shows its back: as set, or by default for every kind but cards (whose backs
+ * keep their fronts secret, while the tooltip reads the front's data row).
+ */
+export const tooltipWhenFlipped = (tooltip: Pick<Tooltip, 'flipped'>, kind: Component['kind']) => tooltip.flipped ?? kind !== 'card';
 
 const PLACEHOLDER = /\{\{\s*([^{}]+?)\s*\}\}/g;
 

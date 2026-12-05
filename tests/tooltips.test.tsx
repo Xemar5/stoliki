@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { applyCommand, makeNode, validateProject, type Component, type Project } from '../src/domain';
 import { PieceTooltip } from '../src/PieceTooltip';
 import { exportComponentBundle, remapComponentBundle } from '../src/storage';
-import { popupFields, tooltipData, withTooltipData, withTooltipField } from '../src/tooltips';
+import { popupFields, tooltipData, tooltipWhenFlipped, withTooltipData, withTooltipField } from '../src/tooltips';
 import { starterTable } from './fixtures';
 
 /** The starter table with a "Card info" popup that shows {{name}}, {{cost}} and a memory path, and cards that use it. */
@@ -36,6 +36,12 @@ describe('hover tooltips', () => {
     // Beside the pointer, 18px right of and below it.
     expect(html).toMatch(/left:118px;top:118px/);
     vi.unstubAllGlobals();
+  });
+
+  it('show on pieces showing their back by default for every kind but cards, as the tooltip sets it', () => {
+    expect(['card', 'token', 'dice', 'board'].map(kind => tooltipWhenFlipped({}, kind as Component['kind']))).toEqual([false, true, true, true]);
+    expect(tooltipWhenFlipped({ flipped: true }, 'card')).toBe(true);
+    expect(tooltipWhenFlipped({ flipped: false }, 'token')).toBe(false);
   });
 
   it('set and clear one field’s binding', () => {

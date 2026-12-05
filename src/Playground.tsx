@@ -15,6 +15,7 @@ import { PlaygroundPieces } from './PlaygroundPieces';
 import { stackPlan, stackSlot } from './stackOrder';
 import { PiecePreview } from './PiecePreview';
 import { hoverPreviewSize, hoverPreviewWidth, previewOnLeft as placePreviewOnLeft } from './playgroundPreview';
+import { tooltipWhenFlipped } from './tooltips';
 import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids';
 import { pieceCorners, pieceTransform } from './pieceGeometry';
 import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor } from './GridLayers';
@@ -1127,9 +1128,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hovered]);
-  // Hover tooltips (see src/tooltips.ts): once the pointer has rested on a face-up piece (or a card in your hand) whose
+  // Hover tooltips (see src/tooltips.ts): once the pointer has rested on a piece (or a card in your hand) whose
   // component has one, its popup shows beside the pointer on this screen, until the pointer leaves the piece, presses,
-  // scrolls or a key goes down. Bags (what they hold stays hidden) and pieces showing their back have none.
+  // scrolls or a key goes down. Bags (what they hold stays hidden) have none, and pieces showing their back none unless
+  // the tooltip shows when flipped (see tooltipWhenFlipped: by default, every kind but cards).
   const memory = useContext(MemoryBindings);
   const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number }>();
   const tooltipFor = (id: string | undefined) => {
@@ -1138,7 +1140,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // A bound tooltip popup may name its popup rather than give its id.
     const chosen = comp?.tooltip?.popup;
     const popup = chosen ? table.components.get(chosen) ?? p.components.find(c => c.kind === 'popup' && c.name.trim().toLowerCase() === chosen.trim().toLowerCase()) : undefined;
-    return item && comp?.tooltip && popup?.kind === 'popup' && !visibleBack(item) && !bagLook(item.stack) ? { item, comp, tooltip: comp.tooltip, popup } : undefined;
+    return item && comp?.tooltip && popup?.kind === 'popup' && (!visibleBack(item) || tooltipWhenFlipped(comp.tooltip, comp.kind)) && !bagLook(item.stack)
+      ? { item, comp, tooltip: comp.tooltip, popup } : undefined;
   };
   useEffect(() => {
     setTooltip(undefined);

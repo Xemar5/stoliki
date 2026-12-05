@@ -234,6 +234,7 @@ export const COMPONENT_BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'gridTags', label: 'Grid tags', kind: 'tags', section: 'Behavior' },
   { key: 'tooltip.popup', label: 'Hover tooltip popup', kind: 'text', section: 'Hover tooltip' },
   { key: 'tooltip.delay', label: 'Hover tooltip delay (ms)', kind: 'integer', section: 'Hover tooltip', min: 0, max: 5000 },
+  { key: 'tooltip.flipped', label: 'Hover tooltip when flipped', kind: 'boolean', section: 'Hover tooltip' },
   { key: 'input.placeholder', label: 'Placeholder', kind: 'text', section: 'Input field' },
   // inputFields' INPUT_ACCEPT_KEYS (this module can't import it: it imports this one).
   { key: 'input.accept', label: 'Accepts', kind: 'enum', section: 'Input field', options: ['text', 'integer', 'decimal', 'letters', 'alphanumeric', 'email', 'custom'],
