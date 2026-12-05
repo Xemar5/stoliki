@@ -8,7 +8,9 @@
     <!-- The header's colour (settings.ts sets it as the theme changes). -->
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Added to a phone's home screen, Stoliki opens as an app of its own, without the browser's bars. -->
+    <!-- Added to a phone's home screen, Stoliki opens as an app of its own, without the browser's bars. The manifest has
+         no theme_color on purpose: Chrome paints an installed app's navigation bar with it, the same by day and by night
+         (manifests have no dark colours yet); without it, the bar follows the phone's own light or dark setting. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
