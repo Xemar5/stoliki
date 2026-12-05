@@ -45,7 +45,7 @@ test('the host gives AI tools an address that builds on the table over MCP or a 
 
     // An MCP client connects and builds: a component with three variants, then a face-down deck of them.
     const init = await request.post(address, { data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } } });
-    expect((await init.json()).result.serverInfo.name).toBe('tablecraft');
+    expect((await init.json()).result.serverInfo.name).toBe('stoliki');
     const before = await pieces(host);
     const added = await callTool(request, address, 'add_component', { template: 'card', name: 'Omen', fields: { csv: 'name\nRaven\nOwl\nFox' } });
     expect(added).toMatchObject({ isError: false, data: { name: 'Omen', rows: [{ name: 'Raven' }, { name: 'Owl' }, { name: 'Fox' }] } });
