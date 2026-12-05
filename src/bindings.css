@@ -100,10 +100,12 @@
 .converter-editor .field-error { margin-top: -6px; color: #b5523b; font-size: 10px; font-weight: 600; }
 
 /* The Behavior tab's hover tooltip fields (TooltipSettings.tsx): each opens its binding editor. */
-.tooltip-fields { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+/* One column as wide as the panel: long summaries and open binding editors shrink to it instead of widening it. */
+.tooltip-fields { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.tooltip-fields > li { min-width: 0; }
 .tooltip-field { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; text-align: left; font-size: 11px; }
-.tooltip-field > span { font-weight: 600; }
-.tooltip-field > small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; color: #8a9b79; }
+.tooltip-field > span { flex: none; font-weight: 600; }
+.tooltip-field > small { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a9b79; }
 .tooltip-field.is-bound { border-color: #9cb67e; }
 .tooltip-field.is-bound > small { color: #5f7a4b; }
 .tooltip-fields .binding-editor { margin-top: 4px; }

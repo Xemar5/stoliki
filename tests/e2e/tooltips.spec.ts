@@ -79,3 +79,22 @@ test('a component’s hover tooltip shows its popup beside the pointer, filled f
   await page.mouse.move(5, 5);
   await expect(tooltip).toHaveCount(0);
 });
+
+test('a tooltip’s field bindings fit the Design panel, summaries and open editors alike', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
+  await page.getByRole('button', { name: 'Behavior', exact: true }).click();
+  const section = page.locator('#designer-inspector-panel .tooltip-settings');
+  const fields = section.getByRole('list', { name: 'Tooltip fields' });
+  // Wildwood's cards fill their tip through three converters: a long summary, cut short with an ellipsis.
+  const overflow = () => section.evaluate(element => {
+    const list = element.querySelector('.tooltip-fields')!.getBoundingClientRect();
+    return [element.scrollWidth - element.clientWidth, ...[...element.querySelectorAll('.tooltip-fields > li, .tooltip-fields .binding-editor')]
+      .map(item => Math.round(item.getBoundingClientRect().right - list.right))].filter(excess => excess > 0);
+  });
+  await expect(fields.getByRole('button', { name: /^tip/ })).toContainText('→');
+  expect(await overflow()).toEqual([]);
+  await fields.getByRole('button', { name: /^tip/ }).click();
+  await expect(section.getByRole('group', { name: 'Binding of tip' })).toBeVisible();
+  expect(await overflow()).toEqual([]);
+});
