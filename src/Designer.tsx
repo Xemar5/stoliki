@@ -315,7 +315,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
   // The component's pivot while its marker is dragged (committed on release).
   const [piecePivotPreview, setPiecePivotPreview] = useState<Point>();
   // Where a new layer visibility condition reads from, until it has a field (one with a field says so itself).
-  const [visibilitySource, setVisibilitySource] = useState<'csv' | 'memory'>('csv');
+  // The layer whose visibility rule (beside its eye button) is open.
+  const [visibilityOpen, setVisibilityOpen] = useState<string>();
   const memoryFields = useContext(MemoryBindings);
   const projectConverters = useContext(ProjectConverters) ?? [];
   // The layer property whose binding is being edited under its field (see bindable below).
@@ -997,6 +998,24 @@ export function Designer({ component: incoming, components, functions = [], onCh
       {bindingOpen === open && editor()}
     </div>;
   };
+  /**
+   * A layer's visibility rule in words, empty when it has none: its condition (a CSV field, or memory.path, that must
+   * equal a value; either side can be bound) and Visible's own binding.
+   */
+  const visibilityRule = (item: DesignNode) => {
+    const field = item.bindings?.visibilityField ? bindingSummary(item.bindings.visibilityField) : item.visibilityField;
+    const value = item.bindings?.visibilityValue ? bindingSummary(item.bindings.visibilityValue) : item.visibilityValue;
+    return [field ? `Shown when ${field} = ${value || '(empty)'}` : '', item.bindings?.visible ? `Visible: ${bindingSummary(item.bindings.visible)}` : ''].filter(Boolean).join(' · ');
+  };
+  /** The visibility rule's properties, which the eye button's rule edits rather than the Bindings section. */
+  const VISIBILITY_KEYS = ['visible', 'visibilityField', 'visibilityValue'];
+  /** Opens or closes the layer's visibility rule; `key` opens one of its bindings there. */
+  const openVisibilityRule = (id: string | undefined, key?: string) => {
+    setVisibilityOpen(id);
+    setListBinding(undefined);
+    setBindingOpen(current => key ?? (current && VISIBILITY_KEYS.includes(current) ? undefined : current));
+    if (id && key) requestAnimationFrame(() => document.querySelector('#designer-inspector-panel .visibility-rules .binding-editor')?.scrollIntoView({ block: 'nearest' }));
+  };
   /** A field of the selected layer with its bind button, and its binding editor when open. */
   const bindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
     const property = node && selected.length === 1 ? bindableProperty(node.type, key) : undefined;
@@ -1582,12 +1601,34 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <div className="selection-header">
               <Field label="Layer name"><input value={selected.length > 1 ? `${selected.length} layers` : node.name} disabled={selected.length > 1} onChange={event => updateNode({ name: event.target.value })} /></Field>
               <div className="selection-actions">
-                {selected.length === 1 && <button className={`icon-button visibility-toggle${node.visible === false ? ' is-hidden' : ''}`} aria-label="Visible" aria-pressed={node.visible !== false}
-                  title={node.visible === false ? 'Show layer' : 'Hide layer'} onClick={() => toggleLayerVisibility(node)}>{node.visible === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>}
+                {/* The eye shows or hides the layer; beside it, its rule shows it only when a field or memory value fits. */}
+                {selected.length === 1 && <span className="visibility-control">
+                  <button className={`icon-button visibility-toggle${node.visible === false ? ' is-hidden' : ''}`} aria-label="Visible" aria-pressed={node.visible !== false}
+                    title={node.visible === false ? 'Show layer' : 'Hide layer'} onClick={() => toggleLayerVisibility(node)}>{node.visible === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                  <button type="button" className={`icon-button visibility-rule-toggle${visibilityRule(node) ? ' is-set' : ''}`} aria-label="Visibility rule" aria-expanded={visibilityOpen === node.id}
+                    title={visibilityRule(node) || 'Show this layer only when a CSV field or memory value equals a value'}
+                    onClick={() => openVisibilityRule(visibilityOpen === node.id ? undefined : node.id)}><Link2 size={13} /></button>
+                </span>}
                 {canUngroup && <button className="button compact-action" title="Ungroup selected groups (Ctrl/Cmd+G)" aria-label="Ungroup selected groups (Ctrl/Cmd+G)" onClick={ungroupSelection}><Ungroup size={14} /><span>Ungroup</span></button>}
                 <button className="icon-button danger" title="Delete selected layers" aria-label="Delete selected layers" onClick={removeNode}><Trash2 size={14} /></button>
               </div>
             </div>
+            {selected.length === 1 && (() => {
+              // Closed, a rule shows as a chip under the name; open, its condition and Visible's binding are edited here.
+              const rule = visibilityRule(node);
+              if (visibilityOpen !== node.id) return rule ? <button type="button" className="binding-chip visibility-rule-chip" title="Edit the visibility rule"
+                onClick={() => openVisibilityRule(node.id)}><Link2 size={10} aria-hidden="true" /><span>{rule}</span></button> : null;
+              return <div className="visibility-rules" role="group" aria-label="Visibility rule">
+                <p className="help-text">Show this layer only when a CSV field of the data row, or a value in the scripts’ memory (memory. and its path, such as memory.round or memory.score.red), equals a value. Memory values follow memory as it changes, on every piece. Leave it empty to always show the layer.</p>
+                {bindable('visibilityField', <Field label="Show when"><input value={node.visibilityField} list="visibility-fields" placeholder="Always visible" spellCheck={false}
+                  onChange={event => updateNode({ visibilityField: event.target.value })} /></Field>, 'wide')}
+                <datalist id="visibility-fields">{variantFields.map(field => <option key={field} value={field} />)}{memoryPaths.map(path => <option key={`memory.${path}`} value={`memory.${path}`} />)}</datalist>
+                {(!!node.visibilityField || !!node.bindings?.visibilityField) && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue}
+                  placeholder="Text, a number, true or false" onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>, 'wide')}
+                {bindable('visible', <div className="field visibility-other"><span>Any other rule</span>
+                  <small>Bind Visible itself, through converters such as Greater than, Between or Is not empty. The eye button is its value for when the bound value doesn’t fit.</small></div>, 'wide')}
+              </div>;
+            })()}
             {vectorSelection && <div className="boolean-actions" role="toolbar" aria-label="Boolean operations">
               {BOOLEAN_OPERATIONS.map(({ operation, label }) => <button key={operation} className="icon-button" title={`${label} (select two or more shapes)`} aria-label={label}
                 disabled={selectedNodes.length < 2} onClick={() => makeCompound(operation)}><BooleanIcon operation={operation} /></button>)}
@@ -1834,42 +1875,24 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </div>
           </div>}
           {selected.length === 1 && (() => {
-            // A memory condition is stored as the field "memory.<path>", which reads script memory like {{memory.<path>}}.
-            const fromMemory = node.visibilityField ? node.visibilityField.startsWith('memory.') : visibilitySource === 'memory';
-            const path = fromMemory ? node.visibilityField.replace(/^memory\./, '') : node.visibilityField;
-            const setPath = (next: string) => updateNode({ visibilityField: next ? `${fromMemory ? 'memory.' : ''}${next}` : '' });
-            const memoryPaths = Object.keys(memoryFields?.get() ?? {}).map(key => key.slice('memory.'.length)).filter(key => !key.endsWith('#'));
-            return <div className="inspector-section design-section visibility-rules">
-              <SectionTitle title="Conditional visibility" hint="Show this layer only when a CSV field of the data row, or a value in the scripts’ memory, equals a value. Memory conditions follow memory as it changes, on every piece. Leave the field empty to always show it. For any other rule, bind Visible under Bindings, with converters such as Greater than or Is not empty." />
-
-              <Field label="Condition reads"><select aria-label="Condition reads" value={fromMemory ? 'memory' : 'csv'} onChange={event => {
-                const source = event.target.value as 'csv' | 'memory';
-                setVisibilitySource(source);
-                if (path) updateNode({ visibilityField: source === 'memory' ? `memory.${path}` : path });
-              }}><option value="csv">A CSV field of the data row</option><option value="memory">A value in memory</option></select></Field>
-              {bindable('visibilityField', <Field label={fromMemory ? 'Show when memory value' : 'Show when CSV field'}><input value={path} list={fromMemory ? 'visibility-memory-paths' : 'visibility-csv-fields'}
-                placeholder={fromMemory ? 'A path, such as round or score.red' : 'Always visible'} onChange={event => setPath(event.target.value)} /></Field>, 'wide')}
-              <datalist id="visibility-csv-fields">{variantFields.map(field => <option key={field} value={field} />)}</datalist>
-              <datalist id="visibility-memory-paths">{memoryPaths.map(key => <option key={key} value={key} />)}</datalist>
-              {(!!node.visibilityField || !!node.bindings?.visibilityField) && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue} placeholder={fromMemory ? 'Text, a number, true or false' : undefined}
-                onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>, 'wide')}
-            </div>;
-          })()}
-          {selected.length === 1 && (() => {
             // Every binding of the layer in one place, and the properties without a field of their own (text decoration).
             const all = bindableFor(node.type);
             const bound = all.filter(property => node.bindings?.[property.key]);
-            const sections = [...new Set(all.map(property => property.section))];
+            const pickable = all.filter(property => !VISIBILITY_KEYS.includes(property.key));
+            const sections = [...new Set(pickable.map(property => property.section))];
             const open = listBinding ? all.find(property => property.key === listBinding) : undefined;
             return <div className="inspector-section design-section bindings-section">
-              <SectionTitle title="Bindings" hint="Any property of a layer can take its value from the data row or the scripts’ memory, through converters. Use the link button beside a field, or pick a property here. A bound field keeps its own value for when the bound value doesn’t fit." />
+              <SectionTitle title="Bindings" hint="Any property of a layer can take its value from the data row or the scripts’ memory, through converters. Use the link button beside a field, or pick a property here; whether it shows is the visibility rule beside the eye button at the top. A bound field keeps its own value for when the bound value doesn’t fit." />
               {bound.length ? <ul className="binding-list" aria-label="Bound properties">{bound.map(property => <li key={property.key}>
                 <button type="button" className={`binding-list-item${listBinding === property.key ? ' active' : ''}`} aria-expanded={listBinding === property.key}
-                  onClick={() => { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }}>
+                  onClick={() => {
+                    if (VISIBILITY_KEYS.includes(property.key)) openVisibilityRule(node.id, property.key);
+                    else { setBindingOpen(undefined); setListBinding(key => key === property.key ? undefined : property.key); }
+                  }}>
                   <strong>{property.label}</strong><span>{bindingSummary(node.bindings![property.key]!)}</span></button>
               </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
               <SearchSelect label="Properties to bind" hideLabel className="binding-picker" value={undefined} placeholder="Bind a property…"
-                options={sections.flatMap(section => all.filter(property => property.section === section).map(property => {
+                options={sections.flatMap(section => pickable.filter(property => property.section === section).map(property => {
                   const binding = node.bindings?.[property.key];
                   return { value: property.key, label: property.label, group: section, detail: binding ? `Bound: ${bindingSummary(binding)}` : undefined };
                 }))}

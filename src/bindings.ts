@@ -53,9 +53,9 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'widthMode', label: 'Width sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'heightMode', label: 'Height sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'visible', label: 'Visible', kind: 'boolean', section: 'Visibility' },
-  // Conditional visibility: the field it reads (a CSV field, or memory.path) and the value that field must equal.
-  { key: 'visibilityField', label: 'Show when field (conditional visibility)', kind: 'text', section: 'Visibility' },
-  { key: 'visibilityValue', label: 'Equals value (conditional visibility)', kind: 'text', section: 'Visibility' },
+  // The visibility rule (beside the eye button): the field it reads (a CSV field, or memory.path) and the value that field must equal.
+  { key: 'visibilityField', label: 'Show when (visibility rule)', kind: 'text', section: 'Visibility' },
+  { key: 'visibilityValue', label: 'Equals value (visibility rule)', kind: 'text', section: 'Visibility' },
   { key: 'layout', label: 'Child layout', kind: 'enum', section: 'Layout', types: ['frame'], options: ['absolute', 'row', 'column'], aliases: { horizontal: 'row', vertical: 'column', none: 'absolute' } },
   { key: 'gap', label: 'Gap', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
   { key: 'wrap', label: 'Wrap children', kind: 'boolean', section: 'Layout', types: ['frame'] },

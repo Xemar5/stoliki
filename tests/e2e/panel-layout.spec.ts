@@ -30,7 +30,7 @@ test('selected designer properties scroll inside the inspector without scrolling
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     expect(await page.locator('.app-header').boundingBox()).toEqual(header);
     // The last setting of a text layer can always be scrolled into view.
-    await expect(inspector.getByLabel('Show when CSV field', { exact: true })).toBeInViewport();
+    await expect(inspector.getByRole('button', { name: /^Properties to bind/ })).toBeInViewport();
   }
 });
 
