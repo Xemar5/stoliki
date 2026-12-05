@@ -11,6 +11,28 @@ test.use({ storageState: async ({ baseURL }, use) => use({ cookies: [], origins:
   { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
 ] }] }) });
 
+test('Wildwood’s pieces show their tooltips: a card its name and type, the die what it shows', async ({ page }) => {
+  await page.goto('/');
+  const saved = (await savedWorkspace(page)).projects[0];
+  const byName = (name: string) => saved.components.find(component => component.name === name)!;
+  const cards = byName('Spirit cards'), die = byName('Spirit die');
+  const card = saved.instances.find(item => item.componentId === cards.id && !item.stack && !item.flipped && !item.hidden && !item.holder)!;
+  const tooltip = page.getByRole('tooltip', { name: 'Piece tip' });
+  const rest = async (id: string) => {
+    const box = (await page.locator(`.table-piece[data-piece-id="${id}"]`).boundingBox())!;
+    await page.mouse.move(5, 5);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await rest(card.id);
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(cards.rows[card.row].name);
+  await expect(tooltip).toContainText(/Woodland spirit|Ancient magic|Seasonal ritual/);
+  await page.screenshot({ path: test.info().outputPath('wildwood-tooltip.png') });
+  const piece = saved.instances.find(item => item.componentId === die.id)!;
+  await rest(piece.id);
+  await expect(tooltip).toContainText(`Spirit dieShowing ${die.rows[piece.row].value}.`);
+});
+
 test('a component’s hover tooltip shows its popup beside the pointer, filled from the piece’s data', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();

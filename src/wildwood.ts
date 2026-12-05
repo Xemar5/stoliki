@@ -2,6 +2,8 @@ import { makeInstance, makeNode, uid, type Component, type DesignNode, type Inst
 import type { ComponentGrid, Grid } from './grids';
 import { filterFromTags } from './tags';
 import { WILDWOOD_SPIRITS_URL } from './links';
+import type { Binding } from './bindings';
+import type { Tooltip } from './tooltips';
 
 /**
  * Wildwood, the sample project a new workspace starts with, and the card, token, board and dice templates (**Add
@@ -32,7 +34,7 @@ const guidePages = [
   { page: '4', title: 'Fitting text', text: 'Card names, rules and these pages use Auto font size: the text shrinks to fit its box, so The elder oak of the deep wood fits on one line.\n\nThe power number has its pivot at its bottom-right corner and hugs its digits, so a 10 grows to the left. Page numbers are pivoted at their bottom middle and stay centred.' },
   { page: '5', title: 'Grids', text: 'The table has a faint square grid (the Grids tool, under the select and pan tools, edits it). The stepping stones are a grid the Wanderer’s path board carries, so they travel with it: unlock and move the board, and they go along. It only takes wanderers, by their grid tag: drop one near a stone and it snaps on.\n\nOpen the path in the designer: its Stepping stones grid sits above its layers in the Layers panel. Select it to list its stones and see how close a wanderer must come to snap to each.' },
   { page: '6', title: 'Scripts and memory', text: 'Gather amber runs a Lua function from Actions → Scripting → Scripts. It draws from the amber supply, a stack that keeps its place even when empty, and counts in memory, which the Amber tally shows. When the supply runs out, the tally shows Supply empty: a layer whose Conditional visibility reads memory. Every fifth amber, the Amber milestone popup shows on the gatherer’s screen only (game.popup with players), filled in with data; its buttons run a script action. Bringing a wanderer to the Heart of the wood puts its player first in turn order (game.setTurnOrder).' },
-  { page: '7', title: 'Popups', text: 'Popups are components scripts show on screen, each placed and behaving its own way. A wanderer reaching a stone shows Stone reached in the corner, which closes by itself; at the Heart of the wood, a popup fills the blurred table with that wanderer’s row. Quick rules opens a panel at a fixed spot that you can drag, with the amber count kept live, and closes it again.\n\nWhile playing, click a popup in the library to preview it.' },
+  { page: '7', title: 'Popups', text: 'Popups are components scripts show on screen, each placed and behaving its own way. A wanderer reaching a stone shows Stone reached in the corner, which closes by itself; at the Heart of the wood, a popup fills the blurred table with that wanderer’s row. Quick rules opens a panel at a fixed spot that you can drag, with the amber count kept live, and closes it again.\n\nRest the pointer on a piece for its tooltip: the Piece tip popup, filled from that piece’s data (Behavior → Hover tooltip).\n\nWhile playing, click a popup in the library to preview it.' },
   { page: '8', title: 'Make it yours', text: 'Change anything, add components from the library, or start a new game from Home, where the pencil also picks a project’s icon.\n\nSave snapshots with Actions → Save (or save over one), load them with Actions → Load (panels and scripting are in that menu too), and play together online with Host online (your room closes when you leave, unless you keep it open). Clone a game’s session in Load to try another line of play.\n\nSharing one screen? With Table → Turn tracker on, the screen follows the turn.' },
 ];
 
@@ -446,6 +448,23 @@ function quickRules(): Component {
   });
 }
 
+/**
+ * The hover tooltip of Wildwood's pieces: it shows beside the pointer while it rests on one. Its {{name}} reads the
+ * piece's own name column where it has one (spirit cards, wanderers); each component's tooltip fills {{tip}}, and
+ * {{name}} where it has no such column, through bindings (see wildwoodProject).
+ */
+function pieceTip(): Component {
+  return component('Piece tip', 'popup', 240, 92, {
+    rows: [{ name: 'Wildwood', tip: 'A piece of the sample.' }],
+    front: [
+      makeNode('shape', { name: 'Card', x: 0, y: 0, width: 240, height: 92, fill: '#fbf8ef', stroke: '#c9bf9f', strokeWidth: 1, radius: 10 }),
+      makeNode('shape', { name: 'Accent', x: 14, y: 16, width: 4, height: 18, fill: '#d39b3a', radius: 2 }),
+      makeNode('text', { name: 'Name', x: 26, y: 12, width: 200, height: 26, text: '{{name}}', fontSize: 15, font: 'Lora', color: '#24413a', align: 'start', verticalAlign: 'center', autoFontSize: true, minFontSize: 10 }),
+      makeNode('text', { name: 'Tip', x: 14, y: 42, width: 212, height: 40, text: '{{tip}}', fontSize: 10, lineHeight: 1.35, color: '#4e5b4f', align: 'start', verticalAlign: 'start', autoFontSize: true, minFontSize: 7 }),
+    ],
+  });
+}
+
 function amberTally(artId: string): Component {
   return component('Amber tally', 'card', 150, 92, {
     color: '#f3eedf', previewWhenLocked: true,
@@ -487,6 +506,27 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   // Popups (never on the table) and the button that shows Quick rules.
   const milestone = amberMilestone(art.id), stone = stoneReached(), heart = heartOfTheWood(art.id), rules = quickRules(), rulesPress = rulesButton();
   const pouch = amberPouch(token.id), grove = groveName();
+  // Hover tooltips: every kind of piece on the table shows the Piece tip popup, its {{tip}} (and {{name}}, for those
+  // without a name column) bound to words of its own, some with the piece's fields or memory in them. The boards wait
+  // longer before showing theirs, since the pointer crosses them on its way to the pieces on top.
+  const tips = pieceTip();
+  const tip = (text: string | Binding, name?: string, delay?: number): Tooltip => ({ popup: tips.id,
+    fields: { tip: typeof text === 'string' ? { value: text } : text, ...name ? { name: { value: name } } : {} }, ...delay ? { delay } : {} });
+  const tooltips: Record<string, Tooltip> = {
+    // Converters turn the card's TYPE into the start of a sentence.
+    [card.id]: tip({ value: '{{type}}', converters: [{ name: 'lower', args: [] }, { name: 'capitalize', args: [] },
+      { name: 'format', args: ['{}. Hover a card and press F to turn it over, or double-click the deck to draw.'] }] }),
+    [token.id]: tip('Gather it with the button, or drag it out of the pouch. Amber stacks only with amber.', 'Amber'),
+    [die.id]: tip('Showing {{value}}. Hover it and press R to roll.', 'Spirit die'),
+    [walker.id]: tip('Walk it up the path, stone by stone, to the heart of the wood. Only its own player can move it.'),
+    [board.id]: tip('Locked, so you can box-select over it. Hover it and press L to unlock it.', 'The clearing', 1200),
+    [path.id]: tip('Drop a wanderer near a stone and it snaps on. The stones travel with the board.', 'The Wanderer’s path', 1200),
+    [guide.id]: tip('Page {{page}}: {{title}}. Hover it and turn pages with Q and E.', 'Wanderer’s guide'),
+    [button.id]: tip('Runs gatherAmber, a Lua function (Actions → Scripting): it draws an amber from the supply and counts it.', 'Gather amber'),
+    [tally.id]: tip('{{memory.gathered}} so far, read from the scripts’ memory. Every fifth is a milestone.', 'Amber gathered'),
+    [rulesPress.id]: tip('Opens the Quick rules panel for you alone; press it again to close it.', 'Quick rules'),
+    [grove.id]: tip('Click it and type a name: letters, spaces and dashes. Enter or clicking away applies it.', 'Grove name'),
+  };
   const deck = Array.from({ length: 12 }, (_, n) => ({
     ...makeInstance(card.id, n % 6, 600, 400), stack: 'starter-deck', order: n, flipped: true, scale: 0.72,
   }));
@@ -535,7 +575,8 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   return {
     // The spirit cards stand for Wildwood on Home (Edit project chooses a project's icon).
     id: uid('project'), name, description, icon: card.id,
-    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, grove, tally, milestone, stone, heart, rules, pouch].map(tableTag),
+    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, grove, tally, milestone, stone, heart, rules, tips, pouch]
+      .map(item => tooltips[item.id] ? { ...item, tooltip: tooltips[item.id] } : item).map(tableTag),
     instances,
     players: [
       { id: 'player-1', owner: 'local', name: profile.name, color: profile.color, x: 980, y: 1000, rotation: 0 },

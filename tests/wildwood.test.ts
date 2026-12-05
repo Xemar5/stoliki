@@ -9,6 +9,7 @@ import { WILDWOOD_SPIRITS_URL } from '../src/links';
 import { sheetData } from '../src/sheetLinks';
 import { sheetFromCsv } from '../src/sheetTable';
 import { spiritCards, wildwoodProject } from '../src/wildwood';
+import { popupFields, TOOLTIP_DELAY, tooltipData } from '../src/tooltips';
 
 describe('Wildwood sample', () => {
   it('links its spirit cards to the sample sheet in the repository, whose rule skips the DRAFT card', () => {
@@ -136,11 +137,33 @@ describe('Wildwood sample', () => {
     expect(after.x).toBeCloseTo(before.x - 300); expect(after.y).toBeCloseTo(before.y + 80);
   });
 
+  it('gives every kind of piece on the table a hover tooltip, the Piece tip popup filled from its data', () => {
+    const project = validateProject(wildwoodProject());
+    const byName = (name: string) => project.components.find(component => component.name === name)!;
+    const tip = byName('Piece tip');
+    expect(popupFields(tip)).toEqual(['name', 'tip']);
+    // Bags show no tooltip (what they hold stays hidden), and artwork and popups never sit on the table.
+    const onTable = project.components.filter(component => !['artwork', 'popup', 'bag'].includes(component.kind));
+    expect(onTable.length).toBeGreaterThan(8);
+    expect(onTable.filter(component => component.tooltip?.popup !== tip.id).map(component => component.name)).toEqual([]);
+    // A card's name comes from its own row; converters make its TYPE the start of a sentence.
+    const cards = byName('Spirit cards');
+    expect(tooltipData(cards.tooltip!, cards.rows[0], project.converters)).toMatchObject({ name: 'Forest guardian', tip: expect.stringMatching(/^Woodland spirit\. Hover a card/) });
+    // Others name themselves, and some tips read the piece's fields or memory.
+    const die = byName('Spirit die');
+    expect(tooltipData(die.tooltip!, die.rows[2])).toMatchObject({ name: 'Spirit die', tip: 'Showing 3. Hover it and press R to roll.' });
+    expect(tooltipData(byName('Wanderer’s guide').tooltip!, byName('Wanderer’s guide').rows[6]).tip).toMatch(/^Page 7: Popups\./);
+    expect(tooltipData(byName('Amber tally').tooltip!, { 'memory.gathered': '7' }).tip).toMatch(/^7 so far/);
+    // The boards wait longer, since the pointer crosses them on its way to the pieces on top.
+    expect(byName('Forest clearing').tooltip!.delay).toBeGreaterThan(TOOLTIP_DELAY);
+    expect(byName('Spirit cards').tooltip!.delay).toBeUndefined();
+  });
+
   it('shows sample popups: the heart of the wood in its wanderer’s row, and Quick rules toggled by its button', () => {
     const project = wildwoodProject();
     const byName = (name: string) => project.components.find(component => component.name === name)!;
     expect(project.components.filter(component => component.kind === 'popup').map(component => component.name))
-      .toEqual(['Amber milestone', 'Stone reached', 'Heart of the wood', 'Quick rules']);
+      .toEqual(['Amber milestone', 'Stone reached', 'Heart of the wood', 'Quick rules', 'Piece tip']);
     // Each sample shows popup settings of its own.
     expect(byName('Stone reached').popup).toMatchObject({ anchor: 'top-right', duration: 4, dismiss: 'all' });
     expect(byName('Heart of the wood').popup).toMatchObject({ fit: 'fill', blur: true });
