@@ -9,12 +9,18 @@ export type PieceTreeRow =
   | { kind: 'grids'; key: 'grids'; depth: 0; ids: string[]; count: number; expanded: false };
 
 /**
- * A table piece's z-index, which the Pieces panel lists rows by too: pieces in table order with boards under them, and
- * the pieces moved under the table's grids (`underGrids`) the same way below the grids, which the table draws at 0.
+ * A table piece's place in the drawing order, which the Pieces panel lists rows by: pieces in table order with boards
+ * under them, and the pieces moved under the table's grids (`underGrids`) the same way below the grids (at 0).
  */
 export function pieceDepth(index: number, count: number, board: boolean, under = false) {
   return under ? board ? -count - 2 : index - count - 1 : board ? 0 : index + 2;
 }
+/**
+ * The z-index the table gives a piece: the layer of its `pieceDepth` only. Within a layer the pieces stack in the order
+ * they're rendered in, which is the table's order, so raising a piece (or moving one in the order) restyles only it, not
+ * every piece above its old place.
+ */
+export const pieceLayer = (board: boolean, under = false) => under ? board ? -3 : -2 : board ? 0 : 2;
 /** Where the Table grids row sits in that order: between the pieces under the grids and the others. */
 export const GRIDS_DEPTH = -1;
 

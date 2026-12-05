@@ -4,7 +4,7 @@ import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay,
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
-import { createGroupCommand, groupMembers, nudgeCommand, pieceDepth, pieceTree, selectedGroups } from './pieceGroups';
+import { createGroupCommand, groupMembers, nudgeCommand, pieceLayer, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
 import { ColorField, Field, HorizontalScroll, Modal, NumberField, Toggle } from './ui';
@@ -494,7 +494,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       const members = i.stack ? stacks.get(i.stack)! : undefined;
       return !members || (i.stackReversed ? members[0] : members.at(-1))?.id === i.id;
     });
-    return { stacks, top, order: new Map(p.instances.map((i, index) => [i.id, index])), components: new Map(p.components.map(c => [c.id, c])) };
+    return { stacks, top, components: new Map(p.components.map(c => [c.id, c])) };
   }, [p.instances, p.components]);
   const topPieces = table.top;
   // A piece's component as its bindings set it for that piece (see pieceComponent): what it can do, and how it looks.
@@ -1993,7 +1993,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             // What the table shows: a bag's own component, turn and size, not the piece on top of what it holds.
             const shown = bag ? { component: bag.component, rotation: bag.rotation, scale: bag.scale } : { component: comp, rotation: item.rotation, scale: item.scale };
             return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count} bag={bag}
-              zIndex={pieceDepth(table.order.get(item.id)!, p.instances.length, comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
+              zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}

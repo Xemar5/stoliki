@@ -1,5 +1,5 @@
 import { DbConnection } from './module_bindings';
-import { projectSchema, shareComponents, upgradeBagContents, validateProject, type Command, type Component, type Project } from './domain';
+import { projectSchema, shareUnchanged, upgradeBagContents, validateProject, type Command, type Project } from './domain';
 import type { CursorState, RemoteCursor } from './cursors';
 import { formerDatabaseNames } from './renamedDatabases';
 
@@ -86,7 +86,7 @@ export function connectRoom(options: ConnectionOptions,
     let intentional = false;
     // Only a session that was opened can be lost: a failed join disconnects too, but that's said by its own error.
     let opened = false;
-    let previousComponents: Component[] = [];
+    let previousTable: Project | undefined;
     const cursorListeners = new Set<(cursors: RemoteCursor[]) => void>();
     const saveListeners = new Set<(request: SaveRequest) => void>();
     const heardSaves = new Set<string>();
@@ -110,11 +110,10 @@ export function connectRoom(options: ConnectionOptions,
             try {
               const row = roomRow();
               if (!row) return;
-              const parsed = readTable(row.state);
-              // Keep unchanged designs as the same objects so a room update re-renders only what changed.
-              const components = shareComponents(previousComponents, parsed.components);
-              previousComponents = components;
-              onState({ ...parsed, components }, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 }, { closeOnLeave: row.closeOnLeave, agentKey: row.agentKey });
+              // Keep unchanged pieces, seats, groups and designs as the same objects so a room update re-renders only what changed.
+              const table = previousTable ? shareUnchanged(previousTable, readTable(row.state)) : readTable(row.state);
+              previousTable = table;
+              onState(table, { count: row.undoCount, notice: row.undoNotice, redo: row.redoCount ?? 0 }, { closeOnLeave: row.closeOnLeave, agentKey: row.agentKey });
               if (!settled) {
                 settled = true;
                 opened = true;

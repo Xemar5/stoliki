@@ -1307,14 +1307,51 @@ export function gatherGroups(p: Project): Instance[] {
   return ordered.every((item, index) => item === p.instances[index]) ? p.instances : ordered;
 }
 
-/** Reuses previous component objects whose content is unchanged (and the previous array when nothing changed). */
-export function shareComponents(previous: Component[], next: Component[]): Component[] {
-  const known = new Map(previous.map(component => [component.id, component]));
-  const shared = next.map(component => {
-    const old = known.get(component.id);
-    return old && JSON.stringify(old) === JSON.stringify(component) ? old : component;
+/** Whether two JSON values hold the same data: keys in any order, and a key set to undefined counts as absent. */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameData(value, b[index]));
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  let keys = 0;
+  for (const key in left) {
+    if (left[key] === undefined) continue;
+    keys++;
+    if (!sameData(left[key], right[key])) return false;
+  }
+  for (const key in right) if (right[key] !== undefined) keys--;
+  return keys === 0;
+}
+
+/** Reuses previous records (by id) whose data is unchanged, and the previous list when nothing in it changed. */
+export function shareRecords<T extends { id: string }>(previous: readonly T[] | undefined, next: T[]): T[] {
+  if (!previous || next === previous) return next;
+  const known = new Map(previous.map(record => [record.id, record]));
+  const shared = next.map(record => {
+    const old = known.get(record.id);
+    return old && old !== record && sameData(old, record) ? old : record;
   });
-  return shared.length === previous.length && shared.every((component, index) => component === previous[index]) ? previous : shared;
+  return shared.length === previous.length && shared.every((record, index) => record === previous[index]) ? previous as T[] : shared;
+}
+/** Reuses previous component objects whose content is unchanged (and the previous array when nothing changed). */
+export const shareComponents = (previous: Component[], next: Component[]): Component[] => shareRecords(previous, next);
+
+/**
+ * Gives `next` back the objects of `previous` whose data it left as it was: pieces, seats, groups, stacks, grids and
+ * components, the settings, and each list itself when nothing in it changed. Commands work on a parsed copy of the whole
+ * project, and room updates arrive as one, so without this every piece would be a new object after any change, and every
+ * memoized table piece and Pieces panel row would render again. Changes `next` (a fresh copy) in place and returns it.
+ */
+export function shareUnchanged(previous: Project, next: Project): Project {
+  if (next === previous) return next;
+  next.instances = shareRecords(previous.instances, next.instances);
+  next.players = shareRecords(previous.players, next.players);
+  next.components = shareRecords(previous.components, next.components);
+  if (next.groups) next.groups = shareRecords(previous.groups, next.groups);
+  if (next.stacks) next.stacks = shareRecords(previous.stacks, next.stacks);
+  if (next.grids) next.grids = shareRecords(previous.grids, next.grids);
+  if (next.settings !== previous.settings && sameData(previous.settings, next.settings)) next.settings = previous.settings;
+  return next;
 }
 
 /** Whether these components can form a stack: all stackable, with the tagged ones sharing at least one stack tag. */
@@ -1341,7 +1378,7 @@ const designCommands = new Set<Command['type']>(['component', 'addComponents', '
  * scripts' event handlers (onDraw, onMove, ...) a chance to react. See src/scripting.ts.
  */
 export function applyCommand(source: Project, raw: Command, actor?: string): Project {
-  return runCommand(source, commandSchema.parse(raw), actor, applyTableCommand);
+  return shareUnchanged(source, runCommand(source, commandSchema.parse(raw), actor, applyTableCommand));
 }
 
 /** The state undo should go back to after `project`, when a script kept some of its changes out of undo. */
