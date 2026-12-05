@@ -154,8 +154,8 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .hand-cards-scroll { flex: 1; height: 100%; }
 .horizontal-scroll-content.hand-toolbar { justify-content: flex-start; }
 .horizontal-scroll-content.hand-toolbar > :first-child { margin-left: auto; }
-.table-piece.drag-source { opacity: .12; }
-.table-piece.mini-drop-source { opacity: 0; }
+/* A dragged piece stays where it was, unseen; its overlay (.board-drag-preview) shows it at the pointer. */
+.table-piece.drag-source { opacity: 0; }
 .board-drag-preview { position: fixed; z-index: 1000; pointer-events: none; filter: drop-shadow(0 10px 12px #29433155); }
 .selection-marquee { position: fixed; z-index: 900; pointer-events: none; background: #7d9b6026; border: 1px solid #6b8c4f; border-radius: 3px; }
 .table-piece.stack-drop-target { outline: 4px solid #7d9b60; outline-offset: 9px; }

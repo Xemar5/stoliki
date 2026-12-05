@@ -22,14 +22,18 @@ test('a moved piece stays at its drop position while the live room confirms the 
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 6 });
     await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 });
-    const dragged = await piece.evaluate(element => element.getBoundingClientRect().left);
+    // While dragged, the piece shows as its overlay at the pointer; the piece itself stays put, unseen, until the drop.
+    const dragged = await page.locator('.board-drag-preview').evaluate(element => element.getBoundingClientRect().left);
     expect(dragged).toBeGreaterThan(start + 20);
+    expect(Math.abs(await piece.evaluate(element => element.getBoundingClientRect().left) - start)).toBeLessThan(1);
     await page.evaluate(pieceId => {
       const samples: number[] = [];
       (window as unknown as { settleSamples: number[] }).settleSamples = samples;
       const sample = () => {
+        // What shows the piece: its overlay until the drop, then the piece itself.
         const element = document.querySelector<HTMLElement>(`[data-piece-id="${pieceId}"]`);
-        if (element) samples.push(element.getBoundingClientRect().left);
+        const shown = element?.classList.contains('dragging') ? document.querySelector<HTMLElement>('.board-drag-preview') : element;
+        if (shown) samples.push(shown.getBoundingClientRect().left);
         if (samples.length < 90) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);

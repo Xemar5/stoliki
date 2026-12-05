@@ -60,8 +60,10 @@ test('a dragged piece animates when rotated, and only a real shuffle plays the s
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, { steps: 4 });
   await page.keyboard.press('e');
-  const dragged = page.locator('.table-piece.dragging');
-  await expect.poll(() => dragged.locator('.piece-face').evaluate(element => element.getAnimations().length)).toBeGreaterThan(0);
+  // What shows the dragged piece is its overlay at the pointer: its face turns (the piece left on the table is unseen).
+  await expect(page.locator('.table-piece.dragging')).toHaveCSS('opacity', '0');
+  const face = page.locator('.board-drag-preview > *').first();
+  await expect.poll(() => face.evaluate(element => element.getAnimations().length)).toBeGreaterThan(0);
   await page.mouse.up();
 
   // Shuffle the deck, then take its top card off and put it back: neither move is a shuffle.

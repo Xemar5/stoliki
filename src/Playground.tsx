@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
@@ -162,7 +162,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [pointGroup, setPointGroup] = useState<string>();
   const [gridDraft, setGridDraft] = useState<Grid>();
   const gridGesture = useRef<{ pointer: number; x: number; y: number; startWorld: { x: number; y: number }; grid: Grid; point?: string; added?: boolean; moved: boolean } | null>(null);
+  // The table pieces being dragged, at where the drag first moved them: the table renders again only when a drag starts,
+  // ends or takes other pieces. Where they are now, and the pointer, change on every move; only what follows the pointer
+  // reads them (DragOverlays, DropHintBox), so a move doesn't render every piece.
   const [preview, setPreview] = useState<Record<string, { x: number; y: number }>>({});
+  const [dragPositions] = useState(() => createLive<Record<string, { x: number; y: number }>>({}));
+  const [dragPointer] = useState(() => createLive({ x: 0, y: 0 }));
+  const previewDrag = (positions: Record<string, { x: number; y: number }>) => {
+    dragPositions.set(positions);
+    setPreview(previous => sameKeys(previous, positions) ? previous : positions);
+  };
   // The pieces of the stack being searched (see StackSearch).
   const [search, setSearch] = useState<string[]>();
   const [seatEditor, setSeatEditor] = useState<Player>();
@@ -409,7 +418,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return () => observer.disconnect();
   }, [handTrayShown, panels.sizes.hand]); // Tray resizes re-measure directly; the observer covers other layout changes.
   const [insertion, setInsertion] = useState<number>();
-  const [dropHint, setDropHint] = useState<{ id: string; x: number; y: number }>();
+  // The stack (or empty persistent stack, `slot:<id>`) a drag would drop onto; its hint follows dragPointer.
+  const [dropHint, setDropHint] = useState<{ id: string }>();
   // Over a table hand while dragging: where the pieces would go, or (with `blocked`) why they can't go there.
   const [handDrop, setHandDrop] = useState<{ playerId: string; index: number; ids: string[]; x: number; y: number; blocked?: string }>();
   const handTarget = handDrop && !handDrop.blocked ? handDrop : undefined;
@@ -606,7 +616,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setCarried(drag.cards);
     if (Object.keys(drag.positions).length) {
       const point = worldPoint(x, y), dx = point.x - drag.startWorld.x, dy = point.y - drag.startWorld.y;
-      setPreview(Object.fromEntries(Object.entries(drag.positions).map(([id, pos]) => [id, { x: pos.x + dx, y: pos.y + dy }])));
+      previewDrag(Object.fromEntries(Object.entries(drag.positions).map(([id, pos]) => [id, { x: pos.x + dx, y: pos.y + dy }])));
     }
     setInsertion(handInsertion(x, y, drag.cards));
     showDropHint(x, y, moving, alt);
@@ -790,7 +800,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       if (g && dragging && g.startWorld) {
         const point = worldPoint(dragging.x, dragging.y, z, nextPan);
         const delta = { x: point.x - g.startWorld.x, y: point.y - g.startWorld.y };
-        setPreview(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
+        previewDrag(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
       }
       if (seatGesture.current && pointer.current) previewSeat(pointer.current.x, pointer.current.y, z, nextPan);
     }
@@ -950,7 +960,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const bounds = viewport.current?.getBoundingClientRect();
     if (!bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return undefined;
     let nearest: { id: string; distance: number } | undefined;
-    for (const seat of viewport.current?.querySelectorAll<HTMLElement>('[data-seat-id]') ?? []) {
+    // Seats are the table world's own children: no need to search the thousands of nodes the pieces hold.
+    for (const seat of [...world.current?.children ?? []] as HTMLElement[]) {
+      if (!seat.dataset.seatId) continue;
       for (const element of [seat, ...seat.querySelectorAll<HTMLElement>('.other-hand,[data-mini-id]')]) {
         const rect = element.getBoundingClientRect();
         const dx = Math.max(rect.left - x, 0, x - rect.right);
@@ -998,8 +1010,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setAltDown(alt);
     // A hand the pieces can't go into doesn't get in the way: they can still stack onto what's under it.
     const slot = !target && (!hand || hand.blocked) ? slotAt(x, y) : undefined;
-    setDropHint((!hand || hand.blocked) && target && moving.length && compatible(target, moving) ? { id: target.id, x, y }
-      : slot && fitsSlot(slot, moving) ? { id: `slot:${slot.id}`, x, y } : undefined);
+    const id = (!hand || hand.blocked) && target && moving.length && compatible(target, moving) ? target.id
+      : slot && fitsSlot(slot, moving) ? `slot:${slot.id}` : undefined;
+    dragPointer.set({ x, y });
+    setDropHint(previous => previous?.id === id ? previous : id === undefined ? undefined : { id });
   };
   /**
    * Drops what a drag carries (`moving`: table pieces and your hand's cards, from the table or a hand) where the pointer
@@ -1815,7 +1829,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             if (!g.pickedUp && Object.keys(g.positions).length) { g.pickedUp = true; interact('pickUp', Object.keys(g.positions)); }
             if (g.cards?.length && !carried.length) setCarried(g.cards);
             const delta = dragDelta(g, e.clientX, e.clientY);
-            setPreview(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
+            previewDrag(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
             showDropHint(e.clientX, e.clientY, carriedPieces(g.cards ?? [], g.positions), e.altKey);
           }
         }}
@@ -1984,7 +1998,6 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {topPieces.map(item => {
             const comp = pieceComp(item)!;
             const count = item.stack ? table.stacks.get(item.stack)!.length : 1;
-            const position = preview[item.id] ?? item;
             const isSelected = selected.includes(item.id);
             // Unlocked pieces under the pointer get a light outline; locked ones aren't interactive.
             const isHovered = hovered === item.id && !item.locked && !preview[item.id];
@@ -1992,8 +2005,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const bag = bagLook(item.stack);
             // What the table shows: a bag's own component, turn and size, not the piece on top of what it holds.
             const shown = bag ? { component: bag.component, rotation: bag.rotation, scale: bag.scale } : { component: comp, rotation: item.rotation, scale: item.scale };
-            return <TablePiece key={item.id} item={item} component={comp} components={p.components} x={position.x} y={position.y} count={count} bag={bag}
-              zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]} miniDropSource={!!preview[item.id] && !!handTarget}
+            return <TablePiece key={item.id} item={item} component={comp} components={p.components} count={count} bag={bag}
+              zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
@@ -2178,28 +2191,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {handDrop.ids.length > 1 && <span className="mini-drop-count">{handDrop.ids.length}</span>}
         </div>;
       })()}
-      {topPieces.filter(i => preview[i.id] && !handTarget).map(item => {
-        const comp = pieceComp(item)!;
-        const rect = viewport.current!.getBoundingClientRect();
-        const angle = camera * Math.PI / 180;
-        // Page CSS pixels: the overlay is portaled into the (possibly interface-scaled) page.
-        const screen = (position: { x: number; y: number }) => ({
-          x: cssPx(rect.left) + pan.x + zoom * (position.x * Math.cos(angle) - position.y * Math.sin(angle)),
-          y: cssPx(rect.top) + pan.y + zoom * (position.x * Math.sin(angle) + position.y * Math.cos(angle)),
-        });
-        const anchor = screen(item), current = screen(preview[item.id]);
-        return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={p.components} left={anchor.x} top={anchor.y}
-          dx={current.x - anchor.x} dy={current.y - anchor.y} rotation={camera + item.rotation} scale={zoom * item.scale} />;
-      })}
+      <DragOverlays pieces={handTarget ? NO_PIECES : topPieces.filter(i => preview[i.id])} positions={dragPositions} pieceComp={pieceComp} components={p.components}
+        viewport={viewport} pan={pan} zoom={zoom} camera={camera} />
       {marquee && <div className="selection-marquee" style={{ left: cssPx(marquee.x), top: cssPx(marquee.y), width: cssPx(marquee.width), height: cssPx(marquee.height) }} />}
       {handDrop && !(handDrop.blocked && dropHint) && <div className={`stack-drop-hint hand-drop-hint${handDrop.blocked ? ' hand-drop-blocked-hint' : ''}`} role="status" style={{ left: Math.min(cssPx(handDrop.x) + 18, cssPx(window.innerWidth) - 285), top: Math.max(12, cssPx(handDrop.y) - 62) }}>
         <strong>{handDrop.blocked ? `Can't go into ${p.players.find(player => player.id === handDrop.playerId)?.name ?? 'this'}'s hand` : 'Release to insert into hand'}</strong>
         <span>{handDrop.blocked ? `${handDrop.blocked} Release to drop it on the table.` : `Position ${handDrop.index + 1} · Hold Alt to place on table instead`}</span>
       </div>}
-      {dropHint && <div className={`stack-drop-hint ${altDown ? 'stack-bypassed' : ''}`} role="status" style={{ left: Math.min(cssPx(dropHint.x) + 18, cssPx(window.innerWidth) - 285), top: Math.max(12, cssPx(dropHint.y) - 62) }}>
-        <strong>{altDown ? 'Stacking off — release to move' : 'Release to add to stack'}</strong>
-        <span>{altDown ? 'Release Alt to stack instead' : 'Hold Alt to move without stacking'}</span>
-      </div>}
+      {dropHint && <DropHintBox pointer={dragPointer} bypassed={altDown} />}
     </>, document.body)}
     {inspectorVisible && <PanelSeparator label="Resize table inspector" controls="playground-inspector-panel" value={panels.sizes.playgroundInspector} {...panels.limits.playgroundInspector} direction={-1} onResize={value => panels.resize('playgroundInspector', value)} />}
     <aside id="playground-inspector-panel" className="inspector playground-inspector" style={{ width: panels.sizes.playgroundInspector, minWidth: 0, flex: `0 0 ${panels.sizes.playgroundInspector}px` }} hidden={!inspectorVisible}>
@@ -2457,8 +2456,10 @@ type PieceEvents = {
   menu: (event: React.MouseEvent, item: Instance) => void;
 };
 type TablePieceProps = {
-  item: Instance; component: Component; components: Component[]; x: number; y: number; zIndex: number; count: number;
-  selected: boolean; hovered: boolean; dragging: boolean; miniDropSource: boolean; dropTarget: boolean; rollingRow?: number; shuffling?: boolean; pressed?: boolean;
+  item: Instance; component: Component; components: Component[]; zIndex: number; count: number;
+  /** Being dragged: it stays where it was, unseen, while its DragOverlay follows the pointer. */
+  dragging: boolean;
+  selected: boolean; hovered: boolean; dropTarget: boolean; rollingRow?: number; shuffling?: boolean; pressed?: boolean;
   /** The colour of the seat that pinged the piece last (it pulses when pinged). */
   pingColor?: string;
   /** The latest ping was for other seats: it doesn't pulse here. */
@@ -2502,7 +2503,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, x, y, zIndex, count, bag, selected, hovered, dragging, miniDropSource, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2518,24 +2519,13 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   const ring = dropTarget ? { color: '#7d9b60', width: 4, offset: 9 } : selected ? { color: '#89a969', width: 2, offset: 4 }
     : hovered ? { color: '#b9cfa0', width: 2, offset: 4 } : undefined;
   const ringId = `piece-ring-${item.id.replace(/[^\w-]/g, '_')}`;
-  // Dragging keeps the layout position and moves the piece on the compositor.
-  useCompositedTransform(element, dragging ? `translate(${x - item.x}px, ${y - item.y}px) ${transform}` : undefined);
-  // While dragging, the piece's transform follows the pointer on the compositor and a rotation would jump; turn its
-  // contents from the old angle instead (the table transition does this for pieces at rest).
-  const lastRotation = useRef(item.rotation);
-  useLayoutEffect(() => {
-    const from = lastRotation.current;
-    lastRotation.current = item.rotation;
-    if (!dragging || from === item.rotation || !element.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const part of element.current.querySelectorAll(':scope > .piece-face, :scope > .stack-shadow, :scope > .component-grids')) {
-      part.animate([{ transform: `rotate(${from - item.rotation}deg)` }, { transform: 'rotate(0deg)' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)', composite: 'add' });
-    }
-  }, [item.rotation, dragging]);
+  // A dragged piece doesn't move: its DragOverlay, above the whole page, follows the pointer. A piece moving inside the
+  // table would have the browser sort every piece on screen into layers again on each pointer move.
   const wasDragging = useRef(dragging);
   useLayoutEffect(() => {
     const node = element.current;
     if (!node || wasDragging.current === dragging || (wasDragging.current = dragging)) return;
-    // The drop moves the layout position to where the compositor already shows the piece, so it must not transition.
+    // The drop moves the piece to where its overlay already showed it, so it must not transition there.
     node.style.transition = 'none';
     void getComputedStyle(node).left;
     node.style.transition = '';
@@ -2553,9 +2543,9 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     const timer = window.setTimeout(() => setPinged(0), 1800);
     return () => window.clearTimeout(timer);
   }, [pinged]);
-  return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
+  return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
-    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
+    style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: item.x, top: item.y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
     onPointerEnter={e => events.current.enter(e, item.id)} onPointerLeave={e => events.current.leave(e)}
     onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button"
@@ -2694,12 +2684,71 @@ function ShapeRing({ id, color, width, offset, scale, boxWidth, boxHeight }: {
   </svg>;
 }
 
+const NO_PIECES: Instance[] = [];
+/**
+ * A value that changes on every pointer move of a drag. The parts that follow the pointer read it with useLive, so a
+ * move renders them alone, not the table and its thousands of pieces.
+ */
+type Live<T> = { get: () => T; set: (value: T) => void; subscribe: (listener: () => void) => () => void };
+function createLive<T>(value: T): Live<T> {
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: next => { value = next; for (const listener of listeners) listener(); },
+    subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+}
+const useLive = <T,>(live: Live<T>) => useSyncExternalStore(live.subscribe, live.get);
+const sameKeys = (a: object, b: object) => { const keys = Object.keys(a); return keys.length === Object.keys(b).length && keys.every(key => key in b); };
+
+/** The dragged table pieces, each drawn over the whole page where the drag has moved it (see TablePiece's `dragging`). */
+function DragOverlays({ pieces, positions, pieceComp, components, viewport, pan, zoom, camera }: {
+  pieces: Instance[]; positions: Live<Record<string, { x: number; y: number }>>; pieceComp: (item: Instance) => Component | undefined; components: Component[];
+  viewport: React.RefObject<HTMLDivElement | null>; pan: { x: number; y: number }; zoom: number; camera: number;
+}) {
+  const moved = useLive(positions);
+  if (!pieces.length || !viewport.current) return null;
+  const rect = viewport.current.getBoundingClientRect();
+  const angle = camera * Math.PI / 180;
+  // Page CSS pixels: the overlay is portaled into the (possibly interface-scaled) page.
+  const screen = (position: { x: number; y: number }) => ({
+    x: cssPx(rect.left) + pan.x + zoom * (position.x * Math.cos(angle) - position.y * Math.sin(angle)),
+    y: cssPx(rect.top) + pan.y + zoom * (position.x * Math.sin(angle) + position.y * Math.cos(angle)),
+  });
+  return <>{pieces.map(item => {
+    const comp = pieceComp(item)!;
+    const anchor = screen(item), current = screen(moved[item.id] ?? item);
+    return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={components} left={anchor.x} top={anchor.y}
+      dx={current.x - anchor.x} dy={current.y - anchor.y} rotation={camera + item.rotation} scale={zoom * item.scale} />;
+  })}</>;
+}
+
+/** The hint that a drop adds the dragged pieces to the stack under the pointer, beside the pointer. */
+function DropHintBox({ pointer, bypassed }: { pointer: Live<{ x: number; y: number }>; bypassed: boolean }) {
+  const at = useLive(pointer);
+  return <div className={`stack-drop-hint ${bypassed ? 'stack-bypassed' : ''}`} role="status" style={{ left: Math.min(cssPx(at.x) + 18, cssPx(window.innerWidth) - 285), top: Math.max(12, cssPx(at.y) - 62) }}>
+    <strong>{bypassed ? 'Stacking off — release to move' : 'Release to add to stack'}</strong>
+    <span>{bypassed ? 'Release Alt to stack instead' : 'Hold Alt to move without stacking'}</span>
+  </div>;
+}
+
 type DragOverlayProps = { item: Instance; component: Component; components: Component[]; left: number; top: number; dx: number; dy: number; rotation: number; scale: number };
 /** The dragged piece drawn above the panels. It stays anchored at the piece's table position and moves on the compositor. */
 const DragOverlay = memo(function DragOverlay({ item, component, components, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
   const element = useRef<HTMLDivElement>(null);
   const { transform, transformOrigin } = pieceTransform(component, rotation, scale);
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
+  // The overlay follows the pointer on the compositor, where a turn would jump: its face turns from the old angle instead
+  // (the table's transition does this for pieces at rest).
+  const lastRotation = useRef(item.rotation);
+  useLayoutEffect(() => {
+    const from = lastRotation.current;
+    lastRotation.current = item.rotation;
+    if (from === item.rotation || !element.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const part of element.current.children) {
+      part.animate([{ transform: `rotate(${from - item.rotation}deg)` }, { transform: 'rotate(0deg)' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)', composite: 'add' });
+    }
+  }, [item.rotation]);
   return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform, transformOrigin }}>
     <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} />
   </div>;

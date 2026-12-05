@@ -41,7 +41,8 @@ test('a table hand the pieces can\'t go into shows as blocked, with the reason',
   const hint = page.locator('.hand-drop-blocked-hint');
   await expect(hint).toContainText("Can't go into");
   await expect(hint).toContainText("Spirit die can't be held in a hand");
-  const dieBefore = (await die.boundingBox())!;
+  // The die shows as its overlay at the pointer while dragged.
+  const dieBefore = (await page.locator('.board-drag-preview').boundingBox())!;
   await page.mouse.up();
   await expect(hint).toHaveCount(0);
   // Released over the blocked hand, the die drops where it was released, as if the hand weren't there.
