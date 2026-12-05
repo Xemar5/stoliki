@@ -162,6 +162,14 @@ describe('Wildwood sample', () => {
     const opened = press(project);
     expect(opened.popups).toEqual([expect.objectContaining({ componentId: byName('Quick rules').id, to: ['player-2'] })]);
     expect(press(opened).popups).toBeUndefined();
+    // The Grove name field keeps what was typed, and naming the grove (on submit) puts it in memory.
+    const grove = project.instances.find(item => item.componentId === byName('Grove name').id)!;
+    expect(grove.locked).toBe(true);
+    const typed = applyCommand(project, { type: 'input', id: grove.id, field: '', value: 'Moss Heart' }, 'player-1');
+    expect(typed.instances.find(item => item.id === grove.id)?.inputs).toEqual({ '': { text: 'Moss Heart' } });
+    expect(typed.memory?.grove).toBeUndefined();
+    expect(applyCommand(typed, { type: 'input', id: grove.id, field: '', value: 'Moss Heart', submit: true }, 'player-1').memory?.grove).toBe('Moss Heart');
+    expect(() => applyCommand(project, { type: 'input', id: grove.id, field: '', value: 'Grove 9' }, 'player-1')).toThrow();
   });
 
   it('gives the card template one drawing for every variant, fitted inside its frame without stretching', () => {

@@ -54,7 +54,9 @@ export const WILDWOOD_SCRIPT = String.raw`-- Wildwood's table script: a small ta
 -- Gather amber (the button) draws an amber token from the amber supply into the hand of whoever pressed it (or the
 -- current player) and counts it in memory.gathered, which the Amber tally card shows. Every fifth amber, the Amber
 -- milestone popup shows on the gatherer's screen alone. Quick rules (the other button) shows a rules panel to whoever
--- pressed it. A wanderer that comes to rest on a stone of the Wanderer's path shows a popup saying where it is.
+-- pressed it. A wanderer that comes to rest on a stone of the Wanderer's path shows a popup saying where it is. The
+-- Grove name field (an input field) keeps what a player types in it and, when they press Enter or click away, names
+-- the grove in memory.grove and announces it.
 
 local SUPPLY = "amber-supply"
 
@@ -103,6 +105,14 @@ function showRules(button, player)
     end
   end
   game.popup("Quick rules", { players = player })
+end
+
+-- The Grove name field's script action: it runs with what was typed once it's submitted (Enter, or clicking away).
+function nameGrove(field, player, value)
+  memory.grove = value
+  if value ~= "" then
+    game.announce((player and player.name or "Someone") .. " names the grove " .. value .. ".")
+  end
 end
 
 -- Amber put back on the supply fills it again.
@@ -349,6 +359,24 @@ function amberMilestone(artId: string): Component {
   });
 }
 
+/**
+ * An input field: press it on the table to type the grove's name (letters, spaces and dashes, up to 24). It applies when
+ * you press Enter or click away (delayed), and its script action, nameGrove, announces it. What's typed stays with the
+ * piece, so it shows in previews and saves too.
+ */
+function groveName(): Component {
+  return component('Grove name', 'input', 220, 44, {
+    action: 'nameGrove',
+    input: { placeholder: 'Name your grove…', accept: 'letters', characters: ' -', maxLength: 24, delayed: true },
+    front: [
+      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, radius: 6 }),
+      makeNode('text', { name: 'Value', x: 12, y: 0, width: 196, height: 44, text: '', color: '#24413a', fontSize: 16, font: 'Lora', align: 'start', verticalAlign: 'center' }),
+    ],
+    // Printed double-sided, its back shows the empty box.
+    back: [makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, radius: 6 })],
+  });
+}
+
 /** The Quick rules button: shows (or closes) the Quick rules popup for whoever pressed it. */
 function rulesButton(): Component {
   return component('Quick rules button', 'button', 150, 44, {
@@ -458,7 +486,7 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   const walker = wanderer(), path = wanderersPath(), guide = wanderersGuide(), button = gatherButton(), tally = amberTally(art.id);
   // Popups (never on the table) and the button that shows Quick rules.
   const milestone = amberMilestone(art.id), stone = stoneReached(), heart = heartOfTheWood(art.id), rules = quickRules(), rulesPress = rulesButton();
-  const pouch = amberPouch(token.id);
+  const pouch = amberPouch(token.id), grove = groveName();
   const deck = Array.from({ length: 12 }, (_, n) => ({
     ...makeInstance(card.id, n % 6, 600, 400), stack: 'starter-deck', order: n, flipped: true, scale: 0.72,
   }));
@@ -494,6 +522,8 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     { ...makeInstance(button.id, 0, 330, 590), locked: true, group: 'group-guide' },
     { ...makeInstance(tally.id, 0, 330, 680), locked: true, group: 'group-guide' },
     { ...makeInstance(rulesPress.id, 0, 330, 770), locked: true, group: 'group-guide' },
+    // Locked in place, but still open to typing.
+    { ...makeInstance(grove.id, 0, 330, 850), locked: true, group: 'group-guide' },
   ];
   // The path board carries its stones' grid (see wanderersPath), which only takes wanderers; everything else carries
   // the "table" grid tag, so it snaps only to the square table grid (when its snapping is turned on).
@@ -505,7 +535,7 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
   return {
     // The spirit cards stand for Wildwood on Home (Edit project chooses a project's icon).
     id: uid('project'), name, description, icon: card.id,
-    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, tally, milestone, stone, heart, rules, pouch].map(tableTag),
+    components: [card, token, board, die, art, walker, path, guide, button, rulesPress, grove, tally, milestone, stone, heart, rules, pouch].map(tableTag),
     instances,
     players: [
       { id: 'player-1', owner: 'local', name: profile.name, color: profile.color, x: 980, y: 1000, rotation: 0 },

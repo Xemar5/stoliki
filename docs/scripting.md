@@ -574,7 +574,9 @@ card shows with a binding), shows popups to some seats, and reacts to pieces sna
 -- Gather amber (the button) draws an amber token from the amber supply into the hand of whoever pressed it (or the
 -- current player) and counts it in memory.gathered, which the Amber tally card shows. Every fifth amber, the Amber
 -- milestone popup shows on the gatherer's screen alone. Quick rules (the other button) shows a rules panel to whoever
--- pressed it. A wanderer that comes to rest on a stone of the Wanderer's path shows a popup saying where it is.
+-- pressed it. A wanderer that comes to rest on a stone of the Wanderer's path shows a popup saying where it is. The
+-- Grove name field (an input field) keeps what a player types in it and, when they press Enter or click away, names
+-- the grove in memory.grove and announces it.
 
 local SUPPLY = "amber-supply"
 
@@ -623,6 +625,14 @@ function showRules(button, player)
     end
   end
   game.popup("Quick rules", { players = player })
+end
+
+-- The Grove name field's script action: it runs with what was typed once it's submitted (Enter, or clicking away).
+function nameGrove(field, player, value)
+  memory.grove = value
+  if value ~= "" then
+    game.announce((player and player.name or "Someone") .. " names the grove " .. value .. ".")
+  end
 end
 
 -- Amber put back on the supply fills it again.
