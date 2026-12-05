@@ -15,7 +15,7 @@ describe('the copy-paste AI bridge', () => {
     expect(parseBridgeReply('Run this: {"tool": "get_guide"}')).toEqual([{ tool: 'get_guide', input: {} }]);
     // A first block that isn't calls (an example of a component, say) is skipped.
     expect(parseBridgeReply('```json\n{"width": 200}\n```\n```json\n{"calls": [{"tool": "undo"}]}\n```')).toEqual([{ tool: 'undo', input: {} }]);
-    expect(() => parseBridgeReply('```json\n{"calls": [{"tool": "fly", "input": {}}]}\n```')).toThrow(/Call 1 names no tool Tablecraft has \(fly\)/);
+    expect(() => parseBridgeReply('```json\n{"calls": [{"tool": "fly", "input": {}}]}\n```')).toThrow(/Call 1 names no tool Stoliki has \(fly\)/);
     expect(() => parseBridgeReply('```json\n{"calls": [{"tool": "undo", "input": [1]}]}\n```')).toThrow(/input should be a JSON object/);
     expect(() => parseBridgeReply('I made you a lovely deck!')).toThrow(/no tool calls/);
     expect(() => parseBridgeReply('{"calls": []}')).toThrow(/empty/);
@@ -41,7 +41,7 @@ describe('the copy-paste AI bridge', () => {
     catch (error) { failure = error; }
     expect(failure).toBeInstanceOf(BridgeFailure);
     expect(failure).toMatchObject({ index: 1, tool: 'spawn_pieces', message: 'There is no component Nothing. get_state lists them.' });
-    expect(failureText(failure)).toBe('Tablecraft didn’t apply your calls. Call 2 (spawn_pieces) failed: There is no component Nothing. get_state lists them.\nNothing changed. Send a corrected JSON block of calls.');
+    expect(failureText(failure)).toBe('Stoliki didn’t apply your calls. Call 2 (spawn_pieces) failed: There is no component Nothing. get_state lists them.\nNothing changed. Send a corrected JSON block of calls.');
     expect(state.project).toBe(project);
   });
 
@@ -55,7 +55,7 @@ describe('the copy-paste AI bridge', () => {
     const undone = runBridge([{ tool: 'undo', input: {} }, { tool: 'get_state', input: {} }], changed.state, context());
     expect(undone.steps).toEqual([{ undo: true }] satisfies AgentStep[]);
     const text = resultsText(undone);
-    expect(text).toMatch(/^Tablecraft ran your 2 calls:\n\n1\. undo: \{"undone":true\}\n2\. get_state: \{"name":"Wildwood"/);
+    expect(text).toMatch(/^Stoliki ran your 2 calls:\n\n1\. undo: \{"undone":true\}\n2\. get_state: \{"name":"Wildwood"/);
     expect(text).toMatch(/Continue with another JSON block of calls, or say you’re done\.$/);
   });
 
@@ -67,10 +67,10 @@ describe('the copy-paste AI bridge', () => {
     expect(prompt).not.toContain('- get_guide: ');
     expect(prompt).toContain('- spawn: instances');
     expect(prompt).toContain('"name":"Spirit cards"');
-    expect(prompt).toContain('# Tablecraft scripting guide');
+    expect(prompt).toContain('# Stoliki scripting guide');
     expect(prompt.trimEnd().endsWith('## What I want\nAdd a dragon card.')).toBe(true);
     const short = bridgePrompt({ project, request: '', guide: false });
-    expect(short).not.toContain('# Tablecraft scripting guide');
+    expect(short).not.toContain('# Stoliki scripting guide');
     expect(short).toContain('I’ll tell you in my next message.');
     expect(short.length).toBeLessThan(prompt.length - 20000);
   });
@@ -87,7 +87,7 @@ describe('replies with broken JSON', () => {
     const run = runBridge(calls, { project: wildwoodProject(), history: emptyPlaygroundHistory() }, context());
     expect(run.state.project.components.find(component => component.name === 'Next Wind')).toMatchObject({ kind: 'button', action: 'nextRound' });
     expect(run.state.project.memory).toMatchObject({ roundWind: 'East', roundNumber: 1 });
-    expect(resultsText(run, repairs)).toContain('(Your JSON had slips Tablecraft fixed first: removed a stray } at line 5, column 1301. Please check your brackets.)');
+    expect(resultsText(run, repairs)).toContain('(Your JSON had slips Stoliki fixed first: removed a stray } at line 5, column 1301. Please check your brackets.)');
   });
 
   it('drops stray brackets and commas before closing brackets, closes what was left open, and leaves strings alone', () => {
@@ -98,6 +98,6 @@ describe('replies with broken JSON', () => {
   });
 
   it('says where JSON it can\'t mend breaks, instead of that there are no calls', () => {
-    expect(() => parseBridgeReply('{"calls": [{"tool": "undo" "input": {}}]}')).toThrow(/^The reply’s JSON is broken, so Tablecraft can’t read its calls: .*(position|line)/);
+    expect(() => parseBridgeReply('{"calls": [{"tool": "undo" "input": {}}]}')).toThrow(/^The reply’s JSON is broken, so Stoliki can’t read its calls: .*(position|line)/);
   });
 });

@@ -87,7 +87,7 @@ export function linkSource(link: string): SheetSource | undefined {
 const unreachable: Record<SheetSource, string> = {
   google: 'Couldn’t reach Google Sheets. Check that you’re online, and that the sheet is shared with “Anyone with the link” (or published to the web).',
   'google-published': 'Couldn’t reach the published sheet. Check that you’re online and that it is still published to the web.',
-  excel: 'OneDrive and SharePoint didn’t let Tablecraft read this file: most Microsoft links open only on their own site. Download it (as CSV or Excel) and use Import, or move the data to Google Sheets and link that.',
+  excel: 'OneDrive and SharePoint didn’t let Stoliki read this file: most Microsoft links open only on their own site. Download it (as CSV or Excel) and use Import, or move the data to Google Sheets and link that.',
   dropbox: 'Couldn’t read the Dropbox file. Check that you’re online and that the link is shared publicly.',
   github: 'Couldn’t read the file on GitHub. Check that you’re online and that the repository is public.',
   airtable: '',

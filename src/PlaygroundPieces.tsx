@@ -10,7 +10,7 @@ import { groupSelection, nudgeCommand, pieceTree, type PieceTreeRow } from './pi
 const kindIcon = (component?: Component) => component?.kind === 'card' ? <Layers size={14} /> : component?.kind === 'token' ? <Circle size={14} />
   : component?.kind === 'artwork' ? <Palette size={14} /> : component?.kind === 'book' ? <BookOpen size={14} /> : component?.kind === 'button' ? <MousePointerClick size={14} />
   : component?.kind === 'input' ? <TextCursorInput size={14} /> : <Square size={14} />;
-const DRAG_TYPE = 'application/x-tablecraft-pieces';
+const DRAG_TYPE = 'application/x-stoliki-pieces';
 
 type DropMode = 'above' | 'below' | 'inside';
 type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;

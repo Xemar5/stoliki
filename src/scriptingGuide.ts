@@ -142,11 +142,11 @@ export function scriptingGuide() {
   const contents = ['Quick start', 'How scripts run', 'Calling your functions', 'Events', 'Values scripts see', 'The game API', 'Memory', 'Bindings', 'Undo',
     'Popups', 'Messages for some seats', 'Turns', 'Examples', 'A complete example: Wildwood', 'Checklist for AI assistants'];
   return `<!-- Written by npm run docs:scripting from src/scriptingGuide.ts: edit that file, not this one. -->
-# Tablecraft scripting guide
+# Stoliki scripting guide
 
-Tablecraft projects can carry **Lua scripts**: buttons and table events run them for everyone at the table. This guide
+Stoliki projects can carry **Lua scripts**: buttons and table events run them for everyone at the table. This guide
 covers everything a script can do, for people writing scripts and for AI assistants writing them for you. Give an
-assistant this page’s address, or the raw file at ${SCRIPTING_GUIDE_RAW_URL}; Tablecraft’s AI tools also return it from
+assistant this page’s address, or the raw file at ${SCRIPTING_GUIDE_RAW_URL}; Stoliki’s AI tools also return it from
 \`get_script_reference\`. (This page: ${SCRIPTING_GUIDE_URL}.)
 
 ${contents.map(title => `- [${title}](#${anchor(title)})`).join('\n')}
@@ -190,7 +190,7 @@ that called it, either of which may be \`nil\`:
 | Submitting an input field (its **When submitted, run**), on its own or nested in a piece | \`(piece, player, value, field)\`: \`field\` is \`""\` for the piece’s own field |
 | A popup layer click (the popup’s **When a layer is clicked, run**) | \`(popup, player, layer, path)\`: the clicked layer’s name and the names of the layers it’s in, outermost first |
 | **Run** in the script editor | \`(nil, player)\`, as yourself |
-| Tablecraft’s AI tools (\`call_function\`) | \`(piece, player, ...args)\` |
+| Stoliki’s AI tools (\`call_function\`) | \`(piece, player, ...args)\` |
 | Events | see [Events](#events) |
 
 Local functions (\`local function helper()\`) can’t be called from outside; use them for helpers.
@@ -274,7 +274,7 @@ can). \`game.setTurnOrder(players)\` puts the listed seats first, in that order;
 
 ## Examples
 
-Each of these runs as written (Tablecraft’s tests run them on its Wildwood sample).
+Each of these runs as written (Stoliki’s tests run them on its Wildwood sample).
 
 ${GUIDE_EXAMPLES.map(example => `### ${example.title}\n\n${example.intro}\n\n${lua(example.source)}\n`).join('\n')}
 ## A complete example: Wildwood
@@ -291,7 +291,7 @@ ${lua(WILDWOOD_SCRIPT)}
 - Use \`math.random\`/\`game.random\` for chance; never the clock.
 - \`player\` and \`piece\` may be \`nil\` (in \`update\`, \`onLoad\`, editor runs): check before using them.
 - Pieces are snapshots: read them again (\`game.piece(id)\`) after changing them.
-- Lua sees \`row\` counting from **1**; Tablecraft’s JSON commands and saved pieces count variants from **0**.
+- Lua sees \`row\` counting from **1**; Stoliki’s JSON commands and saved pieces count variants from **0**.
 - Find things by name: \`game.component("Spirit cards")\`, \`game.pieces({ component = "Spirit cards", holder = false })\`.
 - Unlock locked pieces before moving them; drawing into hands follows each hand’s permissions.
 - Keep \`update(dt)\` light: each change it makes is sent to every player.

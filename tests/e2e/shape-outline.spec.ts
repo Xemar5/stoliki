@@ -6,7 +6,7 @@ test('transparent pieces take their shape from their layers, and selection outli
   const card = page.locator('.table-viewport .table-piece').filter({ has: page.locator('.component-card') }).first();
   await expect(card.locator('.piece-face > .component-face')).toHaveCSS('border-radius', '12px');
 
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await page.getByRole('radio', { name: /^Tidewater Isles/ }).check();
   await page.getByRole('button', { name: 'Create project', exact: true }).click();

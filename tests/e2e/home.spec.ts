@@ -95,7 +95,7 @@ test('Home searches projects by name, description or component, and shows them a
   const dialog = page.getByRole('dialog', { name: 'New project', exact: true });
   await dialog.getByRole('group', { name: 'Start from' }).getByRole('radio', { name: /^Chess/ }).check();
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   const search = page.getByRole('searchbox', { name: 'Search projects' });
   const titles = page.locator('.home-project h2');
   await expect(titles).toHaveText(['Chess', 'Wildwood']);
@@ -122,7 +122,7 @@ test('Home searches projects by name, description or component, and shows them a
   await expect(tile('Wildwood').locator('.home-project-previews .component-thumbnail')).toHaveCount(1);
   // The loaded project reopens after a reload; Home comes back as a grid.
   await page.reload();
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await expect(views.getByRole('radio', { name: 'Grid view' })).toBeChecked();
   await expect(page.locator('.home-grid .home-project')).toHaveCount(2);
 });
@@ -158,7 +158,7 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   await expect(page.locator('.table-viewport')).toBeVisible();
   await page.reload();
   await expect(page.locator('.table-viewport')).toBeVisible();
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
   // The loaded project is shown apart from the others, and can't be loaded twice: it continues where it was.
   const open = page.getByRole('region', { name: 'Open project' });
@@ -170,12 +170,12 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   await expect(page.locator('.home-components')).toContainText('Spirit cards');
   await page.getByRole('button', { name: 'Continue project Wildwood', exact: true }).click();
   await spawnFromLibrary(page, 'Amber token');
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await expect(open).toContainText('Unsaved changes');
   await page.getByRole('button', { name: 'Continue project Wildwood', exact: true }).click();
   await expectHeaderEnabled(page, 'Undo', true);
   // Closing asks about the unsaved token; cancelling keeps the project loaded, saving closes it with the token kept.
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'Close project Wildwood', exact: true }).click();
   const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
   await unsaved.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -296,7 +296,7 @@ test('Home creates, reorders, exports, imports and deletes projects including th
   await page.getByRole('textbox', { name: 'Project name', exact: true }).fill('My prototype');
   await page.getByRole('button', { name: 'Create project', exact: true }).click();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'Close project My prototype', exact: true }).click();
   // A new project goes at the top of the list.
   const titles = page.locator('.home-project h2');
@@ -308,9 +308,9 @@ test('Home creates, reorders, exports, imports and deletes projects including th
   await page.getByRole('button', { name: 'Export project My prototype', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('dialog', { name: 'Export My prototype' }).getByRole('button', { name: 'Export ZIP', exact: true }).click();
-  expect((await download).suggestedFilename()).toBe('My prototype.tablecraft.zip');
+  expect((await download).suggestedFilename()).toBe('My prototype.stoliki.zip');
   const exported: Archive = { format: 'tablecraft', version: 1, projects: [{ ...starterTable(), id: 'imported', name: 'Imported project' }] };
-  await page.locator('input[type=file]').first().setInputFiles({ name: 'import.tablecraft.zip', mimeType: 'application/zip', buffer: Buffer.from(createPortableZip(exported)) });
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'import.stoliki.zip', mimeType: 'application/zip', buffer: Buffer.from(createPortableZip(exported)) });
   await expect(page.getByRole('button', { name: 'Load project Imported project', exact: true })).toBeVisible();
   // So does an imported one, and the order stays after a reload.
   await expect(titles).toHaveText(['Imported project', 'Wildwood', 'My prototype']);
@@ -351,19 +351,19 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await page.getByRole('button', { name: 'Playground', exact: true }).click();
   await spawnFromLibrary(page, 'Spirit cards');
   await expect(page.locator('.table-piece')).toHaveCount(1);
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   // Loading another project closes Target, saving its changes first.
   const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' });
   await page.getByRole('button', { name: 'Load project Source', exact: true }).click();
   await unsaved.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
   await page.getByLabel('Name', { exact: true }).fill('Updated cards');
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'Load project Target', exact: true }).click();
   await unsaved.getByRole('button', { name: 'Save snapshot', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toBeVisible();
   await expect(page.locator('.table-piece')).toHaveCount(1);
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'Delete project Source', exact: true }).click();
   await page.getByRole('button', { name: 'Delete project', exact: true }).click();
   await page.getByRole('button', { name: 'Continue project Target', exact: true }).click();
@@ -379,7 +379,7 @@ test('linked components stay read-only, refresh from their source, survive sourc
 
 test('Home shows what each project takes in browser storage, and how full the storage is', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   const project = page.locator('.home-project').first();
   await expect(project.locator('.home-project-size')).toHaveText(/^\d+(\.\d)? (B|KB|MB)$/);
   await expect(project.locator('.home-project-size')).toHaveAttribute('title', /for the project and .* for its snapshots/);

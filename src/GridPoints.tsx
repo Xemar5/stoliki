@@ -4,7 +4,7 @@ import { uid } from './domain';
 import { pointGroupAncestors, pointTree, ungroupPoints, type Grid, type GridPoint, type PointTreeRow } from './grids';
 import { GroupNameEditor } from './PlaygroundPieces';
 
-const DRAG_TYPE = 'application/x-tablecraft-grid-points';
+const DRAG_TYPE = 'application/x-stoliki-grid-points';
 type DropMode = 'above' | 'below' | 'inside';
 type Dragged = { point?: string; group?: string };
 

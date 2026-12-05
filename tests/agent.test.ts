@@ -113,11 +113,11 @@ describe('AI tools', () => {
     const state = room();
     const steps: AgentStep[] = [];
     const saved = run('save', { name: '  Round 1 ' }, state, { ...context(), record: step => steps.push(step) });
-    // Saving changes nothing in the room: the host's Tablecraft keeps the snapshot.
+    // Saving changes nothing in the room: the host's Stoliki keeps the snapshot.
     expect(saved).toEqual({ result: { saving: 'Round 1', note: expect.stringContaining('get_state') }, save: 'Round 1' });
     expect(steps).toEqual([{ save: 'Round 1', project: state.project }]);
     expect(run('save', {}, state)).toMatchObject({ result: { saving: 'the project\'s name and the time' }, save: '' });
-    // Through the copy-paste bridge, Tablecraft saves as it applies the calls.
+    // Through the copy-paste bridge, Stoliki saves as it applies the calls.
     expect(run('save', {}, state, { ...context(), as: 'host' }).result).toMatchObject({ note: expect.stringContaining('applies your calls') });
     expect(() => run('save', { name: 3 }, state)).toThrow(/string/);
     expect(() => run('save', { name: 'x'.repeat(101) }, state)).toThrow(/100 characters/);
@@ -140,7 +140,7 @@ describe('MCP and the JSON API', () => {
 
   it('negotiate a version, list the tools and call them, with tool failures as results', () => {
     expect(rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } } }))
-      .toMatchObject({ status: 200, body: { id: 1, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'tablecraft' } } } });
+      .toMatchObject({ status: 200, body: { id: 1, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'stoliki' } } } });
     expect((rpc({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } }).body as { result: { protocolVersion: string } }).result.protocolVersion).toBe('2025-11-25');
     expect(rpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).toEqual({ status: 202 });
     expect(rpc({ jsonrpc: '2.0', id: 3, method: 'ping' })).toEqual({ status: 200, body: { jsonrpc: '2.0', id: 3, result: {} } });
@@ -151,7 +151,7 @@ describe('MCP and the JSON API', () => {
     expect(tools.find(tool => tool.name === 'save')).toMatchObject({ annotations: { readOnlyHint: false, destructiveHint: false } });
     expect(tools.find(tool => tool.name === 'undo')).toMatchObject({ annotations: { destructiveHint: true } });
     expect(rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_guide', arguments: {} } }).body)
-      .toMatchObject({ result: { isError: false, content: [{ type: 'text', text: expect.stringContaining('Tablecraft is a board game workshop') }] } });
+      .toMatchObject({ result: { isError: false, content: [{ type: 'text', text: expect.stringContaining('Stoliki is a board game workshop') }] } });
     expect(rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_state', arguments: {} } }).body)
       .toMatchObject({ result: { isError: true, content: [{ text: 'This key doesn’t open a room.' }] } });
     expect(rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'fly' } }).body).toMatchObject({ error: { code: -32602 } });

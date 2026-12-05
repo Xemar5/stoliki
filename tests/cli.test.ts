@@ -9,7 +9,7 @@ import { createPortableZip } from '../src/portable';
 
 let dir: string;
 const runner = resolve('node_modules/tsx/dist/cli.mjs');
-const cli = resolve('scripts/tablecraft.ts');
+const cli = resolve('scripts/stoliki.ts');
 function run(...args: string[]) {
   return JSON.parse(execFileSync(process.execPath, [runner, cli, ...args], { encoding: 'utf8' }));
 }
@@ -18,7 +18,7 @@ function fail(...args: string[]) {
   expect(result.status).not.toBe(0);
   return JSON.parse(result.stderr).error as string;
 }
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'tablecraft-cli-test-')); });
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'stoliki-cli-test-')); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('agent CLI', () => {

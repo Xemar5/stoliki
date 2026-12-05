@@ -23,7 +23,7 @@ test('projects load with a progress bar under their card on Home that counts the
   // A project with pictures: the sample TTS save, imported by hand.
   await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'More ways to import', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Tabletop Simulator saves and mods…', exact: true }).click();
   await page.getByRole('dialog', { name: 'Import from Tabletop Simulator', exact: true }).locator('input[type=file][accept]')

@@ -37,7 +37,7 @@ export function lz4Decode(input: Uint8Array, size: number): Uint8Array {
 
 const unpack = (data: Uint8Array, compression: number, size: number) =>
   compression === 0 ? data : compression === 1 ? lzmaDecode(data, size) : compression === 2 || compression === 3 ? lz4Decode(data, size)
-    : (() => { throw new Error(`This bundle uses a compression Tablecraft can't read (${compression}).`); })();
+    : (() => { throw new Error(`This bundle uses a compression Stoliki can't read (${compression}).`); })();
 
 /** Whether bytes are a UnityFS asset bundle. */
 export const isUnityBundle = (bytes: Uint8Array) => bytes.length > 8 && text(bytes, 0, 7) === 'UnityFS' && bytes[7] === 0;
@@ -126,7 +126,7 @@ export const unityVersionOf = (value: string) => (value.match(/^(\d+)\.(\d+)\.(\
 export function readSerializedFile(data: Uint8Array, name: string, fallbackVersion = ''): UnitySerializedFile {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let version = view.getUint32(8), dataOffset = view.getUint32(12), pos = 16;
-  if (version < 14) throw new Error(`This bundle's objects are in an old format (${version}) Tablecraft can't read.`);
+  if (version < 14) throw new Error(`This bundle's objects are in an old format (${version}) Stoliki can't read.`);
   const little = data[pos] === 0;
   pos += 4;
   if (version >= 22) { pos += 4; pos += 8; dataOffset = Number(view.getBigUint64(pos)); pos += 8; pos += 8; }
@@ -200,7 +200,7 @@ export function readSerializedFile(data: Uint8Array, name: string, fallbackVersi
     return {
       pathId: entry.pathId, classId: type?.classId ?? -1,
       read: () => {
-        if (!type?.tree) throw new Error('This bundle was built without type trees, which Tablecraft needs to read it.');
+        if (!type?.tree) throw new Error('This bundle was built without type trees, which Stoliki needs to read it.');
         return readObject(data, view, little, entry.start, type.tree) as Record<string, unknown>;
       },
     };

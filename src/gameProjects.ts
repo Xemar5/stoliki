@@ -5,7 +5,7 @@ import { TIDEWATER_AWARDS, TIDEWATER_COLORS, TIDEWATER_ISLAND, TIDEWATER_SCRIPT,
 import { WILDWOOD, wildwoodProject } from './wildwood';
 
 /**
- * Ready-to-play projects offered under **New project**: Wildwood (the sample tour of Tablecraft, src/wildwood.ts),
+ * Ready-to-play projects offered under **New project**: Wildwood (the sample tour of Stoliki, src/wildwood.ts),
  * three classic public-domain board games and Tidewater Isles, an original hex-island trading game. Everything is built from ordinary components, so every piece stays editable.
  * Each side's or player's pieces sit in a named group in the Pieces panel. Parts that never move during play are
  * locked so pieces can be dragged and box-selected over them: whole groups (each board, the laid-out island) through
@@ -13,7 +13,7 @@ import { WILDWOOD, wildwoodProject } from './wildwood';
  */
 export type GameProjectId = 'wildwood' | 'chess' | 'checkers' | 'go' | 'tidewater';
 export const GAME_PROJECTS: readonly { id: GameProjectId; name: string; summary: string; description: string }[] = [
-  { id: 'wildwood', name: WILDWOOD.name, summary: '2 players · a tour of what Tablecraft can do',
+  { id: 'wildwood', name: WILDWOOD.name, summary: '2 players · a tour of what Stoliki can do',
     description: `${WILDWOOD.description} A sample of cards, linked art, grids, scripts and memory; the Wanderer’s guide explains each part.` },
   { id: 'chess', name: 'Chess', summary: '2 players · board and 32 pieces',
     description: 'The classic game of kings. White moves first; checkmate the opposing king to win.' },

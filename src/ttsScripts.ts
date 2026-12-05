@@ -1,14 +1,14 @@
 /**
- * Lua scripts from Tabletop Simulator saves, adapted to Tablecraft's scripting (src/scripting.ts).
+ * Lua scripts from Tabletop Simulator saves, adapted to Stoliki's scripting (src/scripting.ts).
  *
  * TTS scripts stay as they were, each in its own environment (`TTS.script(objects, function(_ENV) … end)`), so the
  * global script and every object's script keep their own globals and `self`, as in TTS. The "TTS compatibility" script
  * in front of them implements the parts of the TTS API a 2D table can follow on top of the `game` API: objects by
  * GUID (pieces are named `tts-<GUID>`, decks and bags are stacks with that id, zones keep their bounds), positions in
- * TTS units, Player, Turns, Wait, Vector, Color and JSON. The "TTS events" script after them turns Tablecraft's events
- * into the TTS events the scripts use and makes their functions callable from Tablecraft buttons and Run.
+ * TTS units, Player, Turns, Wait, Vector, Color and JSON. The "TTS events" script after them turns Stoliki's events
+ * into the TTS events the scripts use and makes their functions callable from Stoliki buttons and Run.
  *
- * Tablecraft runs scripts from scratch every time, so the layer keeps what the TTS scripts' globals hold between runs
+ * Stoliki runs scripts from scratch every time, so the layer keeps what the TTS scripts' globals hold between runs
  * in memory (`memory.tts.vars`), next to the saved script states (`tts.state`), and runs their onLoad once, the first
  * time anything runs. What can't work (XML UI, object buttons, spawning, physics, timers that wait) is found by a
  * static reading of the code, listed in the import report and noted under each script.
@@ -18,7 +18,7 @@ import { MAX_SCRIPT_LENGTH, uid, type Memory, type MemoryTable, type MemoryValue
 import type { TtsNote } from './tts';
 
 export interface TtsScriptSource {
-  /** The Tablecraft id of the object it belongs to: a piece, a stack (decks and bags) or a zone; "Global" for the global script. */
+  /** The Stoliki id of the object it belongs to: a piece, a stack (decks and bags) or a zone; "Global" for the global script. */
   id: string; guid: string; name: string; kind: string; lua: string; state: string; xml: string;
 }
 export interface TtsZone { id: string; guid: string; name: string; kind: string; x: number; y: number; width: number; height: number; rotation: number }
@@ -45,30 +45,30 @@ type Finding = { level: TtsNote['level']; topic: string; detail: string };
 /** TTS API the layer can't follow (or follows only roughly), found by reading the code. */
 const FEATURES: (Finding & { pattern: RegExp })[] = [
   { pattern: /\bUI\s*\.\s*[A-Za-z_]\w*/g, level: 'unsupported', topic: 'XML UI calls', detail: 'UI.* calls (the XML user interface) do nothing: panels, buttons and inputs drawn over the screen aren\'t shown.' },
-  { pattern: /\.\s*createButton\s*\(/g, level: 'approximated', topic: 'Object buttons', detail: 'Buttons on objects aren\'t drawn: clicking the object runs its button\'s click function instead (its first button\'s, when it has several; the others run by name from Run in the script editor or a Tablecraft button piece).' },
+  { pattern: /\.\s*createButton\s*\(/g, level: 'approximated', topic: 'Object buttons', detail: 'Buttons on objects aren\'t drawn: clicking the object runs its button\'s click function instead (its first button\'s, when it has several; the others run by name from Run in the script editor or a Stoliki button piece).' },
   { pattern: /\.\s*(?:createInput|editInput|removeInput|clearInputs)\s*\(/g, level: 'unsupported', topic: 'Object inputs', detail: 'Text inputs on objects (createInput…) aren\'t shown and never call their functions.' },
   { pattern: /\bspawnObject(?:JSON|Data)?\s*\(/g, level: 'unsupported', topic: 'Spawning objects', detail: 'spawnObject, spawnObjectJSON and spawnObjectData make nothing; clone() and takeObject() work, and game.spawn adds pieces of existing components.' },
   { pattern: /\bPhysics\s*\.\s*\w+|\.\s*(?:addForce|addTorque|setVelocity|setAngularVelocity|getVelocity|getAngularVelocity|jointTo|drop)\s*\(/g, level: 'unsupported', topic: 'Physics', detail: 'Physics casts find nothing and forces, velocities and joints do nothing.' },
-  { pattern: /\bWait\s*\.\s*(?:time|frames|condition)\b/g, level: 'approximated', topic: 'Timers', detail: 'Wait.time, Wait.frames and Wait.condition run their function right after the code that started them (Tablecraft scripts have no clock); a repeating timer runs a few times at most, and a condition that isn\'t met yet is dropped.' },
+  { pattern: /\bWait\s*\.\s*(?:time|frames|condition)\b/g, level: 'approximated', topic: 'Timers', detail: 'Wait.time, Wait.frames and Wait.condition run their function right after the code that started them (Stoliki scripts have no clock); a repeating timer runs a few times at most, and a condition that isn\'t met yet is dropped.' },
   { pattern: /\bstartLuaCoroutine\s*\(|\bcoroutine\s*\.\s*yield\b/g, level: 'approximated', topic: 'Coroutines', detail: 'Coroutines run to their end at once instead of a frame at a time.' },
   { pattern: /\bonUpdate\b/g, level: 'approximated', topic: 'onUpdate', detail: 'onUpdate runs on the table\'s update interval (Table settings, every second by default) rather than every frame.' },
   { pattern: /\bonFixedUpdate\b/g, level: 'unsupported', topic: 'onFixedUpdate', detail: 'onFixedUpdate never runs.' },
-  { pattern: /\bos\s*\.\s*(?:time|clock|date)\b|\bTime\s*\.\s*\w+/g, level: 'approximated', topic: 'Clock', detail: 'os.time, os.clock, os.date and Time read 0: Tablecraft scripts have no clock, so every player\'s device computes the same result.' },
+  { pattern: /\bos\s*\.\s*(?:time|clock|date)\b|\bTime\s*\.\s*\w+/g, level: 'approximated', topic: 'Clock', detail: 'os.time, os.clock, os.date and Time read 0: Stoliki scripts have no clock, so every player\'s device computes the same result.' },
   { pattern: /\.\s*(?:setPositionSmooth|setRotationSmooth)\s*\(/g, level: 'approximated', topic: 'Smooth moves', detail: 'Smooth moves happen at once.' },
   { pattern: /\b(?:Lighting|MusicPlayer|Backgrounds|Tables|Hands|Grid|Info)\s*\.\s*\w+/g, level: 'unsupported', topic: 'Table environment', detail: 'Lighting, music, backgrounds, tables, hand and grid settings and game info can\'t be read or changed from scripts.' },
-  { pattern: /\bWebRequest\s*\.\s*\w+/g, level: 'unsupported', topic: 'Web requests', detail: 'WebRequest does nothing: Tablecraft scripts have no network access.' },
+  { pattern: /\bWebRequest\s*\.\s*\w+/g, level: 'unsupported', topic: 'Web requests', detail: 'WebRequest does nothing: Stoliki scripts have no network access.' },
   { pattern: /\b(?:addContextMenuItem|clearContextMenu)\s*\(/g, level: 'unsupported', topic: 'Context menus', detail: 'Items added to the right-click menu aren\'t shown.' },
-  { pattern: /\b(?:onCollisionEnter|onCollisionExit|onCollisionStay|onChat|onScriptingButtonDown|onScriptingButtonUp|onPlayerChangeTeam|onPlayerConnect|onPlayerDisconnect|onObjectPeek|onPeek|onObjectSearchStart|onObjectSearchEnd|onSearchStart|onSearchEnd|onObjectNumberTyped|onNumberTyped|onExternalMessage|onPlayerAction|onPlayerPing|onBlindfold|onObjectFlick|onFlick|onObjectPageChange|onPageChange|onObjectStateChange|onStateChange|onObjectTriggerEffect|onObjectLoopingEffect|filterObjectEnter\w*|tryObject\w+|tryRandomize)\b/g, level: 'unsupported', topic: 'Events Tablecraft doesn\'t have', detail: 'These events never run: Tablecraft has nothing that matches them (chat, collisions, scripting buttons, peeking, searching…).' },
+  { pattern: /\b(?:onCollisionEnter|onCollisionExit|onCollisionStay|onChat|onScriptingButtonDown|onScriptingButtonUp|onPlayerChangeTeam|onPlayerConnect|onPlayerDisconnect|onObjectPeek|onPeek|onObjectSearchStart|onObjectSearchEnd|onSearchStart|onSearchEnd|onObjectNumberTyped|onNumberTyped|onExternalMessage|onPlayerAction|onPlayerPing|onBlindfold|onObjectFlick|onFlick|onObjectPageChange|onPageChange|onObjectStateChange|onStateChange|onObjectTriggerEffect|onObjectLoopingEffect|filterObjectEnter\w*|tryObject\w+|tryRandomize)\b/g, level: 'unsupported', topic: 'Events Stoliki doesn\'t have', detail: 'These events never run: Stoliki has nothing that matches them (chat, collisions, scripting buttons, peeking, searching…).' },
   { pattern: /\.\s*(?:setVectorLines|getVectorLines|setDecals|addDecal|getDecals)\s*\(|\b(?:setVectorLines|getVectorLines)\s*\(/g, level: 'unsupported', topic: 'Drawings and decals', detail: 'Lines drawn on the table and decals do nothing.' },
   { pattern: /\b(?:setSnapPoints|getSnapPoints)\s*\(/g, level: 'unsupported', topic: 'Snap points from scripts', detail: 'Snap points can\'t be read or changed from scripts (edit the grids instead).' },
   { pattern: /\.\s*(?:setCustomObject|getCustomObject|setState|getStates|getStateId|setColorTint|getColorTint|getComponent|getComponents|getComponentInChildren|getChildren|reload|AssetBundle|getMaterials|setRotationValues)\s*\(/g, level: 'unsupported', topic: 'Object appearance', detail: 'Object states, colour tints, custom meshes and Unity components can\'t be read or changed (make another component variant instead).' },
-  { pattern: /\.\s*(?:setHiddenFrom|setInvisibleTo|attachHider|attachInvisibleHider)\s*\(/g, level: 'approximated', topic: 'Hiding objects', detail: 'setHiddenFrom and setInvisibleTo hide pieces with Tablecraft\'s hiding (visual privacy only); hiders do nothing.' },
+  { pattern: /\.\s*(?:setHiddenFrom|setInvisibleTo|attachHider|attachInvisibleHider)\s*\(/g, level: 'approximated', topic: 'Hiding objects', detail: 'setHiddenFrom and setInvisibleTo hide pieces with Stoliki\'s hiding (visual privacy only); hiders do nothing.' },
   { pattern: /\b(?:loadstring|dofile)\s*\(|(?<![.:\w])load\s*\(/g, level: 'unsupported', topic: 'Running code from text', detail: 'load, loadstring and dofile aren\'t available.' },
   { pattern: /\.\s*(?:dealToColorWithOffset|cut|split|reset)\s*\(/g, level: 'approximated', topic: 'Deck tricks', detail: 'dealToColorWithOffset deals into the hand; cut, split and reset do nothing.' },
   { pattern: /\.\s*(?:getData|getJSON)\s*\(/g, level: 'approximated', topic: 'Object data', detail: 'getData and getJSON return only the type, nickname, description and GUID.' },
   { pattern: /\b(?:copy|paste|flipTable|clearPixelPaint|clearVectorPaint|getSeatedPlayers|sendExternalMessage)\s*\(/g, level: 'approximated', topic: 'Other global functions', detail: 'copy, paste, flipTable, painting and external messages do nothing; getSeatedPlayers lists every seat.' },
 ];
-/** Tablecraft events the layer listens to, and the TTS events each one runs. */
+/** Stoliki events the layer listens to, and the TTS events each one runs. */
 const EVENTS: { handler: string; tts: string[] }[] = [
   { handler: 'onMove', tts: ['onObjectDrop', 'onDrop', 'onObjectEnterZone', 'onObjectLeaveZone'] },
   { handler: 'onPlay', tts: ['onObjectEnterZone', 'onObjectLeaveZone'] },
@@ -93,7 +93,7 @@ const EVENTS: { handler: string; tts: string[] }[] = [
 const TAG_FUNCTIONS = /\b(?:getTags|hasTag|hasAnyTag|hasMatchingTag|addTag|removeTag|setTags|getObjectsWithTag|getObjectsWithAnyTags|getObjectsWithAllTags)\b/;
 /** How much of a script's MAX_SCRIPT_LENGTH characters a TTS script may take (the rest is for its notes). */
 const SCRIPT_BUDGET = MAX_SCRIPT_LENGTH - 5_000;
-const TOO_LONG = `A Tablecraft script holds at most ${MAX_SCRIPT_LENGTH.toLocaleString('en-US')} characters; longer TTS scripts were left out.`;
+const TOO_LONG = `A Stoliki script holds at most ${MAX_SCRIPT_LENGTH.toLocaleString('en-US')} characters; longer TTS scripts were left out.`;
 
 /**
  * TTS runs Lua with MoonSharp, which also reads `!=` as `~=`: those become `~=` (outside strings and comments), so the
@@ -128,7 +128,7 @@ export function moonSharpToLua(source: string): string {
 export function stripLuaComments(source: string): string {
   return source.replace(/--\[(=*)\[[\s\S]*?\]\1\]/g, match => match.replace(/[^\n]/g, ' ')).replace(/--[^\n]*/g, '');
 }
-/** Which TTS features a script uses that Tablecraft can't follow (or follows roughly), with their lines (from 1). */
+/** Which TTS features a script uses that Stoliki can't follow (or follows roughly), with their lines (from 1). */
 export function analyzeTtsLua(source: string): (Finding & { line: number; text: string })[] {
   const code = stripLuaComments(source);
   const lineAt = (index: number) => code.slice(0, index).split('\n').length;
@@ -163,7 +163,7 @@ function longComment(text: string): string {
   return `--[${level}[\n${text}\n]${level}]`;
 }
 
-/** Turns a save's scripts into Tablecraft scripts, the memory they start with and notes for the report. */
+/** Turns a save's scripts into Stoliki scripts, the memory they start with and notes for the report. */
 export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
   const notes: TtsNote[] = [];
   const note = (level: TtsNote['level'], topic: string, detail: string, example?: string, count = 1) => {
@@ -185,7 +185,7 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
   const used = (name: string) => defines(code, name);
 
   type Chunk = { text: string; label: string; findings: ReturnType<typeof analyzeTtsLua> };
-  /** A chunk's size in its script: its text and (at most) the line listing what Tablecraft lacks, written after it. */
+  /** A chunk's size in its script: its text and (at most) the line listing what Stoliki lacks, written after it. */
   const sizeOf = (chunk: Chunk) => chunk.text.length + 80 + [...new Set(chunk.findings.map(finding => finding.text))].slice(0, 40).reduce((size, text) => size + text.length + 20, 0);
   const chunks: Chunk[] = [];
   for (const [lua, owners] of groups) {
@@ -232,7 +232,7 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
       const start = line + 2;
       const findings = part.findings.map(finding => ({ ...finding, line: finding.line + start - 1 }));
       for (const finding of findings) note(finding.level, finding.topic, finding.detail, `${script.name} line ${finding.line} (${finding.text})`);
-      const notesText = findings.length ? `-- Not in Tablecraft (see the import report): ${[...new Map(findings.map(finding => [finding.text, finding])).values()].slice(0, 40).map(finding => `${finding.text} (line ${finding.line})`).join(', ')}.\n` : '';
+      const notesText = findings.length ? `-- Not in Stoliki (see the import report): ${[...new Map(findings.map(finding => [finding.text, finding])).values()].slice(0, 40).map(finding => `${finding.text} (line ${finding.line})`).join(', ')}.\n` : '';
       const full = `${part.text}${notesText}\n`;
       line += full.split('\n').length - 1;
       return full;
@@ -263,7 +263,7 @@ export function convertTtsScripts(input: TtsScriptInput): TtsScripts {
   if (JSON.stringify(memory).length > 400_000) {
     for (const key of ['tags', 'inZone', 'state', 'notes']) if (JSON.stringify(memory).length > 400_000 && key in memory) { delete memory[key]; note('unsupported', 'Script memory', 'Script states, tags and notes are kept in memory, which holds at most 512 KB; some were left out.', key); }
   }
-  // A word "update" anywhere in the scripts makes Tablecraft run them on every update tick; without onUpdate that's waste.
+  // A word "update" anywhere in the scripts makes Stoliki run them on every update tick; without onUpdate that's waste.
   const quietUpdates = !handlers.some(event => event.handler === 'update') && scripts.some(script => /\bupdate\b/.test(script.source));
   return { scripts, memory: Object.keys(memory).length ? { tts: memory } : undefined, notes, quietUpdates };
 }
@@ -274,9 +274,9 @@ function inside(zone: Pick<TtsZone, 'x' | 'y' | 'width' | 'height' | 'rotation'>
   return Math.abs(lx) <= zone.width / 2 && Math.abs(ly) <= zone.height / 2;
 }
 
-/** The Tablecraft event handlers that run the TTS events. Only the ones the TTS scripts need, so other actions don't start Lua. */
+/** The Stoliki event handlers that run the TTS events. Only the ones the TTS scripts need, so other actions don't start Lua. */
 function eventsScript(handlers: string[], zones: boolean): string {
-  const lines = ['-- Tablecraft events that run the TTS scripts\' events, and their functions made callable from buttons and Run.', ''];
+  const lines = ['-- Stoliki events that run the TTS scripts\' events, and their functions made callable from buttons and Run.', ''];
   const has = (name: string) => handlers.includes(name);
   const zoneCheck = zones ? '\n  TTS.zoneCheck(pieces)' : '';
   if (has('onMove')) lines.push(`function onMove(pieces, player)\n  TTS.enter()\n  local color = TTS.colorOf(player)\n  for _, o in ipairs(TTS.objectsOf(pieces)) do\n    TTS.each("onObjectDrop", color, o)\n    TTS.own(o, "onDrop", color)\n  end${zoneCheck}\n  TTS.leave()\nend`);
@@ -314,11 +314,11 @@ function runtime(input: TtsScriptInput): string {
   return RUNTIME.replace('--[[DATA]]', data).replace('--[[HANDLERS]]', handlers);
 }
 
-const RUNTIME = String.raw`-- Tabletop Simulator compatibility: the TTS API that a 2D table can follow, on top of Tablecraft's game API, for the
+const RUNTIME = String.raw`-- Tabletop Simulator compatibility: the TTS API that a 2D table can follow, on top of Stoliki's game API, for the
 -- scripts imported from TTS (the next scripts). Each TTS script runs in its own environment with its own self, as in
 -- TTS. Positions are TTS units (x across, z away from the bottom seat); TTS's y (height) reads 1. Objects are found by
 -- GUID: pieces are "tts-<GUID>", decks and bags are stacks with that id. What the TTS scripts' globals hold is kept in
--- memory.tts.vars between runs, since Tablecraft starts every run afresh. The import report lists what doesn't work.
+-- memory.tts.vars between runs, since Stoliki starts every run afresh. The import report lists what doesn't work.
 TTS = { envs = {}, order = {}, labels = {}, initial = {}, wrappers = {}, ghosts = {}, depth = 0, queue = {} }
 --[[DATA]]
 
@@ -480,7 +480,7 @@ local function members(kind, info)
   return {}
 end
 local function ids(list) local out = {} for i, p in ipairs(list) do out[i] = p.id end return out end
--- Scripts follow locks in Tablecraft; TTS scripts move locked objects freely.
+-- Scripts follow locks in Stoliki; TTS scripts move locked objects freely.
 local function unlocked(list, fn)
   local locked = {}
   for _, p in ipairs(list) do if p.locked and not p.holder then locked[#locked + 1] = p.id end end
@@ -1233,11 +1233,11 @@ function TTS.zoneCheck(pieces, gone)
     t.inZone[piece.id] = #now > 0 and now or nil
   end
 end
--- The TTS scripts' functions, callable by name from Tablecraft (buttons, Run): every function of the global script,
+-- The TTS scripts' functions, callable by name from Stoliki (buttons, Run): every function of the global script,
 -- and object-script functions whose name no other script uses. They get the piece and the player's colour, as TTS
 -- click functions get (object, player_color, alt_click).
 local RESERVED = { onLoad = true, onSave = true, onUpdate = true, onFixedUpdate = true }
--- Tablecraft's own event names (split, so that naming them here doesn't make Tablecraft run the scripts for them).
+-- Stoliki's own event names (split, so that naming them here doesn't make Stoliki run the scripts for them).
 --[[HANDLERS]]
 function TTS.expose()
   local count = {}

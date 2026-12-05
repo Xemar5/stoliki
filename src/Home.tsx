@@ -27,7 +27,7 @@ export function projectMatches(project: Pick<Project, 'name' | 'description' | '
 }
 
 /**
- * Import projects, with a dropdown for the other sources: the button imports Tablecraft ZIPs as it always did, and its
+ * Import projects, with a dropdown for the other sources: the button imports Stoliki ZIPs as it always did, and its
  * arrow also offers Tabletop Simulator saves and mods (the TTS window, src/TtsImport.tsx).
  */
 function ImportButton({ onImport, onImportTts }: { onImport: () => void; onImportTts: () => void }) {
@@ -51,10 +51,10 @@ function ImportButton({ onImport, onImportTts }: { onImport: () => void; onImpor
       items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
     }
   }}>
-    <button className="button home-import-main" onClick={onImport} title="Import Tablecraft project ZIPs (.tablecraft.zip)"><Upload size={16} /> Import projects</button>
+    <button className="button home-import-main" onClick={onImport} title="Import Stoliki project ZIPs (.stoliki.zip)"><Upload size={16} /> Import projects</button>
     <button className="button home-import-more" aria-label="More ways to import" title="More ways to import" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><ChevronDown size={14} /></button>
     {open && <div ref={menu} className="header-menu-list home-import-menu" role="menu" aria-label="Import projects from">
-      <button type="button" role="menuitem" onClick={() => choose(onImport)}><span className="header-menu-icon" aria-hidden="true"><FileArchive size={15} /></span><span className="header-menu-label">Tablecraft projects (.zip)…</span><span /></button>
+      <button type="button" role="menuitem" onClick={() => choose(onImport)}><span className="header-menu-icon" aria-hidden="true"><FileArchive size={15} /></span><span className="header-menu-label">Stoliki projects (.zip)…</span><span /></button>
       <button type="button" role="menuitem" onClick={() => choose(onImportTts)}><span className="header-menu-icon" aria-hidden="true"><Dices size={15} /></span><span className="header-menu-label">Tabletop Simulator saves and mods…</span><span /></button>
     </div>}
   </div>;
@@ -221,9 +221,9 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
     </div>}
     {shownLoaded && <section className="home-open" aria-label="Open project"><h2 className="home-section-title">Open project</h2><div className={listClass}>{card(shownLoaded, -1)}</div></section>}
     {shownLoaded && (shownOthers.length > 0 || !searching) && <h2 className="home-section-title">Other projects</h2>}
-    {!projects.length && <p className="empty-note">No projects yet. Create a project or import a Tablecraft export.</p>}
+    {!projects.length && <p className="empty-note">No projects yet. Create a project or import a Stoliki export.</p>}
     {searching && !shownLoaded && !shownOthers.length && <p className="empty-note">No projects match “{query.trim()}”.</p>}
-    {loaded && !others.length && !searching && <p className="empty-note">No other projects. Create a project or import a Tablecraft export.</p>}
+    {loaded && !others.length && !searching && <p className="empty-note">No other projects. Create a project or import a Stoliki export.</p>}
     <div className={listClass} aria-label={searching ? 'Matching projects' : undefined}>{shownOthers.map((project, index) => card(project, index))}</div>
     {/* Rejoining closes the window first: joining may ask to save the loaded project's changes in a window of its own. */}
     {roomsOpen && <RoomsWindow uri={rooms.uri} database={rooms.database} notify={notify} onClose={() => setRoomsOpen(false)} live={live?.code} onCloseLive={onCloseRoom}

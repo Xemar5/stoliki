@@ -1,4 +1,4 @@
-// Small drawing toolkit that produces Tablecraft DesignNode layers.
+// Small drawing toolkit that produces Stoliki DesignNode layers.
 import { makeNode, type Component, type DesignNode } from '../../../src/domain';
 import { splitPathSegment } from '../../../src/vectorGeometry';
 
@@ -46,7 +46,7 @@ export class Draw {
   /** Closed (filled) or open (stroked) bezier path in parent coordinates. */
   path(points: Pt[], fill: string, opts: { stroke?: string; sw?: number; closed?: boolean; name?: string } & Props = {}) {
     const { stroke, sw, closed = true, name = 'Path', ...props } = opts;
-    // Tablecraft needs three anchors for a closed path: split a two-anchor shape exactly.
+    // Stoliki needs three anchors for a closed path: split a two-anchor shape exactly.
     if (closed && points.length === 2) points = splitPathSegment(points, 0, 0.5) as Pt[];
     const xs = points.map(p => p.x), ys = points.map(p => p.y);
     const minX = Math.min(...xs), minY = Math.min(...ys);
@@ -59,7 +59,7 @@ export class Draw {
       ...props,
     });
   }
-  /** Open stroked polyline/curve; Tablecraft strokes open paths with their fill colour. */
+  /** Open stroked polyline/curve; Stoliki strokes open paths with their fill colour. */
   line(points: Pt[], color: string, width: number, props: Props = {}) {
     return this.path(points, color, { closed: false, sw: width, name: 'Line', ...props });
   }
@@ -70,7 +70,7 @@ export class Draw {
     const { size = 12, ...rest } = props;
     return this.layers.add('text', this.parent, { name: 'Text', x, y, width: w, height: h, text, fontSize: size, font: BODY, color: INK, fill: 'transparent', align: 'start', ...rest });
   }
-  /** Text whose top edge is fixed and whose height hugs its content (Tablecraft centres fixed-height text vertically). */
+  /** Text whose top edge is fixed and whose height hugs its content (Stoliki centres fixed-height text vertically). */
   textTop(x: number, y: number, w: number, text: string, props: Props & { size?: number } = {}) {
     return this.text(x, 0, w, 20, text, { heightMode: 'hug', marginTop: y, ...props });
   }

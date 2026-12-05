@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('new projects start with one active seat and added seats spread around the table', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await page.getByRole('textbox', { name: 'Project name', exact: true }).fill('Seat layout');
   await page.getByRole('button', { name: 'Create project', exact: true }).click();

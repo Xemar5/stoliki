@@ -20,8 +20,8 @@ export async function settleJoin(page: Page, choice: 'new' | { seat: string } = 
 }
 /** Point the open session form at the configured test server (defaults to the local SpaceTimeDB). */
 export async function fillServer(page: Page) {
-  await page.getByLabel('SpaceTimeDB server', { exact: true }).fill(process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000');
-  await page.getByLabel('Database name', { exact: true }).fill(process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio');
+  await page.getByLabel('SpaceTimeDB server', { exact: true }).fill(process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000');
+  await page.getByLabel('Database name', { exact: true }).fill(process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio');
 }
 /** Players name themselves in Settings; set the saved profile name before the page loads. */
 export async function setProfileName(page: Page, name: string) {

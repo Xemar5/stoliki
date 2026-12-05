@@ -44,7 +44,7 @@ describe('Tabletop Simulator saves', () => {
     });
   });
 
-  it('fit the table into the view Tablecraft opens on', () => {
+  it('fit the table into the view Stoliki opens on', () => {
     expect(tableFrame([])).toEqual({ px: 100, cx: 950, cy: 500 });
     const frame = tableFrame([{ x: -30, z: -20 }, { x: 30, z: 20 }]);
     expect(frame.px).toBe(50);
@@ -185,7 +185,7 @@ describe('Tabletop Simulator saves', () => {
     expect(custom.corner).toEqual([[0, 0]]);
   });
 
-  it('report what the save has that Tablecraft can\'t keep', () => {
+  it('report what the save has that Stoliki can\'t keep', () => {
     const { report, project } = imported();
     const topics = report.notes.map(note => `${note.level}: ${note.topic}`);
     expect(topics).toEqual(expect.arrayContaining(['unsupported: 3D models', 'approximated: Built-in pieces', 'unsupported: XML UI',
@@ -542,14 +542,14 @@ describe('Tabletop Simulator scripts', () => {
     expect(events).toContain('function onClick(piece, player)');
     expect(events).not.toContain('function update(');
     expect(events).not.toContain('function onHover(');
-    // Tablecraft starts Lua for an event only when a script names its handler: the layer itself names none.
+    // Stoliki starts Lua for an event only when a script names its handler: the layer itself names none.
     const layer = project.scripts![0].source;
     expect(SCRIPT_HANDLERS.filter(handler => handler.name !== 'onLoad' && scriptsMention([{ source: layer }], handler.name))).toEqual([]);
     // Tags go to memory only when the scripts read tags (see the next tests).
     expect(project.memory).toEqual({ tts: { notes: ['Notes\nFind the gold before the others do.'], state: { Global: '{"round":2}' } } });
   });
 
-  it('run TTS functions from Tablecraft: objects by GUID, dealing, broadcasts, saved state and globals kept between runs', () => {
+  it('run TTS functions from Stoliki: objects by GUID, dealing, broadcasts, saved state and globals kept between runs', () => {
     let { project } = imported();
     project = applyCommand(project, call('dealTreasure'), 'tts-seat-red');
     expect(log(project).filter(line => line.startsWith('error'))).toEqual([]);
@@ -563,14 +563,14 @@ describe('Tabletop Simulator scripts', () => {
     expect(log(project).at(-1)).toBe('info: Round 3');
   });
 
-  it('turn Tablecraft events into TTS events, in the global script and the moved object\'s own script', () => {
+  it('turn Stoliki events into TTS events, in the global script and the moved object\'s own script', () => {
     let { project } = imported();
     const tile = byId(project, 'tts-t00001');
     project = applyCommand(project, { type: 'transform', ids: [tile.id], dx: 100, dy: 0 }, 'tts-seat-white');
     expect(log(project)).toContain('announce: Camp moved by White');
     // The table fits at 50 px per TTS unit here, so 100 px is 2 units.
     expect(project.memory?.tts).toMatchObject({ vars: { Global: { lastDrop: 'White 4.0 -3.0', round: 2 } } });
-    // An object script's own function runs from Tablecraft with the piece and the player's colour, as a TTS button would.
+    // An object script's own function runs from Stoliki with the piece and the player's colour, as a TTS button would.
     project = applyCommand(project, call('rest', { piece: tile.id }), 'tts-seat-white');
     expect(log(project).at(-1)).toBe('announce: White rests at Camp');
   });
@@ -637,10 +637,10 @@ end`;
     expect(lines.at(-1)).toBe('info: 0.0\t0.0\t180');
   });
 
-  it('find what a script uses that Tablecraft can\'t follow, ignoring comments', () => {
+  it('find what a script uses that Stoliki can\'t follow, ignoring comments', () => {
     const found = analyzeTtsLua('-- UI.setAttribute in a comment\nfunction onLoad()\n  self.createButton({})\n  UI.setXml("")\n  Physics.cast({})\nend\nfunction onChat() end');
     expect(found.map(item => [item.line, item.topic, item.text])).toEqual([
-      [3, 'Object buttons', 'createButton'], [4, 'XML UI calls', 'UI.setXml'], [5, 'Physics', 'Physics.cast'], [7, 'Events Tablecraft doesn\'t have', 'onChat']]);
+      [3, 'Object buttons', 'createButton'], [4, 'XML UI calls', 'UI.setXml'], [5, 'Physics', 'Physics.cast'], [7, 'Events Stoliki doesn\'t have', 'onChat']]);
   });
 
   it('keep scripts that aren\'t Lua 5.3 as comments, and write data as Lua', () => {

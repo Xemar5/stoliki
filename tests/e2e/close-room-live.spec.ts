@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { fillServer, pickSeat, settleJoin, setProfileName } from './liveSeat';
 import { spawnFromLibrary } from './librarySpawn';
 
-const server = process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000';
-const database = process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio';
+const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
+const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
 /** Name the player and point Settings (which Home's room list starts from) at the test server. */
 const setUp = async (page: Page, name: string) => {
   await setProfileName(page, name);
@@ -34,7 +34,7 @@ const join = async (page: Page, code: string) => {
 };
 /** Goes Home (a live room carries on meanwhile) and opens the window of the rooms this browser opened. */
 const homeRooms = async (page: Page) => {
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   // Home itself doesn't list rooms: its Your rooms button opens them in a window, which connects as it opens.
   await expect(page.locator('.room-list, .room-list-empty')).toHaveCount(0);
   await page.getByRole('button', { name: 'Your rooms', exact: true }).click();
@@ -142,7 +142,7 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await expect(a.locator('.connection-badge')).toHaveText('Live session');
     await expect(a.locator('.table-piece')).toHaveCount(await b.locator('.table-piece').count());
     // Closing the project leaves the room, which stays open for Bob.
-    await a.getByRole('link', { name: 'Tablecraft home' }).click();
+    await a.getByRole('link', { name: 'Stoliki home' }).click();
     await closeProject(a, /^Closed .* and left its live room\. Your table is saved locally\.$/);
     await expect(b.locator('.connection-badge')).toHaveText('Live session');
     rooms = await homeRooms(a);
@@ -151,7 +151,7 @@ test('a host closes their room for everyone from the live dialog, and rejoins or
     await rejoin(a, keptRow);
     await expect(b.locator('.connection-badge')).toHaveText('Live session');
     // Then close it from Home once she's left it: Bob is dropped and the list empties.
-    await a.getByRole('link', { name: 'Tablecraft home' }).click();
+    await a.getByRole('link', { name: 'Stoliki home' }).click();
     await closeProject(a, /^Closed .* and left its live room\. Your table is saved locally\.$/);
     rooms = await homeRooms(a);
     await rooms.getByRole('button', { name: `Close room ${kept}` }).click();

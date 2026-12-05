@@ -84,13 +84,13 @@ test('cancelled and invalid drags do not spawn, and all variants can still be cl
   const viewport = page.locator('.table-viewport');
   await viewport.evaluate(el => {
     const dataTransfer = new DataTransfer();
-    dataTransfer.setData('application/x-tablecraft-library', JSON.stringify({ projectId: 'other', componentId: 'missing', rows: [0] }));
+    dataTransfer.setData('application/x-stoliki-library', JSON.stringify({ projectId: 'other', componentId: 'missing', rows: [0] }));
     el.dispatchEvent(new DragEvent('drop', { bubbles: true, clientX: 500, clientY: 400, dataTransfer }));
   });
   expect((await state(page)).instances).toEqual(before.instances);
   await viewport.evaluate((el, project) => {
     const dataTransfer = new DataTransfer();
-    dataTransfer.setData('application/x-tablecraft-library', JSON.stringify({ projectId: project.id, componentId: project.components.find(c => c.name === 'Spirit cards')!.id, rows: [999] }));
+    dataTransfer.setData('application/x-stoliki-library', JSON.stringify({ projectId: project.id, componentId: project.components.find(c => c.name === 'Spirit cards')!.id, rows: [999] }));
     el.dispatchEvent(new DragEvent('drop', { bubbles: true, clientX: 500, clientY: 400, dataTransfer }));
   }, before);
   expect((await state(page)).instances).toEqual(before.instances);

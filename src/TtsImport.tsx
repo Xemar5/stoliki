@@ -93,7 +93,7 @@ const withTimeout = <T,>(promise: Promise<T>, ms = 15000) => Promise.race([promi
 /**
  * The meshes of the save's custom models: from TTS's cache (Mods\Models) when the folder has them, otherwise from the web,
  * which works where the host lets other sites read them. Pastebin doesn't, so its pastes (any address of one, read as its
- * raw file) come through the Tablecraft `server`'s /route/pastebin. Models without one stay placeholders.
+ * raw file) come through the Stoliki `server`'s /route/pastebin. Models without one stay placeholders.
  */
 async function readMeshes(save: TtsJson, folder: TtsFolder | undefined, server: { uri: string; database: string } | undefined, tick: Tick = () => {}) {
   const found = new Map<string, string>();
@@ -218,11 +218,11 @@ const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle:
 
 /**
  * Home's Tabletop Simulator window: the saves and workshop mods in the player's TTS folder, whether each was imported
- * (and changed since), and importing one as a new project, with the report of what TTS has that Tablecraft can't keep.
+ * (and changed since), and importing one as a new project, with the report of what TTS has that Stoliki can't keep.
  */
 export function TtsImport({ projects, profile, server, onImport, onLoad, onClose }: {
   projects: Project[]; profile: { name: string; color: string };
-  /** The Tablecraft server (its address and database), which reads pastebin's pastes for the import. */
+  /** The Stoliki server (its address and database), which reads pastebin's pastes for the import. */
   server?: { uri: string; database: string };
   /** Adds the imported project to the workspace; false when it couldn't be added (the reason is shown by the app). */
   onImport: (project: Project) => boolean;
@@ -369,7 +369,7 @@ export function TtsImport({ projects, profile, server, onImport, onLoad, onClose
         <div className="tts-folder-text">
           {folder ? <><strong>{folder.name}</strong><small>{plural(folder.files.length, 'save or mod')}{folder.source === 'input' ? ' · pick the folder again next time' : ' · remembered in this browser'}</small></>
             : waiting ? <><strong>{waiting.name}</strong><small>Chosen before: let this browser read it again.</small></>
-            : <><strong>Choose your Tabletop Simulator folder</strong><small>Tablecraft reads saves (Saves) and workshop mods (Mods\Workshop) from it.</small></>}
+            : <><strong>Choose your Tabletop Simulator folder</strong><small>Stoliki reads saves (Saves) and workshop mods (Mods\Workshop) from it.</small></>}
         </div>
         <div className="tts-folder-actions">
           {waiting && <button className="button primary" onClick={() => void reconnect()}><FolderOpen size={15} /> Open {waiting.name}</button>}
@@ -383,7 +383,7 @@ export function TtsImport({ projects, profile, server, onImport, onLoad, onClose
           {folder?.source === 'handle' && <button className="icon-button" aria-label="Forget this folder" title="Forget this folder" onClick={() => { void forgetFolder(); setFolder(undefined); }}><X size={16} /></button>}
         </div>
       </div>
-      <p className="tts-path"><Info size={13} aria-hidden="true" /> <span>Tabletop Simulator keeps them in <code>{TTS_DEFAULT_PATH}</code> (Documents › My Games › Tabletop Simulator); point the picker there, or at the folder you moved them to. {supported ? 'The browser asks once whether Tablecraft may read it, and only reads it.' : 'This browser can\'t keep a folder between visits, so choose it (or some .json files) each time; Chrome and Edge remember it.'}</span></p>
+      <p className="tts-path"><Info size={13} aria-hidden="true" /> <span>Tabletop Simulator keeps them in <code>{TTS_DEFAULT_PATH}</code> (Documents › My Games › Tabletop Simulator); point the picker there, or at the folder you moved them to. {supported ? 'The browser asks once whether Stoliki may read it, and only reads it.' : 'This browser can\'t keep a folder between visits, so choose it (or some .json files) each time; Chrome and Edge remember it.'}</span></p>
       <input ref={folderInput} type="file" hidden multiple {...{ webkitdirectory: '' }} onChange={event => { void fromInput(event.target.files); event.target.value = ''; }} />
       <input ref={filesInput} type="file" hidden multiple accept=".json,application/json,.png,.pdf" onChange={event => { void fromInput(event.target.files); event.target.value = ''; }} />
       {error && <p className="tts-error" role="alert"><AlertTriangle size={14} /> {error}</p>}
@@ -442,7 +442,7 @@ export function TtsReportView({ report }: { report: TtsReport }) {
   const sections = [['unsupported', 'Not supported (left out)'], ['approximated', 'Approximated']] as const;
   return <div className="tts-report">
     <p className="tts-report-summary">{plural(imported.components, 'component')} · {plural(imported.pieces, 'piece')} · {plural(imported.seats, 'seat')} · {plural(imported.scripts, 'script')}</p>
-    {!report.notes.length && <p className="empty-note">Everything in the save has a counterpart in Tablecraft.</p>}
+    {!report.notes.length && <p className="empty-note">Everything in the save has a counterpart in Stoliki.</p>}
     {sections.map(([level, title]) => {
       const notes = report.notes.filter(note => note.level === level);
       return notes.length > 0 && <section key={level} className={`tts-report-section ${level}`} aria-label={title}>
@@ -453,6 +453,6 @@ export function TtsReportView({ report }: { report: TtsReport }) {
         </li>)}</ul>
       </section>;
     })}
-    {imported.scripts > 0 && <p className="tts-report-hint">The TTS scripts are in <strong>Actions → Scripting → Scripts</strong>, unchanged, in front of a compatibility layer that maps the TTS API onto Tablecraft's (see the scripting guide).</p>}
+    {imported.scripts > 0 && <p className="tts-report-hint">The TTS scripts are in <strong>Actions → Scripting → Scripts</strong>, unchanged, in front of a compatibility layer that maps the TTS API onto Stoliki's (see the scripting guide).</p>}
   </div>;
 }

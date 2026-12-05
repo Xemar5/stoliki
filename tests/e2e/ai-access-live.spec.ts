@@ -101,7 +101,7 @@ test('AI access turned on in the Host online window opens the live dialog with i
   await page.keyboard.press('Escape');
 
   // On Home the room carries on: what the AI builds reaches the project's card.
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   const card = page.locator('.home-project-open');
   await expect(card.locator('.history-badge.live')).toHaveText('Live session');
   const count = async () => Number(/(\d+) pieces/.exec(await card.textContent() ?? '')?.[1]);

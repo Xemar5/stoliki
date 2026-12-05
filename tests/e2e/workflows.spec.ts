@@ -365,7 +365,7 @@ test('named saves restore hands and seats; ZIP exports can be imported', async (
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export ZIP', exact: true }).click();
   const downloaded = await downloadPromise;
-  expect(downloaded.suggestedFilename()).toBe('Wildwood.tablecraft.zip');
+  expect(downloaded.suggestedFilename()).toBe('Wildwood.stoliki.zip');
   const exported = readPortableZip(readFileSync((await downloaded.path())!));
   expect(exported.kind === 'archive' && Object.values(exported.histories)[0].snapshots.map(snapshot => snapshot.name)).toEqual(['Evening playtest']);
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();

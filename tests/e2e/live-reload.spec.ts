@@ -17,7 +17,7 @@ test('reloading the page rejoins the live room in the same seat, and only leavin
     await expect(host.locator('.seat-marker.active')).toHaveAttribute('data-seat-id', 'player-1');
 
     await guest.goto('/');
-    await guest.getByRole('link', { name: 'Tablecraft home' }).click();
+    await guest.getByRole('link', { name: 'Stoliki home' }).click();
     await guest.getByRole('button', { name: 'Join a table', exact: true }).click();
     await fillServer(guest);
     await guest.getByLabel('Room code', { exact: true }).fill(code);

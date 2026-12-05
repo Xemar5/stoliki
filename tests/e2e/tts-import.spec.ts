@@ -44,7 +44,7 @@ const quietImages = (page: Page) => page.route(/^https:\/\/(?:example\.com|steam
 
 async function openTtsWindow(page: Page) {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.getByRole('button', { name: 'More ways to import', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Tabletop Simulator saves and mods…', exact: true }).click();
   return page.getByRole('dialog', { name: 'Import from Tabletop Simulator', exact: true });

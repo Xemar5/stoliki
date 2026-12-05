@@ -1,9 +1,9 @@
 ﻿import { expect, test } from '@playwright/test';
 
-test('the table watermark shows the Tablecraft brand centered on the fitted table', async ({ page }) => {
+test('the table watermark shows the Stoliki brand centered on the fitted table', async ({ page }) => {
   await page.goto('/');
   const mark = page.locator('.table-watermark');
-  await expect(mark).toContainText('TABLECRAFT');
+  await expect(mark).toContainText('STOLIKI');
   await expect(mark).toContainText('MAKE SOMETHING WORTH PLAYING');
   await expect(mark).not.toContainText('WILDWOOD');
   await expect(mark.locator('svg')).toHaveCount(1);

@@ -19,7 +19,7 @@ test('any AI chat builds on the table by copy and paste: copy a prompt, apply it
   const prompt = await clipboard(page);
   expect(prompt).toContain('{"calls": [');
   expect(prompt).toContain('- spawn_pieces: ');
-  expect(prompt).toContain('# Tablecraft scripting guide');
+  expect(prompt).toContain('# Stoliki scripting guide');
   expect(prompt.trimEnd().endsWith('## What I want\nA deck of omens.')).toBe(true);
 
   // Its reply runs as this player: a component with three variants, then a deck of them.
@@ -29,7 +29,7 @@ test('any AI chat builds on the table by copy and paste: copy a prompt, apply it
   await expect(bridge.getByRole('status')).toContainText('Applied 2 calls (2 changes).');
   await expect(page.getByText(`${before + 3} pieces on the table`, { exact: true })).toBeVisible();
   await bridge.getByRole('button', { name: 'Copy results for the AI' }).click();
-  expect(await clipboard(page)).toMatch(/^Tablecraft ran your 2 calls:\n\n1\. add_component: \{"id":"component-[^"]+","name":"Omen"/);
+  expect(await clipboard(page)).toMatch(/^Stoliki ran your 2 calls:\n\n1\. add_component: \{"id":"component-[^"]+","name":"Omen"/);
 
   // Each table change is an ordinary action: undo takes the deck back.
   await page.locator('.table-viewport').click({ position: { x: 5, y: 5 } });

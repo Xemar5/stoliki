@@ -1,5 +1,5 @@
 {
-  "name": "tablecraft",
+  "name": "stoliki",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
   },
   "scripts": {
-    "cli": "tsx scripts/tablecraft.ts",
+    "cli": "tsx scripts/stoliki.ts",
     "cli:check": "tsc -p tsconfig.cli.json",
     "docs:scripting": "tsx scripts/scripting-docs.ts",
     "dev": "vite --host 127.0.0.1 --open",

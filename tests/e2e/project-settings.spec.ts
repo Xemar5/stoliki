@@ -29,7 +29,7 @@ test('project settings change the name, description, icon and the table\'s and s
   await expect(page.locator('.project-heading h1')).toHaveText('Forest night');
 
   // Home's pencil opens the same settings, for the project whether or not it's loaded.
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   const card = page.locator('.home-project').filter({ hasText: 'Forest night' });
   await expect(card.locator('.home-project-description')).toHaveText('By moonlight.');
   await page.getByRole('button', { name: 'Edit project Forest night', exact: true }).click();

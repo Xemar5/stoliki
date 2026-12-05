@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Tablecraft: Launch app",
+      "name": "Stoliki: Launch app",
       "type": "node",
       "request": "launch",
       "runtimeExecutable": "node",
@@ -22,7 +22,7 @@
       }
     },
     {
-      "name": "Tablecraft: Launch app (installed Node)",
+      "name": "Stoliki: Launch app (installed Node)",
       "type": "node",
       "request": "launch",
       "runtimeExecutable": "node",

@@ -9,8 +9,8 @@ async function state(page: Page): Promise<Project> {
   return page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects.at(-1));
 }
 
-const server = process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000';
-const database = process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio';
+const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
+const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
 
 async function connect(page: Page, code: string, host: boolean, name: string, seat: 'new' | { seat: string } = 'new') {
   await setProfileName(page, name);

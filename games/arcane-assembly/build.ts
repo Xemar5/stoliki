@@ -19,7 +19,7 @@ const archive = join(here, 'arcane-assembly.tablecraft.zip');
 const work = join(tmpdir(), 'arcane-assembly-build');  // per-component JSON handed to the CLI
 
 function cli(...args: string[]): any {
-  const stdout = execFileSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), join(repo, 'scripts/tablecraft.ts'), ...args],
+  const stdout = execFileSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), join(repo, 'scripts/stoliki.ts'), ...args],
     { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'inherit'] });
   return JSON.parse(stdout);
 }

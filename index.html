@@ -4,11 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111717" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- Art often lives on hosts that refuse pictures asked for by other sites (Imgur among them); sending no referrer
          loads them, and tells no host which page asked. -->
     <meta name="referrer" content="no-referrer" />
     <meta name="description" content="An expressive workspace for designing and playtesting board games." />
-    <title>Tablecraft - Make something worth playing</title>
+    <title>Stoliki - Make something worth playing</title>
     <script>
       // The saved theme (settings.ts), applied before the first paint so the start-up screen below doesn't flash light.
       // main.tsx applies it again and follows the system's from then on.
@@ -41,8 +42,8 @@
   </head>
   <body>
     <div id="root"><div class="boot-screen" role="status" aria-label="Loading your projects">
-      <span class="boot-mark"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg></span>
-      <div><p class="boot-kicker">TABLECRAFT</p><p class="boot-title">Loading your projects…</p></div>
+      <span class="boot-mark"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="3.5" rx="1.2"/><path d="M6 9.5 4.5 18.5"/><path d="M18 9.5l1.5 9"/><path d="M8.5 9.5 8 15"/><path d="M15.5 9.5l.5 5.5"/></svg></span>
+      <div><p class="boot-kicker">STOLIKI</p><p class="boot-title">Loading your projects…</p></div>
       <div class="boot-bar"><span></span></div>
     </div></div>
     <script type="module" src="/src/main.tsx"></script>

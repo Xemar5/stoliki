@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('settings are reachable from Home and the workspace, switch to night mode, and persist', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Make it yours.' });
   await expect(dialog.getByRole('radio', { name: /System/ })).toHaveAttribute('aria-checked', 'true');
@@ -54,7 +54,7 @@ test('profile and server defaults prefill the session form and the first hotseat
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
 
   // The initial seat is created and selected from the current profile.
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project' }).click();
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.keyboard.press('Escape');
@@ -72,7 +72,7 @@ test('first launch asks for a name before the settings can close and starts with
   await page.goto('/');
   await page.evaluate(() => localStorage.removeItem('tablecraft.settings.v1'));
   await page.reload();
-  const dialog = page.getByRole('dialog', { name: 'Welcome to Tablecraft.' });
+  const dialog = page.getByRole('dialog', { name: 'Welcome to Stoliki.' });
   await expect(dialog).toBeVisible();
   const sections = await dialog.locator('.settings-section h3').allTextContents();
   expect(sections.indexOf('Player profile')).toBeLessThan(sections.indexOf('Appearance'));

@@ -5,8 +5,8 @@ import { expectHeaderEnabled } from './headerMenus';
 test('a table can be joined from the home screen as a viewer who then takes and leaves an empty seat', async ({ browser, storageState }) => {
   const first = await browser.newContext({ storageState }), second = await browser.newContext({ storageState });
   const host = await first.newPage(), guest = await second.newPage();
-  const server = process.env.TABLECRAFT_TEST_SERVER ?? 'http://127.0.0.1:3000';
-  const database = process.env.TABLECRAFT_TEST_DATABASE ?? 'tablecraft-studio';
+  const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
+  const database = process.env.STOLIKI_TEST_DATABASE ?? 'tablecraft-studio';
   try {
     const code = `HOME-${Date.now()}`;
     await host.goto('/');
@@ -19,7 +19,7 @@ test('a table can be joined from the home screen as a viewer who then takes and 
     const hostedName = await host.locator('.project-heading h1').textContent();
 
     await guest.goto('/');
-    await guest.getByRole('link', { name: 'Tablecraft home' }).click();
+    await guest.getByRole('link', { name: 'Stoliki home' }).click();
     await guest.getByRole('button', { name: 'Join a table', exact: true }).click();
     const dialog = guest.getByRole('dialog');
     await expect(dialog).toContainText('Join a table.');
@@ -62,7 +62,7 @@ test('a table can be joined from the home screen as a viewer who then takes and 
     await expect(host.locator('[data-player-row="player-2"]')).toContainText('Empty seat');
 
     // Home keeps the room going: Continue goes back to it, still watching.
-    await guest.getByRole('link', { name: 'Tablecraft home' }).click();
+    await guest.getByRole('link', { name: 'Stoliki home' }).click();
     await expect(guest.locator('.home-project-open .history-badge.live')).toHaveText('Live · watching');
     await guest.getByRole('button', { name: `Continue project ${hostedName}` }).first().click();
     await expect(guest.locator('.connection-badge')).toHaveText('Live · watching');

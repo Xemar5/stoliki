@@ -57,7 +57,7 @@ export async function importAsset(file: File, expected?: 'texture' | 'font' | 'm
     catch { throw new Error(`Texture "${file.name}" could not be decoded. Choose a valid image file.`); }
   }
   if (kind === 'font' && typeof FontFace !== 'undefined') {
-    try { await new FontFace('tablecraft-import-check', `url("data:${mime};base64,${data}")`).load(); }
+    try { await new FontFace('stoliki-import-check', `url("data:${mime};base64,${data}")`).load(); }
     catch { throw new Error(`Font "${file.name}" could not be loaded. Choose a valid font file.`); }
   }
   return {

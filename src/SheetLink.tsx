@@ -128,6 +128,6 @@ export function SheetLinkPanel({ component, apply, readOnly = false }: { compone
         ? `Refreshed ${refreshedAgo(link.refreshedAt)}: ${component.rows.length} row${component.rows.length === 1 ? '' : 's'}${link.skipped ? `, and ${link.skipped} skipped by the rules` : ''}.`
         : `Not refreshed yet: the ${component.rows.length} row${component.rows.length === 1 ? ' is a copy' : 's are a copy'} kept in the project.`}</p> : null}
     {link?.rules?.length ? <p className="sheet-link-note">{link.rules.map(describeRule).join(' · ')}.</p> : null}
-    <p className="sheet-link-note">Share a Google Sheet with “Anyone with the link”, or publish it to the web; for other sites, link the CSV or Excel file itself. Tablecraft reads the sheet only when you press Refresh, straight from this browser, and sends nothing from your project. The rows stay in the project, so play, exports and live rooms don’t need the link.</p>
+    <p className="sheet-link-note">Share a Google Sheet with “Anyone with the link”, or publish it to the web; for other sites, link the CSV or Excel file itself. Stoliki reads the sheet only when you press Refresh, straight from this browser, and sends nothing from your project. The rows stay in the project, so play, exports and live rooms don’t need the link.</p>
   </section>;
 }

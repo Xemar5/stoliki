@@ -13,8 +13,8 @@ export interface ConnectionOptions {
 /** What the room is set to, besides its table and undo history. `agentKey` (the AI access key) reaches only the host. */
 export interface RoomSettings { closeOnLeave: boolean; agentKey: string }
 /**
- * A save AI tools asked for in the room (the save tool), which the host's Tablecraft makes: the snapshot's name ('' for
- * Tablecraft's own) and the room's table as it was when the request came.
+ * A save AI tools asked for in the room (the save tool), which the host's Stoliki makes: the snapshot's name ('' for
+ * Stoliki's own) and the room's table as it was when the request came.
  */
 export interface SaveRequest { id: string; name: string; project: Project }
 export interface LiveSession {
@@ -42,7 +42,7 @@ export interface LiveSession {
    * is called. Other players never do.
    */
   watchSaves: (listener: (request: SaveRequest) => void) => () => void;
-  /** The host says what came of a save request: the notice Tablecraft showed, or why it couldn't save. */
+  /** The host says what came of a save request: the notice Stoliki showed, or why it couldn't save. */
   confirmSave: (id: string, result: string) => Promise<void>;
   disconnect: () => void;
 }

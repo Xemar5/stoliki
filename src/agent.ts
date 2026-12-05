@@ -15,7 +15,7 @@ import { SCRIPTING_GUIDE_RAW_URL, SCRIPTING_GUIDE_URL } from './links';
 export class AgentError extends Error {}
 
 /**
- * The room's latest save request (the save tool) and what the host's Tablecraft did with it: when it saved, and the notice
+ * The room's latest save request (the save tool) and what the host's Stoliki did with it: when it saved, and the notice
  * it showed (or why it couldn't). Times are ISO 8601; savedAt is missing while the host hasn't saved yet.
  */
 export interface SaveStatus { name: string; requestedAt: string; savedAt?: string; result?: string }
@@ -23,7 +23,7 @@ export interface SaveStatus { name: string; requestedAt: string; savedAt?: strin
 export interface AgentState { project: Project; history: PlaygroundHistory; save?: SaveStatus }
 /**
  * A change a tool made: a command applied as a seat (or none), an undo, or a save of the table as it was then (with the
- * snapshot's name, '' for Tablecraft's own).
+ * snapshot's name, '' for Stoliki's own).
  */
 export type AgentStep = { command: Command; actor?: string } | { undo: true } | { save: string; project: Project };
 /**
@@ -48,7 +48,7 @@ interface AgentTool {
   run: (input: Record<string, unknown>, state: AgentState | undefined, context: AgentContext) => ToolOutcome;
 }
 
-/** What a Tablecraft project holds, and how to build one with the tools (shared by the connector and the bridge). */
+/** What a Stoliki project holds, and how to build one with the tools (shared by the connector and the bridge). */
 export const PROJECT_GUIDE = `A project has:
 - components: designs (cards, tokens, boards, dice, books, artwork, buttons, input fields, popups). Each has a size in pixels, front and back
   layers (text, shapes, images, nested components), and optional CSV data: each data row is a variant, and text like {{name}}
@@ -73,9 +73,9 @@ A good way to build:
 4. set_script, then call_function to run a function as players would press it. get_script_reference with part "guide" gives
    the full scripting guide, with examples.
 5. For anything else, apply_commands with commands from get_schema (what "command" lists them; add "type" for one).
-6. save when the table is ready: Tablecraft keeps it as a snapshot. A live room's table is lost with the room otherwise.
+6. save when the table is ready: Stoliki keeps it as a snapshot. A live room's table is lost with the room otherwise.
 A batch either applies completely or not at all. Ids are any unique strings you choose (up to 100 characters).`;
-export const AGENT_GUIDE = `Tablecraft is a board game workshop. You are connected to one live room: its project is the table the
+export const AGENT_GUIDE = `Stoliki is a board game workshop. You are connected to one live room: its project is the table the
 players see, and every change you make appears for them at once (they can undo each one).
 
 ${PROJECT_GUIDE}`;
@@ -211,8 +211,8 @@ function seatNamed(project: Project, key: unknown, label: string, preferred: (se
 }
 export const AGENT_TOOLS: AgentTool[] = [
   {
-    name: 'get_guide', title: 'How Tablecraft works', readOnly: true, room: false,
-    description: 'Explains Tablecraft projects (components, pieces, seats, scripts) and the best way to build one with these tools. Read it first.',
+    name: 'get_guide', title: 'How Stoliki works', readOnly: true, room: false,
+    description: 'Explains Stoliki projects (components, pieces, seats, scripts) and the best way to build one with these tools. Read it first.',
     inputSchema: object({}),
     run: () => ({ result: AGENT_GUIDE }),
   },
@@ -359,7 +359,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       to: { type: 'string', description: 'An empty seat to move them to (id or name). Leave it out to take them out of their seat.' } }, ['from']),
     run: (input, state, context) => {
       const current = room(state), project = current.project;
-      if (context.as !== undefined) throw new AgentError('Only an AI connected with the room’s AI access can move players between seats; players change seats themselves in Tablecraft.');
+      if (context.as !== undefined) throw new AgentError('Only an AI connected with the room’s AI access can move players between seats; players change seats themselves in Stoliki.');
       const from = seatNamed(project, input.from, 'from', seat => !!seat.owner);
       if (!from.owner) throw new AgentError(`Nobody sits in ${from.name}'s seat.`);
       if (input.to !== undefined && typeof input.to !== 'string') throw new AgentError('to should be a seat’s id or name.');
@@ -381,7 +381,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'save', title: 'Save the table', readOnly: false, room: true,
-    description: 'Saves the table as a snapshot, as Save in Tablecraft does: to the session being played, or as a new draft snapshot (the project\'s latest version). In a live room the host\'s Tablecraft keeps the snapshots: it saves within moments while it has the room open (or when it opens it again), and get_state\'s save says when. Save when the table is ready: a live room\'s table is lost with the room otherwise. name names the snapshot (default: the project\'s name and the time).',
+    description: 'Saves the table as a snapshot, as Save in Stoliki does: to the session being played, or as a new draft snapshot (the project\'s latest version). In a live room the host\'s Stoliki keeps the snapshots: it saves within moments while it has the room open (or when it opens it again), and get_state\'s save says when. Save when the table is ready: a live room\'s table is lost with the room otherwise. name names the snapshot (default: the project\'s name and the time).',
     inputSchema: object({ name: { type: 'string', maxLength: 100, description: 'The snapshot\'s name.' } }),
     run: (input, state, context) => {
       const current = room(state);
@@ -391,8 +391,8 @@ export const AGENT_TOOLS: AgentTool[] = [
       context.record?.({ save: name, project: current.project });
       const shown = name || 'the project\'s name and the time';
       return { result: context.as === undefined
-        ? { saving: shown, note: 'The host\'s Tablecraft saves it within moments while it has the room open; get_state\'s save says when it did.' }
-        : { saving: shown, note: 'Tablecraft saves it when it applies your calls.' }, save: name };
+        ? { saving: shown, note: 'The host\'s Stoliki saves it within moments while it has the room open; get_state\'s save says when it did.' }
+        : { saving: shown, note: 'Stoliki saves it when it applies your calls.' }, save: name };
     },
   },
   {
@@ -479,7 +479,7 @@ function mcpMessage(message: unknown, call: Call): unknown {
     case 'initialize': {
       const asked = String(request.params?.protocolVersion ?? '');
       return ok({ protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'tablecraft', title: 'Tablecraft', version: '1.0.0' }, instructions });
+        serverInfo: { name: 'stoliki', title: 'Stoliki', version: '1.0.0' }, instructions });
     }
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: AGENT_TOOLS.map(tool => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
@@ -511,7 +511,7 @@ export function apiReply(name: string, raw: string, call: Call): HttpReply {
 export function openApiSpec(base: string) {
   return {
     openapi: '3.1.0',
-    info: { title: 'Tablecraft room', version: '1.0.0', description: AGENT_GUIDE },
+    info: { title: 'Stoliki room', version: '1.0.0', description: AGENT_GUIDE },
     servers: [{ url: base }],
     components: { securitySchemes: { key: { type: 'apiKey', in: 'query', name: 'key' }, bearer: { type: 'http', scheme: 'bearer' } } },
     security: [{ key: [] }, { bearer: [] }],

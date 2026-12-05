@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "tablecraft",
+      "name": "stoliki",
       "runtimeExecutable": "C:\\Users\\SirWoody\\AppData\\Local\\prototyper-tools\\node.exe",
       "runtimeArgs": ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5173"],
       "port": 5173,

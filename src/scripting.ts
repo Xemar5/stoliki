@@ -504,7 +504,7 @@ function pushGlobal(L: LuaState, name: string): boolean {
 
 // ---- Values between JavaScript and Lua ----
 
-const ARRAY_KEY = to_luastring('tablecraft.array');
+const ARRAY_KEY = to_luastring('stoliki.array');
 
 /** Pushes a JSON-like value. Lists become tables marked as lists, so empty ones stay lists in memory. */
 function pushValue(L: LuaState, value: unknown, depth = 0): void {

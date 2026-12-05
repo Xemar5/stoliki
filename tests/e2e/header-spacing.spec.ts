@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('the project name keeps clear space from the Tablecraft logo at every header width', async ({ page }) => {
+test('the project name keeps clear space from the Stoliki logo at every header width', async ({ page }) => {
   for (const [width, minimum] of [[1440, 30], [1100, 18], [800, 10]] as const) {
     await page.setViewportSize({ width, height: 700 });
     await page.goto('/');

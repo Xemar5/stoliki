@@ -8,7 +8,7 @@ import { historySchema, restoreSnapshot, sessionSchema, snapshotSchema, type His
 const portableAsset = assetSchema.omit({ data: true }).extend({ path: z.string().regex(/^assets\/[a-zA-Z0-9_-]+\.[a-z0-9]+$/) });
 const portableComponent = componentSchema.extend({ asset: portableAsset.optional() });
 // Scripts are saved as .lua files and memory as a JSON file next to the assets, so they can be read and edited outside
-// Tablecraft. Saves from before keep them inline in project.json, which still loads.
+// Stoliki. Saves from before keep them inline in project.json, which still loads.
 const SCRIPT_PATH = /^scripts\/[a-zA-Z0-9_-]+\.lua$/, MEMORY_PATH = /^([a-z0-9]+-)*memory\.json$/;
 const portableScript = scriptSchema.omit({ source: true }).extend({ path: z.string().regex(SCRIPT_PATH) });
 const portableProject = projectSchema.extend({
@@ -90,7 +90,7 @@ export function createPortableZip(content: PortableContent, histories?: Historie
 
 export function readPortableZip(bytes: Uint8Array): { kind: 'archive'; archive: Archive; histories: Histories } | { kind: 'component'; bundle: ComponentBundle } {
   if (bytes.length > MAX_ZIP_BYTES) throw new Error('ZIP imports must be at most 60 MiB.');
-  if (bytes[0] !== 80 || bytes[1] !== 75) throw new Error('Choose a Tablecraft ZIP save containing project.json. JSON file imports are no longer supported.');
+  if (bytes[0] !== 80 || bytes[1] !== 75) throw new Error('Choose a Stoliki ZIP save containing project.json. JSON file imports are no longer supported.');
   let expanded = 0, entries = 0;
   const files = unzipSync(bytes, { filter: entry => {
     if (++entries > MAX_ZIP_FILES) throw new Error('The ZIP contains too many files.');

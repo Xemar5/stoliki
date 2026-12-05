@@ -3,7 +3,7 @@ import { chooseHeader } from './headerMenus';
 
 test('New project can start from a ready-to-play game, which fills in its name and description', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New project', exact: true });
   const start = dialog.getByRole('group', { name: 'Start from' });
@@ -28,7 +28,7 @@ test('New project can start from a ready-to-play game, which fills in its name a
   for (const name of ['Island', 'Supply', 'Crimson pieces', 'Azure pieces', 'Ivory pieces', 'Amber pieces']) await expect(panel.getByRole('button', { name: new RegExp(`^Group ${name}, `) })).toBeVisible();
   await expect(page.locator('.table-viewport .table-piece.locked').filter({ has: page.locator('.component-card') })).not.toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Project name', exact: true }).fill('Friday chess');
   await start.getByRole('radio', { name: /^Chess/ }).check();
@@ -46,7 +46,7 @@ test('New project can start from a ready-to-play game, which fills in its name a
   await saved.getByRole('button', { name: 'Load snapshot Friday chess - initial state', exact: true }).click();
   await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard changes', exact: true }).click();
   await expect(page.locator('.table-viewport').getByRole('button', { name: /^Chess pieces/ })).toHaveCount(32);
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   const friday = page.locator('.home-project').filter({ hasText: 'Friday chess' });
   await expect(friday).toHaveCount(1);
   await expect(friday).toContainText('2 components · 33 pieces · 2 players');
@@ -55,7 +55,7 @@ test('New project can start from a ready-to-play game, which fills in its name a
 
 test('chess snaps pieces to square centres on a grid lined up with the board', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Tablecraft home' }).click();
+  await page.getByRole('link', { name: 'Stoliki home' }).click();
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await page.getByRole('radio', { name: /^Chess/ }).check();
   await page.getByRole('button', { name: 'Create project', exact: true }).click();

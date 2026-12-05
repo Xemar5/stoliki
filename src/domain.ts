@@ -301,7 +301,7 @@ export function modelSnapshot(model: Pick<Component, 'model'>, name = ''): Model
   return (key && snapshots.find(snapshot => snapshot.name.trim().toLowerCase() === key)) || snapshots[0];
 }
 export const snapshotUrl = (snapshot: Pick<ModelSnapshot, 'data'> & { mime?: ModelSnapshot['mime'] }) => `data:${snapshot.mime ?? 'image/png'};base64,${snapshot.data}`;
-export const assetFontFamily = (component: Component) => `tablecraft-${encodeURIComponent(component.id)}`;
+export const assetFontFamily = (component: Component) => `stoliki-${encodeURIComponent(component.id)}`;
 const assetKey = (name: string) => name.trim().toLowerCase();
 /** The first asset of a kind with this name (names are compared trimmed and case-insensitively). */
 export function assetByName(components: Iterable<Component>, kind: 'texture' | 'font', name: string): Component | undefined {

@@ -1,4 +1,4 @@
-export const LIBRARY_DRAG_TYPE = 'application/x-tablecraft-library';
+export const LIBRARY_DRAG_TYPE = 'application/x-stoliki-library';
 
 export type LibraryDrag = { projectId: string; componentId: string; rows: number[]; stacked: boolean };
 

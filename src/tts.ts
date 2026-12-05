@@ -1,9 +1,9 @@
 /**
- * Tabletop Simulator (TTS) saves and workshop mods as Tablecraft projects. Pure: the caller reads the save's JSON (see
+ * Tabletop Simulator (TTS) saves and workshop mods as Stoliki projects. Pure: the caller reads the save's JSON (see
  * src/ttsFolder.ts) and, optionally, the sizes of its images; this module turns it into a project and a report of what
  * couldn't come along.
  *
- * TTS is a 3D physics sandbox and Tablecraft a 2D table, so the import keeps what a 2D table can show: positions (posX
+ * TTS is a 3D physics sandbox and Stoliki a 2D table, so the import keeps what a 2D table can show: positions (posX
  * and posZ, seen from above), the turn about the vertical axis (rotY), the scale, which side is up, locks, decks and
  * bags (stacks), hands and seats, grids and snap points. Art keeps its web addresses (old Steam addresses move to the
  * current Steam backend, see ttsUrl). Cards come from the CustomDeck sheets: one component per sheet layout and back,
@@ -13,7 +13,7 @@
  * tokens, and every such approximation is listed in the report. Scripts are adapted by src/ttsScripts.ts.
  *
  * Sizes are approximate: a TTS card is about 2.2 × 3.1 units, and one unit becomes `px` pixels, chosen so the table
- * fits Tablecraft's view (see tableFrame).
+ * fits Stoliki's view (see tableFrame).
  */
 import Papa from 'papaparse';
 import { MAX_ASSET_BYTES, MAX_COMPONENTS, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
@@ -52,13 +52,13 @@ export function parseTtsSave(text: string): TtsJson {
 
 const OLD_STEAM = /^https?:\/\/cloud-3\.(?:steamusercontent\.com|steampowered\.com)\/ugc\//i;
 /**
- * A TTS asset address as Tablecraft uses it: TTS's cache hints such as `{verifycache}` dropped, and Steam's retired
+ * A TTS asset address as Stoliki uses it: TTS's cache hints such as `{verifycache}` dropped, and Steam's retired
  * `http://cloud-3.steamusercontent.com/ugc/` (and the older cloud-3.steampowered.com) moved to the current backend,
  * `https://steamusercontent-a.akamaihd.net/ugc/`, and other `http://` addresses asked for over https.
  */
 export function ttsUrl(url: string): string {
   const trimmed = url.trim().replace(/^(?:\{[a-z]+\})+/i, '').trim();
-  // Tablecraft runs on https, where browsers ask for http pictures over https anyway (or block them).
+  // Stoliki runs on https, where browsers ask for http pictures over https anyway (or block them).
   return trimmed.replace(OLD_STEAM, 'https://steamusercontent-a.akamaihd.net/ugc/').replace(/^http:\/\//i, 'https://');
 }
 
@@ -164,7 +164,7 @@ export const ttsCacheName = (url: string) => url.replace(/[^A-Za-z0-9]/g, '');
  */
 export const ttsCacheNames = (url: string) => [...new Set([ttsCacheName(url.trim()), ttsCacheName(ttsUrl(url))])];
 
-/** The PDFs a save shows (Custom_PDF objects): each one's address as the save has it and as Tablecraft uses it. */
+/** The PDFs a save shows (Custom_PDF objects): each one's address as the save has it and as Stoliki uses it. */
 export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
   const found = new Map<string, { original: string; url: string }>();
   const visit = (object: TtsJson) => {
@@ -180,7 +180,7 @@ export function ttsPdfUrls(save: TtsJson): { original: string; url: string }[] {
 
 /**
  * The meshes and textures of a save's custom models (Custom_Model objects) and its asset bundles (Custom_AssetBundle):
- * each address as the save has it and as Tablecraft uses it.
+ * each address as the save has it and as Stoliki uses it.
  */
 export function ttsModelUrls(save: TtsJson): { meshes: { original: string; url: string }[]; textures: { original: string; url: string }[]; bundles: { original: string; url: string }[] } {
   const meshes = new Map<string, { original: string; url: string }>(), textures = new Map<string, { original: string; url: string }>(), bundles = new Map<string, { original: string; url: string }>();
@@ -329,7 +329,7 @@ const BOARD_TABLE: Record<string, number> = { Table_Circular: 1.2, Table_RPG: 1.
  * where its boards sit, and in line with a Mechs vs Minions save's custom rectangle.
  */
 const TABLE = { rectangle: { width: 87.5, height: 51.8 }, square: { width: 52.4, height: 52.4 } };
-/** Tablecraft's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
+/** Stoliki's rotation 0 faces the bottom seat; TTS objects face it at rotY 180. */
 export const TTS_FACING = 180;
 const MAX_PIECES = 10_000, MAX_LAYERS = 300, MAX_ROWS = 10_000, MAX_CSV = 1_000_000;
 /** How much of a project's 20 MiB of imported files custom models' meshes may take (the rest is for pictures, PDFs…). */
@@ -337,7 +337,7 @@ const MESH_BUDGET = 8 * 1024 * 1024;
 
 /** Where TTS units land on the table: x = cx + posX × px, y = cy − posZ × px. */
 export interface TableFrame { px: number; cx: number; cy: number }
-/** The frame that fits the objects' spread into the view Tablecraft fits on load (about 1600 × 900 around 950, 500). */
+/** The frame that fits the objects' spread into the view Stoliki fits on load (about 1600 × 900 around 950, 500). */
 export function tableFrame(points: { x: number; z: number }[]): TableFrame {
   if (!points.length) return { px: 100, cx: 950, cy: 500 };
   const xs = points.map(point => point.x), zs = points.map(point => point.z);
@@ -597,7 +597,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const placeholder = (object: TtsJson, kind: TtsKind) => {
     const name = textOf(object.Name);
     const title = kind === 'model' ? '3D model' : kind === 'pdf' ? 'PDF' : kind === 'tool' ? name.replace(/_/g, ' ') : prettyPieceName(name);
-    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models and asset bundles whose mesh couldn\'t be read (see Open the mod in Tabletop Simulator first), or whose bundle has nothing Tablecraft can show, are round placeholder tokens with their name, in their place.', label(object));
+    if (kind === 'model') notes.add('unsupported', 'objects', '3D models', 'Custom 3D models and asset bundles whose mesh couldn\'t be read (see Open the mod in Tabletop Simulator first), or whose bundle has nothing Stoliki can show, are round placeholder tokens with their name, in their place.', label(object));
     else if (kind === 'pdf') notes.add('unsupported', 'objects', 'PDFs', 'PDFs can\'t be shown; each is a placeholder token with its name (its address is in its description).', label(object));
     else if (kind === 'tool') notes.add('unsupported', 'objects', 'Tools', 'Counters, calculators, clocks, tablets and built-in game boards are placeholder tokens.', label(object));
     else notes.add('approximated', 'objects', 'Built-in pieces', 'TTS\'s built-in 3D pieces (chess and checkers pieces, pawns, blocks, coins…) are flat round tokens in their colour, labelled with their type.', label(object));
@@ -864,7 +864,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   const scriptObjects: TtsScriptSource[] = [];
   const zones: TtsZone[] = [];
   const tags: Record<string, string[]> = {};
-  /** Notes what an object has that won't come along, and keeps its script (and tags) for the object's Tablecraft id. */
+  /** Notes what an object has that won't come along, and keeps its script (and tags) for the object's Stoliki id. */
   const collect = (object: TtsJson, id: string) => {
     const guid = textOf(object.GUID);
     const objectTags = Array.isArray(object.Tags) ? object.Tags.map(textOf).filter(Boolean) : [];
@@ -906,7 +906,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
       collect(object, stack ? freshId(textOf(object.GUID)) : id);
       // A deck in a bag takes the bag's group (or none): every piece in a stack shares its group.
       const group = stack ? stack.group : groupFor(object, 'Deck');
-      // TTS lists a deck from the top card down; Tablecraft stacks from the bottom up.
+      // TTS lists a deck from the top card down; Stoliki stacks from the bottom up.
       for (const card of [...cards].reverse()) {
         const look = cardPiece(card);
         const piece = look && addPiece(look, card.object, { ...at, faceDown: stack?.faceDown ?? at.faceDown }, { stack: id, ...(group ? { group } : {}) });
@@ -1313,7 +1313,7 @@ export function reportMarkdown(report: TtsReport, projectName: string): string {
   const lines = [`# Tabletop Simulator import: ${projectName}`, '',
     `Imported from **${report.source}** on ${new Date(report.importedAt).toISOString().slice(0, 16).replace('T', ' ')} (UTC):`,
     `${report.imported.components} components, ${report.imported.pieces} pieces, ${report.imported.seats} seats and ${report.imported.scripts} scripts.`, ''];
-  if (!report.notes.length) lines.push('Everything in the save has a counterpart in Tablecraft.');
+  if (!report.notes.length) lines.push('Everything in the save has a counterpart in Stoliki.');
   for (const level of ['unsupported', 'approximated'] as const) {
     const items = report.notes.filter(note => note.level === level);
     if (!items.length) continue;

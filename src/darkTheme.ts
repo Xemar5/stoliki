@@ -91,7 +91,7 @@ type Root = { walkRules(cb: (rule: Rule) => void): void; append(node: object): v
 
 export function darkThemePlugin() {
   return {
-    postcssPlugin: 'tablecraft-dark-theme',
+    postcssPlugin: 'stoliki-dark-theme',
     Once(rootNode: unknown, helpers: unknown) {
       const root = rootNode as Root, RuleCtor = (helpers as { Rule: new (props: object) => Rule }).Rule;
       const generated = new WeakSet<Rule>();

@@ -29,11 +29,11 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await sample.fill('Hello table');
   await page.getByRole('slider', { name: 'Sample text size', exact: true }).fill('60');
   expect(await sample.evaluate(element => [getComputedStyle(element).fontFamily, getComputedStyle(element).fontSize, (element as HTMLTextAreaElement).value]))
-    .toEqual([expect.stringMatching(/^"?tablecraft-/), '60px', 'Hello table']);
+    .toEqual([expect.stringMatching(/^"?stoliki-/), '60px', 'Hello table']);
   await expect(page.locator('.library-item').filter({ hasText: 'Custom texture' })).toContainText('texture');
   await expect(page.locator('.library-item').filter({ hasText: 'Custom font' })).toContainText('font');
   await expect(page.getByRole('button', { name: 'Drag Custom texture onto the table', exact: true })).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => [...document.fonts].filter(font => font.family.startsWith('tablecraft-')).every(font => font.status === 'loaded'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter(font => font.family.startsWith('stoliki-')).every(font => font.status === 'loaded'))).toBe(true);
 
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
   await page.getByRole('button', { name: 'Add image', exact: true }).click();
@@ -51,7 +51,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export ZIP', exact: true }).click();
   const download = await pending, bytes = readFileSync((await download.path())!);
-  expect(download.suggestedFilename()).toBe('Wildwood.tablecraft.zip');
+  expect(download.suggestedFilename()).toBe('Wildwood.stoliki.zip');
   const files = unzipSync(bytes);
   expect(Object.keys(files)).toEqual(expect.arrayContaining(['project.json', 'assets/0.png', 'assets/1.ttf']));
   expect(strFromU8(files['project.json'])).not.toContain(importedFont.asset.data);
@@ -73,7 +73,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   expect(after.projects[0].components.some((component: { asset?: unknown }) => component.asset)).toBe(false);
   const layers = after.projects[0].components.flatMap((component: { front: unknown[]; back: unknown[] }) => [...component.front, ...component.back]);
   expect(layers.some((node: { fontId?: string; textureId?: string }) => node.fontId || node.textureId)).toBe(false);
-  await expect.poll(() => page.evaluate(() => [...document.fonts].filter(font => font.family.startsWith('tablecraft-')).length)).toBe(0);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter(font => font.family.startsWith('stoliki-')).length)).toBe(0);
 });
 
 test('JSON project uploads are rejected explicitly', async ({ page }) => {

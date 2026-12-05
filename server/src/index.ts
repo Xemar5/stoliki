@@ -54,7 +54,7 @@ const cursor = table({ name: 'cursor' }, {
   cameraX: t.f64(), cameraY: t.f64(), zoom: t.f64(), rotation: t.f64(),
 });
 // A room's latest request from AI tools (the save tool) to save its table as a snapshot. Snapshots live in the host's
-// browser, so its Tablecraft sees the request (room_save_request), saves, and says how it went (confirm_save): savedAt and
+// browser, so its Stoliki sees the request (room_save_request), saves, and says how it went (confirm_save): savedAt and
 // result stay empty until then. A new request replaces the last.
 const room_save = table({ name: 'room_save' }, {
   code: t.string().primaryKey(), id: t.string(), name: t.string(), requestedAt: t.timestamp(), savedAt: t.option(t.timestamp()), result: t.string(),
@@ -158,7 +158,7 @@ export const room_cursors = db.view({ public: true }, t.array(t.row('RoomCursor'
 });
 
 /**
- * The save AI tools asked for in the sender's room that its Tablecraft hasn't made yet, for the host only (whose browser
+ * The save AI tools asked for in the sender's room that its Stoliki hasn't made yet, for the host only (whose browser
  * keeps the room's snapshots): one row while a request waits, none once confirm_save says it's done.
  */
 export const room_save_request = db.view({ public: true }, t.array(t.row('PendingRoomSave', {
@@ -351,7 +351,7 @@ export const set_agent_key = db.reducer({ key: t.string() }, (ctx, args) => {
 });
 
 /**
- * The host's Tablecraft says what it did with a save AI tools asked for (room_save_request): the notice it showed, or why
+ * The host's Stoliki says what it did with a save AI tools asked for (room_save_request): the notice it showed, or why
  * it couldn't save. A request that was replaced meanwhile, or already answered, is left as it is.
  */
 export const confirm_save = db.reducer({ id: t.string(), result: t.string() }, (ctx, args) => {
@@ -486,7 +486,7 @@ export const on_disconnect = db.clientDisconnected(ctx => {
 // providers' connectors speak (answered with plain JSON; these routes can't stream, which MCP allows), and the same tools as
 // a JSON API at /route/api/<tool>, described at /route/openapi (route paths can't have dots). Each request runs in one transaction: a tool that fails
 // leaves the room as it was.
-const NO_ROOM = 'This key doesn’t open a room. In Tablecraft, the room’s host turns on AI access in the live room dialog and copies the address (it includes the key).';
+const NO_ROOM = 'This key doesn’t open a room. In Stoliki, the room’s host turns on AI access in the live room dialog and copies the address (it includes the key).';
 const REQUEST_LIMIT = 16 * 1024 * 1024;
 const reply = ({ status, body }: HttpReply, headers: Record<string, string> = {}) => new SyncResponse(body === undefined ? null : JSON.stringify(body),
   { status, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'access-control-allow-origin': '*', ...headers } });

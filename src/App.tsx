@@ -44,6 +44,7 @@ import { createMemoryStore, MemoryBindings, ProjectConverters } from './memoryBi
 import { scriptFunctions, scriptsMention } from './scripting';
 import { appStorage, onAppStorageFailure } from './appStorage';
 import { clampPreviewScale, cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, PREVIEW_SCALE_MAX, PREVIEW_SCALE_MIN, PREVIEW_SCALE_PRESETS, saveSettings, validName, watchTheme, type UserSettings } from './settings';
+import { TableLogo } from './TableLogo';
 import './library.css';
 
 // The code editor is large; it loads the first time the window opens.
@@ -1046,7 +1047,7 @@ export default function App() {
     try {
       const history = histories[project.id];
       const chosen = history && (snapshotIds ?? new Set([...history.snapshots, ...history.sessions.flatMap(session => session.snapshots)].map(snapshot => snapshot.id)));
-      downloadZip(`${project.name}.tablecraft.zip`, projectZip(project, history && chosen?.size ? selectHistory(history, chosen) : undefined));
+      downloadZip(`${project.name}.stoliki.zip`, projectZip(project, history && chosen?.size ? selectHistory(history, chosen) : undefined));
       return true;
     } catch (error) { notify(`Export failed: ${message(error)}`, true); return false; }
   };
@@ -1542,7 +1543,7 @@ export default function App() {
   return <MemoryBindings.Provider value={memoryStore}><ProjectConverters.Provider value={project.converters}><div className={`app-shell ${mode === 'playground' ? 'playground-shell' : ''}`}>
     <AssetFonts components={fontCatalog} notify={notify} />
     <header className="app-header">
-      <div className="header-start"><a className="brand" href="#" aria-label="Tablecraft home" onClick={e => { e.preventDefault(); showHome(); }}><span className="brand-mark"><Layers size={23} strokeWidth={1.8} /></span>tablecraft<span className="brand-beta">BETA</span></a>
+      <div className="header-start"><a className="brand" href="#" aria-label="Stoliki home" onClick={e => { e.preventDefault(); showHome(); }}><span className="brand-mark"><TableLogo size={23} strokeWidth={1.8} /></span>stoliki<span className="brand-beta">BETA</span></a>
       {!home && <nav className="mode-switch" aria-label="Workspace mode"><button className={mode === 'playground' ? 'active' : ''} onClick={() => setMode('playground')}><Table2 size={16} /> Playground</button><button className={mode === 'designer' ? 'active' : ''} onClick={() => { if (!activeComponent) setModal('templates'); else setMode('designer'); }}><Palette size={16} /> Component designer</button></nav>}</div>
       {!home && <>
       <div className="project-heading compact-project"><h1>{project.name}</h1>{open && <span className="history-badge loaded project-context" title="Saving a snapshot adds it here">{contextLabel(open, histories[open.projectId])}</span>}</div>
@@ -1606,16 +1607,16 @@ export default function App() {
         ] }] : [],
         { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: session ? 'Close it, leave its live room and go Home (asks to save unsaved changes first)' : 'Close it and go Home (asks to save unsaved changes first)' },
       ]} />{/* Live, it doesn't show the room code (it may be on a stream or a shared screen); the dialog does. */}<button className="button primary compact-invite" onClick={() => setModal('session')}
-        title={session ? 'The live room: its code, the server, and leaving or closing it' : 'Host this table online, or join a room'}>{session ? <><Wifi size={15} />Online settings</> : <><Users size={15} />Host online</>}</button><button className="help-button icon-button" title="How to use Tablecraft" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
+        title={session ? 'The live room: its code, the server, and leaving or closing it' : 'Host this table online, or join a room'}>{session ? <><Wifi size={15} />Online settings</> : <><Users size={15} />Host online</>}</button><button className="help-button icon-button" title="How to use Stoliki" aria-label="Help" onClick={() => setModal('help')}><HelpCircle size={19} /></button><span className="header-separator" /><button className="connection-badge" onClick={() => setModal('session')}><span className={`live-dot ${session ? '' : 'offline'}`} />{session ? viewer ? 'Live · watching' : 'Live session' : 'Local workspace'}</button>      {settingsButton}</div>
       </>}
             {home && <div className="header-actions">{settingsButton}</div>}
     </header>
     <Notice message={storageError ?? ''}><button onClick={() => {
-      const raw = appStorage.getItem('tablecraft.workspace.v1'); if (raw) download('tablecraft-recovery.json', raw);
+      const raw = appStorage.getItem('tablecraft.workspace.v1'); if (raw) download('stoliki-recovery.json', raw);
       setStorageError(null);
     }}>Download recovery & continue</button><button onClick={() => exportProject(project)}>Export current work</button></Notice>
     <Notice message={historyError ?? ''}>{brokenHistories.length > 0 && <button onClick={() => {
-      download('tablecraft-snapshots-recovery.json', JSON.stringify(Object.fromEntries(brokenHistories.map(id => [id, readHistory(id)]))));
+      download('stoliki-snapshots-recovery.json', JSON.stringify(Object.fromEntries(brokenHistories.map(id => [id, readHistory(id)]))));
       brokenHistories.forEach(removeHistory); setBrokenHistories([]); setHistoryError(null);
     }}>Download recovery & reset those snapshots</button>}<button onClick={() => setHistoryError(null)}>Dismiss</button></Notice>
     {home && <Home projects={archive.projects} histories={histories} onLoad={loadProject} onCreate={createProject}
@@ -1644,7 +1645,7 @@ export default function App() {
       // Rejoining shows the join dialog, which says how connecting goes.
       onRejoin={code => { if (sessionRef.current?.code === code) { setHome(false); setModal(undefined); } else if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
       onExportAll={() => {
-        try { downloadZip('tablecraft-workspace.zip', createPortableZip(archive, Object.fromEntries(archive.projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
+        try { downloadZip('stoliki-workspace.zip', createPortableZip(archive, Object.fromEntries(archive.projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
         catch (error) { notify(`Export failed: ${message(error)}`, true); }
       }}
       onDelete={id => {
@@ -1836,7 +1837,7 @@ export default function App() {
         </>}
       </div>
     </Modal>}
-    {settingsOpen && <Modal title={settings.onboarded ? 'Make it yours.' : 'Welcome to Tablecraft.'} subtitle={settings.onboarded ? 'Preferences for you on this device. They stay in this browser and are never shared with other players.' : 'Before you start, tell the table who you are. Everything here stays in this browser, and you can change it any time in Settings.'} wide onClose={closeSettings}>
+    {settingsOpen && <Modal title={settings.onboarded ? 'Make it yours.' : 'Welcome to Stoliki.'} subtitle={settings.onboarded ? 'Preferences for you on this device. They stay in this browser and are never shared with other players.' : 'Before you start, tell the table who you are. Everything here stays in this browser, and you can change it any time in Settings.'} wide onClose={closeSettings}>
       <div className="settings-dialog">
         <section className="settings-section" aria-labelledby="settings-profile">
           <header><span className="settings-section-icon"><Users size={18} /></span><div><h3 id="settings-profile">Player profile</h3><p>Your name and color at every table: on your seat when you host or join, and on your first hotseat seat.</p></div></header>
@@ -1853,7 +1854,7 @@ export default function App() {
           </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-appearance">
-          <header><span className="settings-section-icon"><Sun size={18} /></span><div><h3 id="settings-appearance">Appearance</h3><p>Choose how Tablecraft looks. System follows your device.</p></div></header>
+          <header><span className="settings-section-icon"><Sun size={18} /></span><div><h3 id="settings-appearance">Appearance</h3><p>Choose how Stoliki looks. System follows your device.</p></div></header>
           <div className="theme-options" role="radiogroup" aria-label="Theme">{([
             ['system', 'System', Monitor, 'Match your device'], ['light', 'Light', Sun, 'Bright paper and ink'], ['dark', 'Night', Moon, 'Easy on the eyes after dark'],
           ] as const).map(([value, label, Icon, hint]) => <button key={value} role="radio" aria-checked={settings.theme === value} className={`theme-option theme-option-${value} ${settings.theme === value ? 'active' : ''}`} onClick={() => updateSettings({ theme: value })}>
@@ -1957,7 +1958,7 @@ export default function App() {
       <div className="help-footer"><Leaf size={18} /><p>Your work stays in this browser. Export ZIP to back it up or move it to another device. Imported textures and fonts travel with your save; external texture URLs and Google Fonts need internet access.</p></div>
     </Modal>}
 
-    {curtain && <div className="privacy-curtain"><span className="brand-mark"><Layers size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
+    {curtain && <div className="privacy-curtain"><span className="brand-mark"><TableLogo size={32} /></span><p>PASS THE SCREEN TO</p><h1>{curtain.name}</h1><span className="curtain-avatar" style={{ background: curtain.color }}>{curtain.name[0]}</span><p className="curtain-description">{curtain.pass ? `It's ${curtain.name}'s turn. A little privacy for the next big move.` : 'A little privacy for your next big move.'}</p><button className="button primary" onClick={() => passScreen(curtain)}>I'm {curtain.name}. Let's play. <ArrowRight size={17} /></button>{curtain.pass !== 'follow' && <button className="text-button" onClick={() => backToCurrent(curtain)}>{curtain.pass ? 'Back to the current player (keep the turn)' : 'Back to the current player'}</button>}</div>}
   </div></ProjectConverters.Provider></MemoryBindings.Provider>;
 }
 function CopyIcon() { return <Square size={14} />; }

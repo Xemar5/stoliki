@@ -1,5 +1,5 @@
 /**
- * A Unity asset bundle's model as Tablecraft keeps 3D models: its prefab's visible meshes as one OBJ mesh (placed by
+ * A Unity asset bundle's model as Stoliki keeps 3D models: its prefab's visible meshes as one OBJ mesh (placed by
  * their transforms, in OBJ's axes: Unity's x negated, as Tabletop Simulator reads OBJ files), its materials (colour,
  * main texture, metalness and smoothness) and their textures decoded to pictures, their alpha as the material's shader
  * uses it (none, cut out or blended; see alphaModeOf). Pure (no browser): the caller turns the pictures into files.
@@ -67,7 +67,7 @@ function vertexFormat(format: number, version: [number, number, number]): { size
     case 'sint16': return { size: 2, read: (v, a) => v.getInt16(a, true) };
     case 'uint32': return { size: 4, read: (v, a) => v.getUint32(a, true) };
     case 'sint32': return { size: 4, read: (v, a) => v.getInt32(a, true) };
-    default: throw new Error(`A mesh uses a vertex format Tablecraft can't read (${format}).`);
+    default: throw new Error(`A mesh uses a vertex format Stoliki can't read (${format}).`);
   }
 }
 
@@ -472,7 +472,7 @@ export function unityModel(bytes: Uint8Array, { maxTexture = 1024, pictures: dec
           }
         });
         vertexBase += count; if (mesh.uvs) uvBase += count; if (mesh.normals) normalBase += count;
-      } else notes.add('Some meshes had no vertices Tablecraft could read.');
+      } else notes.add('Some meshes had no vertices Stoliki could read.');
     } else if (meshPointer && !meshFound && rendererFields) notes.add('Some meshes are in other bundles and were left out.');
     if (triangles >= MAX_TRIANGLES) notes.add('Very detailed models were cut short.');
     for (const child of (transform.m_Children as unknown[] | undefined) ?? []) {
@@ -483,7 +483,7 @@ export function unityModel(bytes: Uint8Array, { maxTexture = 1024, pictures: dec
   };
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   for (const root of roots) visit(root.file, root.object, identity);
-  if (!vertexBase) throw new Error('This bundle\'s model has no meshes Tablecraft can read.');
+  if (!vertexBase) throw new Error('This bundle\'s model has no meshes Stoliki can read.');
   const rootName = String(read(roots[0].object).m_Name ?? '') || bundleName || 'Asset bundle';
   return { name: rootName, obj: `# ${rootName}, from a Unity asset bundle\n${lines.join('\n')}\n`, materials, pictures, notes: [...notes] };
 }

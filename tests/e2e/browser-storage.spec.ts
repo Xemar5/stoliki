@@ -29,7 +29,7 @@ test('projects move from localStorage to IndexedDB, which keeps projects far lar
     asset: { name: 'big.png', mime: 'image/png', data: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(5_000_000)]).toString('base64') } };
   const table = starterTable();
   const big = { ...table, id: 'big', name: 'Big project', components: [...table.components, texture] };
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'big.zip', mimeType: 'application/zip', buffer: Buffer.from(createPortableZip({ format: 'tablecraft', version: 1, projects: [big] })) });
   await expect(page.getByRole('button', { name: 'Load project Big project', exact: true })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Unable to save' })).toHaveCount(0);
@@ -39,7 +39,7 @@ test('projects move from localStorage to IndexedDB, which keeps projects far lar
   await page.evaluate(() => tablecraftStorage!.flushed());
   expect((await inIndexedDb(page, 'tablecraft.workspace.v1'))!.length).toBeGreaterThan(6_000_000);
   await page.reload();
-  await page.getByRole('link', { name: 'Tablecraft home', exact: true }).click();
+  await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Load project Big project', exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('tablecraft.workspace.v1'))).toBeNull();
 });

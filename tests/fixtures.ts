@@ -5,7 +5,7 @@ import { amberToken, botanicalArt, forestClearing, spiritCards, spiritDie } from
  * A small, stable table for tests: Wildwood's spirit cards, amber tokens, clearing and die (components in that order,
  * then their art), set out as the sample first was: the locked clearing, a 12-card face-down deck (stack
  * `starter-deck`), three face-up cards, five tokens and a die, with two seats and the legacy square grid. Wildwood itself
- * gains showcase pieces as Tablecraft grows (see src/wildwood.ts), so tests that need a plain table use this instead.
+ * gains showcase pieces as Stoliki grows (see src/wildwood.ts), so tests that need a plain table use this instead.
  */
 export function starterTable(): Project {
   const art = botanicalArt();
