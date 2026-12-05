@@ -20,7 +20,9 @@
 .bindable-toggle > .binding-chip, .bindable-toggle > .binding-editor { flex-basis: 100%; }
 @media (hover: none) { .bind-button { opacity: 1; } }
 
-.binding-chip { display: flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; margin: -7px 0 11px; padding: 3px 6px; border-radius: 5px; background: #eef5e2; color: #4e6f3d; font-size: 9px; text-align: left; overflow: hidden; }
+/* The chip sits just under its field, never over it: a bound field's bottom spacing moves below the chip. */
+.bindable.is-bound > .field { margin-bottom: 0; }
+.binding-chip { display: flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; margin: 3px 0 8px; padding: 3px 6px; border-radius: 5px; background: #eef5e2; color: #4e6f3d; font-size: 9px; text-align: left; overflow: hidden; }
 .binding-chip span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
 .binding-chip em { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: #86977a; }
 .binding-chip:hover { background: #e3eed3; }

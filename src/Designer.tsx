@@ -1562,7 +1562,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 const label = axis === 'x' ? 'Width sizing' : 'Height sizing';
                 const words = axis === 'x' ? ['width', 'X', 'left and right'] as const : ['height', 'Y', 'top and bottom'] as const;
                 // A sizing none of the selected layers can use is grayed out, its tooltip saying why.
-                return <div className="field" key={axis}><span>{label}</span>
+                return bindable(axis === 'x' ? 'widthMode' : 'heightMode', <div className="field" key={axis}><span>{label}</span>
                   <div className="icon-choice sizing-choice" role="radiogroup" aria-label={label}>
                     {SIZINGS.map(([mode, text, name, explain]) => {
                       const reasons = selectedNodes.map(item => sizingUnavailable(item, nodes, axis, mode));
@@ -1571,7 +1571,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
                         title={reason ? `${name} isn’t available: ${reason}.` : `${name}: ${explain(words[0], words[1], words[2])}.`} className={active ? 'active' : ''}
                         onClick={() => { if (!reason && !active) setSizing(axis, mode); }}>{text}</button>;
                     })}
-                  </div></div>;
+                  </div></div>);
               })}
             </div>
             {(marginsX || marginsY) && <div className="padding-editor margin-editor"><span>Margins per edge</span><div className="field-grid">
@@ -1763,6 +1763,28 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </div>
           </div>}
           {selected.length === 1 && (() => {
+            // A memory condition is stored as the field "memory.<path>", which reads script memory like {{memory.<path>}}.
+            const fromMemory = node.visibilityField ? node.visibilityField.startsWith('memory.') : visibilitySource === 'memory';
+            const path = fromMemory ? node.visibilityField.replace(/^memory\./, '') : node.visibilityField;
+            const setPath = (next: string) => updateNode({ visibilityField: next ? `${fromMemory ? 'memory.' : ''}${next}` : '' });
+            const memoryPaths = Object.keys(memoryFields?.get() ?? {}).map(key => key.slice('memory.'.length)).filter(key => !key.endsWith('#'));
+            return <div className="inspector-section design-section visibility-rules">
+              <SectionTitle title="Conditional visibility" hint="Show this layer only when a CSV field of the data row, or a value in the scripts’ memory, equals a value. Memory conditions follow memory as it changes, on every piece. Leave the field empty to always show it. For any other rule, bind Visible under Bindings, with converters such as Greater than or Is not empty." />
+
+              <Field label="Condition reads"><select aria-label="Condition reads" value={fromMemory ? 'memory' : 'csv'} onChange={event => {
+                const source = event.target.value as 'csv' | 'memory';
+                setVisibilitySource(source);
+                if (path) updateNode({ visibilityField: source === 'memory' ? `memory.${path}` : path });
+              }}><option value="csv">A CSV field of the data row</option><option value="memory">A value in memory</option></select></Field>
+              <Field label={fromMemory ? 'Show when memory value' : 'Show when CSV field'}><input value={path} list={fromMemory ? 'visibility-memory-paths' : 'visibility-csv-fields'}
+                placeholder={fromMemory ? 'A path, such as round or score.red' : 'Always visible'} onChange={event => setPath(event.target.value)} /></Field>
+              <datalist id="visibility-csv-fields">{variantFields.map(field => <option key={field} value={field} />)}</datalist>
+              <datalist id="visibility-memory-paths">{memoryPaths.map(key => <option key={key} value={key} />)}</datalist>
+              {!!node.visibilityField && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue} placeholder={fromMemory ? 'Text, a number, true or false' : undefined}
+                onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>, 'wide')}
+            </div>;
+          })()}
+          {selected.length === 1 && (() => {
             // Every binding of the layer in one place, and the properties without a field of their own (text decoration).
             const all = bindableFor(node.type);
             const bound = all.filter(property => node.bindings?.[property.key]);
@@ -1783,28 +1805,6 @@ export function Designer({ component: incoming, components, functions = [], onCh
               {open && <BindingEditor property={open} binding={node.bindings?.[open.key]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
                 converters={projectConverters} fallback={(node as Record<string, unknown>)[open.key]} onChange={binding => setBinding(open.key, binding)}
                 onClose={() => setListBinding(undefined)} onEditConverters={onEditConverters} directions={node.type === 'text' && open.key === 'text'} />}
-            </div>;
-          })()}
-          {selected.length === 1 && (() => {
-            // A memory condition is stored as the field "memory.<path>", which reads script memory like {{memory.<path>}}.
-            const fromMemory = node.visibilityField ? node.visibilityField.startsWith('memory.') : visibilitySource === 'memory';
-            const path = fromMemory ? node.visibilityField.replace(/^memory\./, '') : node.visibilityField;
-            const setPath = (next: string) => updateNode({ visibilityField: next ? `${fromMemory ? 'memory.' : ''}${next}` : '' });
-            const memoryPaths = Object.keys(memoryFields?.get() ?? {}).map(key => key.slice('memory.'.length)).filter(key => !key.endsWith('#'));
-            return <div className="inspector-section design-section visibility-rules">
-              <SectionTitle title="Conditional visibility" hint="Show this layer only when a CSV field of the data row, or a value in the scripts’ memory, equals a value. Memory conditions follow memory as it changes, on every piece. Leave the field empty to always show it. For any other rule, bind Visible under Bindings, with converters such as Greater than or Is not empty." />
-
-              <Field label="Condition reads"><select aria-label="Condition reads" value={fromMemory ? 'memory' : 'csv'} onChange={event => {
-                const source = event.target.value as 'csv' | 'memory';
-                setVisibilitySource(source);
-                if (path) updateNode({ visibilityField: source === 'memory' ? `memory.${path}` : path });
-              }}><option value="csv">A CSV field of the data row</option><option value="memory">A value in memory</option></select></Field>
-              <Field label={fromMemory ? 'Show when memory value' : 'Show when CSV field'}><input value={path} list={fromMemory ? 'visibility-memory-paths' : 'visibility-csv-fields'}
-                placeholder={fromMemory ? 'A path, such as round or score.red' : 'Always visible'} onChange={event => setPath(event.target.value)} /></Field>
-              <datalist id="visibility-csv-fields">{variantFields.map(field => <option key={field} value={field} />)}</datalist>
-              <datalist id="visibility-memory-paths">{memoryPaths.map(key => <option key={key} value={key} />)}</datalist>
-              {!!node.visibilityField && <Field label="Equals value"><input value={node.visibilityValue} placeholder={fromMemory ? 'Text, a number, true or false' : undefined}
-                onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>}
             </div>;
           })()}
         </> : <>

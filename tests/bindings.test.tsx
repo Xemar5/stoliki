@@ -75,6 +75,19 @@ describe('layer bindings', () => {
     expect(renderToStaticMarkup(<ComponentView component={withConverter.components[0]} row={0} />)).toContain('Ember');
   });
 
+  it('size layers and set the value conditional visibility compares with', () => {
+    expect(bindableFor('text').map(item => item.key)).toEqual(expect.arrayContaining(['widthMode', 'heightMode', 'visibilityValue']));
+    expect(propertyValue(property('frame', 'widthMode'), 'Stretch')).toBe('fill');
+    expect(propertyValue(property('frame', 'heightMode'), 'auto')).toBe('hug');
+    expect(propertyValue(property('frame', 'widthMode'), 'huge')).toBeUndefined();
+    // A row's element field shows the layer only on the row whose element matches its own bound value.
+    const badge = makeNode('text', { text: 'Strong against', visibilityField: 'element', visibilityValue: 'never', bindings: { visibilityValue: { value: '{{strong}}' } } });
+    const component: Component = { ...starterTable().components[0], front: [badge], rows: [{ element: 'fire', strong: 'fire' }, { element: 'water', strong: 'fire' }] };
+    const face = (row: number) => renderToStaticMarkup(<ComponentView component={component} row={row} />);
+    expect(face(0)).toContain('Strong against');
+    expect(face(1)).not.toContain('Strong against');
+  });
+
   it('name the assets they show, so exports and links keep them', () => {
     const project = starterTable();
     const font: Component = { ...project.components[0], id: 'font-asset', name: 'Fancy', kind: 'font', front: [], back: [], rows: [], asset: { name: 'Fancy.woff2', mime: 'font/woff2', data: 'data:font/woff2;base64,AA==' } } as Component;

@@ -33,6 +33,8 @@ const MAX = 100_000;
 const PIVOT = 100;
 const align = { left: 'start', right: 'end', middle: 'center', centre: 'center', top: 'start', bottom: 'end' };
 /** Every layer property a binding can set, by section of the designer's Design panel. */
+const SIZING_ALIASES = { fit: 'hug', auto: 'hug', content: 'hug', stretch: 'fill', fixed: 'fixed' };
+
 export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'x', label: 'X', kind: 'number', section: 'Position and size', min: -10 * MAX, max: 10 * MAX },
   { key: 'y', label: 'Y', kind: 'number', section: 'Position and size', min: -10 * MAX, max: 10 * MAX },
@@ -46,7 +48,12 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'marginBottom', label: 'Margin bottom', kind: 'number', section: 'Position and size', min: 0, max: MAX },
   { key: 'marginLeft', label: 'Margin left', kind: 'number', section: 'Position and size', min: 0, max: MAX },
   { key: 'radius', label: 'Corner radius', kind: 'number', section: 'Position and size', types: ['frame', 'shape'], min: 0, max: MAX },
+  // Sizing a layer can't use (see layoutRules' sizingOf) falls back as it does when chosen directly.
+  { key: 'widthMode', label: 'Width sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
+  { key: 'heightMode', label: 'Height sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'visible', label: 'Visible', kind: 'boolean', section: 'Visibility' },
+  // Conditional visibility's "Equals value": the layer shows while its field equals what this gives.
+  { key: 'visibilityValue', label: 'Equals value (conditional visibility)', kind: 'text', section: 'Visibility' },
   { key: 'layout', label: 'Child layout', kind: 'enum', section: 'Layout', types: ['frame'], options: ['absolute', 'row', 'column'], aliases: { horizontal: 'row', vertical: 'column', none: 'absolute' } },
   { key: 'gap', label: 'Gap', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
   { key: 'wrap', label: 'Wrap children', kind: 'boolean', section: 'Layout', types: ['frame'] },
