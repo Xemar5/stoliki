@@ -43,6 +43,17 @@
 .other-hand.interactive-hand > div[data-grabbable="true"]:hover { outline: 3px solid #6b8c4f; outline-offset: 2px; filter: drop-shadow(0 0 5px #365d4680); }
 .other-hand.hand-drop-target { outline: 2px dashed #6b8c4f; border-radius: 5px; }
 .other-hand > .mini-drag-source { opacity: .25; }
+/* Your table hand's selected cards show the table's selection ring (2 screen pixels, 4 off the card), over the hover one. */
+.other-hand > div.hand-selected, .other-hand.interactive-hand > div.hand-selected[data-grabbable="true"]:hover {
+  outline: calc(2px / var(--table-zoom, 1)) solid #89a969; outline-offset: calc(4px / var(--table-zoom, 1));
+}
+/* Hand cards' stacking badges sit at their top-left corner, as on the table. */
+.hand-order-badge { right: auto; bottom: auto; left: 0; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--piece-zoom, 1))) translate(calc(-100% + 10px), calc(-100% + 10px)); }
+/* In the tray they sit on the corner itself, inside the scrolling row's padding (it would clip them further out). */
+.hand-card .hand-order-badge { left: -6px; top: -8px; transform: none; }
+/* Table hands fan their cards close together, so their badges show just the number: each stays readable over the next. */
+.other-hand .hand-order-badge { height: 18px; min-width: 18px; padding: 0 5px; justify-content: center; }
+.other-hand .hand-order-badge .stack-slot-icon { display: none; }
 .mini-insert-before::before, .mini-insert-end { content: ''; width: 3px; background: #365d46; border-radius: 3px; box-shadow: 0 0 0 2px #e6efdc; pointer-events: none; }
 .mini-insert-before::before { position: absolute; left: -3px; top: -8px; bottom: -8px; z-index: 1; }
 .mini-insert-end { position: absolute; right: -3px; top: -8px; bottom: -8px; min-height: 60px; }
@@ -82,6 +93,8 @@
 .hand-order button { font-size: 13px; padding: 1px 5px; }
 .hand-order button:disabled { opacity: .3; }
 .hand-drag-preview { position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 8px 8px #29433155); }
+/* A hand drag carrying several pieces says how many. */
+.hand-drag-count { position: absolute; top: -8px; right: -8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #3d6130; color: #fff; font: 700 11px/22px var(--font, sans-serif); text-align: center; box-shadow: 0 2px 6px #1b2a1d44; }
 .hover-preview { position: absolute; top: 16px; right: 16px; z-index: 110; pointer-events: auto; padding: 8px; background: #fff; border: 1px solid #dce5d2; border-radius: 8px; box-shadow: 0 5px 18px #29433133; display: grid; gap: 5px; font-size: 12px; }
 .hover-preview .component-thumbnail { overflow: clip; }
 .preview-shortcuts { border-collapse: collapse; color: var(--muted, #7d806c); font-size: 10px; }

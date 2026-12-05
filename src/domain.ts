@@ -629,7 +629,11 @@ export const commandSchema = z.discriminatedUnion('type', [
    * takes a drop. Their grouping stays.
    */
   z.object({ type: z.literal('gridLayer'), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]), under: z.boolean() }),
-  z.object({ type: z.literal('releaseMany'), ids: z.array(id).min(1), x: num, y: num, snap: z.boolean().optional() }),
+  /**
+   * Plays held pieces onto the table at x, y (each a little further on). A drag can carry table pieces with them: those
+   * among `ids` (whole stacks) move by dx, dy instead, in the same step.
+   */
+  z.object({ type: z.literal('releaseMany'), ids: z.array(id).min(1), x: num, y: num, dx: num.optional(), dy: num.optional(), snap: z.boolean().optional() }),
   z.object({ type: z.literal('dropManyFromHand'), ids: z.array(id).min(1), targetId: id, stackId: id }),
   z.object({ type: z.literal('transferToHand'), ids: z.array(id).min(1), playerId: id, faceUp: z.boolean().optional(), index: z.number().int().min(0).optional() }),
   z.object({ type: z.literal('playVisibleHand'), id, x: num, y: num, targetId: id.optional(), stackId: id.optional(), snap: z.boolean().optional() }),
@@ -642,6 +646,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('drawSelection'), ids: z.array(id).min(1), playerId: id, faceUp: z.boolean().optional() }),
   z.object({ type: z.literal('delete'), ids: z.array(id) }),
   z.object({ type: z.literal('stack'), ids: z.array(id), stackId: id }),
+  /** Drops pieces (whole stacks) onto a stack or piece, on top of it; pieces from your hand can come with them. */
   z.object({ type: z.literal('dropStack'), ids: z.array(id).min(1), targetId: id, stackId: id }),
   z.object({ type: z.literal('unstack'), id }),
   z.object({ type: z.literal('reorder'), ids: z.array(id) }),
@@ -1832,14 +1837,17 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     }
     case 'releaseMany': {
-      const items = [...new Set(command.ids)].map(get);
+      const items = [...new Set(command.ids)].map(get), held = items.filter(item => item.holder), onTable = items.filter(item => !item.holder);
       items.forEach(item => {
         editable(item);
-        if (!item.holder || isLocked(item)) throw new Error('Only unlocked held components can be released.');
+        if (isLocked(item)) throw new Error(item.holder ? 'Only unlocked held components can be released.' : 'Unlock this component first.');
       });
-      items.forEach((item, index) => Object.assign(item, { holder: null, x: command.x + index * 24, y: command.y + index * 24 }));
+      if (!held.length) throw new Error('Only unlocked held components can be released.');
+      if (onTable.some(item => item.stack && stackMembers(p, item).some(member => !items.includes(member)))) throw new Error('Select the entire stack.');
+      held.forEach((item, index) => Object.assign(item, { holder: null, x: command.x + index * 24, y: command.y + index * 24 }));
+      onTable.forEach(item => { item.x += command.dx ?? 0; item.y += command.dy ?? 0; });
       if (command.snap) snapUnits(items);
-      raisePlayed(items);
+      raisePlayed(held);
       break;
     }
     case 'dropManyFromHand': {
@@ -1965,7 +1973,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     case 'stack': {
       const items = command.ids.map(get);
-      items.forEach(i => { editable(i); if (isLocked(i) || i.holder) throw new Error('Only unlocked tabletop components can be stacked.'); });
+      // Cards from your hand can be stacked with pieces on the table: the stack is where its first table piece is.
+      items.forEach(i => { editable(i); if (isLocked(i)) throw new Error('Only unlocked tabletop components can be stacked.'); });
+      const onTable = items.filter(i => !i.holder), played = items.filter(i => i.holder);
+      if (items.length && !onTable.length) throw new Error('Only unlocked tabletop components can be stacked.');
       if (items.length < 2 || new Set(command.ids).size !== items.length) throw new Error('Select at least two stackable pieces.');
       const blocked = items.map(component).find(c => !c.stackable);
       if (blocked) throw new Error(`${blocked.name} can't be stacked.`);
@@ -1981,9 +1992,11 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         seenStacks.add(item.stack);
         return items.filter(other => other.stack === item.stack).sort((a, b) => a.order - b.order);
       });
-      ordered.forEach((i, order) => Object.assign(i, { stack: command.stackId, stackReversed: false, order, x: items[0].x, y: items[0].y }));
+      const at = onTable[0];
+      ordered.forEach((i, order) => Object.assign(i, { holder: null, stack: command.stackId, stackReversed: false, order, x: at.x, y: at.y }));
       // A new stack takes every stack tag its pieces share.
       applyFilter(command.stackId, newStackFilter(items.map(component)));
+      raisePlayed(played);
       break;
     }
     case 'dropStack': {
@@ -1993,7 +2006,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (new Set(command.ids).size !== items.length || items.some(i => targetItems.includes(i))) throw new Error('Choose a different stack.');
       if (items.some(i => i.stack && stackMembers(p, i).some(other => !command.ids.includes(other.id)))) throw new Error('Select the entire stack.');
       const combined = [...targetItems, ...items];
-      combined.forEach(i => { editable(i); if (isLocked(i) || i.holder) throw new Error('Only unlocked tabletop components can be stacked.'); });
+      // Pieces from your hand can join too (a drag can carry them with table pieces); the stack itself is on the table.
+      combined.forEach(i => { editable(i); if (isLocked(i) || (i.holder && targetItems.includes(i))) throw new Error('Only unlocked tabletop components can be stacked.'); });
+      const played = items.filter(i => i.holder);
       const filter = joinFilter(target, items);
       if (p.instances.some(i => i.stack === command.stackId && !combined.includes(i))) throw new Error('Stack identifier already exists.');
       const priorStacks = new Set(combined.flatMap(i => i.stack ? [i.stack] : []));
@@ -2006,8 +2021,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         seenStacks.add(item.stack);
         return items.filter(other => other.stack === item.stack).sort((a, b) => a.order - b.order);
       });
-      [...orderedTarget, ...orderedMoving].forEach((i, order) => Object.assign(i, { stack: command.stackId, stackReversed: false, order, x: target.x, y: target.y }));
+      [...orderedTarget, ...orderedMoving].forEach((i, order) => Object.assign(i, { holder: null, stack: command.stackId, stackReversed: false, order, x: target.x, y: target.y }));
       applyFilter(command.stackId, filter);
+      raisePlayed(played, orderedTarget);
       break;
     }
     case 'unstack': {
@@ -2397,7 +2413,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   // Commands that change table order or grouping keep each group's pieces together (see gatherGroups), so raising a
   // grouped piece raises its whole group and the Pieces panel always lists pieces in table order.
   if (['front', 'zOrder', 'arrangePieces', 'gridLayer', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn',
-    'release', 'releaseMany', 'dropFromHand', 'dropManyFromHand', 'playVisibleHand', 'dropIntoStack'].includes(command.type)) p.instances = gatherGroups(p);
+    'release', 'releaseMany', 'dropFromHand', 'dropManyFromHand', 'playVisibleHand', 'dropIntoStack', 'dropStack', 'stack'].includes(command.type)) p.instances = gatherGroups(p);
   if (p.popups && ['component', 'removeComponent', 'removePlayer'].includes(command.type)) keepOpenPopups(p);
   return validateProject(p);
 }

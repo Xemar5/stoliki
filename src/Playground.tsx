@@ -364,7 +364,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const piecesDispatch = useCallback((command: Command) => piecesHandlers.current.dispatch(command), []);
   const piecesSelect = useCallback((ids: string[], groups: string[]) => piecesHandlers.current.select(ids, groups), []);
   const piecesOpenGrids = useCallback(() => piecesHandlers.current.openGrids(), []);
-  const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number }>();
+  // A drag that started on a hand card: the card under the pointer, and how many pieces the drag carries (see `carry`).
+  const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number; count?: number }>();
+  // Your hand's cards that a drag carries (from the tray, your table hand or along with table pieces), shown dimmed.
+  const [carried, setCarried] = useState<string[]>([]);
   // Hand cards fill the tray's height (keeping their aspect ratio), so resizing the tray resizes the cards.
   const [handCardHeight, setHandCardHeight] = useState(80);
   const handTrayShown = p.settings.hands && handVisible && !viewer && !!p.players.find(player => player.id === actor);
@@ -387,12 +390,15 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number }>();
   const marqueeGesture = useRef<{ x: number; y: number; ids: string[] }>(null);
   const handMarquee = useRef<{ pointer: number; x: number; y: number; ids: string[] }>(null);
-  const handGesture = useRef<{ pointer: number; id: string; x: number; y: number }>(null);
+  /** What a drag from your hand carries, once it moves (see `carry`), and where on the table it started. */
+  type HandCarry = { cards: string[]; positions: Record<string, { x: number; y: number }>; startWorld: { x: number; y: number } };
+  const handGesture = useRef<{ pointer: number; id: string; x: number; y: number; carry?: HandCarry }>(null);
   const handSelectionAnchor = useRef<string>(undefined);
   const handClickSuppressed = useRef(false);
-  const tableHandGesture = useRef<{ pointer: number; id: string; x: number; y: number }>(null);
+  const tableHandGesture = useRef<{ pointer: number; id: string; x: number; y: number; carry?: HandCarry }>(null);
   // `extract`: the top piece to take off its stack once the pointer starts moving (a plain click still selects the stack).
-  const gesture = useRef<{ pointer: number; x: number; y: number; startWorld?: { x: number; y: number }; positions: Record<string, { x: number; y: number }>; front?: string[]; pan?: { x: number; y: number }; extract?: string;
+  // `cards`: your hand's selected cards, carried along with the table pieces dragged.
+  const gesture = useRef<{ pointer: number; x: number; y: number; startWorld?: { x: number; y: number }; positions: Record<string, { x: number; y: number }>; cards?: string[]; front?: string[]; pan?: { x: number; y: number }; extract?: string;
     /** A button piece being pressed: releasing without moving calls its script function. */
     press?: string;
     /**
@@ -431,6 +437,20 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const c = pieceSource && piece ? pieceComponent(p, piece, pieceSource) : pieceSource;
   const currentPlayer = p.players.find(player => player.id === actor);
   const held = currentPlayer ? p.instances.filter(i => i.holder === actor).sort((a, b) => a.order - b.order) : [];
+  // A card drawn off a selected stack leaves the selection, which keeps the rest of the stack (as Draw one does): a drag
+  // from your hand carries the selection the card is in, and the card alone is what you'd mean to drag.
+  const lastInstances = useRef(p.instances);
+  useEffect(() => {
+    const before = new Map(lastInstances.current.map(i => [i.id, i])), now = new Map(p.instances.map(i => [i.id, i]));
+    lastInstances.current = p.instances;
+    const drawn = selected.filter(id => {
+      const was = before.get(id), is = now.get(id);
+      return !!was?.stack && !was.holder && !!is?.holder
+        && selected.some(other => other !== id && now.get(other)?.stack === was.stack && !now.get(other)!.holder);
+    });
+    if (drawn.length) setSelected(selected.filter(id => !drawn.includes(id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.instances]);
   const items = piece ? stackMembers(p, piece) : [];
   const searchedItems = p.instances.filter(i => search?.includes(i.id) && !i.holder).sort((a, b) => a.order - b.order);
   if (searchedItems[0]?.stackReversed) searchedItems.reverse();
@@ -511,26 +531,55 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const drawReason = !currentPlayer ? 'Take a seat to draw.' : !p.settings.hands ? 'Player hands are off (Table settings).'
     : selectedPieces.some(i => i.holder) ? 'Some of these pieces are already in a hand.'
     : noHandPiece ? `${nameOf(noHandPiece)} can't be held in a hand (see its Behavior settings).` : undefined;
-  const selectHandCard = (id: string, event: React.MouseEvent) => {
+  /**
+   * Your hand's cards select the same in the tray and in your table hand, and together with table pieces: a click
+   * selects only the card, Ctrl/Cmd-click toggles it, and Shift-click selects the cards from the last one clicked to it
+   * (Ctrl/Cmd+Shift adds them to the hand's selected cards), keeping the table pieces selected; with no card of the hand
+   * selected, Shift-click toggles, as on the table.
+   */
+  const selectHeld = (id: string, event: React.MouseEvent) => {
     if (handClickSuppressed.current) { handClickSuppressed.current = false; return; }
-    const anchor = held.findIndex(i => i.id === handSelectionAnchor.current);
-    const index = held.findIndex(i => i.id === id);
-    if (event.shiftKey && anchor >= 0 && selected.some(id => held.some(i => i.id === id))) {
+    const inHand = (key: string) => held.some(i => i.id === key);
+    const anchor = held.findIndex(i => i.id === handSelectionAnchor.current), index = held.findIndex(i => i.id === id);
+    if (event.shiftKey && anchor >= 0 && index >= 0 && selected.some(inHand)) {
       const range = held.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map(i => i.id);
-      setSelected(event.ctrlKey || event.metaKey ? [...new Set([...selected, ...range])] : range);
-    } else {
-      handSelectionAnchor.current = id;
-      setSelected(event.ctrlKey || event.metaKey
-        ? selected.includes(id) ? selected.filter(key => key !== id) : [...selected.filter(key => held.some(i => i.id === key)), id]
-        : [id]);
+      setSelected([...new Set([...selected.filter(key => !inHand(key) || event.ctrlKey || event.metaKey), ...range])]);
+      return;
     }
-  };
-  /** Table-hand cards join the table selection: plain click selects only the card, modifier-click toggles it. */
-  const selectMini = (id: string, event: React.MouseEvent) => {
-    if (handClickSuppressed.current) { handClickSuppressed.current = false; return; }
     handSelectionAnchor.current = id;
     setSelected(event.ctrlKey || event.metaKey || event.shiftKey ? selected.includes(id) ? selected.filter(key => key !== id) : [...selected, id] : [id]);
   };
+  /**
+   * What a drag from your hand carries once it moves: the selection, when the card grabbed is in it (your hand's
+   * selected cards, in hand order, and the selected table pieces, which follow the pointer), or else the card alone.
+   */
+  const carry = (item: Instance, x: number, y: number): HandCarry => {
+    const ids = selected.includes(item.id) ? selected : [item.id];
+    if (!selected.includes(item.id)) { setSelected([item.id]); handSelectionAnchor.current = item.id; }
+    return {
+      cards: held.filter(i => ids.includes(i.id) && !i.locked).map(i => i.id),
+      positions: Object.fromEntries(p.instances.filter(i => ids.includes(i.id) && !i.holder && !i.locked).map(i => [i.id, { x: i.x, y: i.y }])),
+      startWorld: worldPoint(x, y),
+    };
+  };
+  /** A drag's pieces as they are now: its hand cards (in hand order), then its table pieces (stacks bottom up). */
+  const carriedPieces = (cards: readonly string[], positions: Record<string, unknown>) => [
+    ...held.filter(i => cards.includes(i.id)),
+    ...p.instances.filter(i => i.id in positions).sort((a, b) => a.order - b.order),
+  ];
+  /** Moves a hand drag on: its table pieces follow the pointer, and the drop it would make shows. */
+  const moveCarry = (item: Instance, drag: HandCarry, x: number, y: number, alt: boolean) => {
+    const moving = carriedPieces(drag.cards, drag.positions);
+    setHandDrag({ id: item.id, x, y, count: moving.length });
+    setCarried(drag.cards);
+    if (Object.keys(drag.positions).length) {
+      const point = worldPoint(x, y), dx = point.x - drag.startWorld.x, dy = point.y - drag.startWorld.y;
+      setPreview(Object.fromEntries(Object.entries(drag.positions).map(([id, pos]) => [id, { x: pos.x + dx, y: pos.y + dy }])));
+    }
+    setInsertion(handInsertion(x, y, drag.cards));
+    showDropHint(x, y, moving, alt);
+  };
+  const endCarry = () => { setHandDrag(undefined); setCarried([]); setPreview({}); setInsertion(undefined); setDropHint(undefined); setHandDrop(undefined); };
   const boxRect = (x: number, y: number, event: React.PointerEvent) => ({ x: Math.min(x, event.clientX), y: Math.min(y, event.clientY), width: Math.abs(event.clientX - x), height: Math.abs(event.clientY - y) });
   const touches = (element: Element | null | undefined, rect: { x: number; y: number; width: number; height: number }) => {
     const bounds = element?.getBoundingClientRect();
@@ -901,6 +950,46 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setDropHint((!hand || hand.blocked) && target && moving.length && compatible(target, moving) ? { id: target.id, x, y }
       : slot && fitsSlot(slot, moving) ? { id: `slot:${slot.id}`, x, y } : undefined);
   };
+  /**
+   * Drops what a drag carries (`moving`: table pieces and your hand's cards, from the table or a hand) where the pointer
+   * let go, in one step: into a table hand or your hand tray (at the place it points to, or for table pieces alone, at
+   * its end), into a persistent stack, onto a stack, or onto the table, where hand cards land at the pointer and table
+   * pieces move by `delta`, the pointer's movement over the table. With Alt (`alt`), hands and stacks are passed over.
+   */
+  const dropCarried = (moving: Instance[], x: number, y: number, alt: boolean, delta: { x: number; y: number }) => {
+    const cards = moving.filter(i => i.holder), pieces = moving.filter(i => !i.holder), ids = moving.map(i => i.id);
+    if (!moving.length || insertIntoTableHand(x, y, moving, alt)) return;
+    const inside = (r?: DOMRect) => !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (inside(document.querySelector('.hand-tray')?.getBoundingClientRect())) {
+      if (!cards.length) { markDroppedIntoHand(ids); void dispatch({ type: 'drawSelection', ids, playerId: actor }); return; }
+      const rest = held.filter(i => !ids.includes(i.id)).map(i => i.id), index = handInsertion(x, y, ids) ?? rest.length;
+      if (!pieces.length) { rest.splice(index, 0, ...ids); void dispatch({ type: 'reorderHand', ids: rest, playerId: actor }); return; }
+      markDroppedIntoHand(pieces.map(i => i.id));
+      void dispatch({ type: 'transferToHand', ids, playerId: actor, index });
+      return;
+    }
+    // Hand cards land only on the table; table pieces dropped elsewhere still move, as they always have.
+    const rect = viewport.current?.getBoundingClientRect();
+    if (cards.length && !inside(rect)) return;
+    const slot = !alt ? slotAt(x, y) : undefined;
+    if (slot && fitsSlot(slot, moving)) {
+      // Like table drags onto a stack, playing cards into one selects the whole stack.
+      void dispatch({ type: 'dropIntoStack', ids, stackId: slot.id }).then(ok => { if (ok && cards.length) setSelected([...p.instances.filter(i => i.stack === slot.id).map(i => i.id), ...ids]); });
+      return;
+    }
+    const target = targetAt(x, y, ids);
+    if (!alt && target && compatible(target, moving)) {
+      const stackId = uid('stack');
+      void dispatch(pieces.length ? { type: 'dropStack', ids, targetId: target.id, stackId } : { type: 'dropManyFromHand', ids, targetId: target.id, stackId })
+        .then(ok => { if (ok) setSelected([...stackMembers(p, target).map(i => i.id), ...ids]); });
+      return;
+    }
+    // One atomic command, including all stack members; each piece snaps from its own final position (the shared engine
+    // snaps each moved stack or piece to the first grid that takes it).
+    if (!cards.length) { void dispatch({ type: 'transform', ids, dx: delta.x, dy: delta.y, snap: true }); return; }
+    const point = worldPoint(x, y);
+    void dispatch({ type: 'releaseMany', ids, x: point.x, y: point.y, snap: true, ...pieces.length ? { dx: delta.x, dy: delta.y } : {} });
+  };
   const handInsertion = (x: number, y: number, dragged: string[]) => {
     const scroller = handScroller.current;
     if (!scroller) return undefined;
@@ -1259,7 +1348,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // Selecting a locked piece (or one in a locked group) leaves it where it is in the table order.
     if (item.locked) return;
     const positions = Object.fromEntries(p.instances.filter(i => ids.includes(i.id) && !i.locked && !i.holder).map(i => [i.id, { x: i.x, y: i.y }]));
-    const active = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld: worldPoint(e.clientX, e.clientY), positions, front: group,
+    // Your hand's selected cards come along (not when taking a stack's top piece, which goes alone).
+    const cards = press || takeTop ? [] : held.filter(i => ids.includes(i.id) && !i.locked).map(i => i.id);
+    const active = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld: worldPoint(e.clientX, e.clientY), positions, cards, front: group,
       ...(takeTop && !extracting ? { extract: item.id } : {}), ...(press ? { press } : {}), ...(control ? { control } : {}) };
     gesture.current = active;
     if (extracting) {
@@ -1386,37 +1477,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       pointer.current = null; setHovered(undefined); setPreviewItem(undefined);
     }
     if (g.front?.length) void dispatch({ type: 'front', ids: g.front });
+    setCarried([]);
     if (!g.pan && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) {
-      const moving = Object.keys(g.positions).map(id => p.instances.find(i => i.id === id)!).sort((a, b) => a.order - b.order);
-      const tray = document.querySelector('.hand-tray')?.getBoundingClientRect();
-      const inside = (r?: DOMRect) => r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      if (insertIntoTableHand(e.clientX, e.clientY, moving, e.altKey)) {
-        gesture.current = null; setPreview({}); setDropHint(undefined); return;
-      }
-      // Over a hand they can't go into, the pieces drop as if the hand weren't there (stacking included).
-      const bypass = e.altKey;
-      if (inside(tray) && moving.length) {
-        markDroppedIntoHand(moving.map(i => i.id));
-        dispatch({ type: 'drawSelection', ids: moving.map(i => i.id), playerId: actor });
-        gesture.current = null; setPreview({}); setDropHint(undefined); return;
-      }
-      const slot = !bypass ? slotAt(e.clientX, e.clientY) : undefined;
-      if (slot && fitsSlot(slot, moving)) {
-        void dispatch({ type: 'dropIntoStack', ids: moving.map(i => i.id), stackId: slot.id });
-        gesture.current = null; setPreview({}); setDropHint(undefined); return;
-      }
-      const target = targetAt(e.clientX, e.clientY, Object.keys(g.positions));
-      if (!bypass && target && moving.length && compatible(target, moving)) {
-        void dispatch({ type: 'dropStack', ids: moving.map(i => i.id), targetId: target.id, stackId: uid('stack') })
-          .then(ok => { if (ok) setSelected([...stackMembers(p, target), ...moving].map(i => i.id)); });
-        gesture.current = null; setPreview({}); setDropHint(undefined); return;
-      }
-      const delta = dragDelta(g, e.clientX, e.clientY);
-      if (moving.length) {
-        // One atomic command, including all stack members; each piece snaps from its own final position.
-        // The shared engine snaps each moved stack or piece to the first grid that takes it.
-        void dispatch({ type: 'transform', ids: moving.map(i => i.id), dx: delta.x, dy: delta.y, snap: true });
-      }
+      dropCarried(carriedPieces(g.cards ?? [], g.positions), e.clientX, e.clientY, e.altKey, dragDelta(g, e.clientX, e.clientY));
     }
     gesture.current = null; setPreview({}); setDropHint(undefined);
     // After panning, the preview follows whatever is now under the pointer.
@@ -1535,7 +1598,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               const top = p.instances.find(i => i.id === g.extract);
               g.extract = undefined;
               if (top) {
-                g.positions = { [top.id]: { x: top.x, y: top.y } }; g.front = [top.id];
+                g.positions = { [top.id]: { x: top.x, y: top.y } }; g.front = [top.id]; g.cards = [];
                 setSelected([top.id]);
                 void dispatch({ type: 'extractMove', id: top.id, x: top.x, y: top.y }).then(ok => {
                   if (!ok && gesture.current === g) { gesture.current = null; setPreview({}); setDropHint(undefined); setHandDrop(undefined); }
@@ -1543,13 +1606,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               }
             }
             if (!g.pickedUp && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3 && Object.keys(g.positions).length) { g.pickedUp = true; interact('pickUp', Object.keys(g.positions)); }
+            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3 && g.cards?.length && !carried.length) setCarried(g.cards);
             const delta = dragDelta(g, e.clientX, e.clientY);
             setPreview(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
-            showDropHint(e.clientX, e.clientY, p.instances.filter(i => i.id in g.positions), e.altKey);
+            showDropHint(e.clientX, e.clientY, carriedPieces(g.cards ?? [], g.positions), e.altKey);
           }
         }}
         onPointerUp={endGesture}
-        onPointerCancel={() => { gesture.current = null; gridGesture.current = null; setGridDraft(undefined); setPressed(undefined); setHandDrop(undefined); setPreview({}); setDropHint(undefined); marqueeGesture.current = null; setMarquee(undefined); }}>
+        onPointerCancel={() => { gesture.current = null; gridGesture.current = null; setGridDraft(undefined); setPressed(undefined); setHandDrop(undefined); setPreview({}); setDropHint(undefined); setCarried([]); marqueeGesture.current = null; setMarquee(undefined); }}>
         <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': zoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><Layers size={34} strokeWidth={1.4} /></span><p>TABLECRAFT</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
           <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
@@ -1592,7 +1656,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             <div className={`other-hand ${canTake ? 'interactive-hand' : ''} ${handDrop?.playerId === player.id ? handDrop.blocked ? 'hand-drop-blocked' : 'hand-drop-target' : ''}`} style={handDrop?.playerId === player.id ? { outlineOffset: 20 / zoom } : undefined} aria-label={`${player.name}'s hand`}>
               {playerHeld.map((i, index) => {
                 const comp = pieceComp(i)!;
-                return <div key={i.id} data-mini-id={i.id} data-grabbable={!i.locked && canTake} className={`${player.id === actor && selected.includes(i.id) ? 'hand-selected' : ''} ${handDrop?.playerId === player.id && remaining[handDrop.index]?.id === i.id ? 'mini-insert-before' : ''} ${handDrop?.ids.includes(i.id) || handDrag?.id === i.id ? 'mini-drag-source' : ''}`} style={{ transform: `rotate(${(index - (playerHeld.length - 1) / 2) * 5}deg)` }}
+                return <div key={i.id} data-mini-id={i.id} data-grabbable={!i.locked && canTake} className={`${player.id === actor && selected.includes(i.id) ? 'hand-selected' : ''} ${handDrop?.playerId === player.id && remaining[handDrop.index]?.id === i.id ? 'mini-insert-before' : ''} ${handDrop?.ids.includes(i.id) || handDrag?.id === i.id || carried.includes(i.id) ? 'mini-drag-source' : ''}`} style={{ transform: `rotate(${(index - (playerHeld.length - 1) / 2) * 5}deg)` }}
                   onPointerEnter={e => enterPiece(e, i.id)} onPointerLeave={leavePiece}
                   onPointerDown={e => {
                     e.stopPropagation();
@@ -1606,6 +1670,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                     if (!g || g.id !== i.id || g.pointer !== e.pointerId || Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) return;
                     e.stopPropagation();
                     handClickSuppressed.current = true;
+                    // Your own cards carry the selection they're in (see carry); a card from another visible hand goes alone.
+                    if (i.holder === actor) { g.carry ??= carry(i, g.x, g.y); moveCarry(i, g.carry, e.clientX, e.clientY, e.altKey); return; }
                     setSelected([i.id]);
                     setHandDrag({ id: i.id, x: e.clientX, y: e.clientY });
                     showDropHint(e.clientX, e.clientY, [i], e.altKey);
@@ -1615,6 +1681,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                     if (!g || g.id !== i.id || g.pointer !== e.pointerId) return;
                     e.stopPropagation(); tableHandGesture.current = null; setHandDrag(undefined); setDropHint(undefined); setHandDrop(undefined);
                     if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) return;
+                    if (g.carry) {
+                      const drag = g.carry, point = worldPoint(e.clientX, e.clientY);
+                      endCarry();
+                      dropCarried(carriedPieces(drag.cards, drag.positions), e.clientX, e.clientY, e.altKey, { x: point.x - drag.startWorld.x, y: point.y - drag.startWorld.y });
+                      return;
+                    }
                     if (insertIntoTableHand(e.clientX, e.clientY, [i], e.altKey)) return;
                     const tray = handScroller.current?.getBoundingClientRect();
                     // Over a hand it can't go into, the card drops as if the hand weren't there.
@@ -1646,9 +1718,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                         ...(!bypass && target && compatible(target, [i]) ? { targetId: target.id, stackId: uid('stack') } : {}) });
                     }
                   }}
-                  onPointerCancel={() => { tableHandGesture.current = null; setHandDrag(undefined); setDropHint(undefined); setHandDrop(undefined); }}
-                  onClick={e => { e.stopPropagation(); if (player.id === actor) selectMini(i.id, e); }}>
+                  onPointerCancel={() => { tableHandGesture.current = null; endCarry(); }}
+                  onClick={e => { e.stopPropagation(); if (player.id === actor) selectHeld(i.id, e); }}>
                   <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} />
+                  {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={zoom} />}
                   {handDrop?.playerId === player.id && handDrop.index === remaining.length && remaining.at(-1)?.id === i.id && <span className="mini-insert-end" aria-label="Insert at end of table hand" />}
                 </div>;
               })}
@@ -1791,9 +1864,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       </div>
       {p.settings.hands && handVisible && !viewer && currentPlayer && <><PanelSeparator label="Resize hand tray" controls="hand-tray-panel" value={panels.sizes.hand} {...panels.limits.hand} orientation="horizontal" direction={-1} onResize={value => panels.resize('hand', value)} /><div id="hand-tray-panel" className="hand-tray" style={{ height: panels.sizes.hand, minHeight: 0, flex: `0 0 ${panels.sizes.hand}px` }} aria-label={`${currentPlayer.name}'s hand tray`}
         onPointerDown={e => {
-          // Box selection in the tray selects hand cards only; Shift/Ctrl/Cmd adds to the current hand selection.
+          // Box selection in the tray selects hand cards; Shift/Ctrl/Cmd adds them to the selection (table pieces too).
           if (e.button !== 0 || (e.target as Element).closest('button,[data-hand-id]')) return;
-          const ids = e.shiftKey || e.ctrlKey || e.metaKey ? selected.filter(id => held.some(i => i.id === id)) : [];
+          const ids = e.shiftKey || e.ctrlKey || e.metaKey ? selected : [];
           handMarquee.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, ids };
           handSelectionAnchor.current = undefined;
           setSelected(ids);
@@ -1812,9 +1885,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         onPointerCancel={() => { handMarquee.current = null; setMarquee(undefined); }}>
         <HorizontalScroll target={handScroller} contentClassName="hand-cards" className="hand-cards-scroll" label="Hand cards">{held.length ? held.map(item => {
          const comp = pieceComp(item)!;
-          const draggingIds = handDrag ? selected.includes(handDrag.id) ? selected : [handDrag.id] : [];
+          const draggingIds = carried;
           const remaining = held.filter(i => !draggingIds.includes(i.id));
-          return <div key={item.id} className={`hand-entry ${draggingIds.includes(item.id) ? 'hand-drag-source' : ''} ${insertion !== undefined && remaining[insertion]?.id === item.id ? 'hand-insert-before' : ''}`}><button data-hand-id={item.id} onContextMenu={e => openPieceMenu(e, item)} aria-pressed={selected.includes(item.id)} className={`hand-card ${selected.includes(item.id) ? 'hand-selected' : ''}`} title="Drag onto the table to play or onto another card to reorder" aria-label={`Drag ${comp.name} to the table or reorder it in hand`} onClick={e => selectHandCard(item.id, e)} onPointerEnter={e => enterPiece(e, item.id)} onPointerLeave={leavePiece} onFocus={() => { setHovered(item.id); setPreviewItem(item.id); }} onBlur={() => { setHovered(undefined); setPreviewItem(undefined); }} onPointerDown={e => {
+          return <div key={item.id} className={`hand-entry ${draggingIds.includes(item.id) ? 'hand-drag-source' : ''} ${insertion !== undefined && remaining[insertion]?.id === item.id ? 'hand-insert-before' : ''}`}><button data-hand-id={item.id} onContextMenu={e => openPieceMenu(e, item)} aria-pressed={selected.includes(item.id)} className={`hand-card ${selected.includes(item.id) ? 'hand-selected' : ''}`} title="Drag onto the table to play or onto another card to reorder" aria-label={`Drag ${comp.name} to the table or reorder it in hand`} onClick={e => selectHeld(item.id, e)} onPointerEnter={e => enterPiece(e, item.id)} onPointerLeave={leavePiece} onFocus={() => { setHovered(item.id); setPreviewItem(item.id); }} onBlur={() => { setHovered(undefined); setPreviewItem(undefined); }} onPointerDown={e => {
             if (e.button === 2) { openPieceMenu(e, item); return; }
             if (e.button !== 0) return;
             handClickSuppressed.current = false;
@@ -1824,38 +1897,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const g = handGesture.current;
             if (g && g.pointer === e.pointerId && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) {
               handClickSuppressed.current = true;
-              if (!selected.includes(item.id)) { setSelected([item.id]); handSelectionAnchor.current = item.id; }
-              setHandDrag({ id: item.id, x: e.clientX, y: e.clientY });
-              setInsertion(handInsertion(e.clientX, e.clientY, selected.includes(item.id) ? held.filter(i => selected.includes(i.id)).map(i => i.id) : [item.id]));
-              showDropHint(e.clientX, e.clientY, selected.includes(item.id) ? held.filter(i => selected.includes(i.id)) : [item], e.altKey);
+              g.carry ??= carry(item, g.x, g.y);
+              moveCarry(item, g.carry, e.clientX, e.clientY, e.altKey);
             }
-          }} onPointerCancel={() => { handGesture.current = null; setHandDrag(undefined); setInsertion(undefined); setDropHint(undefined); setHandDrop(undefined); }} onPointerUp={e => {
+          }} onPointerCancel={() => { handGesture.current = null; endCarry(); }} onPointerUp={e => {
             const g = handGesture.current;
             if (!g || g.pointer !== e.pointerId) return;
-            handGesture.current = null; setHandDrag(undefined); setInsertion(undefined); setDropHint(undefined); setHandDrop(undefined);
-            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) return;
-            const moving = selected.includes(item.id) ? held.filter(i => selected.includes(i.id)) : [item];
-            const movingIds = moving.map(i => i.id);
-            if (insertIntoTableHand(e.clientX, e.clientY, moving, e.altKey)) return;
-            // Over a hand they can't go into, the cards drop as if the hand weren't there.
-            const bypass = e.altKey;
-            const index = handInsertion(e.clientX, e.clientY, movingIds);
-            if (index !== undefined) {
-              const ids = held.filter(i => !movingIds.includes(i.id)).map(i => i.id);
-              ids.splice(index, 0, ...movingIds);
-              dispatch({ type: 'reorderHand', ids, playerId: actor });
-            } else {
-              const rect = viewport.current?.getBoundingClientRect();
-              if (!rect || e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-              const { x, y } = worldPoint(e.clientX, e.clientY);
-              const slot = !bypass ? slotAt(e.clientX, e.clientY) : undefined;
-              const target = targetAt(e.clientX, e.clientY, []);
-              // Like table drags, dropping onto a stack selects the whole stack it lands in.
-              if (slot && fitsSlot(slot, moving)) void dispatch({ type: 'dropIntoStack', ids: movingIds, stackId: slot.id }).then(ok => { if (ok) setSelected([...p.instances.filter(i => i.stack === slot.id).map(i => i.id), ...movingIds]); });
-              else if (!bypass && target && compatible(target, moving)) void dispatch({ type: 'dropManyFromHand', ids: movingIds, targetId: target.id, stackId: uid('stack') })
-                .then(ok => { if (ok) setSelected([...stackMembers(p, target).map(i => i.id), ...movingIds]); });
-              else dispatch({ type: 'releaseMany', ids: moving.map(i => i.id), x, y, snap: true });
-            }
+            handGesture.current = null; endCarry();
+            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3 || !g.carry) return;
+            const drag = g.carry, point = worldPoint(e.clientX, e.clientY);
+            dropCarried(carriedPieces(drag.cards, drag.positions), e.clientX, e.clientY, e.altKey, { x: point.x - drag.startWorld.x, y: point.y - drag.startWorld.y });
           }} onDoubleClick={e => { e.stopPropagation(); if (comp.flippable) void dispatch({ type: 'transform', ids: [item.id], flip: true }); }}
             onKeyDown={e => {
               if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
@@ -1865,15 +1916,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
               dispatch({ type: 'reorderHand', ids, playerId: actor });
             }}>
-            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} piece={item.id} inputs={item.inputs} /><span>Drag to play</span></button></div>;
+            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} piece={item.id} inputs={item.inputs} /><span>Drag to play</span>
+            {selected.includes(item.id) && <HandOrderBadge plan={plan} id={item.id} />}</button></div>;
         }) : <div className="empty-hand"><Copy size={20} /><span>Drag pieces here to take them into your hand.</span></div>}
-        {insertion !== undefined && insertion === held.filter(i => !(handDrag && (selected.includes(handDrag.id) ? selected.includes(i.id) : i.id === handDrag.id))).length && <div className="hand-insert-end" aria-label="Insert at end of hand" />}
+        {insertion !== undefined && insertion === held.filter(i => !carried.includes(i.id)).length && <div className="hand-insert-end" aria-label="Insert at end of hand" />}
         </HorizontalScroll>
       </div><HorizontalScroll contentClassName="hand-toolbar" label="Hand actions">{handActions()}</HorizontalScroll></>}
       {handDrag && !handTarget && (() => {
         const item = p.instances.find(i => i.id === handDrag.id);
         const comp = p.components.find(c => c.id === item?.componentId);
-        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} /></div> : null;
+        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} />
+          {(handDrag.count ?? 1) > 1 && <span className="hand-drag-count">{handDrag.count}</span>}</div> : null;
       })()}
       <footer className="table-status"><span>{p.instances.length} pieces on the table</span><span>{snappingGrids ? `Snapping to ${snappingGrids === 1 ? grids.find(grid => grid.snap)!.name : `${snappingGrids} grids`}` : 'Free movement'}<span className="status-divider">/</span>{p.players.length} players<span className="status-divider">/</span>2D playground</span></footer>
     </section>
@@ -2124,6 +2177,19 @@ function YouTag() {
 }
 
 /** A three-line stack glyph highlighting where a piece lands; crossed out when the selection can't be stacked. */
+/**
+ * Where a card of your hand lands if the selection it's in is stacked (see stackPlan), as table pieces show it: its place
+ * in the stack, at its top-left corner. `zoom` keeps it the table badges' screen size in a table hand.
+ */
+function HandOrderBadge({ plan, id, zoom = 1 }: { plan?: { units: string[]; error?: string }; id: string; zoom?: number }) {
+  const index = plan ? plan.units.indexOf(id) : -1;
+  if (!plan || index < 0) return null;
+  const slot = stackSlot(index, plan.units.length);
+  return <span className={`stack-order-badge hand-order-badge ${plan.error ? 'blocked' : ''}`} data-testid="stack-order" data-slot={slot} style={{ '--piece-zoom': zoom } as React.CSSProperties}
+    title={plan.error ? `Can't stack: ${plan.error}` : `Stacked ${slot === 'bottom' ? 'at the bottom' : slot === 'top' ? 'on top' : 'in the middle'} (${index + 1} of ${plan.units.length})`}>
+    <b>{index + 1}</b><StackSlotIcon slot={slot} blocked={!!plan.error} />
+  </span>;
+}
 function StackSlotIcon({ slot, blocked = false }: { slot?: 'bottom' | 'middle' | 'top'; blocked?: boolean }) {
   return <svg className="stack-slot-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" strokeWidth="2" strokeLinecap="round">
     {(['top', 'middle', 'bottom'] as const).map((line, index) => <line key={line} className={slot === line ? 'on' : ''} x1="2.5" x2="11.5" y1={3 + index * 4} y2={3 + index * 4} />)}
