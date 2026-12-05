@@ -295,3 +295,66 @@ test.describe('on a tablet, the table', () => {
     await expect(bar).toHaveCount(0);
   });
 });
+
+test('a long press picks up a designer layer, and the finger carries it to its new place in the Layers panel', async ({ page }) => {
+  const touch = await fingers(page);
+  const dock = page.getByRole('navigation', { name: 'Panels' });
+  await dock.getByRole('button', { name: 'Components' }).tap();
+  await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).tap();
+  await dock.getByRole('button', { name: 'Layers' }).tap();
+  const panel = page.locator('#designer-layers-panel');
+  await expect(panel).toBeVisible();
+  // (The drawer slides in: rows are measured once it's in.)
+  await panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const names = () => panel.locator('.layer-row[data-layer-id]').allInnerTexts();
+  const before = await names();
+  const carried = before.at(-2)!, target = before[0];
+  const box = async (name: string) => (await panel.getByRole('button', { name, exact: true }).boundingBox())!;
+  const from = await box(carried), onto = await box(target);
+  const start = { x: from.x + 30, y: from.y + from.height / 2 }, end = { x: onto.x + 30, y: onto.y + 3 };
+  // Without a hover, each layer's eye is always there for a finger.
+  await expect(panel.getByRole('button', { name: `Hide ${carried}`, exact: true })).toBeVisible();
+  // A finger that moves at once (a swipe, to scroll) picks nothing up.
+  await touch.down(start);
+  await touch.slide([start], [end]);
+  await touch.up();
+  await expect(page.locator('.touch-reorder-ghost')).toHaveCount(0);
+  expect(await names()).toEqual(before);
+  // Resting first, it picks the layer up: its name rides above the finger, and the drop indicator follows the finger.
+  await touch.down(start);
+  const ghost = page.locator('.touch-reorder-ghost');
+  await expect(ghost).toHaveText(carried);
+  await touch.slide([start], [end], 10);
+  await expect(panel.locator('.layer-tree-item.drop-before > .layer-tree-row').getByRole('button', { name: target, exact: true })).toBeVisible();
+  const label = (await ghost.boundingBox())!;
+  expect(label.y + label.height).toBeLessThan(end.y);
+  await touch.up();
+  await expect(ghost).toHaveCount(0);
+  await expect.poll(names).toEqual([carried, ...before.filter(name => name !== carried)]);
+  await expect(panel.locator('.drop-before, .drop-after, .drop-inside, .is-carried')).toHaveCount(0);
+});
+
+test.describe('on a tablet, the designer\'s Layers panel', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('a long press reorders a component\'s grids as well', async ({ page }) => {
+    const touch = await fingers(page);
+    await page.getByRole('button', { name: 'Edit Forest clearing', exact: true }).tap();
+    for (const shape of ['Square grid', 'Hex grid']) {
+      await page.getByRole('button', { name: 'Add grid', exact: true }).tap();
+      await page.getByRole('menuitem', { name: shape, exact: true }).tap();
+    }
+    const grids = page.locator('#designer-layers-panel').getByRole('group', { name: 'Grids' });
+    const order = () => grids.locator('[data-grid-id]').allInnerTexts();
+    await expect.poll(order).toEqual(['Square grid', 'Hex grid']);
+    const hex = (await grids.getByRole('button', { name: 'Hex grid', exact: true }).boundingBox())!;
+    const square = (await grids.getByRole('button', { name: 'Square grid', exact: true }).boundingBox())!;
+    const start = { x: hex.x + 30, y: hex.y + hex.height / 2 }, end = { x: square.x + 30, y: square.y + 3 };
+    await touch.down(start);
+    await expect(page.locator('.touch-reorder-ghost')).toHaveText('Hex grid');
+    await touch.slide([start], [end]);
+    await expect(grids.locator('.layer-tree-item.drop-before')).toHaveCount(1);
+    await touch.up();
+    await expect.poll(order).toEqual(['Hex grid', 'Square grid']);
+  });
+});

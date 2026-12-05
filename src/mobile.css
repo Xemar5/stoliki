@@ -26,9 +26,17 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 .selection-actions-button > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selection-actions-button > svg { flex: none; color: #6f8a5c; }
 
+/* A row a finger carries to reorder a list (src/touchReorder.tsx): its label rides above the finger, the row stays dim. */
+.touch-reorder-ghost { position: fixed; z-index: 2000; max-width: 220px; padding: 7px 12px; border-radius: 9px; transform: translate(-50%, calc(-100% - 24px));
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; background: #ffffff; color: #2f3a28; font-size: 13px; font-weight: 600;
+  box-shadow: 0 0 0 1px #d6dfcb, 0 8px 22px rgba(30, 40, 20, .2); }
+.layer-tree-item.is-carried > .layer-tree-row { opacity: .45; }
+
 @media (pointer: coarse) {
   /* A long press opens Stoliki's own menu, not the browser's callout, and doesn't select the text under the finger. */
   .table-viewport, .designer-stage, .hand-tray, .library-preview, .layer-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* A layer's eye shows on hover with a mouse; a finger has no hover, so it's always there. */
+  .layers-panel .layer-visibility { display: flex; flex-basis: 32px; width: 32px; height: 32px; }
   /* A sideways swipe scrolls the hand; a card dragged up goes onto the table (and, once dragging, sideways reorders it). */
   .hand-card { touch-action: pan-x; }
   .floating-tools button { width: 42px; height: 42px; }

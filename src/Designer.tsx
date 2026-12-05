@@ -35,6 +35,7 @@ import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { ZoomPresets } from './ZoomPresets';
 import { cssPx, uiScale } from './uiScale';
 import { movedPast } from './touchGestures';
+import { CarriedRow, dropModeAt, useTouchReorder } from './touchReorder';
 import { ignoredBecause, layerAxisRules, sizingOf, sizingUnavailable, type Axis, type SizingMode } from './layoutRules';
 import { fromParent, PIVOT_PRESETS, pivotOf, repivoted, toParent, type Point } from './layerGeometry';
 import { componentPivot } from './pieceGeometry';
@@ -978,11 +979,39 @@ export function Designer({ component: incoming, components, functions = [], onCh
       notify(error instanceof Error ? error.message : 'Unable to move layer.', true);
     }
   };
+  const nests = (item: DesignNode) => item.type === 'frame' || item.type === 'compound';
   const dropModeFor = (event: DragEvent<HTMLDivElement>, item: DesignNode): 'inside' | 'before' | 'after' => {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const relativeY = (event.clientY - bounds.top) / Math.max(1, bounds.height);
-    return (item.type === 'frame' || item.type === 'compound') && relativeY > .28 && relativeY < .72 ? 'inside' : relativeY < .5 ? 'before' : 'after';
+    return dropModeAt((event.clientY - bounds.top) / Math.max(1, bounds.height), nests(item));
   };
+  // Fingers reorder layers and grids too: a long press picks a row up (src/touchReorder.tsx); a mouse drags as before.
+  const rowAt = (point: { x: number; y: number }, row: string, id: string) => {
+    const element = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>(row);
+    const value = element && layerList.current?.contains(element) ? element.querySelector<HTMLElement>(`:scope > [${id}]`)?.getAttribute(id) : undefined;
+    return value && element ? { value, relative: (point.y - element.getBoundingClientRect().top) / Math.max(1, element.getBoundingClientRect().height) } : undefined;
+  };
+  const carriedLayers = useRef<string[]>([]);
+  const layerReorder = useTouchReorder(layerList, {
+    targetAt: point => {
+      const row = rowAt(point, '.layer-tree-row', 'data-layer-id'), item = row && nodes.find(node => node.id === row.value);
+      return row && item ? { id: item.id, mode: dropModeAt(row.relative, nests(item)) } : undefined;
+    },
+    onLift: id => { carriedLayers.current = selected.includes(id) ? selected : [id]; setDraggedLayer(carriedLayers.current); },
+    onOver: target => setDropTarget(target && !carriedLayers.current.includes(target.id) ? target : undefined),
+    onDrop: target => dropLayers(carriedLayers.current, target.id, target.mode),
+    onEnd: () => { carriedLayers.current = []; setDraggedLayer([]); setDropTarget(undefined); },
+  });
+  const carriedGrid = useRef<string>(undefined);
+  const gridReorder = useTouchReorder(layerList, {
+    targetAt: point => {
+      const row = rowAt(point, '.grid-layer-row', 'data-grid-id');
+      return row ? { id: row.value, mode: row.relative < .5 ? 'before' : 'after' } : undefined;
+    },
+    onLift: id => { carriedGrid.current = id; setGridDrag(id); },
+    onOver: target => setGridDrop(target && target.mode !== 'inside' && target.id !== carriedGrid.current ? { id: target.id, mode: target.mode } : undefined),
+    onDrop: target => { if (target.mode !== 'inside') dropGrid(target.id, target.mode); },
+    onEnd: () => { carriedGrid.current = undefined; setGridDrag(undefined); setGridDrop(undefined); },
+  });
   const layerDragOver = (event: DragEvent<HTMLDivElement>, item: DesignNode) => {
     if (gridDrag) return;
     event.preventDefault();
@@ -1104,14 +1133,19 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
     const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
     const dragClass = dropTarget?.id === item.id ? ` drop-${dropTarget.mode}` : '';
-    return <div className={`layer-tree-item${dragClass}`} key={item.id}>
+    const carried = layerReorder.ghost && draggedLayer.includes(item.id) ? ' is-carried' : '';
+    return <div className={`layer-tree-item${dragClass}${carried}`} key={item.id}>
       <div className="layer-tree-row" style={{ paddingLeft: 8 + depth * 14 }}
         onDragOver={event => layerDragOver(event, item)}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(undefined); }}
         onDrop={event => { event.preventDefault(); event.stopPropagation(); if (draggedLayer.length) dropLayers(draggedLayer, item.id, dropModeFor(event, item)); setDraggedLayer([]); setDropTarget(undefined); }}>
         <button className={`layer-row ${selected.includes(item.id) ? 'active' : ''}`} draggable data-layer-id={item.id} aria-pressed={selected.includes(item.id)}
           onClick={event => selectFromTree(item.id, event)} onKeyDown={event => stepInTree(item.id, event)}
+          onPointerDown={event => layerReorder.press(event, item.id, selected.includes(item.id) && selected.length > 1 ? `${selected.length} layers` : item.name)}
+          onContextMenu={event => { if (layerReorder.wasTouch()) event.preventDefault(); }}
           onDragStart={event => {
+            // A finger's long press carries the row itself (useTouchReorder), rather than the browser's drag and drop.
+            if (layerReorder.wasTouch()) { event.preventDefault(); return; }
             event.dataTransfer.effectAllowed = 'move';
             const moving = selected.includes(item.id) ? selected : [item.id];
             event.dataTransfer.setData('text/plain', moving.join(','));
@@ -1308,7 +1342,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
         {/* The component's grids, above its layers as they're drawn over its face, in the order pieces snap to them. */}
         {!!shownGrids.length && <div className="grid-layer-rows" role="group" aria-label="Grids">{shownGrids.map((grid, index) => {
           const active = editedGrid?.id === grid.id;
-          return <div className={`layer-tree-item${gridDrop?.id === grid.id ? ` drop-${gridDrop.mode}` : ''}`} key={grid.id}>
+          return <div className={`layer-tree-item${gridDrop?.id === grid.id ? ` drop-${gridDrop.mode}` : ''}${gridReorder.ghost && gridDrag === grid.id ? ' is-carried' : ''}`} key={grid.id}>
             <div className="layer-tree-row grid-layer-row" style={{ paddingLeft: 8 }}
               onDragOver={event => {
                 if (!gridDrag) return;
@@ -1321,7 +1355,12 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <button className={`layer-row ${active ? 'active' : ''}`} draggable data-grid-id={grid.id} aria-pressed={active}
                 title={`${grid.name} · ${GRID_SHAPES.find(shape => shape.value === grid.shape)!.label}${grid.snap ? '' : ' · pieces don’t snap to it'}`}
                 onClick={() => selectGrid(grid.id)}
-                onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', grid.id); setGridDrag(grid.id); }}
+                onPointerDown={event => gridReorder.press(event, grid.id, grid.name)}
+                onContextMenu={event => { if (gridReorder.wasTouch()) event.preventDefault(); }}
+                onDragStart={event => {
+                  if (gridReorder.wasTouch()) { event.preventDefault(); return; }
+                  event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', grid.id); setGridDrag(grid.id);
+                }}
                 onDragEnd={() => { setGridDrag(undefined); setGridDrop(undefined); }}>
                 <span className="grid-swatch" style={{ color: opaqueColor(gridColor(grid, index)) }}>{gridShapeIcon(grid.shape)}</span><span>{grid.name}</span>
               </button>
@@ -1333,6 +1372,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
         })}</div>}
         {layers(null)}{!nodes.length && <p className="empty-note">A blank canvas.<br />Add your first layer above.</p>}
       </div>
+      <CarriedRow reorder={layerReorder} /><CarriedRow reorder={gridReorder} />
       <div className="layer-footer"><button onClick={() => openData()}><Database size={16} /><span>Data bindings<small>{component.rows.length} rows connected</small></span><ChevronRight size={14} /></button></div>
     </aside>
     {layersVisible && <PanelSeparator label="Resize designer layers" controls="designer-layers-panel" value={panels.sizes.layers} {...panels.limits.layers} onResize={value => panels.resize('layers', value)} />}
