@@ -66,8 +66,11 @@ test('players see each other’s cursors in their colours, and can follow each o
     await expect(b.locator('.follow-frame')).toBeVisible();
     await expect(b.locator('.follow-label')).toContainText('Following');
     await a.locator('.table-viewport').hover({ position: { x: 200, y: 160 } });
+    const zoomBefore = (await viewCentre(a)).zoom;
     await a.mouse.wheel(0, -400);
     await a.mouse.wheel(0, -400);
+    // Wheel zooming renders after the event; read the host's camera once both steps (8% each) are on its screen.
+    await expect.poll(async () => (await viewCentre(a)).zoom).toBeCloseTo(zoomBefore * 1.08 ** 2, 3);
     const hostView = await viewCentre(a);
     await expect.poll(async () => { const guest = await viewCentre(b); return [Math.round(guest.x), Math.round(guest.y), Math.round(guest.zoom * 100)]; }, { timeout: 10000 })
       .toEqual([Math.round(hostView.x), Math.round(hostView.y), Math.round(hostView.zoom * 100)]);

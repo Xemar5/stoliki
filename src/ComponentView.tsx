@@ -228,10 +228,23 @@ export function hasOpenFace(component: Pick<Component, 'color'>): boolean {
 }
 
 const fittedSizes = new Map<string, number>();
-const fontListeners = new Set<() => void>();
-// A web font that finishes loading changes how much text fits, so fitted sizes are measured again.
+const fontListeners = new Set<(families: readonly string[]) => void>();
+/**
+ * Whether text set in `typography` (its font families first) may fit differently now that these font families have
+ * loaded. Without the families' names (a browser that doesn't give them), any text may.
+ */
+export function usesLoadedFont(typography: string, families: readonly string[]): boolean {
+  return !families.length || families.some(family => typography.includes(family));
+}
+// A web font that finishes loading changes how much text in it fits, so that text is measured again. Only text in that
+// font: measuring means laying the text out, and a big table has a lot of it (the interface loading a font of its own
+// mustn't measure every card again).
 if (typeof document !== 'undefined' && document.fonts?.addEventListener) {
-  document.fonts.addEventListener('loadingdone', () => { fittedSizes.clear(); fontListeners.forEach(listener => listener()); });
+  document.fonts.addEventListener('loadingdone', event => {
+    const families = [...new Set(((event as FontFaceSetLoadEvent).fontfaces ?? []).map(face => face.family.replace(/^["']|["']$/g, '')).filter(Boolean))];
+    for (const key of [...fittedSizes.keys()]) if (usesLoadedFont(key, families)) fittedSizes.delete(key);
+    fontListeners.forEach(listener => listener(families));
+  });
 }
 
 /**
@@ -303,10 +316,10 @@ function FitText({ text, max, min, typography }: { text: string; max: number; mi
   const [size, setSize] = useState(max);
   const [fonts, setFonts] = useState(0);
   useEffect(() => {
-    const listener = () => setFonts(value => value + 1);
+    const listener = (families: readonly string[]) => { if (usesLoadedFont(typography, families)) setFonts(value => value + 1); };
     fontListeners.add(listener);
     return () => { fontListeners.delete(listener); };
-  }, []);
+  }, [typography]);
   useLayoutEffect(() => {
     const element = span.current, box = element?.parentElement;
     if (!element || !box) return;
