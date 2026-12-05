@@ -76,7 +76,7 @@
 .library-variant.selected { border-color: #6b8c4f; background: #e6efdc; }
 .library-variant span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .table-piece:not(.dragging) {
-  transition: left .16s ease, top .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1), filter .2s, outline .2s;
+  transition: left .16s ease, top .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1), outline .2s;
 }
 .table-piece.dragging {
   transition: none;
@@ -158,7 +158,7 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .table-piece.mini-drop-source { opacity: 0; }
 .board-drag-preview { position: fixed; z-index: 1000; pointer-events: none; filter: drop-shadow(0 10px 12px #29433155); }
 .selection-marquee { position: fixed; z-index: 900; pointer-events: none; background: #7d9b6026; border: 1px solid #6b8c4f; border-radius: 3px; }
-.table-piece.stack-drop-target { outline: 4px solid #7d9b60; outline-offset: 9px; filter: drop-shadow(0 0 14px #78984d88); }
+.table-piece.stack-drop-target { outline: 4px solid #7d9b60; outline-offset: 9px; }
 .stack-drop-hint { position: fixed; z-index: 1100; pointer-events: none; display: grid; gap: 5px; padding: 10px 14px; background: #365d46; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px #29433144; font-size: 12px; }
 .stack-drop-hint span { font-size: 11px; opacity: .8; }
 .hand-drop-hint { max-width: 265px; }
@@ -186,7 +186,6 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
   to { opacity: 1; transform: perspective(900px) rotateY(0) scaleX(1); }
 }
 .table-piece.rolling > .piece-face > .component-face { animation: die-roll 650ms cubic-bezier(.2, .7, .3, 1); }
-.table-piece.rolling { filter: drop-shadow(0 10px 12px rgba(41, 61, 54, .28)); }
 @keyframes die-roll {
   0% { rotate: 0deg; scale: 1; }
   20% { rotate: -160deg; scale: 1.18; }
@@ -202,10 +201,11 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 :root[data-theme=dark] .horizontal-scroll::before,:root[data-theme=dark] .designer-toolbar-scroll::before,:root[data-theme=dark] .library-filter-scroll::before{background:linear-gradient(to right,#e4ecd833,#e4ecd816 25%,#e4ecd808 50%,#e4ecd802 75%,transparent)}
 :root[data-theme=dark] .horizontal-scroll::after,:root[data-theme=dark] .designer-toolbar-scroll::after,:root[data-theme=dark] .library-filter-scroll::after{background:linear-gradient(to left,#e4ecd833,#e4ecd816 25%,#e4ecd808 50%,#e4ecd802 75%,transparent)}
 /* Selection, focus and drop rings keep the same on-screen size at any table zoom or piece scale. Outline and border
-   widths round up to whole pixels before the table's scale, so the ring is a box-shadow divided by the zoom. */
+   widths round up to whole pixels before the table's scale, so the ring is a box-shadow divided by the zoom. Only
+   pieces that can show one have it: on every piece, a zoom would lay out and repaint the whole table for nothing. */
 .table-piece{--ring-zoom:calc(var(--table-zoom,1) * var(--piece-scale,1));--ring-color:transparent;--ring-width:2px;--ring-offset:4px}
 .table-piece,.table-piece.selected,.table-piece:focus-visible,.table-piece.stack-drop-target{outline:none}
-.table-piece::after{content:'';position:absolute;inset:calc(-1 * var(--ring-offset) / var(--ring-zoom));border-radius:calc(12px + var(--ring-offset) / var(--ring-zoom));box-shadow:0 0 0 calc(var(--ring-width) / var(--ring-zoom)) var(--ring-color);pointer-events:none;transition:box-shadow .2s}
+.table-piece:is(.selected,.stack-drop-target,:focus-visible)::after{content:'';position:absolute;inset:calc(-1 * var(--ring-offset) / var(--ring-zoom));border-radius:calc(12px + var(--ring-offset) / var(--ring-zoom));box-shadow:0 0 0 calc(var(--ring-width) / var(--ring-zoom)) var(--ring-color);pointer-events:none;transition:box-shadow .2s}
 .table-piece.selected{--ring-color:#89a969}
 .table-piece:focus-visible{--ring-color:#365d46;--ring-width:3px}
 .table-piece.stack-drop-target{--ring-color:#7d9b60;--ring-width:4px;--ring-offset:9px}
@@ -219,6 +219,20 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .piece-face{width:100%;height:100%;pointer-events:none}
 .shape-ring-defs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 .component-face.open-face,.table-piece>.piece-face>.component-face.open-face{box-shadow:none}
+/* Piece shadows. A drop-shadow filter on every piece makes each one a paint effect, and changing one (hover, selection)
+   makes the browser re-layerize the whole table: hundreds of milliseconds on a big table, far more on a phone. A solid
+   face has its kind's box shape, so its shadow is part of its box-shadow, which only repaints that piece (not transitioned: each frame of a transition would repaint it again). Shaped pieces
+   (a transparent face, artwork) take their outline from their layers and keep a drop-shadow, which stays the same on
+   hover and selection (their outline ring shows those) and isn't transitioned, so it never changes the layers. */
+.table-piece>.piece-face>.component-face:not(.open-face){--piece-shadow:0 8px 9px #29433120;box-shadow:0 0 0 1px #2943310c,0 1px 0 #ffffff50 inset,var(--piece-shadow)}
+.table-piece:hover:not(.locked)>.piece-face>.component-face:not(.open-face){--piece-shadow:0 13px 10px #29433130}
+.table-piece.selected>.piece-face>.component-face:not(.open-face){--piece-shadow:0 10px 12px #2943312b}
+.table-piece.dragging>.piece-face>.component-face:not(.open-face){--piece-shadow:0 20px 14px #29433138}
+.table-piece.stack-drop-target>.piece-face>.component-face:not(.open-face){--piece-shadow:0 0 14px #78984d88}
+.table-piece.rolling>.piece-face>.component-face:not(.open-face){--piece-shadow:0 10px 12px rgba(41,61,54,.28)}
+.stack-shadow:not(.open-stack-shadow){box-shadow:0 8px 9px #29433120}
+.table-piece.shaped-piece{filter:drop-shadow(0 8px 9px #29433120)}
+.table-piece.shaped-piece.dragging{filter:drop-shadow(0 20px 14px #29433138)}
 .table-piece.selected,.table-piece.stack-drop-target{--ring-color:#0000}
 .stack-shadow.open-stack-shadow{background:none;border:0;border-radius:0;pointer-events:none}
 .stack-shadow.open-stack-shadow>.component-face{filter:brightness(0) invert(.91) sepia(.12) drop-shadow(0 0 .7px #8f927e)}

@@ -129,11 +129,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const viewport = useRef<HTMLDivElement>(null);
   const handScroller = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(.65);
+  // What keeps a steady size on screen at any zoom (selection rings, stack labels, order badges: --table-zoom and
+  // pieceZoom) follows the zoom once it settles, not on every step of a zoom: changing it restyles and repaints every
+  // piece on the table. Meanwhile they grow and shrink with the table for a moment.
+  const [settledZoom, setSettledZoom] = useState(zoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [camera, setCamera] = useState(0);
   const world = useRef<HTMLDivElement>(null);
-  // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom.
-  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150);
+  // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom,
+  // along with the sizes that follow the settled zoom.
+  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => setSettledZoom(zoom));
   const [tool, setTool] = useState<'select' | 'pan' | 'grid'>('select');
   // Touch (see src/touchGestures.ts): the fingers on the table (viewport pixels), a two-finger pinch, the long press the
   // current press waits for, a finger on the empty table that may still be a tap, and the last tap on a piece (double
@@ -731,15 +736,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setCamera(saved.camera); setZoom(saved.zoom);
     setPan({ x: saved.pan.x + (element.clientWidth - saved.view.width) / 2, y: saved.pan.y + (element.clientHeight - saved.view.height) / 2 }); setCameraReady(true);
   }, [fit, projectId]);
-  useEffect(() => {
-    const element = viewport.current;
-    if (cameraReady && shownProject.current === projectId && element?.clientWidth && element.clientHeight) cameras.set(projectId, { zoom, pan, camera, view: { width: element.clientWidth, height: element.clientHeight } });
-  }, [cameraReady, projectId, zoom, pan, camera]);
   // When the view changes size, the camera shifts by half the change so the table's centre stays put. The shift must
   // land before the browser paints the resized view, or one frame shows the table jumping aside.
   const viewSize = useRef<{ width: number; height: number }>(undefined);
   // The view's size as state, for the area grids are drawn across.
   const [viewArea, setViewArea] = useState({ width: 1600, height: 1000 });
+  // The camera is remembered with the view's size as last measured: reading the size here, right after a render that
+  // changed styles, would make the browser restyle and lay out the whole table at once, on every step of a pan or zoom.
+  useEffect(() => {
+    const view = viewSize.current;
+    if (cameraReady && shownProject.current === projectId && view?.width && view.height) cameras.set(projectId, { zoom, pan, camera, view });
+  }, [cameraReady, projectId, zoom, pan, camera]);
   const followView = useCallback((now: boolean) => {
     const element = viewport.current;
     if (!element) return;
@@ -854,9 +861,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return cursors.watch(setRemoteCursors);
   }, [cursors]);
   const sendCursor = (visible = !!cursorPointer.current) => {
-    const element = viewport.current;
-    if (!sender || !element?.clientWidth) return;
-    const centre = viewCentre({ pan, zoom, camera }, { width: element.clientWidth, height: element.clientHeight });
+    // The view's last measured size, as for remembering the camera: measuring now would lay out the table mid-zoom.
+    const view = viewSize.current;
+    if (!sender || !view?.width) return;
+    const centre = viewCentre({ pan, zoom, camera }, view);
     const at = cursorPointer.current ? worldPoint(cursorPointer.current.x, cursorPointer.current.y) : centre;
     sender.update({ x: at.x, y: at.y, visible: visible && !!cursorPointer.current, cameraX: centre.x, cameraY: centre.y, zoom, rotation: camera });
   };
@@ -1813,7 +1821,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         }}
         onPointerUp={endGesture}
         onPointerCancel={cancelGestures}>
-        <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': zoom } as React.CSSProperties}>
+        <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': settledZoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><TableLogo size={34} strokeWidth={1.4} /></span><p>STOLIKI</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
           <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
           {remoteCursors.length > 0 && <PlayerCursors cursors={seatedCursors(p, remoteCursors)} zoom={zoom} camera={camera} names={cursorNames} />}
@@ -1920,7 +1928,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                   onPointerCancel={() => { tableHandGesture.current = null; endCarry(); }}
                   onClick={e => { e.stopPropagation(); if (player.id === actor) selectHeld(i.id, e); }}>
                   <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} />
-                  {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={zoom} />}
+                  {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={settledZoom} />}
                   {handDrop?.playerId === player.id && handDrop.index === remaining.length && remaining.at(-1)?.id === i.id && <span className="mini-insert-end" aria-label="Insert at end of table hand" />}
                 </div>;
               })}
@@ -1990,7 +1998,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
               hiddenLabel={(showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined} hiddenFromYou={!!item.hidden}
-              {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * zoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? zoom * shown.scale : undefined}
+              {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * settledZoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
               badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} />;
           })}
           {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
@@ -2504,6 +2512,8 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   // X/Y place the component's pivot, which the piece turns and scales about (see src/pieceGeometry.ts).
   const { transform, transformOrigin } = pieceTransform(comp, rotation, scale);
   const open = hasOpenFace(comp);
+  // A shaped piece's shadow follows its drawn outline (a drop-shadow, see .shaped-piece in motion.css).
+  const shaped = open || comp.kind === 'artwork';
   // The selection, hover and stack-drop outlines trace the face's own shape (see ShapeRing).
   const ring = dropTarget ? { color: '#7d9b60', width: 4, offset: 9 } : selected ? { color: '#89a969', width: 2, offset: 4 }
     : hovered ? { color: '#b9cfa0', width: 2, offset: 4 } : undefined;
@@ -2543,7 +2553,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     const timer = window.setTimeout(() => setPinged(0), 1800);
     return () => window.clearTimeout(timer);
   }, [pinged]);
-  return <div ref={element} className={`table-piece ${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
+  return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? `dragging drag-source ${miniDropSource ? 'mini-drop-source' : ''}` : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: dragging ? item.x : x, top: dragging ? item.y : y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
@@ -2590,16 +2600,19 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
  * A layer moved by a compositor animation (or marked `will-change: transform`) keeps the bitmap it was drawn at and
  * is stretched when it scales, so a zoomed table looks blurry. With `settleAfter` (ms), the transform is written as a
  * plain style once it stops changing and the element gets `data-settled`, which drops `will-change`, so the browser
- * redraws it at its real scale; the next change goes back to the animation.
+ * redraws it at its real scale; the next change goes back to the animation. `onSettle` runs then too (or at once
+ * where there are no animations), rendering in the same frame, so what it changes is redrawn with the table.
  */
-function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transform: string | undefined, settleAfter?: number) {
+function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transform: string | undefined, settleAfter?: number, onSettle?: () => void) {
   const animation = useRef<Animation>(undefined);
   const settle = useRef<number>(undefined);
+  const settled = useRef(onSettle);
+  settled.current = onSettle;
   useLayoutEffect(() => {
     const element = ref.current;
     window.clearTimeout(settle.current);
     if (!transform || !element) { animation.current?.cancel(); animation.current = undefined; return; }
-    if (typeof element.animate !== 'function') { element.style.transform = transform; return; }
+    if (typeof element.animate !== 'function') { element.style.transform = transform; settled.current?.(); return; }
     const frames = [{ transform }, { transform }];
     const effect = animation.current?.effect;
     if (effect instanceof KeyframeEffect && effect.target === element && animation.current?.playState === 'running') effect.setKeyframes(frames);
@@ -2612,6 +2625,8 @@ function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transf
       element.style.transform = transform;
       element.dataset.settled = '';
       animation.current?.cancel(); animation.current = undefined;
+      const done = settled.current;
+      if (done) flushSync(done);
     }, settleAfter);
   }, [ref, transform, settleAfter]);
   useEffect(() => () => { window.clearTimeout(settle.current); animation.current?.cancel(); }, []);

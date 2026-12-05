@@ -10,6 +10,8 @@ test('stack labels stay upright on the stack\'s screen-bottom edge at a fixed si
   const piece = page.locator(`.table-piece[data-piece-id="${id}"]`);
   await piece.click();
   await page.locator('.action-grid').getByRole('button', { name: /^Focus/ }).click();
+  // Sizes kept steady on screen follow the zoom once the camera settles; until then they scale with the table.
+  await expect(page.locator('.table-world')).toHaveAttribute('data-settled', '');
   const label = piece.locator('.piece-labels');
   await expect(label).not.toHaveClass(/compact/);
   await expect(label).toContainText('12');
