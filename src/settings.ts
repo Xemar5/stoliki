@@ -76,8 +76,13 @@ export function resolveTheme(theme: ThemePreference, prefersDark: boolean): 'lig
 
 const prefersDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
 
+/** What phones paint their status and browser bars with: the header's colour, by day and (from darkTheme.ts) by night. */
+export const THEME_COLORS = { light: '#ffffff', dark: '#1c1c1c' } as const;
+
 export function applyTheme(theme: ThemePreference) {
-  document.documentElement.dataset.theme = resolveTheme(theme, prefersDark());
+  const resolved = resolveTheme(theme, prefersDark());
+  document.documentElement.dataset.theme = resolved;
+  document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[resolved]);
 }
 
 /** Applies the theme and follows OS changes while the preference is `system`. */
