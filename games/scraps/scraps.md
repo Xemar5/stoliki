@@ -68,13 +68,12 @@ factions:
 - player tokens
   - one of few pieces that belong to a player
   - these tokens are not tied to a faction, they are only here for the player to mark other pieces with
-- gold tokens
 - +X tokens
   - since some tokens will require more instances with a greater number of players, there are going to be generic +1, +3, +5, +10, +30, +50 tokens in different sizes to fill that
   - these tokens are only needed in the physical version
 - operator boards
   - each faction comes with a number of operators which are a starting points for a player
-  - operators have different starting resources/gold and some minor unique effects, but otherwise shouldn't impact the playstyle too much
+  - operators have different starting resources and some minor unique effects, but otherwise shouldn't impact the playstyle too much
   - activating an operator lets the owner buy a unit as a free action (once per round)
 - actions
   - sideways card
