@@ -1560,7 +1560,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                   }}
                   onPointerCancel={() => { tableHandGesture.current = null; setHandDrag(undefined); setDropHint(undefined); setHandDrop(undefined); }}
                   onClick={e => { e.stopPropagation(); if (player.id === actor) selectMini(i.id, e); }}>
-                  <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} />
+                  <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} />
                   {handDrop?.playerId === player.id && handDrop.index === remaining.length && remaining.at(-1)?.id === i.id && <span className="mini-insert-end" aria-label="Insert at end of table hand" />}
                 </div>;
               })}
@@ -1679,7 +1679,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           return item && comp ? <div ref={previewBox} className="hover-preview" style={{ width: fitted(comp).width, ...(previewOnLeft ? { left: 16, right: 'auto' } : {}) }} aria-label={`Preview ${comp.name}`} onPointerDown={e => e.stopPropagation()}
             onPointerLeave={() => setPreviewItem(undefined)} onWheel={e => {
             if (e.ctrlKey) { e.preventDefault(); e.stopPropagation(); setPreviewScale(scale => Math.max(.5, Math.min(3, scale * (e.deltaY > 0 ? .9 : 1.1)))); }
-          }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
+          }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} {...bag ? {} : { piece: item.id, inputs: item.inputs }} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
             <table className="preview-shortcuts" aria-label="Piece shortcuts"><tbody>
               <tr><th scope="row">Flip</th><td><kbd>F</kbd></td></tr>
               <tr><th scope="row">Rotate −{comp.rotationStep ?? 90}° / +{comp.rotationStep ?? 90}°</th><td><kbd>{comp.kind === 'book' ? 'Shift Q / E' : 'Q / E'}</kbd></td></tr>
@@ -1772,7 +1772,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
               dispatch({ type: 'reorderHand', ids, playerId: actor });
             }}>
-            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} /><span>Drag to play</span></button></div>;
+            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} piece={item.id} inputs={item.inputs} /><span>Drag to play</span></button></div>;
         }) : <div className="empty-hand"><Copy size={20} /><span>Drag pieces here to take them into your hand.</span></div>}
         {insertion !== undefined && insertion === held.filter(i => !(handDrag && (selected.includes(handDrag.id) ? selected.includes(i.id) : i.id === handDrag.id))).length && <div className="hand-insert-end" aria-label="Insert at end of hand" />}
         </HorizontalScroll>
@@ -1780,7 +1780,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       {handDrag && !handTarget && (() => {
         const item = p.instances.find(i => i.id === handDrag.id);
         const comp = p.components.find(c => c.id === item?.componentId);
-        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} /></div> : null;
+        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} /></div> : null;
       })()}
       <footer className="table-status"><span>{p.instances.length} pieces on the table</span><span>{snappingGrids ? `Snapping to ${snappingGrids === 1 ? grids.find(grid => grid.snap)!.name : `${snappingGrids} grids`}` : 'Free movement'}<span className="status-divider">/</span>{p.players.length} players<span className="status-divider">/</span>2D playground</span></footer>
     </section>
@@ -1792,7 +1792,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         const player = p.players.find(player => player.id === handDrop.playerId);
         if (!item || !comp || !player) return null;
         return <div className="hand-drag-preview mini-drop-preview" aria-hidden="true" style={{ left: cssPx(handDrop.x), top: cssPx(handDrop.y), transform: `translate(-50%, -50%) rotate(${camera + player.rotation}deg) scale(${zoom})` }}>
-          <ComponentThumbnail component={comp} components={p.components} row={item.row} back={visibleBack(item)} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} />
+          <ComponentThumbnail component={comp} components={p.components} row={item.row} back={visibleBack(item)} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={item.id} inputs={item.inputs} />
           {handDrop.ids.length > 1 && <span className="mini-drop-count">{handDrop.ids.length}</span>}
         </div>;
       })()}
@@ -1876,7 +1876,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           onRemove={() => setRemovingSeat(selectedSeat)}
           actions={<div className="seat-hand-actions" role="toolbar" aria-label={`${selectedSeat.name}'s hand actions`}>{handActions(selectedSeat)}</div>} /> :
         piece && c ? <div className="inspector-section selected-inspector"><div className="section-title"><h3>{items.length > 1 ? 'Stack selected' : `${selected.length > 1 ? selected.length + ' pieces' : 'Component'} selected`}</h3><button className="icon-button" title="Deselect" onClick={() => setSelected([])}><X size={14} /></button></div>
-          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} width={52} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : c.name}</strong><small>{items.length > 1 ? `${items.length} in stack` : c.kind}</small><button className="text-button" onClick={() => onEdit(c.id)}>Edit design <ChevronRight size={12} /></button></div></div>
+          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} width={52} piece={piece.id} inputs={piece.inputs} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : c.name}</strong><small>{items.length > 1 ? `${items.length} in stack` : c.kind}</small><button className="text-button" onClick={() => onEdit(c.id)}>Edit design <ChevronRight size={12} /></button></div></div>
           {viewer ? <div className="viewer-inspect">
             <p className="viewer-note" role="note"><Eye size={14} /> You are watching. Inspect freely; take a seat in Players to move or change pieces.</p>
             <div className="stack-actions"><button className="button" {...available(onTable, focusSelection)}><Focus size={14} /> Focus</button>
@@ -2005,7 +2005,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     {fullscreenItem && fullscreenComponent && <PiecePreview key={fullscreenItem.id} {...(() => {
       // A bag shows full screen as itself.
       const bag = !fullscreenItem.holder ? bagLook(fullscreenItem.stack) : undefined;
-      return bag ? { item: { ...fullscreenItem, row: 0, flipped: false, stackReversed: false }, component: bag.component } : { item: fullscreenItem, component: fullscreenComponent };
+      return bag ? { item: { ...fullscreenItem, row: 0, flipped: false, stackReversed: false, inputs: undefined }, component: bag.component } : { item: fullscreenItem, component: fullscreenComponent };
     })()} components={p.components} actor={actor} viewer={viewer} pointer={fullscreen?.pointer} stackCount={fullscreenItem.stack ? stackMembers(p, fullscreenItem).length : 1} onClose={closeFullscreen} />}
     {seatEditor && <Modal title="A seat at the table" subtitle="Your name, your color, your little corner of the world." onClose={() => setSeatEditor(undefined)}>
       <form className="seat-form" onSubmit={e => { e.preventDefault(); dispatch({ type: 'player', player: seatEditor }); setSeatEditor(undefined); }}>
@@ -2287,7 +2287,7 @@ function DrawFlight({ flight, component, components, onDone }: { flight: DrawFli
     return () => animation.cancel();
   }, [flight, component]);
   return <div ref={element} className="draw-flight" aria-hidden="true" style={{ width: component.width, height: component.height, transformOrigin: pieceTransform(component, 0, 1).transformOrigin }}>
-    <ComponentView component={component} components={components} row={flight.from.row} back={visibleBack(flight.from)} />
+    <ComponentView component={component} components={components} row={flight.from.row} back={visibleBack(flight.from)} piece={flight.from.id} inputs={flight.from.inputs} />
   </div>;
 }
 
@@ -2330,7 +2330,7 @@ const DragOverlay = memo(function DragOverlay({ item, component, components, lef
   const { transform, transformOrigin } = pieceTransform(component, rotation, scale);
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
   return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform, transformOrigin }}>
-    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} />
+    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} />
   </div>;
 });
 

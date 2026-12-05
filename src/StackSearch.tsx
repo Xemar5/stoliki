@@ -101,7 +101,7 @@ export function StackSearch({ items, components, viewer, drawable, flipAll, onFl
           const back = visibleBack(i) !== (!!comp.flippable && allTurned !== turned.includes(i.id));
           const hover = comp.flippable ? { 'data-turn': i.id, onPointerEnter: () => { pointed.current = i.id; }, onPointerLeave: () => { if (pointed.current === i.id) pointed.current = undefined; } } : {};
           const face = <div className={`stack-search-face${comp.flippable ? ' turnable' : ''}`} title={comp.flippable ? 'Click or press F to see its other side' : undefined}
-            onClick={comp.flippable ? () => turn(i.id) : undefined}><ComponentThumbnail component={comp} components={components} row={i.row} back={back} width={fitWidth(comp, box)} /></div>;
+            onClick={comp.flippable ? () => turn(i.id) : undefined}><ComponentThumbnail component={comp} components={components} row={i.row} back={back} width={fitWidth(comp, box)} piece={i.id} inputs={i.inputs} /></div>;
           const flip = comp.flippable && <button type="button" className="icon-button" aria-label={`Turn ${name} over`} title="See its other side, just here (F); it stays as it is in the stack" onClick={() => turn(i.id)}><FlipHorizontal2 size={16} /></button>;
           const down = <button type="button" className="icon-button" aria-label={`Move ${name} down`} disabled={viewer || !index || !i.stack} onClick={() => reorder(-1)}>{grid ? <ChevronLeft size={16} /> : <ArrowDown size={16} />}</button>;
           const up = <button type="button" className="icon-button" aria-label={`Move ${name} up`} disabled={viewer || index === all.length - 1 || !i.stack} onClick={() => reorder(1)}>{grid ? <ChevronRight size={16} /> : <ArrowUp size={16} />}</button>;

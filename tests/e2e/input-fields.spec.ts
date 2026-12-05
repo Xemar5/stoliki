@@ -13,7 +13,7 @@ function inputComponent(id: string, input: Component['input'], action?: string):
 }
 
 /** A table with a live field, a delayed one, a multiline one, and a panel with a button and a field nested in it. */
-async function seed(page: Page) {
+async function seed(page: Page, typed: Record<string, Instance['inputs']> = {}) {
   const project: Project = starterTable();
   const live = inputComponent('live', {}, 'named'), delayed = inputComponent('delayed', { delayed: true }), notes = inputComponent('notes', { multiline: true });
   const button: Component = { ...template('button'), id: 'press', name: 'Press', action: 'nestedPress' };
@@ -23,7 +23,7 @@ async function seed(page: Page) {
       makeNode('component', { id: 'slot-field', componentId: live.id, x: 20, y: 120, width: 240, height: 52 }),
     ] };
   project.components = [...project.components, live, delayed, notes, button, panel];
-  const place = (componentId: string, id: string, x: number, y: number): Instance => ({ ...makeInstance(componentId, 0, x, y), id });
+  const place = (componentId: string, id: string, x: number, y: number): Instance => ({ ...makeInstance(componentId, 0, x, y), id, ...typed[id] ? { inputs: typed[id] } : {} });
   // Only these pieces, apart from one another.
   project.instances = [place('live', 'live-piece', 500, 300), place('delayed', 'delayed-piece', 500, 420), place('notes', 'notes-piece', 500, 540),
     place('press', 'button-piece', 900, 300), place('panel', 'panel-piece', 900, 520)];
@@ -145,4 +145,33 @@ test('a button and a field nested in a piece act on their own, and only they do'
   const box = (await panel.boundingBox())!;
   await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2 - 20);
   await expect(panel).toHaveClass(/selected/);
+});
+
+test('what’s typed shows wherever the piece does: previews, while dragged and in the inspector', async ({ page }) => {
+  await seed(page, { 'live-piece': { '': { text: 'Hello there' } }, 'panel-piece': { 'slot-field': { text: 'Nested words' } } });
+  const field = piece(page, 'live-piece');
+  await expect(field).toContainText('Hello there');
+  // The hover preview and the fullscreen preview.
+  await field.hover();
+  await expect(page.locator('.hover-preview')).toContainText('Hello there');
+  await page.keyboard.press('z');
+  const fullscreen = page.getByRole('dialog', { name: 'Fullscreen preview: live' });
+  await expect(fullscreen).toContainText('Hello there');
+  await page.keyboard.press('Escape');
+  await expect(fullscreen).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await piece(page, 'panel-piece').hover();
+  await expect(page.locator('.hover-preview')).toContainText('Nested words');
+  await page.mouse.move(0, 0);
+  // Dragged, the piece above the panels shows it too.
+  const box = (await field.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 6 });
+  await expect(page.locator('.board-drag-preview')).toContainText('Hello there');
+  await page.mouse.up();
+  await expect(page.locator('.board-drag-preview')).toHaveCount(0);
+  // Selected, the inspector's picture of it.
+  await page.locator('#playground-pieces-panel').getByRole('button', { name: /^live/ }).click();
+  await expect(page.locator('.selected-component')).toContainText('Hello there');
 });

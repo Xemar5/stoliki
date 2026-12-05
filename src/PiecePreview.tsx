@@ -126,7 +126,7 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     onPointerMove={event => { pointer.current = { x: event.clientX, y: event.clientY }; place(); }}>
     <div ref={art} className="piece-preview-art" data-back={back} data-rotation={rotation} style={{
       width: component.width, height: component.height,
-    }}><ComponentView component={component} components={components} row={pages ? page : item.row} back={back} hidden={permission.hidden} /></div>
+    }}><ComponentView component={component} components={components} row={pages ? page : item.row} back={back} hidden={permission.hidden} piece={item.id} inputs={item.inputs} /></div>
     <div ref={title} className="piece-preview-title"><strong>{component.name}</strong>
       {stackCount > 1 && <span className="piece-preview-stack-count" aria-label={`Stack of ${stackCount}`}><Layers size={13} aria-hidden="true" /> {stackCount}</span>}
       {pages > 0 && <span className="piece-preview-pages" role="group" aria-label="Book pages" onClick={event => event.stopPropagation()}>

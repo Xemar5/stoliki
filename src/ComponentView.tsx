@@ -355,15 +355,17 @@ function textStyle(node: DesignNode): CSSProperties {
   };
 }
 
-export const ComponentThumbnail = memo(function ComponentThumbnail({ component, components = [component], row = 0, back = false, hidden = false, width: fixedWidth = 100, height }: {
+export const ComponentThumbnail = memo(function ComponentThumbnail({ component, components = [component], row = 0, back = false, hidden = false, width: fixedWidth = 100, height, piece, inputs }: {
   component: Component; components?: Component[]; row?: number; back?: boolean; hidden?: boolean; width?: number;
   /** Fit this height instead of the width, keeping the component's aspect ratio. */
   height?: number;
+  /** For a table piece: its id (for {{piece.…}} bindings) and what was typed into its input fields, shown as on the table. */
+  piece?: string; inputs?: Instance['inputs'];
 }) {
   const width = height !== undefined ? height * component.width / component.height : fixedWidth;
   const scale = width / component.width;
   return <div className="component-thumbnail" style={{ width, height: component.height * scale }}>
-    <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} /></div>
+    <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} piece={piece} inputs={inputs} /></div>
   </div>;
 });
 
