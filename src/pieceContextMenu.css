@@ -1,0 +1,12 @@
+/* The selection's actions at the pointer, from right-clicking a piece (see PieceContextMenu.tsx). */
+.piece-context-menu { position: fixed; z-index: 950; box-sizing: border-box; min-width: 220px; max-width: 300px; max-height: calc(100vh / var(--ui-scale, 1) - 16px); overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: #fff; border: 1px solid #dce5d2; border-radius: 9px; box-shadow: 0 10px 28px #29433138; outline: none; }
+.piece-context-menu-title { padding: 5px 9px 7px; margin-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600; color: #4f6542; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.piece-context-menu > button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 5px 9px; border: 0; border-radius: 6px; background: none; color: #5f7550; font: inherit; font-size: 12px; text-align: left; cursor: pointer; flex: none; }
+.piece-context-menu > button:hover, .piece-context-menu > button:focus-visible { background: #eef3e5; outline: none; }
+.piece-context-menu > button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.piece-context-menu > button[aria-disabled="true"]:hover { background: none; }
+.piece-context-menu > button > svg { flex: none; width: 15px; height: 15px; color: #82946e; }
+.piece-context-menu > button > span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; }
+.piece-context-menu kbd { font-size: 10px; padding: 1px 5px; color: #9aab88; border: 0; border-radius: 4px; background: #f1f5ea; }
+.piece-context-menu > button.danger, .piece-context-menu > button.danger > svg { color: #b5483b; }
+.piece-context-menu > button.danger:hover { background: #fbecea; }

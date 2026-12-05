@@ -6,6 +6,7 @@ import { visibleBack, type Command, type Component, type Instance } from './doma
 import { PiecePreview } from './PiecePreview';
 import { hoverPreviewSize } from './playgroundPreview';
 import { Modal, Toggle } from './ui';
+import { cssPx } from './uiScale';
 import './stackSearch.css';
 
 type SearchView = { view: 'list' | 'grid'; fullscreen: boolean };
@@ -220,7 +221,7 @@ function StackPiecePreview({ item, component, components, name, back, left, flip
   left: boolean; flippable: boolean; reorderable: boolean;
 }) {
   const rows = 1 + (flippable ? 1 : 0) + (reorderable ? 1 : 0);
-  const size = hoverPreviewSize(1, component.height / component.width, { width: window.innerWidth, height: window.innerHeight }, 44 + rows * 18);
+  const size = hoverPreviewSize(1, component.height / component.width, { width: cssPx(window.innerWidth), height: cssPx(window.innerHeight) }, 44 + rows * 18);
   return createPortal(<div className="stack-search-preview" role="img" aria-label={`Preview ${name}`} data-side={left ? 'left' : 'right'}
     style={{ width: size.width, ...left ? { left: 16 } : { right: 16 } }}>
     <ComponentThumbnail component={component} components={components} row={item.row} back={back} width={size.art} piece={item.id} inputs={item.inputs} />

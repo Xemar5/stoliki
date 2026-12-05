@@ -9,6 +9,7 @@ import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
 import { ColorField, Field, HorizontalScroll, Modal, NumberField, Toggle } from './ui';
 import { StackSearch } from './StackSearch';
+import { PieceContextMenu } from './PieceContextMenu';
 import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { PlaygroundPieces } from './PlaygroundPieces';
 import { stackPlan, stackSlot } from './stackOrder';
@@ -209,6 +210,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [previewRoom, setPreviewRoom] = useState<{ width: number; height: number; chrome: number }>();
   // The pointer position at opening lets a large preview start aimed where the pointer already is.
   const [fullscreen, setFullscreen] = useState<{ id: string; pointer?: { x: number; y: number } }>();
+  // The context menu of the selection (right-clicking a piece), at the pointer (viewport pixels).
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; ids: string[] }>();
   const lastPointer = useRef<{ x: number; y: number }>(undefined);
   const closeFullscreen = useCallback(() => setFullscreen(undefined), []);
   const fullscreenItem = p.instances.find(item => item.id === fullscreen?.id);
@@ -1203,6 +1206,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setEditingField({ piece: item.id, key });
   };
   const startPiece = (e: React.PointerEvent, item: Instance) => {
+    if (e.button === 2) { openPieceMenu(e, item); return; }
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
     if (e.button !== 0) return;
     const kind = table.components.get(item.componentId)?.kind, plain = !e.ctrlKey && !e.metaKey && !e.shiftKey && !item.holder;
@@ -1258,6 +1262,73 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       });
     } else e.currentTarget.setPointerCapture(e.pointerId);
   };
+  /** The Selection tab's buttons for the selection (`piece` is its last piece), also shown by its context menu. */
+  const actionButtons = (piece: Instance, c: Component) => <>
+    <button onClick={() => rotate(-1)}><RotateCcw size={17} /><span>{selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'}<kbd>{bookSelected ? 'Shift Q' : 'Q'}</kbd></span></button>
+    <button onClick={() => rotate(1)}><RotateCw size={17} /><span>{selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'}<kbd>{bookSelected ? 'Shift E' : 'E'}</kbd></span></button>
+    {c.action && <button title={`Run the script function ${c.action} for everyone`} onClick={() => runAction(piece)}><CirclePlay size={17} /><span>{c.kind === 'button' ? 'Press' : 'Run'} {c.action}</span></button>}
+    {selectedPieces.some(i => pieceComp(i)?.flippable) && <button onClick={flip}><FlipHorizontal2 size={17} /><span>Flip<kbd>F</kbd></span></button>}
+    {hasPages(c) && <>
+      <button {...available(c.kind === 'book' && piece.row <= 0 && 'This is the first page.', () => turnPages(-1))}><ChevronLeft size={17} /><span>{c.kind === 'book' ? 'Previous page' : 'Previous face'}<kbd>{c.kind === 'book' ? 'Q' : 'Shift Q'}</kbd></span></button>
+      <button {...available(c.kind === 'book' && piece.row >= c.rows.length - 1 && 'This is the last page.', () => turnPages(1))}><ChevronRight size={17} /><span>{c.kind === 'book' ? 'Next page' : 'Next face'}<kbd>{c.kind === 'book' ? 'E' : 'Shift E'}</kbd></span></button>
+    </>}
+    {c.kind === 'dice' && <button onClick={() => dispatch({ type: 'roll', ids: [piece.id], seed: crypto.getRandomValues(new Uint32Array(1))[0] })}><Dices size={17} /><span>Roll die<kbd>R</kbd></span></button>}
+    {selected.length > 1 && !wholeStack && <button {...available(plan?.error && `Can't stack: ${plan.error}`, () => dispatch({ type: 'stack', ids: selected, stackId: uid('stack') }), plan ? 'The first selected piece goes on the bottom, the last on top' : undefined)}><Layers size={17} /><span>Stack selected pieces<kbd>G</kbd></span></button>}
+    {items.length > 1 && <>
+      <button onClick={() => setSearch(items.map(i => i.id))}><Search size={17} /><span>Search stack<kbd>S</kbd></span></button>
+      <button {...available((() => { const fixed = items.find(i => !pieceComp(i)?.shufflable); return fixed && `${nameOf(fixed)} can't be shuffled (see its Behavior settings).`; })(),
+        () => { void dispatch({ type: 'shuffle', id: piece.id, seed: crypto.getRandomValues(new Uint32Array(1))[0] }).then(success => { if (success) notify('A fresh shuffle. A new possibility.'); }); })}><Shuffle size={17} /><span>Shuffle<kbd>R</kbd></span></button>
+      <button onClick={() => dispatch({ type: 'unstack', id: piece.id })}><Layers size={17} /><span>Spread stack</span></button>
+    </>}
+    {canPersist && <button title="Keep this stack on the table even with one piece or none; players can drop pieces into it" onClick={() => dispatch({ type: 'persistStack', ids: selected, stackId: uid('stack') })}><Pin size={17} /><span>Make a persistent stack</span></button>}
+    {pieceStack && inPieceStack && !viewer && <button title="Let this stack go when it's down to one piece" onClick={() => dispatch({ type: 'unpersistStack', stackId: pieceStack.id })}><PinOff size={17} /><span>Make an ordinary stack</span></button>}
+    <button onClick={() => clone()}><Copy size={17} /><span>Clone<kbd>Ctrl D</kbd></span></button>
+    <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
+    <button title="Highlight these pieces for every player" onClick={() => void dispatch({ type: 'ping', ids: selected })}><Radar size={17} /><span>Ping<kbd>P</kbd></span></button>
+    {p.settings.hands && <>
+    {wholeStack ? <>
+      <button {...available(!currentPlayer ? 'Take a seat to draw.' : !p.settings.hands ? 'Player hands are off (Table settings).' : stackTop?.holder ? 'The top piece is already in a hand.'
+        : !(stackTop && pieceComp(stackTop)?.hand) && `${nameOf(stackTop)} can't be held in a hand (see its Behavior settings).`,
+        () => { const rest = items.filter(i => i.id !== stackTop?.id).map(i => i.id); void dispatch({ type: 'draw', id: piece.id, playerId: actor }).then(ok => { if (ok) setSelected(rest); }); })}><Hand size={17} /><span>Draw one<kbd>1</kbd></span></button>
+      <button {...available(drawReason, () => dispatch({ type: 'drawSelection', ids: selected, playerId: actor }))}><Layers size={17} /><span>Draw all</span></button>
+    </> : <button {...available(drawReason, () => dispatch({ type: 'drawSelection', ids: selected, playerId: actor }))}><Hand size={17} /><span>Draw to hand{selected.length === 1 && <kbd>1</kbd>}</span></button>}
+    </>}
+    <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'forward' }), 'Bring forward (Ctrl/Cmd+]; with Shift, to the front)')}><BringToFront size={17} /><span>Bring forward<kbd>Ctrl ]</kbd></span></button>
+    <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'backward' }), 'Send backward (Ctrl/Cmd+[; with Shift, to the back)')}><SendToBack size={17} /><span>Send backward<kbd>Ctrl [</kbd></span></button>
+    <button {...available(masterOnly('lock'), () => dispatch({ type: 'move', ids: selected, patch: { locked: !ownLock(piece.id), lockPlayers: [] } }), ownLock(piece.id) ? 'Unlock for everyone' : 'Lock for everyone (choose seats below)')}>{ownLock(piece.id) ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{ownLock(piece.id) ? 'Unlock' : 'Lock'}<kbd>L</kbd></span></button>
+    <button {...available(masterOnly('orderLock'), () => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } }),
+      ownOrderLock(piece.id) ? 'Unlock order: it can be brought forward, sent back and moved in the Pieces panel again' : 'Lock order: keep it in its place in the Pieces panel and the table order (it can still move on the table)')}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}<kbd>Shift L</kbd></span></button>
+    {(() => {
+      const hidden = !!tablePieces[0] && ownHidden(tablePieces[0].id);
+      return <button {...available(onTable && 'Pieces in a hand can\'t be hidden.' || masterOnly('hide'), () => toggleHidden(selected),
+        hidden ? 'Unhide: show it to everyone again' : 'Hide from everyone (choose seats below); while selected it stays on your table, faded')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}<kbd>H</kbd></span></button>;
+    })()}
+    <button className="danger" onClick={() => { dispatch({ type: 'delete', ids: selected }); setSelected([]); }}><Trash2 size={17} /><span>Delete<kbd>Del</kbd></span></button>
+  </>;
+  /**
+   * Right-clicking a piece (on the table or in your hand) selects it, with its stack, unless it is already selected,
+   * and opens the selection's actions at the pointer. It opens on the press, so it never misses a piece that something
+   * moved over before the release; the menu key opens it over a focused piece. Locked pieces select as with a click.
+   */
+  const openPieceMenu = (e: React.MouseEvent, item: Instance) => {
+    e.preventDefault(); e.stopPropagation();
+    if ((tool !== 'select' && !item.holder) || (e.target as Element).closest('input,textarea,[contenteditable]:not([contenteditable="false"])')) return;
+    // The context menu event after a right press: it's open already.
+    if (e.type === 'contextmenu' && contextMenu) return;
+    const keyboard = e.type === 'contextmenu' && !e.clientX && !e.clientY;
+    const rect = keyboard ? e.currentTarget.getBoundingClientRect() : undefined;
+    const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: e.clientX, y: e.clientY };
+    let ids = selected;
+    if (!selected.includes(item.id)) {
+      if (!item.holder && item.locked && !(gameMaster && (e.ctrlKey || e.metaKey))) { setContextMenu(undefined); return; }
+      ids = item.holder ? [item.id] : stackMembers(p, item).map(i => i.id);
+      setSelected(ids); setPickedGroupIds([]); setSelectedSeatId(undefined); setSelectedSlot(undefined);
+    }
+    setContextMenu({ ...at, ids });
+  };
+  // The menu belongs to the selection it opened for: it closes when the selection changes.
+  const menuFits = !!contextMenu && contextMenu.ids.length === selected.length && contextMenu.ids.every(id => selected.includes(id));
+  useEffect(() => { if (contextMenu && !menuFits) setContextMenu(undefined); }, [contextMenu, menuFits]);
   // Table pieces are memoized; they call the latest handlers through this ref, so camera and drag renders skip them.
   const pieceEvents = useRef<PieceEvents>(null!);
   pieceEvents.current = {
@@ -1272,6 +1343,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       const ids = stackMembers(p, item).map(i => i.id); setSelected(extend || command ? [...new Set([...selected, ...ids])] : ids);
     },
     draw: (item, comp) => { if (item.locked || viewer || !currentPlayer) return false; if (p.settings.hands && comp.hand) void dispatch({ type: 'draw', id: item.id, playerId: actor }); return true; },
+    menu: openPieceMenu,
   };
   const endGesture = (e: React.PointerEvent) => {
     const candidate = clickCandidate.current;
@@ -1676,7 +1748,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
         {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
           data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}
-        {activePreviewId && !altDown && !fullscreenItem && (() => {
+        {activePreviewId && !altDown && !fullscreenItem && !menuFits && (() => {
           const fitted = (comp: Component) => hoverPreviewSize(previewScale, comp.height / comp.width, previewRoom, previewRoom?.chrome);
           const item = p.instances.find(i => i.id === activePreviewId && (!i.locked || !!pieceComp(i)?.previewWhenLocked) && (!i.holder || i.holder === actor));
           // A bag previews as itself: what it holds stays hidden.
@@ -1729,7 +1801,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
          const comp = pieceComp(item)!;
           const draggingIds = handDrag ? selected.includes(handDrag.id) ? selected : [handDrag.id] : [];
           const remaining = held.filter(i => !draggingIds.includes(i.id));
-          return <div key={item.id} className={`hand-entry ${draggingIds.includes(item.id) ? 'hand-drag-source' : ''} ${insertion !== undefined && remaining[insertion]?.id === item.id ? 'hand-insert-before' : ''}`}><button data-hand-id={item.id} aria-pressed={selected.includes(item.id)} className={`hand-card ${selected.includes(item.id) ? 'hand-selected' : ''}`} title="Drag onto the table to play or onto another card to reorder" aria-label={`Drag ${comp.name} to the table or reorder it in hand`} onClick={e => selectHandCard(item.id, e)} onPointerEnter={e => enterPiece(e, item.id)} onPointerLeave={leavePiece} onFocus={() => { setHovered(item.id); setPreviewItem(item.id); }} onBlur={() => { setHovered(undefined); setPreviewItem(undefined); }} onPointerDown={e => {
+          return <div key={item.id} className={`hand-entry ${draggingIds.includes(item.id) ? 'hand-drag-source' : ''} ${insertion !== undefined && remaining[insertion]?.id === item.id ? 'hand-insert-before' : ''}`}><button data-hand-id={item.id} onContextMenu={e => openPieceMenu(e, item)} aria-pressed={selected.includes(item.id)} className={`hand-card ${selected.includes(item.id) ? 'hand-selected' : ''}`} title="Drag onto the table to play or onto another card to reorder" aria-label={`Drag ${comp.name} to the table or reorder it in hand`} onClick={e => selectHandCard(item.id, e)} onPointerEnter={e => enterPiece(e, item.id)} onPointerLeave={leavePiece} onFocus={() => { setHovered(item.id); setPreviewItem(item.id); }} onBlur={() => { setHovered(undefined); setPreviewItem(undefined); }} onPointerDown={e => {
+            if (e.button === 2) { openPieceMenu(e, item); return; }
             if (e.button !== 0) return;
             handClickSuppressed.current = false;
             handGesture.current = { pointer: e.pointerId, id: item.id, x: e.clientX, y: e.clientY };
@@ -1891,48 +1964,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           </div> : <>
           {hasPages(c) && <p className="page-status" role="status">{c.kind === 'book' ? 'Page' : 'Face'} {piece.row + 1} of {Math.max(1, c.rows.length)}</p>}
           {/* Rotation first, then what this piece or stack can do, then the general actions. Actions that don't apply are left out. */}
-          <div className="action-grid">
-            <button onClick={() => rotate(-1)}><RotateCcw size={17} /><span>{selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'}<kbd>{bookSelected ? 'Shift Q' : 'Q'}</kbd></span></button>
-            <button onClick={() => rotate(1)}><RotateCw size={17} /><span>{selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'}<kbd>{bookSelected ? 'Shift E' : 'E'}</kbd></span></button>
-            {c.action && <button title={`Run the script function ${c.action} for everyone`} onClick={() => runAction(piece)}><CirclePlay size={17} /><span>{c.kind === 'button' ? 'Press' : 'Run'} {c.action}</span></button>}
-            {selectedPieces.some(i => pieceComp(i)?.flippable) && <button onClick={flip}><FlipHorizontal2 size={17} /><span>Flip<kbd>F</kbd></span></button>}
-            {hasPages(c) && <>
-              <button {...available(c.kind === 'book' && piece.row <= 0 && 'This is the first page.', () => turnPages(-1))}><ChevronLeft size={17} /><span>{c.kind === 'book' ? 'Previous page' : 'Previous face'}<kbd>{c.kind === 'book' ? 'Q' : 'Shift Q'}</kbd></span></button>
-              <button {...available(c.kind === 'book' && piece.row >= c.rows.length - 1 && 'This is the last page.', () => turnPages(1))}><ChevronRight size={17} /><span>{c.kind === 'book' ? 'Next page' : 'Next face'}<kbd>{c.kind === 'book' ? 'E' : 'Shift E'}</kbd></span></button>
-            </>}
-            {c.kind === 'dice' && <button onClick={() => dispatch({ type: 'roll', ids: [piece.id], seed: crypto.getRandomValues(new Uint32Array(1))[0] })}><Dices size={17} /><span>Roll die<kbd>R</kbd></span></button>}
-            {selected.length > 1 && !wholeStack && <button {...available(plan?.error && `Can't stack: ${plan.error}`, () => dispatch({ type: 'stack', ids: selected, stackId: uid('stack') }), plan ? 'The first selected piece goes on the bottom, the last on top' : undefined)}><Layers size={17} /><span>Stack selected pieces<kbd>G</kbd></span></button>}
-            {items.length > 1 && <>
-              <button onClick={() => setSearch(items.map(i => i.id))}><Search size={17} /><span>Search stack<kbd>S</kbd></span></button>
-              <button {...available((() => { const fixed = items.find(i => !pieceComp(i)?.shufflable); return fixed && `${nameOf(fixed)} can't be shuffled (see its Behavior settings).`; })(),
-                () => { void dispatch({ type: 'shuffle', id: piece.id, seed: crypto.getRandomValues(new Uint32Array(1))[0] }).then(success => { if (success) notify('A fresh shuffle. A new possibility.'); }); })}><Shuffle size={17} /><span>Shuffle<kbd>R</kbd></span></button>
-              <button onClick={() => dispatch({ type: 'unstack', id: piece.id })}><Layers size={17} /><span>Spread stack</span></button>
-            </>}
-            {canPersist && <button title="Keep this stack on the table even with one piece or none; players can drop pieces into it" onClick={() => dispatch({ type: 'persistStack', ids: selected, stackId: uid('stack') })}><Pin size={17} /><span>Make a persistent stack</span></button>}
-            {pieceStack && inPieceStack && !viewer && <button title="Let this stack go when it's down to one piece" onClick={() => dispatch({ type: 'unpersistStack', stackId: pieceStack.id })}><PinOff size={17} /><span>Make an ordinary stack</span></button>}
-            <button onClick={() => clone()}><Copy size={17} /><span>Clone<kbd>Ctrl D</kbd></span></button>
-            <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
-            <button title="Highlight these pieces for every player" onClick={() => void dispatch({ type: 'ping', ids: selected })}><Radar size={17} /><span>Ping<kbd>P</kbd></span></button>
-            {p.settings.hands && <>
-            {wholeStack ? <>
-              <button {...available(!currentPlayer ? 'Take a seat to draw.' : !p.settings.hands ? 'Player hands are off (Table settings).' : stackTop?.holder ? 'The top piece is already in a hand.'
-                : !(stackTop && pieceComp(stackTop)?.hand) && `${nameOf(stackTop)} can't be held in a hand (see its Behavior settings).`,
-                () => { const rest = items.filter(i => i.id !== stackTop?.id).map(i => i.id); void dispatch({ type: 'draw', id: piece.id, playerId: actor }).then(ok => { if (ok) setSelected(rest); }); })}><Hand size={17} /><span>Draw one<kbd>1</kbd></span></button>
-              <button {...available(drawReason, () => dispatch({ type: 'drawSelection', ids: selected, playerId: actor }))}><Layers size={17} /><span>Draw all</span></button>
-            </> : <button {...available(drawReason, () => dispatch({ type: 'drawSelection', ids: selected, playerId: actor }))}><Hand size={17} /><span>Draw to hand{selected.length === 1 && <kbd>1</kbd>}</span></button>}
-            </>}
-            <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'forward' }), 'Bring forward (Ctrl/Cmd+]; with Shift, to the front)')}><BringToFront size={17} /><span>Bring forward<kbd>Ctrl ]</kbd></span></button>
-            <button {...available(onTable && 'Pieces in a hand aren\'t in the table\'s order.' || orderHeld, () => dispatch({ type: 'zOrder', ids: selected, move: 'backward' }), 'Send backward (Ctrl/Cmd+[; with Shift, to the back)')}><SendToBack size={17} /><span>Send backward<kbd>Ctrl [</kbd></span></button>
-            <button {...available(masterOnly('lock'), () => dispatch({ type: 'move', ids: selected, patch: { locked: !ownLock(piece.id), lockPlayers: [] } }), ownLock(piece.id) ? 'Unlock for everyone' : 'Lock for everyone (choose seats below)')}>{ownLock(piece.id) ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{ownLock(piece.id) ? 'Unlock' : 'Lock'}<kbd>L</kbd></span></button>
-            <button {...available(masterOnly('orderLock'), () => dispatch({ type: 'move', ids: selected, patch: { orderLocked: !ownOrderLock(piece.id), orderLockPlayers: [] } }),
-              ownOrderLock(piece.id) ? 'Unlock order: it can be brought forward, sent back and moved in the Pieces panel again' : 'Lock order: keep it in its place in the Pieces panel and the table order (it can still move on the table)')}><ListOrdered size={17} /><span>{ownOrderLock(piece.id) ? 'Unlock order' : 'Lock order'}<kbd>Shift L</kbd></span></button>
-            {(() => {
-              const hidden = !!tablePieces[0] && ownHidden(tablePieces[0].id);
-              return <button {...available(onTable && 'Pieces in a hand can\'t be hidden.' || masterOnly('hide'), () => toggleHidden(selected),
-                hidden ? 'Unhide: show it to everyone again' : 'Hide from everyone (choose seats below); while selected it stays on your table, faded')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}<kbd>H</kbd></span></button>;
-            })()}
-            <button className="danger" onClick={() => { dispatch({ type: 'delete', ids: selected }); setSelected([]); }}><Trash2 size={17} /><span>Delete<kbd>Del</kbd></span></button>
-          </div>
+          <div className="action-grid">{actionButtons(piece, c)}</div>
           {piece.locked && !ownLockCovers && <p className="help-text">Held in place by its locked group. Unlock the group in the Pieces panel to move it.</p>}
           {piece.orderLocked && !ownOrderCovers && <p className="help-text">Kept in its place in the order by its group. Unlock the group’s order in the Pieces panel to reorder it.</p>}
           {p.players.length > 0 && <AccessControls name="piece" kinds={tablePieces.length ? ['hide', 'lock', 'orderLock'] : ['lock', 'orderLock']} players={p.players} seat={seat}
@@ -2009,6 +2041,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     {removingSeat && <Modal title={`Remove ${removingSeat.name}?`} subtitle={`The seat is removed from the table. ${(() => { const n = p.instances.filter(i => i.holder === removingSeat.id).length; return n ? `Its ${n} held ${n === 1 ? 'piece is' : 'pieces are'} spread on the table where the seat was. ` : ''; })()}${seatOverride(removingSeat) ? `Game master override: this seat is normally ${removingSeat.name}'s to remove. ` : ''}This also clears undo history.`} onClose={() => setRemovingSeat(undefined)}>
       <div className="modal-actions"><button className="button" onClick={() => setRemovingSeat(undefined)}>Cancel</button><button className="button danger" onClick={() => { const id = removingSeat.id; void dispatch({ type: 'removePlayer', playerId: id }).then(ok => { if (ok) { setSelectedSeatId(seat => seat === id ? undefined : seat); setRemovingSeat(undefined); } }); }}>Remove seat</button></div>
     </Modal>}
+    {menuFits && piece && c && <PieceContextMenu key={`${contextMenu!.x},${contextMenu!.y}`} x={contextMenu!.x} y={contextMenu!.y} onClose={() => setContextMenu(undefined)}
+      title={wholeStack ? `${c.name} · stack of ${items.length}` : selected.length > 1 ? `${selected.length} pieces` : c.name}>
+      {viewer ? <>
+        <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
+        {items.length > 1 && <button onClick={() => setSearch(items.map(i => i.id))}><Search size={17} /><span>Search stack<kbd>S</kbd></span></button>}
+      </> : actionButtons(piece, c)}
+    </PieceContextMenu>}
     {fullscreenItem && fullscreenComponent && <PiecePreview key={fullscreenItem.id} {...(() => {
       // A bag shows full screen as itself.
       const bag = !fullscreenItem.holder ? bagLook(fullscreenItem.stack) : undefined;
@@ -2098,6 +2137,8 @@ type PieceEvents = {
   focus: (id: string) => void; blur: () => void; select: (item: Instance, extend: boolean, command: boolean) => void;
   /** Draws the piece into your hand; returns false when the piece can't be used. */
   draw: (item: Instance, component: Component) => boolean;
+  /** Opens the piece's context menu (right click). */
+  menu: (event: React.MouseEvent, item: Instance) => void;
 };
 type TablePieceProps = {
   item: Instance; component: Component; components: Component[]; x: number; y: number; zIndex: number; count: number;
@@ -2202,7 +2243,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button"
     aria-label={bag ? `Bag ${comp.name}, ${bag.infinite ? 'never runs out' : `holds ${count}`}` : `${comp.name}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey, e.ctrlKey || e.metaKey); } }}
-    onDoubleClick={e => { if (events.current.draw(item, piece)) e.stopPropagation(); }}>
+    onDoubleClick={e => { if (events.current.draw(item, piece)) e.stopPropagation(); }} onContextMenu={e => events.current.menu(e, item)}>
     {(count > 1 || pages > 1) && !bag && (open
       // A shaped (transparent) face shows the pieces underneath as silhouettes of its own shape.
       ? [2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={comp} components={components} row={item.row} back={visibleBack(item)} /></div>)
