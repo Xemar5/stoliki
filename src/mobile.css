@@ -17,8 +17,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 @media (any-pointer: coarse) { .floating-tools .touch-tool { display: inline-flex; } }
 :root[data-layout="compact"] .floating-tools .touch-tool { display: inline-flex; }
 
-.selection-actions-button { position: absolute; left: 10px; bottom: 10px; z-index: 110; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 80px); height: 44px; padding: 0 16px 0 13px;
-  background: #fffffff5; color: var(--ink); border: 1px solid #e0e6d8; border-radius: 22px; box-shadow: 0 4px 14px #31472818; font-size: 13px; font-weight: 550; }
+/* The selection bar (touch screens and the phone layout): rotate, flip, and every action behind the selection's name. */
+.touch-selection-bar { position: absolute; left: 10px; bottom: 10px; z-index: 110; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 80px); padding: 3px;
+  background: #fffffff5; border: 1px solid #e0e6d8; border-radius: 24px; box-shadow: 0 4px 14px #31472818; }
+.touch-selection-bar > button { flex: none; width: 42px; height: 42px; border-radius: 21px; color: #6f8a5c; }
+.touch-selection-bar > button:hover { background: #eff4e7; }
+.touch-selection-bar > .selection-actions-button { flex: 0 1 auto; width: auto; min-width: 0; display: flex; gap: 7px; padding: 0 14px 0 11px; color: var(--ink); font-size: 13px; font-weight: 550; }
 .selection-actions-button > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selection-actions-button > svg { flex: none; color: #6f8a5c; }
 
@@ -28,8 +32,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
   /* A sideways swipe scrolls the hand; a card dragged up goes onto the table (and, once dragging, sideways reorders it). */
   .hand-card { touch-action: pan-x; }
   .floating-tools button { width: 42px; height: 42px; }
-  .zoom-control button { min-width: 40px; height: 40px; }
-  .zoom-control button:nth-child(2) { min-width: 40px; }
+  /* Zoom stands as a column on the right, leaving the bottom edge to the selection bar. */
+  .zoom-control { flex-direction: column-reverse; border-radius: 10px; padding: 4px; }
+  .zoom-control button, .zoom-control button:nth-child(2) { min-width: 40px; height: 40px; border: 0; }
+  .zoom-control button[aria-label="Fit table"] { flex-direction: column; gap: 0; padding: 0; font-size: 9px; }
   .piece-context-menu > button { min-height: 44px; font-size: 14px; }
   .piece-context-menu > button > svg { width: 18px; height: 18px; }
   .header-menu-trigger { height: 40px; padding: 0 8px; }
@@ -43,6 +49,21 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
   .panel-separator.horizontal::after { left: 0; right: 0; top: -8px; bottom: -8px; }
   .floating-window-actions .icon-button { width: 36px; height: 36px; }
   .floating-window-header { height: 48px; min-height: 48px; }
+  /* The designer's handles: bigger to see, and each catches a finger farther out than it's drawn, away from the layer
+     (and along its edge), never over the layer itself, which a finger drags. The rotate handle sits farther above. */
+  .transform-handle { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+  .transform-handle:not(.corner) { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+  .transform-handle::after { content: ''; position: absolute; inset: -18px; }
+  .transform-handle[data-y="-1"]::after { bottom: 50%; }
+  .transform-handle[data-y="1"]::after { top: 50%; }
+  .transform-handle[data-x="-1"]::after { right: 50%; }
+  .transform-handle[data-x="1"]::after { left: 50%; }
+  .transform-handle.transform-rotate { top: -46px; width: 20px; height: 20px; margin: 0 0 0 -10px; }
+  .transform-handle.transform-rotate::after { inset: -10px; border-radius: 50%; }
+  .transform-rotate-stem { top: -26px; height: 26px; }
+  .transform-pivot { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  .transform-pivot::before { height: 11px; }
+  .transform-pivot::after { width: 11px; }
 }
 
 /* iOS zooms into any field with text under 16 px when it's focused; on a phone, the fields are big enough for it. */

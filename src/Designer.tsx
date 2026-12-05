@@ -1507,7 +1507,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 <span className="transform-rotate-stem" />
                 <button type="button" tabIndex={-1} className="transform-handle transform-rotate" aria-label="Rotate picture" title="Drag to rotate the picture; hold Shift to snap to 15°"
                   onPointerDown={event => beginImageDrag(event, 'rotate')} onPointerMove={moveImageDrag} onPointerUp={endImageDrag} onPointerCancel={cancelImageDrag} />
-                {RESIZE_HANDLES.map(([hx, hy, label]) => <button type="button" tabIndex={-1} key={label} className={`transform-handle${hx && hy ? ' corner' : ''}`}
+                {RESIZE_HANDLES.map(([hx, hy, label]) => <button type="button" tabIndex={-1} key={label} data-x={hx} data-y={hy} className={`transform-handle${hx && hy ? ' corner' : ''}`}
                   aria-label={`Resize picture from ${label}`} title={hx && hy ? 'Drag to scale the picture; hold Shift to stretch' : 'Drag to stretch the picture'}
                   style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`,
                     cursor: RESIZE_CURSORS[Math.round(((Math.atan2(hy, hx) + editedBox.angle + placed.rotation * Math.PI / 180) * 180 / Math.PI % 180 + 180) % 180 / 45) % 4] }}
@@ -1532,7 +1532,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               onPointerDown={event => beginHandle(event, 'pivot')} onPointerMove={moveHandle} onPointerUp={endHandle} onPointerCancel={cancelHandle} />
             <button type="button" tabIndex={-1} className="transform-handle transform-rotate" aria-label="Rotate layer" title="Drag to rotate; hold Shift to snap to 15°"
               onPointerDown={event => beginHandle(event, 'rotate')} onPointerMove={moveHandle} onPointerUp={endHandle} onPointerCancel={cancelHandle} />
-            {RESIZE_HANDLES.map(([hx, hy, label]) => <button type="button" tabIndex={-1} key={label} className={`transform-handle${hx && hy ? ' corner' : ''}`}
+            {RESIZE_HANDLES.map(([hx, hy, label]) => <button type="button" tabIndex={-1} key={label} data-x={hx} data-y={hy} className={`transform-handle${hx && hy ? ' corner' : ''}`}
               aria-label={`Resize from ${label}`} title={hx && hy ? 'Drag to resize; hold Shift to keep proportions' : 'Drag to resize'}
               style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`,
                 cursor: RESIZE_CURSORS[Math.round(((Math.atan2(hy, hx) + box.angle) * 180 / Math.PI % 180 + 180) % 180 / 45) % 4] }}

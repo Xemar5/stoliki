@@ -388,8 +388,8 @@ Stoliki works with fingers and pens as well as a mouse and keyboard, with the ge
 | --- | --- |
 | Select a piece | Tap it; tap the empty table to clear the selection |
 | Move a piece or a stack | Drag it |
-| Pan and zoom | Drag the empty table with one finger; pinch with two, which zooms about the point between them. The zoom buttons still work. |
-| A piece's actions | Long-press it (Android buzzes as the menu opens). On a phone, the button at the bottom left of the table opens the selection's actions too. |
+| Pan, zoom and turn | Drag the empty table with one finger; pinch with two, which zooms about the point between them, and turn them together to turn the table (past a 15° threshold, so a pinch alone never tilts it), which settles on the nearest quarter turn when they lift, as the turn buttons step. On touch screens the zoom and turn buttons stand as a column on the right. |
+| A piece's actions | Long-press it (Android buzzes as the menu opens). On touch screens, selecting pieces also shows a bar at the bottom left of the table with the most used actions (rotate back, rotate on, and flip, which Q, E and F do with a keyboard) and every other action behind the selection's name. |
 | Select several | Long-press the empty table, then drag a box; or turn on **Select several** in the table tools (on touch screens only: it does what Ctrl-click does) and tap pieces to add them or take them away |
 | Draw into your hand | Double-tap the piece or stack, as a double click does |
 | Tooltips | Tap a piece: its tooltip stays until the next tap |
@@ -397,7 +397,7 @@ Stoliki works with fingers and pens as well as a mouse and keyboard, with the ge
 | Fullscreen preview | **Fullscreen preview** in a piece's actions (`Z` with a keyboard) |
 | Place a component | Tap its card in the component library: it lands in the middle of the view (a component with variants, all of them as a stack) |
 
-In the component designer, one finger on the empty canvas pans it and two pinch it; a tap there clears the selection, and layers move only once a finger has moved past the touch slop.
+In the component designer, a tap selects a layer and a drag moves it (once the finger has moved past the touch slop); one finger on the empty canvas pans it, two pinch it, and a tap there clears the selection. On touch screens the resize, rotate and pivot handles are drawn larger, and each catches a finger well beyond the handle drawn, outward from the layer (never over it, so a small layer can still be dragged); the rotate handle sits farther above the layer.
 
 On a phone (a window narrower than 761 pixels, or a phone on its side), Stoliki switches to its compact layout: the table or canvas fills the screen, and the component library, the Pieces (or Layers) panel and the inspector open one at a time as drawers from a dock at the bottom of the screen (with the hand panel's switch beside them); tap beside a drawer to close it. The header keeps the logo, the two modes as icons, the project's name and the **Actions** menu, whose submenus open in place. Menus and dialogs open as sheets from the bottom of the screen, the scripting windows fill it, the main controls are at least 40 pixels across for fingers, and nothing reaches off the side of the screen. The page itself never zooms on a double tap or bounces, and on phones with a notch or a home indicator the app keeps clear of them. Added to a phone's home screen (the browser's **Add to Home Screen** or **Install app**), Stoliki opens in a window of its own, with its own icon and the header's colour in the status bar.
 

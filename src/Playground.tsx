@@ -39,8 +39,8 @@ import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
 import { TableLogo } from './TableLogo';
-import { isDoubleTap, movedPast, pinchView, watchLongPress, type PinchStart, type Tap } from './touchGestures';
-import { useCompactLayout } from './compactLayout';
+import { isDoubleTap, movedPast, nearestQuarterTurn, pinchView, turnAbout, watchLongPress, type PinchStart, type Point, type Tap } from './touchGestures';
+import { useCoarsePointer, useCompactLayout } from './compactLayout';
 
 type Props = {
   project: Project; actor: string; owner: string; host?: boolean; selected: string[]; setSelected: (ids: string[]) => void;
@@ -139,8 +139,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // current press waits for, a finger on the empty table that may still be a tap, and the last tap on a piece (double
   // taps draw, as double clicks do). Select several makes taps add to the selection, as Ctrl/Cmd-clicks do.
   const fingers = useRef(new Map<number, { x: number; y: number }>());
-  // `last`: where the pinch has taken the camera's pan so far (state may not have rendered it yet when a finger lifts).
-  const pinch = useRef<(PinchStart & { ids: [number, number]; last?: { x: number; y: number } }) | null>(null);
+  // `last`: where the pinch has taken the camera so far (its pan, its turn, and the point between the fingers), as state
+  // may not have rendered it yet when a finger lifts.
+  const pinch = useRef<(PinchStart & { ids: [number, number]; last?: { pan: Point; angle: number; centre: Point } }) | null>(null);
   const longPress = useRef<() => void>(undefined);
   const emptyTap = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const lastTap = useRef<Tap>(undefined);
@@ -148,7 +149,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // gestures, which work alike on every browser.
   const lastPointerType = useRef('mouse');
   const [multiSelect, setMultiSelect] = useState(false);
-  const compact = useCompactLayout();
+  const compact = useCompactLayout(), coarse = useCoarsePointer();
   // The grid tool: which grid (and snap point) the panel edits, and a grid being dragged on the table before it's saved.
   const [gridId, setGridId] = useState<string>();
   const [gridPoint, setGridPoint] = useState<string>();
@@ -1582,8 +1583,15 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     e.stopPropagation();
     if (!pinching.ids.includes(e.pointerId)) return;
     pinch.current = null;
+    // A table the fingers turned settles on the nearest quarter turn, about the point between them.
+    let after = pinching.last?.pan ?? pan;
+    if (pinching.last && nearestQuarterTurn(pinching.last.angle) !== pinching.last.angle) {
+      const angle = nearestQuarterTurn(pinching.last.angle);
+      after = turnAbout(pinching.last, pinching.last.centre, angle);
+      setCamera(angle); setPan(after);
+    }
     const rest = pinching.ids.find(id => id !== e.pointerId)!, at = fingers.current.get(rest);
-    if (at) gesture.current = { pointer: rest, x: at.x, y: at.y, positions: {}, pan: pinching.last ?? pan, moved: true };
+    if (at) gesture.current = { pointer: rest, x: at.x, y: at.y, positions: {}, pan: after, moved: true };
   };
   const endGesture = (e: React.PointerEvent) => {
     longPress.current?.(); longPress.current = undefined;
@@ -1702,7 +1710,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           setHovered(undefined); setPreviewItem(undefined); setTooltip(undefined);
           const ids = [...fingers.current.keys()] as [number, number];
           const [a, b] = ids.map(id => viewPoint(fingers.current.get(id)!));
-          pinch.current = { ids, a, b, zoom, pan };
+          pinch.current = { ids, a, b, zoom, pan, angle: camera };
           ownCamera();
         }}
         onPointerMoveCapture={e => {
@@ -1714,8 +1722,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           if (!pinching.ids.includes(e.pointerId)) return;
           const [a, b] = pinching.ids.map(id => viewPoint(fingers.current.get(id)!));
           const view = pinchView(pinching, a, b, MIN_ZOOM, MAX_ZOOM);
-          pinching.last = view.pan;
-          setZoom(view.zoom); setPan(view.pan);
+          pinching.last = view;
+          setZoom(view.zoom); setPan(view.pan); setCamera(view.angle);
         }}
         onPointerUpCapture={liftFinger} onPointerCancelCapture={liftFinger}
         onPointerDown={e => {
@@ -2033,11 +2041,19 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <span className="follow-label"><span className="mini-avatar" style={{ background: followedPlayer.color }}>{followedPlayer.name[0]}</span>Following {followedPlayer.name}'s camera
             <button onPointerDown={e => e.stopPropagation()} onClick={() => setFollowing(undefined)}>Stop</button></span>
         </div>}
-        {/* On a phone the inspector is a drawer, so the selection's actions are a button away (or a long press). */}
-        {compact && piece && c && !menuFits && <button type="button" className="selection-actions-button" aria-haspopup="true"
-          aria-label={`Actions for ${selected.length > 1 ? `${selected.length} pieces` : nameOf(piece)}`} onPointerDown={e => e.stopPropagation()}
-          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: r.left, y: r.top, ids: selected }); }}>
-          <Ellipsis size={17} /><span>{selected.length > 1 ? `${selected.length} selected` : nameOf(piece)}</span></button>}
+        {/* On touch screens (and in the phone layout, where the inspector is a drawer) the selection's most used actions sit at
+            the table's bottom left, a thumb away, with all of them (as a long press opens them) behind its name. */}
+        {(compact || coarse) && piece && c && !menuFits && <div className="touch-selection-bar" role="toolbar" aria-label="Selected pieces" onPointerDown={e => e.stopPropagation()}>
+          {!viewer && <>
+            <button type="button" aria-label={selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'} title={selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'} onClick={() => rotate(-1)}><RotateCcw size={18} /></button>
+            <button type="button" aria-label={selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'} title={selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'} onClick={() => rotate(1)}><RotateCw size={18} /></button>
+            {selectedPieces.some(i => pieceComp(i)?.flippable) && <button type="button" aria-label="Flip" title="Flip" onClick={flip}><FlipHorizontal2 size={18} /></button>}
+          </>}
+          <button type="button" className="selection-actions-button" aria-haspopup="true"
+            aria-label={`Actions for ${selected.length > 1 ? `${selected.length} pieces` : nameOf(piece)}`}
+            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: r.left, y: r.top, ids: selected }); }}>
+            <Ellipsis size={17} /><span>{selected.length > 1 ? `${selected.length} selected` : nameOf(piece)}</span></button>
+        </div>}
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
         {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
           data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}

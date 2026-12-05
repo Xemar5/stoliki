@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOUBLE_TAP_MS, LONG_PRESS_MS, isDoubleTap, movedPast, pinchView, slopFor, watchLongPress } from '../src/touchGestures';
+import { DOUBLE_TAP_MS, LONG_PRESS_MS, TWIST_THRESHOLD, isDoubleTap, movedPast, nearestQuarterTurn, pinchView, slopFor, turnAbout, watchLongPress } from '../src/touchGestures';
 
 describe('touch slop', () => {
   it('lets a finger wander farther than a mouse before a press becomes a drag', () => {
@@ -35,6 +35,41 @@ describe('pinchView', () => {
     const before = under(start, 150, 200), after = under(view, 500, 200);
     expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
     expect(pinchView(start, { x: 149, y: 200 }, { x: 151, y: 200 }, 0.25, 2).zoom).toBe(0.25);
+  });
+});
+
+describe('turning the table with two fingers', () => {
+  // The table point under a screen point, for a camera drawn as translate(pan) rotate(angle) scale(zoom).
+  const under = (view: { zoom: number; pan: { x: number; y: number }; angle: number }, x: number, y: number) => {
+    const r = -view.angle * Math.PI / 180, dx = (x - view.pan.x) / view.zoom, dy = (y - view.pan.y) / view.zoom;
+    return { x: dx * Math.cos(r) - dy * Math.sin(r), y: dx * Math.sin(r) + dy * Math.cos(r) };
+  };
+  const start = { a: { x: 100, y: 200 }, b: { x: 200, y: 200 }, zoom: 0.5, pan: { x: 40, y: 60 }, angle: 90 };
+
+  it('leaves the camera unturned until the fingers turn past the threshold', () => {
+    const small = TWIST_THRESHOLD - 3, r = small * Math.PI / 180;
+    const view = pinchView(start, { x: 150 - 50 * Math.cos(r), y: 200 - 50 * Math.sin(r) }, { x: 150 + 50 * Math.cos(r), y: 200 + 50 * Math.sin(r) }, 0.1, 4);
+    expect(view.angle).toBe(90);
+    expect(view.pan.x).toBeCloseTo(40); expect(view.pan.y).toBeCloseTo(60);
+  });
+
+  it('then turns with them about the point between them, clockwise as they turn clockwise', () => {
+    // The fingers turn a quarter turn clockwise on the screen (y points down) and spread to twice as far apart.
+    const view = pinchView(start, { x: 150, y: 100 }, { x: 150, y: 300 }, 0.1, 4);
+    expect(view.zoom).toBeCloseTo(1);
+    expect(view.angle).toBeCloseTo(90 + 90 - TWIST_THRESHOLD);
+    const before = under(start, 150, 200), after = under(view, 150, 200);
+    expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
+    // Without a starting angle (the designer), fingers never turn anything.
+    expect(pinchView({ ...start, angle: undefined }, { x: 150, y: 100 }, { x: 150, y: 300 }, 0.1, 4).angle).toBe(0);
+  });
+
+  it('settles on the nearest quarter turn, keeping the point between the fingers in place', () => {
+    expect([44, 46, -46, 134, 270.4, -0.4].map(nearestQuarterTurn)).toEqual([0, 90, -90, 90, 270, 0]);
+    const view = { pan: { x: 40, y: 60 }, angle: 75, zoom: 2 }, about = { x: 300, y: 250 };
+    const pan = turnAbout(view, about, 90);
+    const before = under(view, about.x, about.y), after = under({ ...view, pan, angle: 90 }, about.x, about.y);
+    expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
   });
 });
 

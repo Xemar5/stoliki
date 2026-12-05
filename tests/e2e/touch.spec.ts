@@ -134,3 +134,164 @@ test('a long press opens a piece\'s actions, and taps add to the selection with 
   await expect(page.locator('.table-piece.selected')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Actions for 2 pieces', exact: true })).toBeVisible();
 });
+
+test('fingers drag cards into the hand, double-tap the deck to draw, reorder the hand and play from it', async ({ page }) => {
+  const touch = await fingers(page);
+  const cards = page.locator('.hand-card');
+  const order = () => cards.evaluateAll(elements => elements.map(element => element.getAttribute('data-hand-id')));
+  const tray = async () => { const box = (await page.locator('.hand-cards-scroll').boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+  // A card on the table, dragged down into the hand.
+  const card = await centre(page, 'Spirit cards');
+  await touch.down(card);
+  await touch.slide([card], [await tray()], 12);
+  await touch.up();
+  await expect(cards).toHaveCount(1);
+  // A double tap on the deck draws its top card, as a double click does.
+  const deck = await centre(page, 'Spirit cards, stack of 12');
+  await page.touchscreen.tap(deck.x, deck.y);
+  await page.touchscreen.tap(deck.x, deck.y);
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByTestId('table-piece').and(page.getByLabel('Spirit cards, stack of 11', { exact: true }))).toHaveCount(1);
+  // Lifted a little, the first card moves sideways past the second, and drops in its new place.
+  const before = await order();
+  const first = (await cards.first().boundingBox())!, second = (await cards.nth(1).boundingBox())!;
+  const from = { x: first.x + first.width / 2, y: first.y + first.height / 2 }, lifted = { x: from.x, y: from.y - 20 };
+  const past = { x: second.x + second.width * .8, y: second.y + second.height / 2 };
+  await touch.down(from);
+  await touch.slide([from], [lifted], 4);
+  await touch.slide([lifted], [past], 8);
+  await expect(page.locator('.hand-insert-end')).toHaveCount(1);
+  await touch.up();
+  await expect.poll(order).toEqual([before[1], before[0]]);
+  // Dragged up onto the table, a card leaves the hand.
+  const played = (await cards.first().boundingBox())!, start = { x: played.x + played.width / 2, y: played.y + played.height / 2 };
+  const view = (await page.locator('.table-viewport').boundingBox())!;
+  await touch.down(start);
+  await touch.slide([start], [{ x: start.x, y: view.y + view.height / 2 }], 12);
+  await touch.up();
+  await expect(cards).toHaveCount(1);
+  // A sideways swipe on a card scrolls the hand instead (the browser's own pan), and moves nothing.
+  expect(await cards.first().evaluate(element => getComputedStyle(element).touchAction)).toBe('pan-x');
+});
+
+test.describe('on a tablet', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('a finger selects, moves and resizes designer layers, with handles bigger than they look', async ({ page }) => {
+    await expect(page.locator('html')).not.toHaveAttribute('data-layout', 'compact');
+    const touch = await fingers(page);
+    const value = (label: string) => page.getByLabel(label, { exact: true }).inputValue().then(Number);
+    await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).tap();
+    await page.getByRole('button', { name: 'Add text', exact: true }).tap();
+    await expect(page.locator('.transform-box')).toBeVisible();
+    const zoom = Number((await page.locator('.canvas-bottom button').nth(1).textContent())!.replace('%', '')) / 100;
+    const before = { x: await value('X'), y: await value('Y'), width: await value('Width') };
+    // A tap on the empty canvas clears the selection; a tap on the layer selects it again.
+    const node = (await page.locator('.transform-box').boundingBox())!;
+    const middle = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+    const stage = (await page.locator('.designer-stage').boundingBox())!;
+    await page.touchscreen.tap(stage.x + 12, stage.y + 12);
+    await expect(page.locator('.transform-box')).toHaveCount(0);
+    await page.touchscreen.tap(middle.x, middle.y);
+    await expect(page.locator('.transform-box')).toBeVisible();
+    expect(await value('X')).toBe(before.x);
+    // Dragged, it moves by as much as the finger did (in design pixels).
+    await touch.down(middle);
+    await touch.slide([middle], [{ x: middle.x + 40 * zoom, y: middle.y + 30 * zoom }]);
+    await touch.up();
+    await expect.poll(() => value('X')).toBe(before.x + 40);
+    expect(await value('Y')).toBe(before.y + 30);
+    // The corner handle catches a finger that lands just outside the handle drawn.
+    const corner = (await page.getByRole('button', { name: 'Resize from bottom-right corner', exact: true }).boundingBox())!;
+    expect(corner.width).toBeGreaterThanOrEqual(16);
+    const near = { x: corner.x + corner.width + 10, y: corner.y + corner.height + 10 };
+    await touch.down(near);
+    await touch.slide([near], [{ x: near.x + 50 * zoom, y: near.y }]);
+    await touch.up();
+    await expect.poll(() => value('Width')).toBe(before.width + 50);
+    expect(await value('X')).toBe(before.x + 40);
+  });
+});
+
+test.describe('on a tablet, the designer canvas', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('pans under one finger and pinches with two', async ({ page }) => {
+    const touch = await fingers(page);
+    await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).tap();
+    const zoomLabel = page.locator('.canvas-bottom button').nth(1);
+    const zoom = async () => Number((await zoomLabel.textContent())!.replace('%', ''));
+    const board = async () => (await page.locator('.artboard').boundingBox())!;
+    const stage = (await page.locator('.designer-stage').boundingBox())!;
+    // The canvas's pan, as the stage's content is moved by it.
+    const pan = () => page.locator('.designer-stage-content').evaluate(element => (element as HTMLElement).style.transform);
+    const start = { x: stage.x + 20, y: stage.y + stage.height - 20 };
+    await expect.poll(pan).toBe('translate(0px, 0px)');
+    await touch.down(start);
+    await touch.slide([start], [{ x: start.x + 50, y: start.y - 30 }]);
+    await touch.up();
+    await expect.poll(pan).toBe('translate(50px, -30px)');
+    const panned = await board();
+    // Two fingers spread to twice as far apart double the zoom, about the point between them.
+    const level = await zoom(), mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+    await touch.down({ x: mid.x - 40, y: mid.y }, { x: mid.x + 40, y: mid.y });
+    await touch.slide([{ x: mid.x - 40, y: mid.y }, { x: mid.x + 40, y: mid.y }], [{ x: mid.x - 80, y: mid.y }, { x: mid.x + 80, y: mid.y }]);
+    await touch.up();
+    await expect.poll(zoom).toBeGreaterThan(level * 1.7);
+    const zoomed = await board();
+    expect(zoomed.x - mid.x).toBeCloseTo((panned.x - mid.x) * (await zoom()) / level, -1.3);
+  });
+});
+
+test('two fingers turning together turn the table, which settles on the nearest quarter turn', async ({ page }) => {
+  const touch = await fingers(page);
+  const view = (await page.locator('.table-viewport').boundingBox())!;
+  const mid = { x: view.x + view.width / 2, y: view.y + view.height * 0.7 };
+  const board = () => page.getByTestId('table-piece').and(page.getByLabel('Forest clearing', { exact: true })).boundingBox().then(box => box!);
+  const wide = await board();
+  expect(wide.width).toBeGreaterThan(wide.height);
+  const at = (degrees: number, radius = 60) => {
+    const r = degrees * Math.PI / 180;
+    return [{ x: mid.x - radius * Math.cos(r), y: mid.y - radius * Math.sin(r) }, { x: mid.x + radius * Math.cos(r), y: mid.y + radius * Math.sin(r) }];
+  };
+  // A small turn (under the threshold) while pinching leaves the table as it was.
+  await touch.down(...at(0));
+  for (let step = 1; step <= 6; step++) await touch.move(...at(step * 2));
+  await touch.up();
+  const still = await board();
+  expect(still.width).toBeGreaterThan(still.height);
+  // Turned by 80°, the table follows past the threshold, then settles on a quarter turn: the board stands upright.
+  await touch.down(...at(0));
+  for (let step = 1; step <= 10; step++) await touch.move(...at(step * 8));
+  await touch.up();
+  await expect.poll(async () => { const box = await board(); return box.height > box.width; }).toBe(true);
+  const turned = await board();
+  expect(turned.height).toBeCloseTo(wide.width, -1);
+  // The rotate buttons step on from there.
+  await page.getByRole('button', { name: 'Rotate camera left', exact: true }).tap();
+  await expect.poll(async () => { const box = await board(); return box.width > box.height; }).toBe(true);
+});
+
+test.describe('on a tablet, the table', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('a selected piece gets a bar of its most used actions, with all of them behind its name', async ({ page }) => {
+    const card = page.getByTestId('table-piece').and(page.getByLabel('Spirit cards', { exact: true })).first();
+    const id = (await card.getAttribute('data-piece-id'))!;
+    const saved = () => page.evaluate(id => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0].instances
+      .find((item: { id: string }) => item.id === id) as { rotation: number; flipped: boolean }, id);
+    const bar = page.getByRole('toolbar', { name: 'Selected pieces' });
+    await expect(bar).toHaveCount(0);
+    const at = (await card.boundingBox())!;
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(bar).toBeVisible();
+    const before = await saved();
+    await bar.getByRole('button', { name: 'Rotate +90°' }).tap();
+    await expect.poll(async () => (await saved()).rotation).toBe(before.rotation + 90);
+    await bar.getByRole('button', { name: 'Flip' }).tap();
+    await expect.poll(async () => (await saved()).flipped).toBe(!before.flipped);
+    await bar.getByRole('button', { name: 'Actions for Spirit cards' }).tap();
+    await expect(page.getByRole('toolbar', { name: 'Actions for Spirit cards' })).toBeVisible();
+    await expect(bar).toHaveCount(0);
+  });
+});

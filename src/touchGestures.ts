@@ -3,7 +3,8 @@
  * how far a finger may wander before a press becomes a drag, how long a press lasts before it becomes a long press,
  * what counts as a double tap, and how a two-finger pinch moves the camera. The numbers follow the platforms' own:
  * Android's touch slop is 8 dp and its long-press timeout 400–500 ms, iOS's tap tolerance about 10 pt, its long
- * press 500 ms and its double tap 300 ms.
+ * press 500 ms and its double tap 300 ms. Two fingers turn the table as map apps turn a map, once they've turned past a
+ * small threshold, and it settles on the nearest quarter turn when they lift, as the camera's turn buttons step.
  */
 
 export type Point = { x: number; y: number };
@@ -24,23 +25,47 @@ export const slopFor = (pointerType: string) => pointerType === 'mouse' ? MOUSE_
 /** Whether a press moved past its slop. */
 export const movedPast = (from: Point, to: Point, pointerType: string) => Math.hypot(to.x - from.x, to.y - from.y) > slopFor(pointerType);
 
-/** Where two fingers began a pinch (in the view's own CSS pixels), and the camera then. */
-export type PinchStart = { a: Point; b: Point; zoom: number; pan: Point };
+/** Where two fingers began a pinch (in the view's own CSS pixels), and the camera then: its turn in degrees, if it turns. */
+export type PinchStart = { a: Point; b: Point; zoom: number; pan: Point; angle?: number };
+
+/** How far (degrees) two fingers turn before the camera turns with them, so a pinch alone never tilts the table. */
+export const TWIST_THRESHOLD = 15;
 
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const angleOf = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+/** An angle in degrees, between -180 and 180. */
+const wrap = (degrees: number) => ((degrees + 180) % 360 + 360) % 360 - 180;
+/** A vector turned clockwise on the screen (y points down), as CSS's rotate() turns. */
+const turn = (p: Point, degrees: number) => {
+  const r = degrees * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+  return { x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos };
+};
 
 /**
  * The camera a two-finger pinch makes: it zooms by how much farther apart (or closer) the fingers are than when they
- * landed, about the point between them, and that point of the table follows the fingers as they move together, so the
- * table stays under them as a sheet of paper would. A camera turn changes nothing here: the point between the fingers
- * is held in screen space. `pan` is the screen position of the table's origin, as the table and the designer keep it.
+ * landed, and turns (when the start has an angle) as far as they turned past TWIST_THRESHOLD, both about the point
+ * between them; that point of the table follows the fingers as they move together, so the table stays under them as a
+ * sheet of paper would. `pan` is the screen position of the table's origin, as the table and the designer keep it, and
+ * the table is drawn turned by `angle` (CSS rotate, about its origin) and then scaled by `zoom`.
  */
 export function pinchView(start: PinchStart, a: Point, b: Point, minZoom: number, maxZoom: number) {
   const before = Math.max(1, Math.hypot(start.b.x - start.a.x, start.b.y - start.a.y));
   const now = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
   const zoom = Math.max(minZoom, Math.min(maxZoom, start.zoom * now / before));
+  const twist = start.angle === undefined ? 0 : wrap(angleOf(a, b) - angleOf(start.a, start.b));
+  const turned = Math.abs(twist) > TWIST_THRESHOLD ? twist - Math.sign(twist) * TWIST_THRESHOLD : 0;
   const from = midpoint(start.a, start.b), to = midpoint(a, b), ratio = zoom / start.zoom;
-  return { zoom, pan: { x: to.x - (from.x - start.pan.x) * ratio, y: to.y - (from.y - start.pan.y) * ratio } };
+  const offset = turn({ x: from.x - start.pan.x, y: from.y - start.pan.y }, turned);
+  return { zoom, angle: (start.angle ?? 0) + turned, pan: { x: to.x - offset.x * ratio, y: to.y - offset.y * ratio }, centre: to };
+}
+
+/** The nearest quarter turn to an angle (degrees): where the table settles once the fingers that turned it lift. */
+export const nearestQuarterTurn = (angle: number) => Math.round(angle / 90) * 90 || 0;
+
+/** Where the table's origin goes when the camera turns from `view.angle` to `angle` about a point of the screen, which stays put. */
+export function turnAbout(view: { pan: Point; angle: number }, about: Point, angle: number): Point {
+  const offset = turn({ x: about.x - view.pan.x, y: about.y - view.pan.y }, angle - view.angle);
+  return { x: about.x - offset.x, y: about.y - offset.y };
 }
 
 /** A tap: what it landed on, when, and where (viewport pixels). */
