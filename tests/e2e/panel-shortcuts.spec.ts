@@ -24,6 +24,21 @@ test('Shift+1–4 toggle the panels and Shift+0 all of them, but not while typin
   await page.keyboard.press('Shift+Digit4');
   await expect(page.locator('.hand-tray')).toBeVisible();
 
+  // The panels start as they were left: hidden ones stay hidden after a reload.
+  await page.keyboard.press('Shift+Digit1');
+  await page.keyboard.press('Shift+Digit3');
+  await expect(page.locator('.hand-tray')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.table-viewport')).toBeVisible();
+  await expect(library).toHaveCount(0);
+  await expect(page.locator('.hand-tray')).toHaveCount(0);
+  await expectHeaderChecked(page, 'Table inspector', true);
+  await page.locator('.table-viewport').click({ position: { x: 20, y: 20 } });
+  await page.keyboard.press('Shift+Digit1');
+  await page.keyboard.press('Shift+Digit3');
+  await expect(library).toBeVisible();
+  await expect(page.locator('.hand-tray')).toBeVisible();
+
   // Shift+0 hides all of them, and brings back just the ones that showed.
   await page.keyboard.press('Shift+Digit3');
   await page.keyboard.press('Shift+Digit0');

@@ -21,7 +21,7 @@ import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
 import { Playground } from './Playground';
-import { PanelSeparator, usePanelLayout } from './panelLayout';
+import { PanelSeparator, readPanelVisibility, savePanelVisibility, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
 import type { AgentStep } from './agent';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
@@ -235,16 +235,20 @@ export default function App() {
   const [mode, setMode] = useState<'playground' | 'designer'>('playground');
   const [componentId, setComponentId] = useState<string | undefined>(initialProject.components[0]?.id);
   const [selected, setSelected] = useState<string[]>([]);
-  const [libraryVisible, setLibraryVisible] = useState(true);
-  const [inspectorVisible, setInspectorVisible] = useState(true);
+  // The panels start as they were left in this browser (see savePanelVisibility below).
+  const [startPanels] = useState(readPanelVisibility);
+  const [libraryVisible, setLibraryVisible] = useState(startPanels.library);
+  const [inspectorVisible, setInspectorVisible] = useState(startPanels.inspector);
   // The designer's inspector (right panel) is shown and hidden on its own, apart from the table inspector.
-  const [designerInspectorVisible, setDesignerInspectorVisible] = useState(true);
+  const [designerInspectorVisible, setDesignerInspectorVisible] = useState(startPanels.designerInspector);
   // Game master mode, as you've switched it (it only applies while you may use it; see gameMasterAllowed), and the loaded
   // project (and session) it was last set for: it starts again with each project you load.
   const [gameMasterMode, setGameMasterMode] = useState(false);
   const [gameMasterFor, setGameMasterFor] = useState<string>();
-  const [layersVisible, setLayersVisible] = useState(true);
-  const [handVisible, setHandVisible] = useState(true);
+  const [layersVisible, setLayersVisible] = useState(startPanels.layers);
+  const [handVisible, setHandVisible] = useState(startPanels.hand);
+  useEffect(() => savePanelVisibility({ library: libraryVisible, layers: layersVisible, hand: handVisible, inspector: inspectorVisible, designerInspector: designerInspectorVisible }),
+    [libraryVisible, layersVisible, handVisible, inspectorVisible, designerInspectorVisible]);
   // Whether this screen draws the table's grids (and those pieces carry); a view setting, not the table's.
   const [gridsVisible, setGridsVisible] = useState(true);
   // Names beside the other players' cursors in a live room (Visibility → Player names on cursors), on this screen.

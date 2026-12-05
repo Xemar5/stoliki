@@ -8,6 +8,32 @@ const minimum: Sizes = { library: 120, layers: 110, designerInspector: 150, play
 const maximum: Sizes = { library: 480, layers: 400, designerInspector: 480, playgroundInspector: 480, hand: 400 };
 const storageKey = 'tablecraft.panel-sizes.v1';
 
+/** Which panels show: the library, the Layers or Pieces panel, the hand panel and the table and designer inspectors. */
+export type PanelVisibility = { library: boolean; layers: boolean; hand: boolean; inspector: boolean; designerInspector: boolean };
+const allShown: PanelVisibility = { library: true, layers: true, hand: true, inspector: true, designerInspector: true };
+const visibilityKey = 'tablecraft.panel-visibility.v1';
+
+/** The panels shown when the app was last used in this browser (all of them the first time, or if it can't be read). */
+export function readPanelVisibility(): PanelVisibility {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(visibilityKey) ?? 'null');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return allShown;
+    const shown = { ...allShown };
+    for (const name of Object.keys(allShown) as (keyof PanelVisibility)[]) {
+      const value = (saved as Record<string, unknown>)[name];
+      if (typeof value === 'boolean') shown[name] = value;
+    }
+    return shown;
+  } catch {
+    return allShown;
+  }
+}
+
+/** Keeps which panels show for the next start, in this browser only (like the panel sizes; never in projects or rooms). */
+export function savePanelVisibility(visibility: PanelVisibility) {
+  try { localStorage.setItem(visibilityKey, JSON.stringify(visibility)); } catch { /* Storage full or blocked: the panels start shown. */ }
+}
+
 export function clampPanel(value: number, min: number, max: number) {
   return Math.round(Math.max(min, Math.min(Math.max(min, max), value)));
 }
