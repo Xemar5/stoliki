@@ -139,6 +139,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom,
   // along with the sizes that follow the settled zoom.
   useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => setSettledZoom(zoom));
+  // The settled zoom rounded down to a power of two, which the pieces' clip margins follow (see useClipMargin): they
+  // change, without rendering the pieces, only when the zoom settles past a doubling or a halving.
+  const [clipZoom] = useState(() => createLive(clipStep(settledZoom)));
+  useLayoutEffect(() => clipZoom.set(clipStep(settledZoom)), [clipZoom, settledZoom]);
   const [tool, setTool] = useState<'select' | 'pan' | 'grid'>('select');
   // Touch (see src/touchGestures.ts): the fingers on the table (viewport pixels), a two-finger pinch, the long press the
   // current press waits for, a finger on the empty table that may still be a tap, and the last tap on a piece (double
@@ -2012,7 +2016,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
               hiddenLabel={(showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined} hiddenFromYou={!!item.hidden}
               {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * settledZoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
-              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} />;
+              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} />;
           })}
           {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
             highlighted={pointGroup ? (editedGrid.points ?? []).filter(point => pointGroupAncestors(editedGrid.pointGroups ?? [], point.group).includes(pointGroup)).map(point => point.id) : undefined} />}
@@ -2481,6 +2485,8 @@ type TablePieceProps = {
   badgeIndex: number; badgeTotal: number; badgeError?: string; events: React.RefObject<PieceEvents>;
   /** The input field of this piece being typed into, if any. */
   editing?: FieldEditing;
+  /** The zoom its clip margin is for (see useClipMargin). */
+  clipZoom: Live<number>;
 };
 /** Other players' cursors on the table, in their seats' colours (a viewer's in grey), the same size at any zoom. */
 const PlayerCursors = memo(function PlayerCursors({ cursors, zoom, camera, names }: {
@@ -2503,7 +2509,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing, clipZoom }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2543,6 +2549,16 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     const timer = window.setTimeout(() => setPinged(0), 1800);
     return () => window.clearTimeout(timer);
   }, [pinged]);
+  const labels = count > 1 || pages > 0 || persistent || hiddenLabel ? [
+    ...bag ? [bag.infinite ? '∞' : String(count)] : count > 1 || persistent ? [String(count)] : [],
+    ...hiddenLabel ? [hiddenLabel] : [], ...pages > 0 ? [`${item.row + 1} / ${pages}`] : [],
+  ] : undefined;
+  // What the piece draws outside its box, in its own pixels: shadows and the stack under it (and its rounded corners
+  // take 5 px off the margin there), and a ping, shuffle or roll growing it. Then, at a constant screen size, its
+  // outlines (16 px), a ping's glow, its order badge and its labels.
+  const side = Math.max(comp.width, comp.height);
+  useClipMargin(element, clipZoom, 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
+    Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labels ? labelReach(labels, !!compactLabel) : 0) / Math.max(scale, .01));
   return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: item.x, top: item.y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
@@ -2581,6 +2597,33 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     </span>}
   </div>;
 });
+
+/** The zoom clip margins are for: the zoom rounded down to a power of two, so the margins are never too small for it. */
+const clipStep = (zoom: number) => 2 ** Math.floor(Math.log2(zoom));
+/**
+ * How far a piece's stack, hidden and page labels reach out of its box, in screen pixels: they sit centred on its edge
+ * at .72 of their size, 26 px high, about 38 px wide plus 9 px a character, 21 px with just their icons.
+ */
+function labelReach(texts: string[], compact: boolean) {
+  const width = texts.reduce((sum, text) => sum + (compact ? 21 : 38 + 9 * [...text].length), 6 * (texts.length - 1));
+  return .36 * Math.hypot(width, 26) + 6;
+}
+/**
+ * Each piece clips what it draws (see .table-piece in motion.css) to a margin around its box: `own` in its own pixels,
+ * plus `screen` screen pixels at the settled zoom, for what keeps a constant size on screen (outlines, labels, badges),
+ * which reaches further into the piece's pixels the further out the table is. The browser then skips a piece's insides
+ * when it looks for what's under the pointer, or lays out and paints, away from it. Set straight on the element, so the
+ * table's thousands of pieces needn't render when the zoom changes.
+ */
+function useClipMargin(element: React.RefObject<HTMLElement | null>, zoom: Live<number>, own: number, screen: number) {
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    const apply = () => node.style.setProperty('overflow-clip-margin', `${Math.ceil(own + screen / zoom.get())}px`);
+    apply();
+    return zoom.subscribe(apply);
+  }, [element, zoom, own, screen]);
+}
 
 /**
  * Inline transform changes make Chrome re-layerize every painted layer of a large table on each frame. Holding the
@@ -2694,7 +2737,7 @@ function createLive<T>(value: T): Live<T> {
   const listeners = new Set<() => void>();
   return {
     get: () => value,
-    set: next => { value = next; for (const listener of listeners) listener(); },
+    set: next => { if (Object.is(next, value)) return; value = next; for (const listener of listeners) listener(); },
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }
