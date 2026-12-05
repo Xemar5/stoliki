@@ -52,7 +52,8 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'widthMode', label: 'Width sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'heightMode', label: 'Height sizing', kind: 'enum', section: 'Position and size', options: ['fixed', 'hug', 'fill'], aliases: SIZING_ALIASES },
   { key: 'visible', label: 'Visible', kind: 'boolean', section: 'Visibility' },
-  // Conditional visibility's "Equals value": the layer shows while its field equals what this gives.
+  // Conditional visibility: the field it reads (a CSV field, or memory.path) and the value that field must equal.
+  { key: 'visibilityField', label: 'Show when field (conditional visibility)', kind: 'text', section: 'Visibility' },
   { key: 'visibilityValue', label: 'Equals value (conditional visibility)', kind: 'text', section: 'Visibility' },
   { key: 'layout', label: 'Child layout', kind: 'enum', section: 'Layout', types: ['frame'], options: ['absolute', 'row', 'column'], aliases: { horizontal: 'row', vertical: 'column', none: 'absolute' } },
   { key: 'gap', label: 'Gap', kind: 'number', section: 'Layout', types: ['frame'], min: 0, max: 200 },
@@ -87,9 +88,14 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'shapeKind', label: 'Vector shape', kind: 'enum', section: 'Shape', types: ['shape'], options: ['rectangle', 'ellipse', 'polygon', 'star'], aliases: { circle: 'ellipse', oval: 'ellipse', square: 'rectangle', rect: 'rectangle' } },
   { key: 'sides', label: 'Sides / points', kind: 'integer', section: 'Shape', types: ['shape'], min: 3, max: 100 },
   { key: 'innerRadius', label: 'Inner radius ratio', kind: 'number', section: 'Shape', types: ['shape'], min: .05, max: .95 },
+  { key: 'pathClosed', label: 'Closed path', kind: 'boolean', section: 'Shape', types: ['shape'] },
   { key: 'compoundOperation', label: 'Boolean operation', kind: 'enum', section: 'Shape', types: ['compound'], options: ['union', 'subtract', 'intersect', 'exclude'] },
+  // The component a linked layer shows, by name (or id); one that doesn't exist leaves the layer's own choice.
+  { key: 'componentId', label: 'Linked component (name)', kind: 'text', section: 'Linked component', types: ['component'] },
   { key: 'nestedFit', label: 'Nested fitting', kind: 'enum', section: 'Linked component', types: ['component'], options: ['stretch', 'contain', 'cover'] },
+  { key: 'dataSource', label: 'Nested data', kind: 'enum', section: 'Linked component', types: ['component'], options: ['inherit', 'row', 'field'], aliases: { parent: 'inherit', own: 'row' } },
   { key: 'dataRow', label: 'Own row', kind: 'integer', section: 'Linked component', types: ['component'], min: 0, max: 9999 },
+  { key: 'dataField', label: 'Parent CSV field', kind: 'text', section: 'Linked component', types: ['component'] },
   { key: 'fill', label: 'Fill color', kind: 'color', section: 'Fill' },
   { key: 'opacity', label: 'Opacity', kind: 'number', section: 'Fill', min: 0, max: 1 },
   { key: 'stroke', label: 'Stroke color', kind: 'color', section: 'Stroke', types: ['shape', 'compound'] },

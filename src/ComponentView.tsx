@@ -56,6 +56,10 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
   const rowData = inheritedData ?? c.rows[row] ?? {};
   const data = Object.keys(memory).length ? { ...memory, ...rowData } : rowData;
   const catalog = new Map(components.map(item => [item.id, item]));
+  // A bound linked component names the component it shows (or gives its id); a name that matches none keeps the layer's own.
+  const byName = new Map(components.map(item => [item.name.trim().toLowerCase(), item]));
+  const linkedOf = (node: DesignNode, layer: DesignNode) => !node.componentId ? undefined
+    : catalog.get(node.componentId) ?? byName.get(node.componentId.trim().toLowerCase()) ?? (layer.componentId ? catalog.get(layer.componentId) : undefined);
   const compoundEditing = new Set<string>();
   const nodeMap = new Map(nodes.map(node => [node.id, node]));
   selectedIds.forEach(id => {
@@ -122,7 +126,7 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
     };
     let nested: React.ReactNode;
     if (node.type === 'component') {
-      const linked = node.componentId ? catalog.get(node.componentId) : undefined;
+      const linked = linkedOf(node, layer);
       if (!node.componentId) nested = <div className="nested-component-empty">Choose a linked component in the Design panel</div>;
       else if (!linked) nested = <div className="nested-component-error" role="alert">Missing linked component: {node.componentId}</div>;
       else if (nestedPath.includes(linked.id) || nestedPath.length >= 32) nested = <div className="nested-component-error" role="alert">Nested component cycle or depth limit.</div>;
@@ -171,7 +175,7 @@ export const ComponentView = memo(function ComponentView({ component: c, compone
       </svg>;
     }
     // A nested button or input field acts on its own on the table (see Playground's startPiece).
-    const linkedKind = controls && node.type === 'component' && node.componentId ? catalog.get(node.componentId)?.kind : undefined;
+    const linkedKind = controls && node.type === 'component' ? linkedOf(node, layer)?.kind : undefined;
     const control = linkedKind === 'button' || linkedKind === 'input' ? linkedKind : undefined;
     return <div key={node.id} style={style} className={`design-node node-${node.type}${control ? ` control-${control}` : ''}`} data-node-id={node.id}
       data-control={control} data-control-key={control ? [...fieldPath, node.id].join('/') : undefined}

@@ -88,6 +88,21 @@ describe('layer bindings', () => {
     expect(face(1)).not.toContain('Strong against');
   });
 
+  it('pick the linked component by name, keeping the chosen one when the name matches none', () => {
+    const base = starterTable().components[0];
+    const sun: Component = { ...base, id: 'sun-art', name: 'Sun', front: [makeNode('text', { text: 'SUN FACE' })], rows: [] };
+    const moon: Component = { ...base, id: 'moon-art', name: 'Moon', front: [makeNode('text', { text: 'MOON FACE' })], rows: [] };
+    const slot = makeNode('component', { componentId: sun.id, bindings: { componentId: { value: '{{icon}}' } } });
+    const card: Component = { ...base, id: 'card', front: [slot], rows: [{ icon: 'moon' }, { icon: 'Sun' }, { icon: 'Comet' }] };
+    const face = (row: number) => renderToStaticMarkup(<ComponentView component={card} components={[card, sun, moon]} row={row} />);
+    expect(face(0)).toContain('MOON FACE');
+    expect(face(1)).toContain('SUN FACE');
+    expect(face(2)).toContain('SUN FACE');
+    expect(bindableFor('component').map(item => item.key)).toEqual(expect.arrayContaining(['componentId', 'dataSource', 'dataField', 'visibilityField']));
+    expect(propertyValue(property('component', 'dataSource'), 'own')).toBe('row');
+    expect(propertyValue(property('shape', 'pathClosed'), 'false')).toBe(false);
+  });
+
   it('name the assets they show, so exports and links keep them', () => {
     const project = starterTable();
     const font: Component = { ...project.components[0], id: 'font-asset', name: 'Fancy', kind: 'font', front: [], back: [], rows: [], asset: { name: 'Fancy.woff2', mime: 'font/woff2', data: 'data:font/woff2;base64,AA==' } } as Component;

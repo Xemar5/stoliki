@@ -1677,7 +1677,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <SectionTitle title="Pen path" hint="Drag anchors and Bézier handles on the canvas. Click a segment to add a point, double-click an anchor to toggle its handles and Alt-click it to delete it.">
               <span className="subtle">{node.points.length} points</span>
             </SectionTitle>
-            <Toggle label="Closed path" checked={node.pathClosed} onChange={pathClosed => updateNode({ pathClosed })} />
+            {bindable('pathClosed', <Toggle label="Closed path" checked={node.pathClosed} onChange={pathClosed => updateNode({ pathClosed })} />, 'toggle')}
             <SearchSelect label="Selected point" value={String(selectedPoint)} onChange={value => setSelectedPoint(Number(value))}
               options={[{ value: '-1', label: 'None' }, ...node.points.map((_, index) => ({ value: String(index), label: `Point ${index + 1}` }))]} />
             {node.points[selectedPoint] && <>
@@ -1717,25 +1717,25 @@ export function Designer({ component: incoming, components, functions = [], onCh
           </div>}
           {selected.length === 1 && node.type === 'component' && <div className="inspector-section design-section">
             <SectionTitle title="Linked component" hint="Shows another component, kept in sync with its design. Components that already show this one are left out to avoid loops." />
-            <SearchSelect label="Linked component" value={node.componentId} placeholder="Choose a component…"
+            {bindable('componentId', <SearchSelect label="Linked component" value={node.componentId} placeholder="Choose a component…"
               options={linkable.map(item => ({ value: item.id, label: item.name, detail: item.kind }))}
               onChange={id => {
                 const linked = components.find(item => item.id === id);
                 if (linked) updateNode({ componentId: linked.id, name: linked.name, width: linked.width, height: linked.height, dataRow: 0 });
-              }} />
+              }} />, 'wide')}
             {bindable('nestedFit', <Field label="Nested fitting" hint="Stretch fills both dimensions. Fit inside shows the whole artwork; Fill / crop covers the box and crops overflow. Both keep the artwork centered.">
               <select value={node.nestedFit ?? 'stretch'} onChange={event => updateNode({ nestedFit: event.target.value as DesignNode['nestedFit'] })}>
                 <option value="stretch">Stretch</option><option value="contain">Fit inside</option><option value="cover">Fill / crop (envelope)</option>
               </select></Field>, 'wide')}
-            <Field label="Nested data"><select value={node.dataSource} onChange={event => updateNode({ dataSource: event.target.value as DesignNode['dataSource'] })}>
+            {bindable('dataSource', <Field label="Nested data"><select value={node.dataSource} onChange={event => updateNode({ dataSource: event.target.value as DesignNode['dataSource'] })}>
               <option value="inherit">Inherit parent row</option><option value="row">Use this component’s row</option><option value="field">Choose row from parent CSV field</option>
-            </select></Field>
+            </select></Field>, 'wide')}
             {node.dataSource === 'row' && bindable('dataRow', <NumberField label={`Own row (0–${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)})`}
               value={node.dataRow} min={0} max={Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)}
               onChange={dataRow => updateNode({ dataRow })} />, 'wide')}
             {node.dataSource === 'field' && <>
-              <Field label="Parent CSV field (zero-based row index)" hint={`The parent row must hold an integer from 0 to ${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)}. Invalid or missing values show an error instead of silently choosing another row.`}>
-                <input value={node.dataField} list="nested-data-fields" placeholder="e.g. portraitRow" onChange={event => updateNode({ dataField: event.target.value })} /></Field>
+              {bindable('dataField', <Field label="Parent CSV field (zero-based row index)" hint={`The parent row must hold an integer from 0 to ${Math.max(0, (components.find(item => item.id === node.componentId)?.rows.length ?? 1) - 1)}. Invalid or missing values show an error instead of silently choosing another row.`}>
+                <input value={node.dataField} list="nested-data-fields" placeholder="e.g. portraitRow" onChange={event => updateNode({ dataField: event.target.value })} /></Field>, 'wide')}
               <datalist id="nested-data-fields">{Object.keys(component.rows[row] ?? {}).map(key => <option key={key}>{key}</option>)}</datalist>
             </>}
           </div>}
@@ -1776,11 +1776,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
                 setVisibilitySource(source);
                 if (path) updateNode({ visibilityField: source === 'memory' ? `memory.${path}` : path });
               }}><option value="csv">A CSV field of the data row</option><option value="memory">A value in memory</option></select></Field>
-              <Field label={fromMemory ? 'Show when memory value' : 'Show when CSV field'}><input value={path} list={fromMemory ? 'visibility-memory-paths' : 'visibility-csv-fields'}
-                placeholder={fromMemory ? 'A path, such as round or score.red' : 'Always visible'} onChange={event => setPath(event.target.value)} /></Field>
+              {bindable('visibilityField', <Field label={fromMemory ? 'Show when memory value' : 'Show when CSV field'}><input value={path} list={fromMemory ? 'visibility-memory-paths' : 'visibility-csv-fields'}
+                placeholder={fromMemory ? 'A path, such as round or score.red' : 'Always visible'} onChange={event => setPath(event.target.value)} /></Field>, 'wide')}
               <datalist id="visibility-csv-fields">{variantFields.map(field => <option key={field} value={field} />)}</datalist>
               <datalist id="visibility-memory-paths">{memoryPaths.map(key => <option key={key} value={key} />)}</datalist>
-              {!!node.visibilityField && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue} placeholder={fromMemory ? 'Text, a number, true or false' : undefined}
+              {(!!node.visibilityField || !!node.bindings?.visibilityField) && bindable('visibilityValue', <Field label="Equals value"><input value={node.visibilityValue} placeholder={fromMemory ? 'Text, a number, true or false' : undefined}
                 onChange={event => updateNode({ visibilityValue: event.target.value })} /></Field>, 'wide')}
             </div>;
           })()}
