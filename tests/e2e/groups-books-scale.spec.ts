@@ -209,3 +209,18 @@ test('the Google font chooser lists every suggested font under its field', async
   await expect(input).toHaveValue('Cinzel');
   await expect(page.locator('.designer-canvas .node-text').last()).toHaveCSS('font-family', /Cinzel/);
 });
+
+test('stacks, persistent stacks, bags, books and hidden pieces are labelled in tints of their own', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.table-world')).toBeVisible();
+  const tints = await page.evaluate(() => ['stack-count', 'stack-count persistent', 'stack-count persistent bag-count', 'stack-count book-page-count', 'stack-count hidden-count']
+    .map(className => {
+      const label = document.createElement('span');
+      label.className = className;
+      document.querySelector('.table-world')!.append(label);
+      const tint = getComputedStyle(label).backgroundColor;
+      label.remove();
+      return tint;
+    }));
+  expect(new Set(tints).size).toBe(tints.length);
+});
