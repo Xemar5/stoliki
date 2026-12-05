@@ -12,7 +12,7 @@ async function state(page: Page): Promise<Project> {
 const server = process.env.STOLIKI_TEST_SERVER ?? 'http://127.0.0.1:3000';
 const database = process.env.STOLIKI_TEST_DATABASE ?? 'stoliki-studio';
 
-async function connect(page: Page, code: string, host: boolean, name: string, seat: 'new' | { seat: string } = 'new') {
+async function connect(page: Page, code: string, host: boolean, name: string) {
   await setProfileName(page, name);
   await page.goto('/');
   if (await page.getByRole('region', { name: 'Project home' }).count()) await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
@@ -21,8 +21,7 @@ async function connect(page: Page, code: string, host: boolean, name: string, se
   await page.getByLabel('Database name', { exact: true }).fill(database);
   await page.getByLabel('Room code', { exact: true }).fill(code);
   await page.getByRole('button', { name: host ? 'Host this table' : 'Join room', exact: true }).click();
-  await settleJoin(page, seat);
-
+  await settleJoin(page);
 }
 
 test('offline toolbar and Ctrl/Cmd+Z undo while typing, dialogs and Designer keep their own shortcuts', async ({ page }) => {
@@ -77,8 +76,13 @@ test('live undo is global, serialized, preserves joins, and rejects spoofed acto
     const before = await state(a);
     await spawnFromLibrary(a, 'Amber token');
     await expectHeaderEnabled(b, 'Undo', true);
+    // A reload rejoins the room by itself, back in Bob's seat with no seat picker, and keeps the room's undo history.
+    // (Joining again through Host online would race that rejoin, which closes the window the form is in.)
+    const bob = before.players.find(player => player.name === 'Bob')!;
     await b.reload();
-    await connect(b, code, false, 'Bob', { seat: 'Bob' });
+    await expect(b.locator('.connection-badge')).toHaveText('Live session', { timeout: 20000 });
+    await expect(b.locator('.seat-marker.active')).toHaveAttribute('data-seat-id', bob.id);
+    await expect(b.getByRole('dialog').filter({ hasText: 'Pick your seat' })).toHaveCount(0);
     await expectHeaderEnabled(b, 'Undo', true);
     await expect.poll(async () => (await state(b)).players).toEqual(before.players);
     // A joining player must neither clear undo nor disappear when it is used.
