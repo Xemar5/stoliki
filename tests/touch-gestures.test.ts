@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOUBLE_TAP_MS, LONG_PRESS_MS, isDoubleTap, movedPast, pinchView, slopFor, watchLongPress } from '../src/touchGestures';
+
+describe('touch slop', () => {
+  it('lets a finger wander farther than a mouse before a press becomes a drag', () => {
+    expect(slopFor('mouse')).toBeLessThan(slopFor('touch'));
+    expect(slopFor('pen')).toBe(slopFor('touch'));
+    expect(movedPast({ x: 0, y: 0 }, { x: 5, y: 0 }, 'mouse')).toBe(true);
+    expect(movedPast({ x: 0, y: 0 }, { x: 5, y: 0 }, 'touch')).toBe(false);
+    expect(movedPast({ x: 0, y: 0 }, { x: 6, y: 6 }, 'touch')).toBe(true);
+  });
+});
+
+describe('pinchView', () => {
+  const start = { a: { x: 100, y: 200 }, b: { x: 200, y: 200 }, zoom: 0.5, pan: { x: 40, y: 60 } };
+  // The table point under a screen point, for a camera (pan is the screen position of the table's origin).
+  const under = (view: { zoom: number; pan: { x: number; y: number } }, x: number, y: number) => ({ x: (x - view.pan.x) / view.zoom, y: (y - view.pan.y) / view.zoom });
+
+  it('zooms by how far the fingers spread, about the point between them', () => {
+    const view = pinchView(start, { x: 50, y: 200 }, { x: 250, y: 200 }, 0.1, 4);
+    expect(view.zoom).toBeCloseTo(1);
+    const before = under(start, 150, 200), after = under(view, 150, 200);
+    expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
+  });
+
+  it('keeps the table under the fingers as they move together', () => {
+    const view = pinchView(start, { x: 130, y: 240 }, { x: 230, y: 240 }, 0.1, 4);
+    expect(view.zoom).toBeCloseTo(0.5);
+    expect(view.pan).toEqual({ x: 70, y: 100 });
+  });
+
+  it('stops at the zoom limits and still holds the point between the fingers', () => {
+    const view = pinchView(start, { x: 0, y: 200 }, { x: 1000, y: 200 }, 0.1, 2);
+    expect(view.zoom).toBe(2);
+    const before = under(start, 150, 200), after = under(view, 500, 200);
+    expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
+    expect(pinchView(start, { x: 149, y: 200 }, { x: 151, y: 200 }, 0.25, 2).zoom).toBe(0.25);
+  });
+});
+
+describe('isDoubleTap', () => {
+  const first = { id: 'card', time: 1000, x: 10, y: 10 };
+  it('needs the same thing, tapped again quickly and close by', () => {
+    expect(isDoubleTap(undefined, first)).toBe(false);
+    expect(isDoubleTap(first, { ...first, time: 1000 + DOUBLE_TAP_MS - 1, x: 30 })).toBe(true);
+    expect(isDoubleTap(first, { ...first, id: 'other', time: 1100 })).toBe(false);
+    expect(isDoubleTap(first, { ...first, time: 1000 + DOUBLE_TAP_MS + 1 })).toBe(false);
+    expect(isDoubleTap(first, { ...first, time: 1100, x: 60 })).toBe(false);
+    expect(isDoubleTap(first, { ...first, time: 900 })).toBe(false);
+  });
+});
+
+describe('watchLongPress', () => {
+  let target: EventTarget;
+  const pointer = (type: string, pointerId: number, clientX: number, clientY: number) =>
+    Object.assign(new Event(type, { cancelable: true }), { pointerId, clientX, clientY, pointerType: 'touch' });
+  const press = { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    target = new EventTarget();
+    vi.stubGlobal('window', Object.assign(target, { setTimeout, clearTimeout }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it('fires where a finger rested, once it stayed within its slop long enough', () => {
+    const fire = vi.fn();
+    watchLongPress(press, fire);
+    window.dispatchEvent(pointer('pointermove', 1, 104, 103));
+    vi.advanceTimersByTime(LONG_PRESS_MS - 1);
+    expect(fire).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fire).toHaveBeenCalledWith({ x: 100, y: 100 });
+  });
+
+  it('never fires for a mouse, a finger that moved on or lifted, or when stopped', () => {
+    const fire = vi.fn();
+    watchLongPress({ ...press, pointerType: 'mouse' }, fire);
+    watchLongPress(press, fire);
+    window.dispatchEvent(pointer('pointermove', 1, 120, 100));
+    watchLongPress({ ...press, pointerId: 2 }, fire);
+    window.dispatchEvent(pointer('pointerup', 2, 100, 100));
+    watchLongPress({ ...press, pointerId: 3 }, fire)();
+    // Another finger moving or lifting changes nothing for this one.
+    watchLongPress({ ...press, pointerId: 4 }, fire);
+    window.dispatchEvent(pointer('pointermove', 5, 300, 300));
+    window.dispatchEvent(pointer('pointerup', 5, 300, 300));
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(fire).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows the click the lifting finger makes once it fired', () => {
+    watchLongPress(press, () => undefined);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    window.dispatchEvent(pointer('pointerup', 1, 100, 100));
+    const click = new Event('click', { cancelable: true });
+    window.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    const next = new Event('click', { cancelable: true });
+    window.dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(false);
+  });
+});

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import './motion.css';
+import './mobile.css';
 import { applyTheme, loadSettings } from './settings';
 import { applyUiScale } from './uiScale';
 import { openAppStorage } from './appStorage';

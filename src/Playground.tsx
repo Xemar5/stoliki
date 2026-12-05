@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect } from 'lucide-react';
+import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
@@ -39,6 +39,8 @@ import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
 import { TableLogo } from './TableLogo';
+import { isDoubleTap, movedPast, pinchView, watchLongPress, type PinchStart, type Tap } from './touchGestures';
+import { useCompactLayout } from './compactLayout';
 
 type Props = {
   project: Project; actor: string; owner: string; host?: boolean; selected: string[]; setSelected: (ids: string[]) => void;
@@ -88,6 +90,11 @@ const DRAW_MS = 480;
 const MIN_ZOOM = .05, MAX_ZOOM = 10;
 /** Each project's camera when its table was last shown, for this session only (never saved with the project). */
 const cameras = new Map<string, { zoom: number; pan: { x: number; y: number }; camera: number; view: { width: number; height: number } }>();
+/** The table point in the middle of a project's view as it was last shown (where a tap in the library places a piece). */
+export function tableViewCentre(projectId: string) {
+  const saved = cameras.get(projectId);
+  return saved && viewCentre(saved, saved.view);
+}
 /** How much one wheel step zooms the table in (out divides by it). */
 const WHEEL_ZOOM = 1.08;
 /** The table world's box in table pixels (see .table-world in styles.css). The table itself is endless. */
@@ -128,6 +135,20 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom.
   useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150);
   const [tool, setTool] = useState<'select' | 'pan' | 'grid'>('select');
+  // Touch (see src/touchGestures.ts): the fingers on the table (viewport pixels), a two-finger pinch, the long press the
+  // current press waits for, a finger on the empty table that may still be a tap, and the last tap on a piece (double
+  // taps draw, as double clicks do). Select several makes taps add to the selection, as Ctrl/Cmd-clicks do.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  // `last`: where the pinch has taken the camera's pan so far (state may not have rendered it yet when a finger lifts).
+  const pinch = useRef<(PinchStart & { ids: [number, number]; last?: { x: number; y: number } }) | null>(null);
+  const longPress = useRef<() => void>(undefined);
+  const emptyTap = useRef<{ pointer: number; x: number; y: number } | null>(null);
+  const lastTap = useRef<Tap>(undefined);
+  // The kind of pointer that pressed last: a double click or context menu event that a finger made is left to the touch
+  // gestures, which work alike on every browser.
+  const lastPointerType = useRef('mouse');
+  const [multiSelect, setMultiSelect] = useState(false);
+  const compact = useCompactLayout();
   // The grid tool: which grid (and snap point) the panel edits, and a grid being dragged on the table before it's saved.
   const [gridId, setGridId] = useState<string>();
   const [gridPoint, setGridPoint] = useState<string>();
@@ -408,7 +429,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
      */
     control?: { kind: 'button' | 'input'; key: string };
     /** Whether the scripts were told the pieces were picked up (onPickUp, once per drag). */
-    pickedUp?: boolean }>(null);
+    pickedUp?: boolean;
+    /** Whether it moved past its pointer's slop: before that the pieces stay put, so a finger's wobble is still a tap. */
+    moved?: boolean }>(null);
   /** The piece a press began on, for the scripts' onClick when it's released without moving (locked pieces too). */
   const clickCandidate = useRef<{ id: string; pointer: number; x: number; y: number } | null>(null);
   const [pressed, setPressed] = useState<string>();
@@ -541,14 +564,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const selectHeld = (id: string, event: React.MouseEvent) => {
     if (handClickSuppressed.current) { handClickSuppressed.current = false; return; }
     const inHand = (key: string) => held.some(i => i.id === key);
+    // Select several (touch) toggles cards as Ctrl/Cmd does.
+    const command = event.ctrlKey || event.metaKey || multiSelect;
     const anchor = held.findIndex(i => i.id === handSelectionAnchor.current), index = held.findIndex(i => i.id === id);
     if (event.shiftKey && anchor >= 0 && index >= 0 && selected.some(inHand)) {
       const range = held.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map(i => i.id);
-      setSelected([...new Set([...selected.filter(key => !inHand(key) || event.ctrlKey || event.metaKey), ...range])]);
+      setSelected([...new Set([...selected.filter(key => !inHand(key) || command), ...range])]);
       return;
     }
     handSelectionAnchor.current = id;
-    setSelected(event.ctrlKey || event.metaKey || event.shiftKey ? selected.includes(id) ? selected.filter(key => key !== id) : [...selected, id] : [id]);
+    setSelected(command || event.shiftKey ? selected.includes(id) ? selected.filter(key => key !== id) : [...selected, id] : [id]);
   };
   /**
    * What a drag from your hand carries once it moves: the selection, when the card grabbed is in it (your hand's
@@ -596,7 +621,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     document.addEventListener('pointerdown', clear, true);
     return () => document.removeEventListener('pointerdown', clear, true);
   }, [selected, held, setSelected]);
-  const activePreviewId = handDrag?.id ?? (gesture.current && !gesture.current.pan ? Object.keys(gesture.current.positions).at(-1) : undefined) ?? previewItem;
+  // A finger's press previews its pieces only once it drags them (a tap shouldn't flash the preview).
+  const activePreviewId = handDrag?.id ?? (gesture.current && !gesture.current.pan && (gesture.current.moved || lastPointerType.current === 'mouse')
+    ? Object.keys(gesture.current.positions).at(-1) : undefined) ?? previewItem;
   // Measure the room the preview has (in the page's own CSS pixels) when it opens, grows, or the table resizes. Only real
   // changes are stored, and only on these events, so text re-wrapping at a new width can't make it measure forever.
   const previewShown = !!activePreviewId && !altDown;
@@ -622,11 +649,22 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     };
     const blur = () => { setAltDown(false); setHovered(undefined); setPreviewItem(undefined); pointer.current = null; };
     const track = (event: PointerEvent) => { lastPointer.current = { x: event.clientX, y: event.clientY }; };
+    const kind = (event: PointerEvent) => { lastPointerType.current = event.pointerType; };
+    // A finger that lifts where the table doesn't hear it (its piece went away under it, say) mustn't stay counted.
+    const lift = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') return;
+      fingers.current.delete(event.pointerId);
+      if (pinch.current?.ids.includes(event.pointerId)) pinch.current = null;
+    };
     window.addEventListener('keydown', key); window.addEventListener('keyup', key); window.addEventListener('blur', blur);
     window.addEventListener('pointermove', track, { capture: true, passive: true });
+    window.addEventListener('pointerdown', kind, { capture: true, passive: true });
+    window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
     return () => {
       window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', blur);
       window.removeEventListener('pointermove', track, { capture: true });
+      window.removeEventListener('pointerdown', kind, { capture: true });
+      window.removeEventListener('pointerup', lift); window.removeEventListener('pointercancel', lift);
     };
   }, []);
   useEffect(() => {
@@ -659,6 +697,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     setPreviewOnLeft(placePreviewOnLeft(cssPx(clientX), cssPx(rect.left), cssPx(rect.width), previewBox.current?.offsetWidth ?? hoverPreviewWidth(previewScale)));
   };
   const enterPiece = (event: React.PointerEvent, id: string) => {
+    // A finger "enters" a piece only as it presses it: its preview waits for a drag (and the actions for a long press),
+    // so a tap doesn't flash it.
+    if (event.pointerType === 'touch') return;
     pointer.current = { x: event.clientX, y: event.clientY };
     positionPreview(event.clientX);
     setHovered(id); setPreviewItem(id);
@@ -1223,7 +1264,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // scrolls or a key goes down. Bags (what they hold stays hidden) have none, and pieces showing their back none unless
   // the tooltip shows when flipped (see tooltipWhenFlipped: by default, every kind but cards).
   const memory = useContext(MemoryBindings);
-  const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number }>();
+  // `pinned`: shown by a tap (touch screens have no hover), so the finger lifting off the piece leaves it up until the next
+  // press, scroll or key.
+  const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number; pinned?: boolean }>();
   const tooltipFor = (id: string | undefined) => {
     const item = id ? p.instances.find(i => i.id === id && (!i.holder || i.holder === actor)) : undefined;
     const comp = item && pieceComp(item);
@@ -1234,7 +1277,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       ? { item, comp, tooltip: comp.tooltip, popup } : undefined;
   };
   useEffect(() => {
-    setTooltip(undefined);
+    setTooltip(current => current?.pinned ? current : undefined);
     const shown = tooltipFor(hovered);
     if (!shown || gesture.current) return;
     const timer = window.setTimeout(() => { if (!gesture.current && pointer.current) setTooltip({ id: shown.item.id, ...pointer.current }); }, shown.tooltip.delay ?? TOOLTIP_DELAY);
@@ -1308,7 +1351,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (e.button === 2) { openPieceMenu(e, item); return; }
     if (tool === 'pan' || tool === 'grid' || e.button === 1) return;
     if (e.button !== 0) return;
-    const kind = table.components.get(item.componentId)?.kind, plain = !e.ctrlKey && !e.metaKey && !e.shiftKey && !item.holder;
+    // Select several (touch screens have no Ctrl or Cmd key) makes a press add or take away, as Ctrl/Cmd-click does.
+    const command = e.ctrlKey || e.metaKey || multiSelect;
+    const kind = table.components.get(item.componentId)?.kind, plain = !command && !e.shiftKey && !item.holder;
+    // A finger or pen held still on the piece opens its actions, as a right click does.
+    const menuOnHold = () => { longPress.current?.(); longPress.current = watchLongPress(e, at => touchActions.current.holdPiece(item.id, at)); };
     // A button or input field nested in the piece's component acts on its own: pressing it (released on it) presses that
     // button or types into that field, and never drags or selects the piece around it.
     const nested = (e.target as Element).closest?.<HTMLElement>('[data-control]');
@@ -1318,6 +1365,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       e.currentTarget.setPointerCapture(e.pointerId);
       gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press: item.id,
         control: { kind: nested.dataset.control === 'input' ? 'input' : 'button', key: nested.dataset.controlKey ?? '' } };
+      menuOnHold();
       return;
     }
     // A plain click (released without moving) is the scripts' onClick; button and input field pieces act themselves instead.
@@ -1332,17 +1380,19 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
       gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, press, ...(control ? { control } : {}) };
+      menuOnHold();
       return;
     }
     // Locked pieces ignore clicks so a box selection can start over them. Only game master mode selects them, and
     // only with Ctrl/Cmd-click; otherwise the Pieces panel does.
-    if (item.locked && !(gameMaster && (e.ctrlKey || e.metaKey))) return;
+    if (item.locked && !(gameMaster && command)) return;
     e.stopPropagation();
+    menuOnHold();
     // On a stack, Shift swaps between taking its top piece and moving the whole stack (see the stackDragTakesTop setting).
-    const takeTop = !viewer && !!item.stack && !e.ctrlKey && !e.metaKey && e.shiftKey !== stackDragTakesTop;
+    const takeTop = !viewer && !!item.stack && !command && e.shiftKey !== stackDragTakesTop;
     const extracting = takeTop && e.shiftKey;
     const group = extracting ? [item.id] : withCombined(p, stackMembers(p, item).map(i => i.id));
-    const extending = !extracting && (e.ctrlKey || e.metaKey || (e.shiftKey && !item.stack));
+    const extending = !extracting && (command || (e.shiftKey && !item.stack));
     const ids = press ? [item.id] : extracting ? group : extending ? selected.includes(item.id) ? selected.filter(id => !group.includes(id)) : [...new Set([...selected, ...group])] : selected.includes(item.id) ? selected : group;
     if (!press) setSelected(ids);
     if (viewer || !ids.includes(item.id)) return;
@@ -1363,6 +1413,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       });
     } else e.currentTarget.setPointerCapture(e.pointerId);
   };
+  /** Z's fullscreen preview as a button, for screens without a keyboard (and pointers without hover). */
+  const fullscreenButton = (piece: Instance) => <button title="See it as large as the window allows" onClick={() => { setFullscreen({ id: piece.id }); setAltDown(false); }}>
+    <Maximize2 size={17} /><span>Fullscreen preview<kbd>Z</kbd></span></button>;
   /** The Selection tab's buttons for the selection (`piece` is its last piece), also shown by its context menu. */
   const actionButtons = (piece: Instance, c: Component) => <>
     <button onClick={() => rotate(-1)}><RotateCcw size={17} /><span>{selectionStep ? `Rotate −${selectionStep}°` : 'Rotate back'}<kbd>{bookSelected ? 'Shift Q' : 'Q'}</kbd></span></button>
@@ -1385,6 +1438,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     {pieceStack && inPieceStack && !viewer && <button title="Let this stack go when it's down to one piece" onClick={() => dispatch({ type: 'unpersistStack', stackId: pieceStack.id })}><PinOff size={17} /><span>Make an ordinary stack</span></button>}
     <button onClick={() => clone()}><Copy size={17} /><span>Clone<kbd>Ctrl D</kbd></span></button>
     <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
+    {fullscreenButton(piece)}
     <button title="Highlight these pieces for every player" onClick={() => void dispatch({ type: 'ping', ids: selected })}><Radar size={17} /><span>Ping<kbd>P</kbd></span></button>
     {p.settings.hands && <>
     {wholeStack ? <>
@@ -1417,15 +1471,61 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // The context menu event after a right press: it's open already.
     if (e.type === 'contextmenu' && contextMenu) return;
     const keyboard = e.type === 'contextmenu' && !e.clientX && !e.clientY;
+    // A finger's or pen's long press opens it the same way on every browser (see watchLongPress), so the context menu
+    // event some browsers add for one is left alone.
+    if (e.type === 'contextmenu' && !keyboard && lastPointerType.current !== 'mouse') return;
     const rect = keyboard ? e.currentTarget.getBoundingClientRect() : undefined;
     const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: e.clientX, y: e.clientY };
+    menuFor(item, at, e.ctrlKey || e.metaKey);
+  };
+  /** Opens the actions at `at` (viewport pixels) for the selection, selecting the piece (with its stack) first when it isn't. */
+  const menuFor = (item: Instance, at: { x: number; y: number }, command: boolean) => {
     let ids = selected;
     if (!selected.includes(item.id)) {
-      if (!item.holder && item.locked && !(gameMaster && (e.ctrlKey || e.metaKey))) { setContextMenu(undefined); return; }
+      if (!item.holder && item.locked && !(gameMaster && command)) { setContextMenu(undefined); return; }
       ids = item.holder ? [item.id] : stackMembers(p, item).map(i => i.id);
       setSelected(ids); setPickedGroupIds([]); setSelectedSeatId(undefined); setSelectedSlot(undefined);
     }
     setContextMenu({ ...at, ids });
+  };
+  /**
+   * Drops whatever the pointers were doing on the table, as if they had never pressed: a pinch takes over from a press
+   * that hadn't become a drag yet, and a long press from the press it ends.
+   */
+  const cancelGestures = () => {
+    longPress.current?.(); longPress.current = undefined;
+    gesture.current = null; gridGesture.current = null; marqueeGesture.current = null; clickCandidate.current = null; emptyTap.current = null;
+    if (seatGesture.current) { seatGesture.current = null; setSeatPosition(undefined); }
+    if (tableHandGesture.current) { tableHandGesture.current = null; setHandDrag(undefined); }
+    setGridDraft(undefined); setPressed(undefined); setHandDrop(undefined); setPreview({}); setDropHint(undefined); setCarried([]); setMarquee(undefined);
+  };
+  // What long presses do when their time comes, read then (not when the press began), so they see the selection the
+  // press itself made.
+  const touchActions = useRef({ holdPiece: (_id: string, _at: { x: number; y: number }) => {}, holdCard: (_id: string, _at: { x: number; y: number }) => {},
+    holdTable: (_pointer: number, _at: { x: number; y: number }) => {} });
+  touchActions.current = {
+    holdPiece: (id, at) => {
+      const item = p.instances.find(i => i.id === id);
+      if (!item || gesture.current?.moved) return;
+      cancelGestures();
+      menuFor(item, at, multiSelect);
+    },
+    // A card in your hand tray: its actions, as a right click on it opens them.
+    holdCard: (id, at) => {
+      const item = p.instances.find(i => i.id === id);
+      if (!item || handGesture.current?.carry) return;
+      handGesture.current = null; endCarry();
+      menuFor(item, at, multiSelect);
+    },
+    // Held still on the empty table, a finger starts a box selection where it pressed (adding to the selection with
+    // Select several), instead of panning.
+    holdTable: (pointer, at) => {
+      if (gesture.current?.pointer !== pointer || gesture.current.moved) return;
+      cancelGestures();
+      marqueeGesture.current = { x: at.x, y: at.y, ids: multiSelect ? selected : [] };
+      if (!multiSelect) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
+      setMarquee({ x: at.x, y: at.y, width: 0, height: 0 });
+    },
   };
   // The menu belongs to the selection it opened for: it closes when the selection changes.
   const menuFits = !!contextMenu && contextMenu.ids.length === selected.length && contextMenu.ids.every(id => selected.includes(id));
@@ -1443,13 +1543,64 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       if (item.locked && !(gameMaster && command)) return;
       const ids = stackMembers(p, item).map(i => i.id); setSelected(extend || command ? [...new Set([...selected, ...ids])] : ids);
     },
-    draw: (item, comp) => { if (item.locked || viewer || !currentPlayer) return false; if (p.settings.hands && comp.hand) void dispatch({ type: 'draw', id: item.id, playerId: actor }); return true; },
+    // A finger's double tap draws through endGesture instead: browsers differ in whether taps make double click events.
+    draw: (item, comp) => lastPointerType.current === 'mouse' ? drawPiece(item, comp) : true,
     menu: openPieceMenu,
   };
+  /** A double click or double tap on a piece draws it into your hand; false when the piece can't be used. */
+  const drawPiece = (item: Instance, comp: Component) => {
+    if (item.locked || viewer || !currentPlayer) return false;
+    if (p.settings.hands && comp.hand) void dispatch({ type: 'draw', id: item.id, playerId: actor });
+    return true;
+  };
+  /**
+   * A finger's (or pen's) tap on a piece: a second tap on it soon after draws it into your hand, as a double click does,
+   * and a single tap shows its tooltip, which a mouse shows on hover.
+   */
+  const tapPiece = (id: string, e: React.PointerEvent) => {
+    const tap = { id, time: e.timeStamp, x: e.clientX, y: e.clientY };
+    const item = p.instances.find(i => i.id === id), comp = item && pieceComp(item);
+    if (isDoubleTap(lastTap.current, tap)) {
+      lastTap.current = undefined;
+      if (item && comp) drawPiece(item, comp);
+      return;
+    }
+    lastTap.current = tap;
+    if (tooltipFor(id)) setTooltip({ id, x: e.clientX, y: e.clientY, pinned: true });
+  };
+  /** A pointer position (viewport pixels) in the view's own CSS pixels from its top-left corner, as `pan` is kept. */
+  const viewPoint = (at: { x: number; y: number }) => {
+    const rect = viewport.current!.getBoundingClientRect();
+    return { x: cssPx(at.x - rect.left), y: cssPx(at.y - rect.top) };
+  };
+  /** A finger lifting off the table: a pinch ends with it, and the finger still down pans on from where the pinch left. */
+  const liftFinger = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    fingers.current.delete(e.pointerId);
+    const pinching = pinch.current;
+    if (!pinching) return;
+    e.stopPropagation();
+    if (!pinching.ids.includes(e.pointerId)) return;
+    pinch.current = null;
+    const rest = pinching.ids.find(id => id !== e.pointerId)!, at = fingers.current.get(rest);
+    if (at) gesture.current = { pointer: rest, x: at.x, y: at.y, positions: {}, pan: pinching.last ?? pan, moved: true };
+  };
   const endGesture = (e: React.PointerEvent) => {
+    longPress.current?.(); longPress.current = undefined;
+    const at = { x: e.clientX, y: e.clientY };
     const candidate = clickCandidate.current;
     clickCandidate.current = null;
-    if (candidate && candidate.pointer === e.pointerId && Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) <= 3) interact('click', [candidate.id]);
+    if (candidate && candidate.pointer === e.pointerId && !movedPast(candidate, at, e.pointerType)) {
+      interact('click', [candidate.id]);
+      if (e.pointerType !== 'mouse') tapPiece(candidate.id, e);
+    }
+    // A finger lifted where it pressed the empty table tapped it, which clears the selection (unless Select several is
+    // on, as Shift keeps it for a mouse, which clears it as it presses).
+    const blank = emptyTap.current;
+    emptyTap.current = null;
+    if (blank && blank.pointer === e.pointerId && !movedPast(blank, at, e.pointerType) && !multiSelect) {
+      setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined);
+    }
     const edit = gridGesture.current;
     if (edit && edit.pointer === e.pointerId) {
       gridGesture.current = null;
@@ -1465,7 +1616,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const g = gesture.current;
     if (!g || g.pointer !== e.pointerId) return;
     setPressed(undefined);
-    if (g.press && Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) {
+    if (g.press && !movedPast(g, at, e.pointerType)) {
       gesture.current = null; setPreview({}); setDropHint(undefined);
       const item = p.instances.find(i => i.id === g.press);
       if (item && g.control?.kind === 'input') startEditing(item, g.control.key);
@@ -1479,12 +1630,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     }
     if (g.front?.length) void dispatch({ type: 'front', ids: g.front });
     setCarried([]);
-    if (!g.pan && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) {
+    if (!g.pan && movedPast(g, at, e.pointerType)) {
       dropCarried(carriedPieces(g.cards ?? [], g.positions), e.clientX, e.clientY, e.altKey, dragDelta(g, e.clientX, e.clientY));
     }
     gesture.current = null; setPreview({}); setDropHint(undefined);
-    // After panning, the preview follows whatever is now under the pointer.
-    if (g.pan && pointer.current) hoverAt(e.clientX, e.clientY);
+    // After panning, the preview follows whatever is now under the pointer (a finger has left the table by then).
+    if (g.pan && pointer.current && e.pointerType === 'mouse') hoverAt(e.clientX, e.clientY);
   };
   return <div className="playground-layout">
     {layersVisible && <><aside id="playground-pieces-panel" aria-label={editedGrid?.shape === 'points' ? 'Points' : 'Pieces'} className="layers-panel" style={{ width: panels.sizes.layers, minWidth: 0, flex: `0 0 ${panels.sizes.layers}px` }}
@@ -1531,6 +1682,42 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             changeZoom(zoom * (e.deltaY > 0 ? 1 / WHEEL_ZOOM : WHEEL_ZOOM), { x: e.clientX, y: e.clientY });
           }
         }}
+        // Two fingers on the table pinch it: it zooms about the point between them and pans as they move together. A second
+        // finger takes over from a press that hasn't become a drag yet; one landing while something is being dragged (and
+        // a third finger) is left out. When one finger of a pinch lifts, the other pans on, as maps do.
+        onPointerDownCapture={e => {
+          if (e.pointerType !== 'touch') return;
+          // Fingers on the table's overlays (the tools, zoom, previews and popups) press those, not the table.
+          if (e.target !== e.currentTarget && !(e.target as Element).closest('.table-world')) return;
+          // The first finger of a touch (its primary pointer) means no other finger is down.
+          if (e.isPrimary) { fingers.current.clear(); pinch.current = null; }
+          fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (fingers.current.size < 2) return;
+          e.stopPropagation();
+          const g = gesture.current;
+          const busy = !!pinch.current || (!!g && !g.pan && !!g.moved) || !!marqueeGesture.current || !!gridGesture.current?.moved
+            || (!!seatGesture.current && seatMoved.current) || !!tableHandGesture.current?.carry || !!slotDrag.current;
+          if (busy || fingers.current.size !== 2) return;
+          cancelGestures();
+          setHovered(undefined); setPreviewItem(undefined); setTooltip(undefined);
+          const ids = [...fingers.current.keys()] as [number, number];
+          const [a, b] = ids.map(id => viewPoint(fingers.current.get(id)!));
+          pinch.current = { ids, a, b, zoom, pan };
+          ownCamera();
+        }}
+        onPointerMoveCapture={e => {
+          if (e.pointerType !== 'touch' || !fingers.current.has(e.pointerId)) return;
+          fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const pinching = pinch.current;
+          if (!pinching) return;
+          e.stopPropagation();
+          if (!pinching.ids.includes(e.pointerId)) return;
+          const [a, b] = pinching.ids.map(id => viewPoint(fingers.current.get(id)!));
+          const view = pinchView(pinching, a, b, MIN_ZOOM, MAX_ZOOM);
+          pinching.last = view.pan;
+          setZoom(view.zoom); setPan(view.pan);
+        }}
+        onPointerUpCapture={liftFinger} onPointerCancelCapture={liftFinger}
         onPointerDown={e => {
           if (e.button === 1 || tool === 'pan') {
             gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, pan };
@@ -1553,6 +1740,15 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             }
             gridGesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld, grid, point, added, moved: false };
             e.currentTarget.setPointerCapture(e.pointerId);
+          } else if (e.button === 0 && e.pointerType === 'touch') {
+            // A finger on the empty table pans it, as on any map; lifted where it pressed, it was a tap, which clears
+            // the selection (see endGesture); held still, it starts a box selection there (holdTable).
+            gesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, positions: {}, pan };
+            emptyTap.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+            e.currentTarget.setPointerCapture(e.pointerId);
+            longPress.current?.();
+            const pointerId = e.pointerId;
+            longPress.current = watchLongPress(e, at => touchActions.current.holdTable(pointerId, at));
           } else if (e.button === 0) {
             marqueeGesture.current = { x: e.clientX, y: e.clientY, ids: e.shiftKey ? selected : [] };
             if (!e.shiftKey) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
@@ -1563,7 +1759,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           pointer.current = { x: e.clientX, y: e.clientY };
           const edit = gridGesture.current;
           if (edit && edit.pointer === e.pointerId) {
-            if (!edit.moved && Math.hypot(e.clientX - edit.x, e.clientY - edit.y) <= 3) return;
+            if (!edit.moved && !movedPast(edit, { x: e.clientX, y: e.clientY }, e.pointerType)) return;
             edit.moved = true;
             const at = worldPoint(e.clientX, e.clientY), dx = Math.round(at.x - edit.startWorld.x), dy = Math.round(at.y - edit.startWorld.y);
             setGridDraft(edit.point
@@ -1588,14 +1784,20 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           }
           const g = gesture.current;
           if (!g || g.pointer !== e.pointerId) return;
+          const past = movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType);
           if (g.pan) {
-            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) ownCamera();
+            if (past && !g.moved) {
+              g.moved = true; ownCamera(); setHovered(undefined); setPreviewItem(undefined);
+              if (emptyTap.current?.pointer === e.pointerId) emptyTap.current = null;
+            }
             setPan({ x: g.pan.x + cssPx(e.clientX - g.x), y: g.pan.y + cssPx(e.clientY - g.y) });
-            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) { setHovered(undefined); setPreviewItem(undefined); }
           }
           else {
+            // Pieces stay put until the pointer moves past its slop: a finger's wobble is still a tap.
+            if (!g.moved && !past) return;
+            g.moved = true;
             // Taking the top piece off a stack starts once the pointer moves, so a click still selects the stack.
-            if (g.extract && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) {
+            if (g.extract) {
               const top = p.instances.find(i => i.id === g.extract);
               g.extract = undefined;
               if (top) {
@@ -1606,15 +1808,15 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 });
               }
             }
-            if (!g.pickedUp && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3 && Object.keys(g.positions).length) { g.pickedUp = true; interact('pickUp', Object.keys(g.positions)); }
-            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3 && g.cards?.length && !carried.length) setCarried(g.cards);
+            if (!g.pickedUp && Object.keys(g.positions).length) { g.pickedUp = true; interact('pickUp', Object.keys(g.positions)); }
+            if (g.cards?.length && !carried.length) setCarried(g.cards);
             const delta = dragDelta(g, e.clientX, e.clientY);
             setPreview(Object.fromEntries(Object.entries(g.positions).map(([id, pos]) => [id, { x: pos.x + delta.x, y: pos.y + delta.y }])));
             showDropHint(e.clientX, e.clientY, carriedPieces(g.cards ?? [], g.positions), e.altKey);
           }
         }}
         onPointerUp={endGesture}
-        onPointerCancel={() => { gesture.current = null; gridGesture.current = null; setGridDraft(undefined); setPressed(undefined); setHandDrop(undefined); setPreview({}); setDropHint(undefined); setCarried([]); marqueeGesture.current = null; setMarquee(undefined); }}>
+        onPointerCancel={cancelGestures}>
         <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': zoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><TableLogo size={34} strokeWidth={1.4} /></span><p>STOLIKI</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
           <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
@@ -1634,7 +1836,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             onPointerMove={e => {
               const g = seatGesture.current;
               if (!g || g.id !== player.id || g.pointer !== e.pointerId) return;
-              if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) seatMoved.current = true;
+              if (movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType)) seatMoved.current = true;
               pointer.current = { x: e.clientX, y: e.clientY };
               previewSeat(e.clientX, e.clientY);
             }}
@@ -1668,7 +1870,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                   }}
                   onPointerMove={e => {
                     const g = tableHandGesture.current;
-                    if (!g || g.id !== i.id || g.pointer !== e.pointerId || Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) return;
+                    if (!g || g.id !== i.id || g.pointer !== e.pointerId || (!g.carry && !movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType))) return;
                     e.stopPropagation();
                     handClickSuppressed.current = true;
                     // Your own cards carry the selection they're in (see carry); a card from another visible hand goes alone.
@@ -1681,7 +1883,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                     const g = tableHandGesture.current;
                     if (!g || g.id !== i.id || g.pointer !== e.pointerId) return;
                     e.stopPropagation(); tableHandGesture.current = null; setHandDrag(undefined); setDropHint(undefined); setHandDrop(undefined);
-                    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3) return;
+                    if (!movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType)) return;
                     if (g.carry) {
                       const drag = g.carry, point = worldPoint(e.clientX, e.clientY);
                       endCarry();
@@ -1765,7 +1967,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                 const drag = slotDrag.current;
                 if (!drag || drag.pointer !== e.pointerId) return;
                 slotDrag.current = null;
-                const moved = slotPreview?.id === drag.id && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3 ? slotPreview : undefined;
+                const moved = slotPreview?.id === drag.id && movedPast(drag, { x: e.clientX, y: e.clientY }, e.pointerType) ? slotPreview : undefined;
                 setSlotPreview(undefined);
                 if (moved) void dispatch({ type: 'moveStack', stackId: drag.id, x: moved.x, y: moved.y });
               }}
@@ -1802,6 +2004,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         <div className="floating-tools" onPointerDown={e => e.stopPropagation()}>
           <button className={tool === 'select' ? 'active' : ''} title="Select & move" aria-label="Select and move" onClick={() => setTool('select')}><MousePointer2 size={19} /></button>
           <button className={tool === 'pan' ? 'active' : ''} title="Pan table" aria-label="Pan table" onClick={() => setTool('pan')}><Hand size={19} /></button>
+          {/* Touch screens have no Ctrl or Cmd key: on, taps add pieces (and cards) to the selection or take them away. */}
+          <button className={`touch-tool${multiSelect ? ' active' : ''}`} aria-pressed={multiSelect} title="Select several: taps add pieces to the selection or take them away"
+            aria-label="Select several" onClick={() => setMultiSelect(!multiSelect)}><ListChecks size={18} /></button>
           {gameMaster && <><span /><button className={`gm-tool${tool === 'grid' ? ' active' : ''}`} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points (game master mode)" aria-label="Grid tool"
             onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button></>}
         </div>
@@ -1828,6 +2033,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           <span className="follow-label"><span className="mini-avatar" style={{ background: followedPlayer.color }}>{followedPlayer.name[0]}</span>Following {followedPlayer.name}'s camera
             <button onPointerDown={e => e.stopPropagation()} onClick={() => setFollowing(undefined)}>Stop</button></span>
         </div>}
+        {/* On a phone the inspector is a drawer, so the selection's actions are a button away (or a long press). */}
+        {compact && piece && c && !menuFits && <button type="button" className="selection-actions-button" aria-haspopup="true"
+          aria-label={`Actions for ${selected.length > 1 ? `${selected.length} pieces` : nameOf(piece)}`} onPointerDown={e => e.stopPropagation()}
+          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: r.left, y: r.top, ids: selected }); }}>
+          <Ellipsis size={17} /><span>{selected.length > 1 ? `${selected.length} selected` : nameOf(piece)}</span></button>}
         <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
         {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
           data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}
@@ -1894,9 +2104,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             handClickSuppressed.current = false;
             handGesture.current = { pointer: e.pointerId, id: item.id, x: e.clientX, y: e.clientY };
             e.currentTarget.setPointerCapture(e.pointerId);
+            // Held still, a finger opens the card's actions (a swipe sideways scrolls the hand: see .hand-card's touch-action).
+            longPress.current?.();
+            const id = item.id;
+            longPress.current = watchLongPress(e, at => touchActions.current.holdCard(id, at));
           }} onPointerMove={e => {
             const g = handGesture.current;
-            if (g && g.pointer === e.pointerId && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 3) {
+            if (g && g.pointer === e.pointerId && (g.carry || movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType))) {
               handClickSuppressed.current = true;
               g.carry ??= carry(item, g.x, g.y);
               moveCarry(item, g.carry, e.clientX, e.clientY, e.altKey);
@@ -1905,10 +2119,18 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const g = handGesture.current;
             if (!g || g.pointer !== e.pointerId) return;
             handGesture.current = null; endCarry();
-            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 3 || !g.carry) return;
+            if (!movedPast(g, { x: e.clientX, y: e.clientY }, e.pointerType) || !g.carry) {
+              // A finger's double tap turns the card over, as a double click does.
+              const tap = { id: `hand:${item.id}`, time: e.timeStamp, x: e.clientX, y: e.clientY };
+              if (e.pointerType !== 'mouse' && !g.carry && isDoubleTap(lastTap.current, tap)) {
+                lastTap.current = undefined;
+                if (comp.flippable) void dispatch({ type: 'transform', ids: [item.id], flip: true });
+              } else if (e.pointerType !== 'mouse') lastTap.current = tap;
+              return;
+            }
             const drag = g.carry, point = worldPoint(e.clientX, e.clientY);
             dropCarried(carriedPieces(drag.cards, drag.positions), e.clientX, e.clientY, e.altKey, { x: point.x - drag.startWorld.x, y: point.y - drag.startWorld.y });
-          }} onDoubleClick={e => { e.stopPropagation(); if (comp.flippable) void dispatch({ type: 'transform', ids: [item.id], flip: true }); }}
+          }} onDoubleClick={e => { e.stopPropagation(); if (comp.flippable && lastPointerType.current === 'mouse') void dispatch({ type: 'transform', ids: [item.id], flip: true }); }}
             onKeyDown={e => {
               if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
               const ids = held.map(i => i.id), index = ids.indexOf(item.id), offset = e.key === 'ArrowLeft' ? -1 : 1;
@@ -2112,6 +2334,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       title={wholeStack ? `${c.name} · stack of ${items.length}` : selected.length > 1 ? `${selected.length} pieces` : c.name}>
       {viewer ? <>
         <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
+        {fullscreenButton(piece)}
         {items.length > 1 && <button onClick={() => setSearch(items.map(i => i.id))}><Search size={17} /><span>Search stack<kbd>S</kbd></span></button>}
       </> : actionButtons(piece, c)}
     </PieceContextMenu>}

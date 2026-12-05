@@ -34,6 +34,7 @@ import { fileAsCsv } from './sheetLinks';
 import { PanelSeparator, type usePanelLayout } from './panelLayout';
 import { ZoomPresets } from './ZoomPresets';
 import { cssPx, uiScale } from './uiScale';
+import { movedPast } from './touchGestures';
 import { ignoredBecause, layerAxisRules, sizingOf, sizingUnavailable, type Axis, type SizingMode } from './layoutRules';
 import { fromParent, PIVOT_PRESETS, pivotOf, repivoted, toParent, type Point } from './layerGeometry';
 import { componentPivot } from './pieceGeometry';
@@ -303,8 +304,13 @@ export function Designer({ component: incoming, components, functions = [], onCh
   }, [component.id]);
   const spacePressed = useRef(false);
   const spacePanned = useRef(false);
-  const panning = useRef<{ pointer: number; x: number; y: number; panX: number; panY: number }>(null);
+  // `tap`: a finger on the empty canvas, which pans it; lifted where it pressed, it clears the selection as a click does.
+  const panning = useRef<{ pointer: number; x: number; y: number; panX: number; panY: number; tap?: boolean }>(null);
   const zoomAnchor = useRef<{ x: number; y: number; relativeX: number; relativeY: number }>(null);
+  // Touch: the fingers on the canvas (where each pressed, where it is, and what it pressed), and a two-finger pinch,
+  // which zooms about the point between the fingers and pans as they move together (see src/touchGestures.ts).
+  const fingers = useRef(new Map<number, { startX: number; startY: number; x: number; y: number; target: EventTarget | null }>());
+  const pinch = useRef<{ ids: [number, number]; distance: number; zoom: number; relativeX: number; relativeY: number } | null>(null);
   const clipboard = useRef<{ componentId: string; face: Face; nodes: DesignNode[] }>(null);
   const artboard = useRef<HTMLDivElement>(null);
   const dragging = useRef<LayerDrag>(null);
@@ -836,6 +842,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
     window.addEventListener('keydown', keydown); window.addEventListener('keyup', keyup); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', blur); };
   });
+  // A pinch's move that leaves the zoom as it was still moves the anchor (see movePinch), so it renders this too.
+  const [anchorMoved, setAnchorMoved] = useState(0);
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
     const bounds = artboard.current?.getBoundingClientRect();
@@ -844,7 +852,45 @@ export function Designer({ component: incoming, components, functions = [], onCh
     const dx = anchor.x - (bounds.left + bounds.width * anchor.relativeX);
     const dy = anchor.y - (bounds.top + bounds.height * anchor.relativeY);
     setPan(current => ({ x: current.x + cssPx(dx), y: current.y + cssPx(dy) }));
-  }, [zoom]);
+  }, [zoom, anchorMoved]);
+  /** The two pinching fingers: how far apart they are, and the point between them (viewport pixels). */
+  const pinchFingers = (ids: [number, number]) => {
+    const [a, b] = ids.map(id => fingers.current.get(id)!);
+    return { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  /**
+   * Two fingers land: what the first was pressing is cancelled (a pointercancel on what it pressed, which every drag on
+   * the canvas ends on), and the point of the component between them is held under them from now on.
+   */
+  const startPinch = () => {
+    const ids = [...fingers.current.keys()] as [number, number];
+    fingers.current.get(ids[0])!.target?.dispatchEvent(new window.PointerEvent('pointercancel', { pointerId: ids[0], pointerType: 'touch', bubbles: true }));
+    panning.current = null;
+    const bounds = artboard.current?.getBoundingClientRect();
+    if (!bounds?.width || !bounds.height) return;
+    const at = pinchFingers(ids);
+    pinch.current = { ids, distance: at.distance, zoom, relativeX: (at.x - bounds.left) / bounds.width, relativeY: (at.y - bounds.top) / bounds.height };
+  };
+  /** Zooms by how much farther apart the fingers are than when they landed, keeping the same point between them. */
+  const movePinch = () => {
+    const start = pinch.current!, at = pinchFingers(start.ids);
+    zoomAnchor.current = { x: at.x, y: at.y, relativeX: start.relativeX, relativeY: start.relativeY };
+    setZoom(clampZoom(start.zoom * at.distance / start.distance));
+    setAnchorMoved(count => count + 1);
+  };
+  /** A finger lifting; true when it was in a pinch, which ends (the finger still down pans on, as maps do). */
+  const liftFinger = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'touch' || !event.nativeEvent.isTrusted) return false;
+    fingers.current.delete(event.pointerId);
+    const pinching = pinch.current;
+    if (!pinching) return false;
+    event.stopPropagation();
+    if (!pinching.ids.includes(event.pointerId)) return true;
+    pinch.current = null;
+    const rest = pinching.ids.find(id => id !== event.pointerId)!, at = fingers.current.get(rest);
+    if (at) panning.current = { pointer: rest, x: at.x, y: at.y, panX: pan.x, panY: pan.y };
+    return true;
+  };
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
@@ -1323,6 +1369,18 @@ export function Designer({ component: incoming, components, functions = [], onCh
       </div></div>
       <div ref={stage} className={`designer-stage${tool === 'pen' ? ' pen-active' : ''}`} tabIndex={-1}
         onPointerDownCapture={event => {
+          if (event.pointerType === 'touch') {
+            // The first finger of a touch means no other is down.
+            if (event.isPrimary) { fingers.current.clear(); pinch.current = null; }
+            fingers.current.set(event.pointerId, { startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, target: event.target });
+            if (fingers.current.size >= 2) {
+              // A second finger pinches, unless the first is already dragging something (and a third is left out).
+              event.preventDefault(); event.stopPropagation();
+              const [first] = fingers.current.values();
+              if (fingers.current.size === 2 && !pinch.current && !movedPast({ x: first.startX, y: first.startY }, first, 'touch')) startPinch();
+              return;
+            }
+          }
           if (event.button === 0 || event.button === 1) event.currentTarget.focus({ preventScroll: true });
           if (tool === 'pen' && event.button === 0 && !spacePressed.current) { event.preventDefault(); event.stopPropagation(); penDown(event); return; }
           if (event.button !== 1 && !(event.button === 0 && spacePressed.current)) return;
@@ -1332,18 +1390,34 @@ export function Designer({ component: incoming, components, functions = [], onCh
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMoveCapture={event => {
+          const finger = fingers.current.get(event.pointerId);
+          if (finger) { finger.x = event.clientX; finger.y = event.clientY; }
+          if (pinch.current) { event.stopPropagation(); if (pinch.current.ids.includes(event.pointerId)) movePinch(); return; }
           if (tool === 'pen' && !panning.current) penMove(event);
           const drag = panning.current;
           if (!drag || drag.pointer !== event.pointerId) return;
           event.stopPropagation(); setPan({ x: drag.panX + cssPx(event.clientX - drag.x), y: drag.panY + cssPx(event.clientY - drag.y) });
+          if (drag.tap && movedPast(drag, { x: event.clientX, y: event.clientY }, event.pointerType)) drag.tap = false;
         }}
         onPointerUpCapture={event => {
+          if (liftFinger(event)) return;
           if (tool === 'pen') penUp(event);
-          if (panning.current?.pointer !== event.pointerId) return;
+          const drag = panning.current;
+          if (drag?.pointer !== event.pointerId) return;
           event.stopPropagation(); panning.current = null;
+          if (drag.tap) { setSelected([]); setImageEdit(undefined); setGridEdit(undefined); }
         }}
-        onPointerCancelCapture={() => { panning.current = null; }}
-        onPointerDown={event => { if (event.button === 0) { setSelected([]); setImageEdit(undefined); setGridEdit(undefined); } }}>
+        onPointerCancelCapture={event => { liftFinger(event); panning.current = null; }}
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          // A finger on the empty canvas pans it, as on any map; it clears the selection only as a tap (see above).
+          if (event.pointerType === 'touch') {
+            panning.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y, tap: true };
+            event.currentTarget.setPointerCapture(event.pointerId);
+            return;
+          }
+          setSelected([]); setImageEdit(undefined); setGridEdit(undefined);
+        }}>
         <div className="designer-stage-content" style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}>
         <span className="artboard-label">{component.name} / {face} <span>{component.width} x {component.height}</span></span>
         {face === 'back' && !component.flippable && <span className="artboard-note" role="note">This component can’t be flipped, so this back is only used when printing.</span>}
@@ -1400,7 +1474,10 @@ export function Designer({ component: incoming, components, functions = [], onCh
               pointDragging.current = null; setPointPreview(undefined); return;
             }
             const drag = dragging.current;
-            if (drag && drag.pointer === event.pointerId && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) > 2) {
+            // A finger's wobble (within its slop) leaves the layer where it was.
+            const moved = !!drag && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) > 2
+              && (event.pointerType === 'mouse' || movedPast({ x: drag.clientX, y: drag.clientY }, { x: event.clientX, y: event.clientY }, event.pointerType));
+            if (drag && drag.pointer === event.pointerId && moved) {
               const positions = dragPreview ?? Object.fromEntries(drag.ids.map(id => [id, drag.positions[id]]));
               update({ [face]: nodes.map(item => positions[item.id] ? { ...item, ...positions[item.id] } : item) });
             }

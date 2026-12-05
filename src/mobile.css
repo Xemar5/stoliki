@@ -1,0 +1,126 @@
+/* Touch screens and phones.
+   - Every device: the page itself never zooms on a double tap or bounces, and the notch and home indicator (safe areas)
+     stay clear of the controls.
+   - Touch screens (a coarse pointer): targets at least 40–44 px, the platforms' minimum, and no text-selection callouts
+     on the table, the canvas or the hand.
+   - The phone layout (`:root[data-layout=compact]`, set by App from src/compactLayout.ts): the panels are drawers over
+     the table or the canvas, one at a time, opened from a dock at the bottom; menus and dialogs are bottom sheets, and the
+     floating windows fill the screen.
+   Night mode is derived from these colours by the dark theme plugin. */
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior: none; }
+/* With viewport-fit=cover the page runs under the notch and the home indicator: the shell keeps its content out of them. */
+.app-shell { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* "Select several" stands in for Ctrl-click on screens without a keyboard. */
+.floating-tools .touch-tool { display: none; }
+@media (any-pointer: coarse) { .floating-tools .touch-tool { display: inline-flex; } }
+:root[data-layout="compact"] .floating-tools .touch-tool { display: inline-flex; }
+
+.selection-actions-button { position: absolute; left: 10px; bottom: 10px; z-index: 110; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 80px); height: 44px; padding: 0 16px 0 13px;
+  background: #fffffff5; color: var(--ink); border: 1px solid #e0e6d8; border-radius: 22px; box-shadow: 0 4px 14px #31472818; font-size: 13px; font-weight: 550; }
+.selection-actions-button > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.selection-actions-button > svg { flex: none; color: #6f8a5c; }
+
+@media (pointer: coarse) {
+  /* A long press opens Stoliki's own menu, not the browser's callout, and doesn't select the text under the finger. */
+  .table-viewport, .designer-stage, .hand-tray, .library-preview, .layer-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* A sideways swipe scrolls the hand; a card dragged up goes onto the table (and, once dragging, sideways reorders it). */
+  .hand-card { touch-action: pan-x; }
+  .floating-tools button { width: 42px; height: 42px; }
+  .zoom-control button { min-width: 40px; height: 40px; }
+  .zoom-control button:nth-child(2) { min-width: 40px; }
+  .piece-context-menu > button { min-height: 44px; font-size: 14px; }
+  .piece-context-menu > button > svg { width: 18px; height: 18px; }
+  .header-menu-trigger { height: 40px; padding: 0 8px; }
+  .header-menu-list [role="menuitemcheckbox"], .header-menu-list [role="menuitem"] { min-height: 44px; font-size: 14px; }
+  .icon-button { min-width: 32px; min-height: 32px; }
+  .profile-button { width: 36px; height: 36px; }
+  .inspector-tabs > button { min-height: 40px; }
+  /* Splitters keep their width (it's counted in the panel sizes), and catch a finger 8 pixels either side of it. */
+  .panel-separator::after { content: ''; position: absolute; }
+  .panel-separator.vertical::after { top: 0; bottom: 0; left: -8px; right: -8px; }
+  .panel-separator.horizontal::after { left: 0; right: 0; top: -8px; bottom: -8px; }
+  .floating-window-actions .icon-button { width: 36px; height: 36px; }
+  .floating-window-header { height: 48px; min-height: 48px; }
+}
+
+/* iOS zooms into any field with text under 16 px when it's focused; on a phone, the fields are big enough for it. */
+@supports (-webkit-touch-callout: none) {
+  :root[data-layout="compact"] input, :root[data-layout="compact"] select, :root[data-layout="compact"] textarea { font-size: 16px; }
+}
+
+/* The phone layout. */
+:root[data-layout="compact"] .app-shell { padding-bottom: 0; }
+:root[data-layout="compact"] .main-layout { position: relative; }
+:root[data-layout="compact"] .main-layout.backstage { position: fixed; }
+:root[data-layout="compact"] .panel-separator.vertical { display: none; }
+
+/* The header: the logo's mark, the modes as icons, the project's name, and the actions menu. */
+:root[data-layout="compact"] .app-header { height: 52px; min-height: 52px; padding: 0 8px; gap: 6px; grid-template-columns: auto minmax(0, 1fr) auto; }
+:root[data-layout="compact"] .app-header .brand { font-size: 0; gap: 0; }
+:root[data-layout="compact"] .app-header .brand-mark { width: 30px; height: 32px; }
+:root[data-layout="compact"] .header-start { gap: 6px; }
+:root[data-layout="compact"] .mode-switch { padding: 3px; }
+:root[data-layout="compact"] .mode-switch button { font-size: 0; gap: 0; width: 40px; height: 36px; padding: 0; }
+:root[data-layout="compact"] .compact-project { justify-content: flex-start; }
+:root[data-layout="compact"] .compact-project h1 { font-size: 13px; }
+:root[data-layout="compact"] .compact-project .project-context,
+:root[data-layout="compact"] .header-actions .help-button,
+:root[data-layout="compact"] .header-actions .header-separator,
+:root[data-layout="compact"] .header-actions .connection-badge { display: none; }
+:root[data-layout="compact"] .header-actions { gap: 2px; }
+:root[data-layout="compact"] .header-actions .compact-invite { font-size: 0; gap: 0; width: 38px; height: 38px; padding: 0; }
+/* The actions menu fills the width it has, and its submenus open in place (there's no room beside it). */
+:root[data-layout="compact"] .app-header .header-menu-list { position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 8px; right: 8px; max-height: calc(100dvh - 72px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
+:root[data-layout="compact"] .header-menu .header-submenu > .header-menu-list.header-submenu-list,
+:root[data-layout="compact"] .header-menu .header-submenu > .header-menu-list.header-submenu-list.opens-left {
+  position: static; max-height: none; margin: 1px 0 4px 18px; padding: 2px 0 2px 6px; min-width: 0; border: 0; border-left: 2px solid var(--line); border-radius: 0; box-shadow: none; animation: none; }
+:root[data-layout="compact"] .header-submenu > .header-submenu-list::before { display: none; }
+
+/* The drawers: the library and the layers (or pieces) slide in from the left, the inspector from the right. */
+:root[data-layout="compact"] .library-panel,
+:root[data-layout="compact"] .layers-panel,
+:root[data-layout="compact"] .inspector {
+  position: absolute; top: 0; bottom: 0; z-index: 940; width: min(360px, 88%) !important; min-width: 0 !important; max-width: none; flex: none !important;
+  overflow-y: auto; overscroll-behavior: contain; background: #fbfcf8; box-shadow: 0 0 44px #102e3340; }
+:root[data-layout="compact"] .library-panel, :root[data-layout="compact"] .layers-panel { left: 0; border-right: 1px solid var(--line); animation: drawer-from-left .22s cubic-bezier(.2, .8, .2, 1); }
+:root[data-layout="compact"] .inspector { right: 0; left: auto; border-left: 1px solid var(--line); animation: drawer-from-right .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes drawer-from-left { from { translate: -100% 0; } }
+@keyframes drawer-from-right { from { translate: 100% 0; } }
+.drawer-scrim { position: absolute; inset: 0; z-index: 930; padding: 0; border: 0; border-radius: 0; background: #1a302c3d; cursor: default; animation: fade .18s ease; }
+.drawer-scrim:active:not(:disabled) { transform: none; }
+
+/* The dock: one button for each panel, at the bottom where thumbs reach, above the home indicator. */
+.compact-dock { flex: none; display: flex; justify-content: space-around; align-items: stretch; min-height: 60px; padding: 0 6px env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--line); position: relative; z-index: 10; }
+.compact-dock button { flex: 1 1 0; max-width: 120px; min-height: 60px; flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 11px; font-weight: 550; color: #7d8a74; }
+.compact-dock button > svg { box-sizing: content-box; padding: 4px 18px; border-radius: 16px; transition: background .16s; }
+.compact-dock button[aria-pressed="true"] { color: var(--green); }
+.compact-dock button[aria-pressed="true"] > svg { background: #e1ecd3; }
+.compact-dock button:active:not(:disabled) { transform: none; }
+.compact-dock button > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* The table: its tools in the corners, zoom as a column on the right, no status bar. */
+:root[data-layout="compact"] .floating-tools { top: 10px; left: 10px; }
+:root[data-layout="compact"] .zoom-control { right: 10px; bottom: 10px; flex-direction: column-reverse; border-radius: 10px; padding: 4px; }
+:root[data-layout="compact"] .zoom-control button, :root[data-layout="compact"] .zoom-control button:nth-child(2) { min-width: 40px; height: 40px; border: 0; }
+:root[data-layout="compact"] .zoom-control button[aria-label="Fit table"] { flex-direction: column; gap: 0; padding: 0; font-size: 9px; }
+:root[data-layout="compact"] .table-status { display: none; }
+:root[data-layout="compact"] .table-viewport .hover-preview { max-width: calc(100% - 70px); }
+
+/* Menus and dialogs are sheets from the bottom of the screen, a thumb's reach away. */
+:root[data-layout="compact"] .piece-context-menu { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto; max-width: none; min-width: 0;
+  max-height: 72dvh; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; animation: sheet-up .2s cubic-bezier(.2, .8, .2, 1); }
+:root[data-layout="compact"] .modal-backdrop:not(.fullscreen) { padding: env(safe-area-inset-top) 0 0; align-items: flex-end; }
+:root[data-layout="compact"] .modal-backdrop:not(.fullscreen) > .modal { width: 100% !important; max-width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top));
+  border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-up .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sheet-up { from { translate: 0 40%; opacity: .4; } }
+
+/* The floating windows (scripts, memory, data sources, building with an AI) fill the screen. */
+:root[data-layout="compact"] .floating-window { left: 0 !important; top: 0 !important; right: 0; bottom: 0; width: auto !important; height: auto !important;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border: 0; border-radius: 0; box-shadow: none; }
+:root[data-layout="compact"] .floating-window-header { cursor: default; }
+:root[data-layout="compact"] .floating-window-resize { display: none; }
+
+/* Notifications sit above the dock, and keep a margin from the screen's edges. */
+:root[data-layout="compact"] .toast { bottom: calc(72px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); }

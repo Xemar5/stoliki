@@ -380,6 +380,27 @@ Each component's **Rotation step** (Behavior, 90° by default; for example 60, 4
 
 On first pointer focus, input contents are selected only after releasing the pointer without dragging. Keyboard focus selects immediately; dragging a number field adjusts its value without selecting its contents.
 
+### Touch screens and phones
+
+Stoliki works with fingers and pens as well as a mouse and keyboard, with the gestures phones and tablets use (Android's and iOS's own thresholds: a finger may wander 8 pixels before a press becomes a drag, a long press lasts half a second, and a double tap's taps are at most 300 ms and 30 pixels apart):
+
+| On the table | With a finger |
+| --- | --- |
+| Select a piece | Tap it; tap the empty table to clear the selection |
+| Move a piece or a stack | Drag it |
+| Pan and zoom | Drag the empty table with one finger; pinch with two, which zooms about the point between them. The zoom buttons still work. |
+| A piece's actions | Long-press it (Android buzzes as the menu opens). On a phone, the button at the bottom left of the table opens the selection's actions too. |
+| Select several | Long-press the empty table, then drag a box; or turn on **Select several** in the table tools (on touch screens only: it does what Ctrl-click does) and tap pieces to add them or take them away |
+| Draw into your hand | Double-tap the piece or stack, as a double click does |
+| Tooltips | Tap a piece: its tooltip stays until the next tap |
+| Your hand | Swipe sideways to scroll it, drag a card up onto the table to play it (moved sideways once lifted, it reorders), double-tap a card to turn it over, long-press it for its actions |
+| Fullscreen preview | **Fullscreen preview** in a piece's actions (`Z` with a keyboard) |
+| Place a component | Tap its card in the component library: it lands in the middle of the view (a component with variants, all of them as a stack) |
+
+In the component designer, one finger on the empty canvas pans it and two pinch it; a tap there clears the selection, and layers move only once a finger has moved past the touch slop.
+
+On a phone (a window narrower than 761 pixels, or a phone on its side), Stoliki switches to its compact layout: the table or canvas fills the screen, and the component library, the Pieces (or Layers) panel and the inspector open one at a time as drawers from a dock at the bottom of the screen (with the hand panel's switch beside them); tap beside a drawer to close it. The header keeps the logo, the two modes as icons, the project's name and the **Actions** menu, whose submenus open in place. Menus and dialogs open as sheets from the bottom of the screen, the scripting windows fill it, the main controls are at least 40 pixels across for fingers, and nothing reaches off the side of the screen. The page itself never zooms on a double tap or bounces, and on phones with a notch or a home indicator the app keeps clear of them. Added to a phone's home screen (the browser's **Add to Home Screen** or **Install app**), Stoliki opens in a window of its own, with its own icon and the header's colour in the status bar.
+
 ## Scripting
 
 Projects can carry **Lua scripts** that buttons and events run for everyone at the table. The **[scripting guide](docs/scripting.md)** collects everything a script can do on one page, with examples and a checklist, for you or an AI assistant writing scripts (the script editor's **Guide** link and the Help dialog open it). Open scripts from **Scripting** in the header's **Actions** menu, in game master mode (or as any player when **Players can edit scripts** is on): **Scripts** for the scripts and **Memory** for shared memory (outside it, a script in the component library still opens the Scripts window). Both open as windows over the workspace that you can move, resize and keep open while you play; their place and size are remembered per browser. Every such window (Scripts, Memory, Data sources, External assets and Build with any AI) has a fullscreen button beside its close button (or double-click its title bar) that fills the page with it and brings it back to its place and size; that's remembered too.
@@ -494,6 +515,7 @@ Unit tests cover bindings, hierarchy validation, stack compatibility, shuffle/re
 - `src/combinedGroups.ts`: combined groups: the parts' places around their reference, routing hand and stack commands to the reference, and keeping the parts with it after every command (stowing them while it's held or stacked).
 - `src/PlaygroundPieces.tsx`, `src/pieceGroups.ts`: the Pieces panel tree (with its Table grids row) and its group planning (what a selection groups, nests or selects), and `pieceDepth`, the z-index that puts pieces under or over the table's grids.
 - `src/uiScale.ts`: the interface scale (CSS zoom) and conversion from pointer to page pixels.
+- `src/touchGestures.ts`, `src/compactLayout.ts`, `src/mobile.css`: touch input (slop, long press, double tap, pinch) shared by the table and the designer, and the phone layout (its breakpoint, the drawers and dock, and touch-sized controls).
 - `src/FontPicker.tsx`: the font combobox used by text layers.
 - `src/ComponentView.tsx`: safe recursive component renderer and procedural template artwork.
 - `src/wildwood.ts`: the Wildwood sample project (also the card, token, board and dice templates) and its table script.

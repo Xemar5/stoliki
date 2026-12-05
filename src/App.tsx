@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Box, Bot, Braces, FileText, MousePointer2, Hash, RotateCw,
- Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Camera, RotateCcw, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag } from 'lucide-react';
+ Sheet, Globe, Crown, ExternalLink, FolderOpen, SlidersHorizontal, MessageSquare, ArrowRight, FolderX, Menu, Redo2, BookOpen, Check, ChevronDown, ChevronRight, Circle, CopyPlus, Database, Dices, Eye, FileCode2, MousePointerClick, TextCursorInput, GripVertical, HelpCircle, Layers, LayoutGrid, Grid3x3, LayoutList, Leaf, LibraryBig, Link, LoaderCircle, Monitor, Moon, Move, Palette, PencilLine, PanelBottom, PanelLeft, PanelRight, Plus, Printer, Camera, RotateCcw, Save, Search, Settings, Square, Sun, Table2, Type, Undo2, Upload, Users, Wifi, WifiOff, TriangleAlert, X, Image as ImageIcon, ShoppingBag, Shapes } from 'lucide-react';
 import { MIN_PIECE_SCALE, applyCommand, archiveSchema, assetByName, assetFontFamily, assetUrl, bind, canStack, hasPages, isAsset, isPlaceable, makeInstance, nextSeatPlacement, projectSchema, turnSeat, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type Component, type Player, type Project } from './domain';
 import { BLOCKING_DIALOG, type LocalPopup } from './PopupLayer';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground, type PlaygroundHistory } from './playgroundHistory';
@@ -20,7 +20,8 @@ import { bundleBatch, bundleComponents, isBundleFile } from './unityImport';
 import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
-import { Playground } from './Playground';
+import { Playground, tableViewCentre } from './Playground';
+import { useCompactLayout, type Drawer } from './compactLayout';
 import { PanelSeparator, readPanelVisibility, savePanelVisibility, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
 import type { AgentStep } from './agent';
@@ -242,8 +243,8 @@ export default function App() {
   // panel below are the current view's.
   const [tableLibraryVisible, setTableLibraryVisible] = useState(startPanels.library);
   const [designerLibraryVisible, setDesignerLibraryVisible] = useState(startPanels.designerLibrary);
-  const [inspectorVisible, setInspectorVisible] = useState(startPanels.inspector);
-  const [designerInspectorVisible, setDesignerInspectorVisible] = useState(startPanels.designerInspector);
+  const [tableInspectorShown, setTableInspectorShown] = useState(startPanels.inspector);
+  const [designerInspectorShown, setDesignerInspectorShown] = useState(startPanels.designerInspector);
   // Game master mode, as you've switched it (it only applies while you may use it; see gameMasterAllowed), and the loaded
   // project (and session) it was last set for: it starts again with each project you load.
   const [gameMasterMode, setGameMasterMode] = useState(false);
@@ -252,11 +253,31 @@ export default function App() {
   const [designerLayersVisible, setDesignerLayersVisible] = useState(startPanels.designerLayers);
   const [handVisible, setHandVisible] = useState(startPanels.hand);
   const designing = mode === 'designer';
-  const libraryVisible = designing ? designerLibraryVisible : tableLibraryVisible, setLibraryVisible = designing ? setDesignerLibraryVisible : setTableLibraryVisible;
-  const layersVisible = designing ? designerLayersVisible : tableLayersVisible, setLayersVisible = designing ? setDesignerLayersVisible : setTableLayersVisible;
-  useEffect(() => savePanelVisibility({ library: tableLibraryVisible, layers: tableLayersVisible, hand: handVisible, inspector: inspectorVisible,
-    designerLibrary: designerLibraryVisible, designerLayers: designerLayersVisible, designerInspector: designerInspectorVisible }),
-  [tableLibraryVisible, tableLayersVisible, handVisible, inspectorVisible, designerLibraryVisible, designerLayersVisible, designerInspectorVisible]);
+  // The phone layout (see src/compactLayout.ts) opens the side panels one at a time, as drawers over the table or canvas,
+  // starting closed; the panels chosen for wider windows are kept for them. The hand panel stays a bar at the bottom.
+  const compact = useCompactLayout();
+  const [drawer, setDrawer] = useState<Drawer>();
+  // The kind of pointer that pressed last: a tap in the library places a piece where a mouse would drag one.
+  const lastPointerType = useRef('mouse');
+  useEffect(() => {
+    const kind = (event: PointerEvent) => { lastPointerType.current = event.pointerType; };
+    window.addEventListener('pointerdown', kind, { capture: true, passive: true });
+    return () => window.removeEventListener('pointerdown', kind, { capture: true });
+  }, []);
+  useLayoutEffect(() => {
+    if (compact) document.documentElement.dataset.layout = 'compact'; else delete document.documentElement.dataset.layout;
+  }, [compact]);
+  type PanelShown = [boolean, (visible: boolean | ((visible: boolean) => boolean)) => void];
+  const drawerPanel = (name: Drawer, visible: boolean, set: (visible: boolean | ((visible: boolean) => boolean)) => void): PanelShown => compact
+    ? [drawer === name, value => setDrawer(current => (typeof value === 'function' ? value(current === name) : value) ? name : current === name ? undefined : current)]
+    : [visible, set];
+  const [libraryVisible, setLibraryVisible] = drawerPanel('library', designing ? designerLibraryVisible : tableLibraryVisible, designing ? setDesignerLibraryVisible : setTableLibraryVisible);
+  const [layersVisible, setLayersVisible] = drawerPanel('layers', designing ? designerLayersVisible : tableLayersVisible, designing ? setDesignerLayersVisible : setTableLayersVisible);
+  const [inspectorVisible, setInspectorVisible] = drawerPanel('inspector', tableInspectorShown, setTableInspectorShown);
+  const [designerInspectorVisible, setDesignerInspectorVisible] = drawerPanel('inspector', designerInspectorShown, setDesignerInspectorShown);
+  useEffect(() => savePanelVisibility({ library: tableLibraryVisible, layers: tableLayersVisible, hand: handVisible, inspector: tableInspectorShown,
+    designerLibrary: designerLibraryVisible, designerLayers: designerLayersVisible, designerInspector: designerInspectorShown }),
+  [tableLibraryVisible, tableLayersVisible, handVisible, tableInspectorShown, designerLibraryVisible, designerLayersVisible, designerInspectorShown]);
   // Whether this screen draws the table's grids (and those pieces carry); a view setting, not the table's.
   const [gridsVisible, setGridsVisible] = useState(true);
   // Names beside the other players' cursors in a live room (Visibility → Player names on cursors), on this screen.
@@ -365,6 +386,8 @@ export default function App() {
   const setDraft = useCallback((next: DesignDraft | undefined) => { draftRef.current = next; setDraftState(next); }, []);
   const project = useMemo(() => withDraft(committed, draft), [committed, draft]);
   const activeComponent = project.components.find(c => c.id === componentId) ?? project.components[0];
+  // A drawer covers what it acts on, so moving elsewhere (the other view, another component or project, Home) closes it.
+  useEffect(() => setDrawer(undefined), [mode, activeComponent?.id, project.id, home]);
   // Google fonts used by text layers, resolving {{bindings}} per data row and skipping names of imported fonts.
   const fontFamilies = useMemo(() => {
     const families = new Set<string>();
@@ -384,7 +407,8 @@ export default function App() {
   const notify = useCallback((message: string, error: boolean | 'warning' = false) => setToast({ message, error: error === true, warning: error === 'warning', id: Date.now() }), []);
   const [designerTab, setDesignerTab] = useState<'design' | 'behavior'>('design');
   const [playgroundTab, setPlaygroundTab] = useState<'selection' | 'table' | 'players'>('selection');
-  const panels = usePanelLayout(mode, libraryVisible, mode === 'designer' ? designerInspectorVisible : inspectorVisible, layersVisible, notify);
+  // Drawers lie over the table, so in the phone layout no panel takes room from it.
+  const panels = usePanelLayout(mode, libraryVisible && !compact, (mode === 'designer' ? designerInspectorVisible : inspectorVisible) && !compact, layersVisible && !compact, notify);
   useEffect(() => watchTheme(settings.theme), [settings.theme]);
   useEffect(() => applyUiScale(settings.uiScale), [settings.uiScale]);
   // Defaults prefill the session form; an open live session keeps the address it connected with.
@@ -646,8 +670,8 @@ export default function App() {
   const redo = useCallback(() => historyStep('redo'), [historyStep]);
   /** Whether any of this view's panels show (Shift+0 hides them all, or brings back the ones that showed). */
   const viewPanels: [boolean, (visible: boolean) => void][] = designing
-    ? [[designerLibraryVisible, setDesignerLibraryVisible], [designerLayersVisible, setDesignerLayersVisible], [designerInspectorVisible, setDesignerInspectorVisible]]
-    : [[tableLibraryVisible, setTableLibraryVisible], [tableLayersVisible, setTableLayersVisible], [handVisible, setHandVisible], [inspectorVisible, setInspectorVisible]];
+    ? [[libraryVisible, setLibraryVisible], [layersVisible, setLayersVisible], [designerInspectorVisible, setDesignerInspectorVisible]]
+    : [[libraryVisible, setLibraryVisible], [layersVisible, setLayersVisible], [handVisible, setHandVisible], [inspectorVisible, setInspectorVisible]];
   const anyPanel = viewPanels.some(([visible]) => visible);
   // Only this view's panels: the other view keeps its own.
   const toggleAllPanels = () => {
@@ -1442,7 +1466,7 @@ export default function App() {
   // The Models filter shows only while the project has a model; with the last one gone it shows everything again.
   useEffect(() => { if (filter === 'model' && !project.components.some(item => item.kind === 'model')) setFilter('all'); }, [filter, project.components]);
   const visible = useMemo(() => project.components.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter)), [project.components, search, filter]);
-  const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; copyLinked: (component: Component) => Promise<void> }>(undefined!);
+  const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; place: (component: Component) => void; copyLinked: (component: Component) => Promise<void> }>(undefined!);
   // Scripts are listed after the components (under All and Scripts), and found by the library search too.
   const visibleScripts = filter === 'all' || filter === 'script' ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
   // Grids reorder across (the left and right halves of a tile); the list reorders up and down. Components and scripts
@@ -1497,7 +1521,15 @@ export default function App() {
   // render again only when what they show changes; their handlers are read when they run (libraryActions), not kept
   // from the render that made them.
   const selectedComponentId = selectedComponent?.id;
-  libraryActions.current = { dispatch, edit, spawn, copyLinked };
+  /**
+   * A tap on a library card in the playground (touch screens, and the phone layout): fingers can't drag it onto the
+   * table, so it goes in the middle of the table's view, as a drag would drop it (all its variants as a stack).
+   */
+  const place = (comp: Component) => {
+    spawn(comp, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], tableViewCentre(project.id), hasVariants(comp));
+    setDrawer(undefined);
+  };
+  libraryActions.current = { dispatch, edit, spawn, place, copyLinked };
   const componentCards = useMemo(() => visible.map((comp, index) => <div key={comp.id} role="listitem"
           className={`library-item ${selectedComponentId === comp.id ? 'active' : ''}${libraryDrag === comp.id ? ' library-dragging' : ''}${libraryDrop?.id === comp.id ? ` library-drop-${libraryDrop.position}` : ''}${openVariants.includes(comp.id) ? ' library-item-open' : ''}`}
           {...reorderTarget(comp.id, false, (id, position) => libraryActions.current.dispatch({ type: 'reorderComponent', id, targetId: comp.id, position }))}>
@@ -1506,8 +1538,9 @@ export default function App() {
               and for assets, a click designs it, and a popup previews. */}
           <button className={`library-preview library-preview-${comp.kind}${mode === 'playground' && placesOnTable(comp) ? ' library-preview-drag' : ''}`} draggable={mode === 'designer' || placesOnTable(comp)}
             onDragStart={e => startLibraryDrag(e.dataTransfer, project.id, comp.id, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], hasVariants(comp))}
-            onClick={() => { if (mode === 'designer' || isAsset(comp)) libraryActions.current.edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true }); }}
-            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : `Drag ${comp.name} onto the table`}
+            onClick={() => { if (mode === 'designer' || isAsset(comp)) libraryActions.current.edit(comp.id); else if (comp.kind === 'popup') setPopupPreview({ id: `preview-${comp.id}`, componentId: comp.id, row: 0, local: true });
+              else if (placesOnTable(comp) && (compact || lastPointerType.current !== 'mouse')) libraryActions.current.place(comp); }}
+            aria-label={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name}` : compact ? `Place ${comp.name} on the table` : `Drag ${comp.name} onto the table`}
             title={mode === 'designer' || isAsset(comp) ? `Design ${comp.name}` : comp.kind === 'popup' ? `Preview ${comp.name} on your screen (scripts show it with game.popup)` : `Drag ${comp.name} onto the table to place it`}>
             <div className="preview-texture" />
             {libraryView === 'large' && hasVariants(comp) && <><div className="preview-ghost ghost-left"><ComponentThumbnail component={comp} components={project.components} row={1} width={66} /></div>{comp.rows.length > 2 && <div className="preview-ghost ghost-right"><ComponentThumbnail component={comp} components={project.components} row={2} width={66} /></div>}</>}
@@ -1517,7 +1550,7 @@ export default function App() {
               : <ComponentThumbnail component={comp} components={project.components} {...(comp.width >= comp.height ? { width: libraryView === 'small' ? 40 : 30 } : { height: libraryView === 'small' ? 34 : 28 })} />}</div>
             <span className="preview-kind">{kindIcon(comp.kind, 10)}{comp.kind}</span>
             {hasVariants(comp) && <span className="preview-variants" aria-label={`${comp.rows.length} variants`}><Layers size={10} />{comp.rows.length}</span>}
-            {mode === 'playground' && placesOnTable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
+            {mode === 'playground' && placesOnTable(comp) && <span className="preview-hint" aria-hidden="true"><Move size={10} /> {compact ? hasVariants(comp) ? 'Tap to place all' : 'Tap to place' : hasVariants(comp) ? 'Drag all onto table' : 'Drag onto table'}</span>}
             {mode === 'playground' && comp.kind === 'popup' && <span className="preview-hint" aria-hidden="true"><Eye size={10} /> Click to preview</span>}
           </button>
           {mode === 'playground' && hasVariants(comp) && libraryView !== 'small' && <button className="preview-add preview-spawn-all" aria-label={`Spawn all ${comp.name} variants`}
@@ -1538,7 +1571,7 @@ export default function App() {
           {mode === 'playground' && <>
             {hasVariants(comp) && <LibraryVariants key={`${project.id}:${comp.id}`} projectId={project.id} component={comp} components={project.components} open={openVariants.includes(comp.id)} onSpawnAll={() => libraryActions.current.spawn(comp, comp.rows.map((_, i) => i), undefined, true)} />}
           </>}
-        </div>), [visible, selectedComponentId, libraryDrag, libraryDrop, openVariants, mode, libraryView, project.id, project.components]);
+        </div>), [visible, selectedComponentId, libraryDrag, libraryDrop, openVariants, mode, libraryView, project.id, project.components, compact]);
   const settingsButton = <button className="profile-button" aria-label="Settings" title="Settings" onClick={() => setModal('settings')}>{settings.name.trim() ? settings.name.trim()[0].toUpperCase() : <Settings size={15} />}</button>;
   return <MemoryBindings.Provider value={memoryStore}><ProjectConverters.Provider value={project.converters}><div className={`app-shell ${mode === 'playground' ? 'playground-shell' : ''}`}>
     <AssetFonts components={fontCatalog} notify={notify} />
@@ -1708,7 +1741,7 @@ export default function App() {
           {!visible.length && !visibleScripts.length && <div className="empty-note">{search || filter !== 'all' ? 'No components match your search.' : 'Your first component is one click away.'}<button className="text-button" onClick={() => setModal('templates')}>Create a component <Plus size={13} /></button></div>}
         </div>
       </aside>
-      {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
+      {libraryVisible && !compact && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
       <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
@@ -1723,7 +1756,19 @@ export default function App() {
         activeComponent ? <Designer key={activeComponent.id} flushRef={designerFlush} onEditConverters={() => setModal('converters')} component={activeComponent} components={project.components} functions={functions} tab={designerTab} setTab={setDesignerTab} panels={panels} layersVisible={layersVisible} inspectorVisible={designerInspectorVisible} onChange={editDesign} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} notify={notify} /> : <div className="no-component"><Palette size={40} /><h2>A blank page is a beautiful thing.</h2><button className="button primary" onClick={() => setModal('templates')}>Create your first component</button></div>)}</div>
+      {/* The phone layout: tapping beside an open drawer closes it. */}
+      {compact && drawer && <button type="button" className="drawer-scrim" aria-label="Close the panel" onClick={() => setDrawer(undefined)} />}
     </main>
+    {/* The phone layout's panels, one drawer at a time (the hand panel is a bar, shown or not). */}
+    {compact && !home && <nav className="compact-dock" aria-label="Panels">
+      <button type="button" aria-pressed={libraryVisible} onClick={() => setLibraryVisible(!libraryVisible)}><LibraryBig size={20} /><span>Components</span></button>
+      {(mode === 'playground' || (activeComponent && !isAsset(activeComponent))) && <>
+        <button type="button" aria-pressed={layersVisible} onClick={() => setLayersVisible(!layersVisible)}>{mode === 'playground' ? <Shapes size={20} /> : <Layers size={20} />}<span>{mode === 'playground' ? 'Pieces' : 'Layers'}</span></button>
+        {mode === 'playground' && <button type="button" aria-pressed={handVisible} onClick={() => setHandVisible(!handVisible)}><PanelBottom size={20} /><span>Hand</span></button>}
+        <button type="button" aria-pressed={mode === 'playground' ? inspectorVisible : designerInspectorVisible}
+          onClick={() => mode === 'playground' ? setInspectorVisible(!inspectorVisible) : setDesignerInspectorVisible(!designerInspectorVisible)}><PanelRight size={20} /><span>Inspector</span></button>
+      </>}
+    </nav>}
     <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
     <input ref={textureInput} type="file" accept={TEXTURE_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'texture'); e.target.value = ''; }} />
     <input ref={fontInput} type="file" accept={FONT_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'font'); e.target.value = ''; }} />

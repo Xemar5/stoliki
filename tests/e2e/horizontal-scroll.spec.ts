@@ -61,7 +61,8 @@ test('narrow inspector and layer tabs scroll into reach with wheel and keyboard 
   await tableTabs.hover(); await page.mouse.wheel(0, 200);
   await expect.poll(() => tableTabs.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
-  await page.setViewportSize({ width: 380, height: 800 });
+  // (Narrower than 761 pixels the panels become drawers: tests/e2e/touch.spec.ts.)
+  await page.setViewportSize({ width: 800, height: 800 });
   await expect(page.getByLabel('Designer inspector tabs', { exact: true })).toHaveCSS('scrollbar-width', 'none');
   for (const [separator, label] of [
     ['Resize designer layers', 'Component faces'],
