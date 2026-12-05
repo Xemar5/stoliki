@@ -10,6 +10,7 @@ const GROUPS = ['Text', 'Numbers', 'Logic', 'Colors', 'Lists'] as const;
 export function shownValue(value: unknown) {
   if (value === undefined) return '';
   if (typeof value === 'number') return String(Number(value.toFixed(4)));
+  if (Array.isArray(value)) return value.join(', ');
   return String(value);
 }
 /** A binding in a few words: its value, then its converters ({{hp}} → round → suffix), and its direction unless one way. */

@@ -12,7 +12,7 @@ import { PointsPanel } from './GridPoints';
 import { PopupSettingsEditor } from './PopupSettingsEditor';
 import { MemoryBindings, ProjectConverters } from './memoryBindings';
 import { BindingEditor, bindingSummary, shownValue } from './BindingEditor';
-import { bindableFor, bindableProperty, bindingValue, propertyValue, type Binding } from './bindings';
+import { bindableFor, bindableProperty, bindingValue, componentBindableProperty, propertyValue, type BindableProperty, type Binding, type ComponentBindings } from './bindings';
 import { ComponentGridCanvas } from './ComponentGridCanvas';
 import { normalizeTags } from './tags';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
@@ -983,23 +983,43 @@ export function Designer({ component: incoming, components, functions = [], onCh
       converters={projectConverters} fallback={(node as Record<string, unknown>)[key]} onChange={binding => setBinding(key, binding)}
       onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} directions={node.type === 'text' && key === 'text'} />;
   };
+  /** A field with its bind button, the chip under it while bound, and its binding editor when open (by `open`). */
+  const bindingShell = (open: string, property: BindableProperty, binding: Binding | undefined, field: ReactNode, editor: () => ReactNode, variant?: 'toggle' | 'wide') => {
+    const bound = binding && propertyValue(property, bindingValue(binding, previewData, projectConverters).value);
+    return <div className={`bindable${binding ? ' is-bound' : ''}${variant ? ` bindable-${variant}` : ''}${bindingOpen === open ? ' binding-open' : ''}`} key={`bind-${open}`}>
+      {field}
+      {/* Named by its title, not aria-label, so the field's own label stays the only one that says e.g. "Vector shape". */}
+      <button type="button" className="bind-button" aria-pressed={!!binding} aria-expanded={bindingOpen === open}
+        title={binding ? `Edit the binding of ${property.label} (${bindingSummary(binding)})` : `Bind ${property.label}`}
+        onClick={() => { setListBinding(undefined); setBindingOpen(current => current === open ? undefined : open); }}><Link2 size={11} /></button>
+      {binding && bindingOpen !== open && <button type="button" className="binding-chip" title="Edit the binding" onClick={() => { setListBinding(undefined); setBindingOpen(open); }}>
+        <Link2 size={10} aria-hidden="true" /><span>{bindingSummary(binding)}</span>{bound !== undefined && <em>= {shownValue(property.percent && typeof bound === 'number' ? bound * 100 : bound)}</em>}</button>}
+      {bindingOpen === open && editor()}
+    </div>;
+  };
   /** A field of the selected layer with its bind button, and its binding editor when open. */
   const bindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
     const property = node && selected.length === 1 ? bindableProperty(node.type, key) : undefined;
     if (!node || !property) return field;
-    const binding = node.bindings?.[key];
-    const bound = binding && propertyValue(property, bindingValue(binding, previewData, projectConverters).value);
-    return <div className={`bindable${binding ? ' is-bound' : ''}${variant ? ` bindable-${variant}` : ''}${bindingOpen === key ? ' binding-open' : ''}`} key={`bind-${key}`}>
-      {field}
-      {/* Named by its title, not aria-label, so the field's own label stays the only one that says e.g. "Vector shape". */}
-      <button type="button" className="bind-button" aria-pressed={!!binding} aria-expanded={bindingOpen === key}
-        title={binding ? `Edit the binding of ${property.label} (${bindingSummary(binding)})` : `Bind ${property.label}`}
- onClick={() => { setListBinding(undefined); setBindingOpen(open => open === key ? undefined : key); }}><Link2 size={11} /></button>
-      {binding && bindingOpen !== key && <button type="button" className="binding-chip" title="Edit the binding" onClick={() => { setListBinding(undefined); setBindingOpen(key); }}>
-
-        <Link2 size={10} aria-hidden="true" /><span>{bindingSummary(binding)}</span>{bound !== undefined && <em>= {shownValue(property.percent && typeof bound === 'number' ? bound * 100 : bound)}</em>}</button>}
-      {bindingPanel(key)}
-    </div>;
+    return bindingShell(key, property, node.bindings?.[key], field, () => bindingPanel(key), variant);
+  };
+  /**
+   * A setting of the component itself (its background, Behavior tab, input field, popup and tooltip settings) with its
+   * bind button: each piece then works it out from its own data (see COMPONENT_BINDABLE_PROPERTIES in src/bindings.ts).
+   */
+  const componentBindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
+    const property = componentBindableProperty(key);
+    if (!property) return field;
+    const name = key as keyof ComponentBindings, [group, part] = key.split('.');
+    const own = part ? (component[group as keyof Component] as Record<string, unknown> | undefined)?.[part] : component[key as keyof Component];
+    const setComponentBinding = (binding: Binding | undefined) => {
+      const { [name]: _old, ...rest } = component.bindings ?? {};
+      const bindings: ComponentBindings = binding ? { ...rest, [name]: binding } : rest;
+      update({ bindings: Object.keys(bindings).length ? bindings : undefined });
+    };
+    return bindingShell(`@${key}`, property, component.bindings?.[name], field, () => <BindingEditor property={property} binding={component.bindings?.[name]} data={previewData}
+      fields={dataColumns} memoryPaths={memoryPaths} converters={projectConverters} fallback={own} onChange={setComponentBinding}
+      onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} />, variant);
   };
   const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
     const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
@@ -1446,37 +1466,38 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <p className="help-text">Changing type preserves artwork, dimensions, data and behavior settings.</p>
             {/* Popups never go on the table, and bags go on it as bags, so the table-piece settings don't apply to them. */}
             {component.kind !== 'popup' && component.kind !== 'bag' && <>
-            <Toggle label="Flippable" description="Pieces can be turned over on the table (the back is printed either way)" checked={component.flippable} onChange={flippable => update({ flippable })} />
-            <Toggle label="Can be put in hand" checked={component.hand} onChange={hand => update({ hand })} />
-            <Toggle label="Hide front in hand" description="Only the holder sees the front" checked={component.hideInHand} onChange={hideInHand => update({ hideInHand })} disabled={!component.hand} />
-            <Toggle label="Can be stacked" checked={component.stackable} onChange={stackable => update({ stackable })} />
-            {component.stackable && <TagListField collapsible="stack-tags" label="Stack tags" tags={componentTags(component)}
+            {/* Each can be bound, so pieces work it out from their own data (a bound setting keeps its own value as the fallback). */}
+            {componentBindable('flippable', <Toggle label="Flippable" description="Pieces can be turned over on the table (the back is printed either way)" checked={component.flippable} onChange={flippable => update({ flippable })} />, 'toggle')}
+            {componentBindable('hand', <Toggle label="Can be put in hand" checked={component.hand} onChange={hand => update({ hand })} />, 'toggle')}
+            {componentBindable('hideInHand', <Toggle label="Hide front in hand" description="Only the holder sees the front" checked={component.hideInHand} onChange={hideInHand => update({ hideInHand })} disabled={!component.hand && !component.bindings?.hand} />, 'toggle')}
+            {componentBindable('stackable', <Toggle label="Can be stacked" checked={component.stackable} onChange={stackable => update({ stackable })} />, 'toggle')}
+            {(component.stackable || !!component.bindings?.stackable) && componentBindable('stackTags', <TagListField collapsible="stack-tags" label="Stack tags" tags={componentTags(component)}
               suggestions={normalizeTags(components.flatMap(componentTags)).sort((a, b) => a.localeCompare(b))}
-              hint="Pieces with a stack tag in common can stack, and a new stack takes the tags they share as its filter (editable when the stack is selected). Pieces without tags stack with anything."
-              onChange={stackTags => update({ stackTags, stackTag: '' })} />}
-            <Toggle label="Shufflable" checked={component.shufflable} onChange={shufflable => update({ shufflable })} disabled={!component.stackable} />
-            <Toggle label="Preview when locked" description="Show the hover preview even while a piece is locked" checked={!!component.previewWhenLocked} onChange={previewWhenLocked => update({ previewWhenLocked })} />
-            <NumberField deferred label="Rotation step (°)" hint="How far Q/E (Shift+Q/E for books) and the rotate buttons turn its pieces, for example 90, 60, 45, 30 or 15 degrees." value={component.rotationStep ?? 90} min={1} max={180}
-              onChange={rotationStep => update({ rotationStep })} />
+              hint="Pieces with a stack tag in common can stack, and a new stack takes the tags they share as its filter (editable when the stack is selected). Pieces without tags stack with anything. Bound, it reads the tags separated by commas."
+              onChange={stackTags => update({ stackTags, stackTag: '' })} />, 'wide')}
+            {componentBindable('shufflable', <Toggle label="Shufflable" checked={component.shufflable} onChange={shufflable => update({ shufflable })} disabled={!component.stackable && !component.bindings?.stackable} />, 'toggle')}
+            {componentBindable('previewWhenLocked', <Toggle label="Preview when locked" description="Show the hover preview even while a piece is locked" checked={!!component.previewWhenLocked} onChange={previewWhenLocked => update({ previewWhenLocked })} />, 'toggle')}
+            {componentBindable('rotationStep', <NumberField deferred label="Rotation step (°)" hint="How far Q/E (Shift+Q/E for books) and the rotate buttons turn its pieces, for example 90, 60, 45, 30 or 15 degrees." value={component.rotationStep ?? 90} min={1} max={180}
+              onChange={rotationStep => update({ rotationStep })} />)}
             </>}
-            <SearchSelect label={component.kind === 'button' ? 'When pressed, run' : component.kind === 'input' ? 'When submitted, run' : component.kind === 'popup' ? 'When a layer is clicked, run' : 'Script action'} value={component.action ?? ''} placeholder="No function"
+            {componentBindable('action', <SearchSelect label={component.kind === 'button' ? 'When pressed, run' : component.kind === 'input' ? 'When submitted, run' : component.kind === 'popup' ? 'When a layer is clicked, run' : 'Script action'} value={component.action ?? ''} placeholder="No function"
               options={[{ value: '', label: 'No function' }, ...[...new Set([...functions, ...component.action ? [component.action] : []])].map(name => ({ value: name, label: name, detail: functions.includes(name) ? undefined : 'not in the scripts' }))]}
               onChange={action => update({ action: action || undefined })}
               hint={<InfoTip text={component.kind === 'input' ? 'Submitting its pieces on the table (Enter, or leaving the field) calls this function of the project’s scripts with (piece, player, value, field), for everyone: field is "" for its own, or the path of a field nested in another component. The scripts’ onInput handler hears every change. Write functions in the Scripts window.'
                 : component.kind === 'popup' ? 'Clicking one of its layers calls this function of the project’s scripts with (popup, player, layer name, layer path), for everyone. Write functions in the Scripts window.' : component.kind === 'button' ? 'Pressing its pieces on the table calls this function of the project’s scripts with (piece, player, layer name, layer path), for everyone: the layer is the one pressed, so a button can have several areas. Write functions in the Scripts window.'
-                : 'Selected pieces get a Run button that calls this function of the project’s scripts, for everyone. Write functions in the Scripts window.'} />} />
+                : 'Selected pieces get a Run button that calls this function of the project’s scripts, for everyone. Write functions in the Scripts window.'} />} />)}
             {component.kind !== 'popup' && <>
-            <Toggle label="Can snap to grids" description="Its pieces snap to the table's grids when dropped" checked={component.snapToGrid !== false} onChange={snapToGrid => update({ snapToGrid: snapToGrid ? undefined : false })} />
-            {component.snapToGrid !== false && <TagListField collapsible="grid-tags" label="Grid tags" tags={componentGridTags(component)}
+            {componentBindable('snapToGrid', <Toggle label="Can snap to grids" description="Its pieces snap to the table's grids when dropped" checked={component.snapToGrid !== false} onChange={snapToGrid => update({ snapToGrid: snapToGrid ? undefined : false })} />, 'toggle')}
+            {(component.snapToGrid !== false || !!component.bindings?.snapToGrid) && componentBindable('gridTags', <TagListField collapsible="grid-tags" label="Grid tags" tags={componentGridTags(component)}
               suggestions={normalizeTags(components.flatMap(componentGridTags)).sort((a, b) => a.localeCompare(b))}
-              hint="Each grid's filter decides by these tags whether its pieces snap to it (edit grids with the Grids tool on the table). Without grid tags, its pieces snap to every grid."
-              onChange={gridTags => update({ gridTags: gridTags.length ? gridTags : undefined })} />}
+              hint="Each grid's filter decides by these tags whether its pieces snap to it (edit grids with the Grids tool on the table). Without grid tags, its pieces snap to every grid. Bound, it reads the tags separated by commas."
+              onChange={gridTags => update({ gridTags: gridTags.length ? gridTags : undefined })} />, 'wide')}
             </>}
           </div>
           {component.kind !== 'popup' && !isAsset(component) && <TooltipSettings component={component} components={components} data={previewData} columns={dataColumns}
-            memoryPaths={memoryPaths} converters={projectConverters} onChange={tooltip => update({ tooltip })} onEditConverters={onEditConverters} />}
-          {component.kind === 'popup' && <PopupSettingsEditor component={component} onChange={popup => update({ popup })} />}
-          {component.kind === 'input' && <InputFieldSettings component={component} onChange={input => update({ input })} />}
+            memoryPaths={memoryPaths} converters={projectConverters} onChange={tooltip => update({ tooltip })} onEditConverters={onEditConverters} bind={componentBindable} />}
+          {component.kind === 'popup' && <PopupSettingsEditor component={component} onChange={popup => update({ popup })} bind={componentBindable} />}
+          {component.kind === 'input' && <InputFieldSettings component={component} onChange={input => update({ input })} bind={componentBindable} />}
           {component.kind === 'bag' && <BagSettings component={component} components={components} onChange={bag => update({ bag })} />}
           {hasPages(component) && <div className="inspector-section"><h3>{component.kind === 'book' ? 'Book pages' : 'Dice variants'}</h3>
             <p className="help-text">{component.kind === 'book'
@@ -1845,7 +1866,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <NumberField label="Pivot Y" value={piecePivot.y} min={-PIVOT_LIMIT} max={PIVOT_LIMIT} step={.05}
                 hint="0 is the top edge, 0.5 the centre, 1 the bottom edge. Below 0 or above 1 puts it outside the component." onChange={y => setPiecePivot(piecePivot.x, y)} />
             </div>}
-            <ColorField label="Component background" value={component.color} onChange={color => update({ color })} />
+            {componentBindable('color', <ColorField label="Component background" value={component.color} onChange={color => update({ color })} />)}
           </div>
           <div className="inspector-section design-section">
             <SectionTitle title="Data" hint="Use {{name}} in any text or image layer to connect it to a CSV column. Each row becomes a different instance of this component." />

@@ -18,6 +18,10 @@
 .bindable-toggle > .toggle-row { flex: 1; min-width: 0; }
 .bindable-toggle > .bind-button { position: static; order: -1; flex: none; }
 .bindable-toggle > .binding-chip, .bindable-toggle > .binding-editor { flex-basis: 100%; }
+/* A folding block (stack and grid tags) has its info button at its title row's right: the button sits just before it,
+   centred in the row, in room the row keeps for it. */
+.bindable:has(> .collapsible-block) > .bind-button { top: 7px; right: 26px; }
+.bindable > .collapsible-block > summary .info-tip { margin-left: 24px; }
 @media (hover: none) { .bind-button { opacity: 1; } }
 
 /* The chip sits just under its field, never over it: a bound field's bottom spacing moves below the chip. */

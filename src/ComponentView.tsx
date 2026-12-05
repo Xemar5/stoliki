@@ -5,7 +5,7 @@ import { sizingOf } from './layoutRules';
 import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode, type Instance } from './domain';
 import { cleanInput, fieldText, fieldTextNode, inputProblem, type InputSettings } from './inputFields';
 import { ProjectConverters, pieceMemoryFields, useMemoryFields } from './memoryBindings';
-import { applyBindings } from './bindings';
+import { applyBindings, applyComponentBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { isPdf, pdfPagePicture } from './pdfPages';
 
@@ -40,21 +40,23 @@ export type FieldEditing = {
 };
 
 // Memoized: tables render hundreds of faces, and most re-renders (hover, selection, camera) leave their props unchanged.
-export const ComponentView = memo(function ComponentView({ component: c, components = [c], row = 0, back = false, hidden = false, onNode, onNodeDoubleClick, selectedNode, selectedNodes,
+export const ComponentView = memo(function ComponentView({ component: source, components = [source], row = 0, back = false, hidden = false, onNode, onNodeDoubleClick, selectedNode, selectedNodes,
   zoom = 1, inheritedData, nestedPath = [], piece, inputs, fieldPath = [], editing, controls }: ViewProps) {
   const selectedIds = selectedNodes ?? (selectedNode ? [selectedNode] : []);
+  // Layers can also bind script memory ({{memory.score}}, and the piece's own as {{piece.value}}); a row's own fields
+  // win over memory fields.
+  const shared = useMemoryFields(source), own = pieceMemoryFields(shared, piece);
+  const memory = own === shared || !Object.keys(own).length ? shared : { ...shared, ...own };
+  // Bound layer properties run through the built-in converters and the project's own (see src/bindings.ts).
+  const converters = useContext(ProjectConverters);
+  const rowData = inheritedData ?? source.rows[row] ?? {};
+  const data = Object.keys(memory).length ? { ...memory, ...rowData } : rowData;
+  // The component's own bound settings (its background, flippable, input field settings…) as this face's data sets them.
+  const c = applyComponentBindings(source, data, converters);
   const face = hidden || (back && c.flippable) ? 'back' : 'front';
   const [reveal, setReveal] = useState({ face, changed: false });
   if (reveal.face !== face) setReveal({ face, changed: true });
   const nodes = hidden ? c.back : back && c.flippable ? c.back : c.front;
-  // Layers can also bind script memory ({{memory.score}}, and the piece's own as {{piece.value}}); a row's own fields
-  // win over memory fields.
-  const shared = useMemoryFields(c), own = pieceMemoryFields(shared, piece);
-  const memory = own === shared || !Object.keys(own).length ? shared : { ...shared, ...own };
-  // Bound layer properties run through the built-in converters and the project's own (see src/bindings.ts).
-  const converters = useContext(ProjectConverters);
-  const rowData = inheritedData ?? c.rows[row] ?? {};
-  const data = Object.keys(memory).length ? { ...memory, ...rowData } : rowData;
   const catalog = new Map(components.map(item => [item.id, item]));
   // A bound linked component names the component it shows (or gives its id); a name that matches none keeps the layer's own.
   const byName = new Map(components.map(item => [item.name.trim().toLowerCase(), item]));

@@ -21,9 +21,11 @@ const fitWidth = (component: Component, box: number) => Math.min(box, box * comp
  * here to see their other side (all of them with **Show the other side**, the stack's setting, or one at a time with F
  * or their flip button); the pieces in the stack stay as they are.
  */
-export function StackSearch({ items, components, viewer, drawable, flipAll, onFlipAll, dispatch, actor, onClose }: {
+export function StackSearch({ items, components, componentOf, viewer, drawable, flipAll, onFlipAll, dispatch, actor, onClose }: {
   /** The stack's pieces on the table, bottom to top. */
   items: Instance[]; components: Component[];
+  /** A piece's component as its bindings set it (see pieceComponent); its own component when left out. */
+  componentOf?: (item: Instance) => Component | undefined;
   /** A viewer only looks: no reordering or drawing. */
   viewer: boolean;
   /** Whether pieces can be drawn into a hand here (a seat, and hands on); each component must allow it too. */
@@ -68,9 +70,10 @@ export function StackSearch({ items, components, viewer, drawable, flipAll, onFl
   }, []);
 
   const byId = new Map(components.map(c => [c.id, c]));
+  const comps = new Map(items.map(i => [i.id, componentOf?.(i) ?? byId.get(i.componentId)]));
   const grid = view.view === 'grid';
   const box = grid ? view.fullscreen ? 180 : 108 : view.fullscreen ? 64 : 43;
-  const flippable = items.some(i => byId.get(i.componentId)?.flippable);
+  const flippable = items.some(i => comps.get(i.id)?.flippable);
   const needle = query.toLowerCase();
   return <Modal title="Inside the stack" wide fullscreen={view.fullscreen} onClose={onClose}
     subtitle={`Search, draw a specific card, or reorder from bottom to top.${flippable ? ' Press F over a piece (or use its flip button) to see its other side, just here.' : ''}`}>
@@ -88,7 +91,7 @@ export function StackSearch({ items, components, viewer, drawable, flipAll, onFl
       <div className="stack-search-list" style={{ '--tile': `${box + 24}px`, '--tile-box': `${box}px` } as CSSProperties}>
         {!items.length && <p className="empty-note">Every card has found a hand. This stack is empty.</p>}
         {items.map((i, index, all) => {
-          const comp = byId.get(i.componentId)!;
+          const comp = comps.get(i.id)!;
           const name = comp.rows[i.row]?.name ?? comp.name;
           if (!`${name} ${comp.name}`.toLowerCase().includes(needle)) return null;
           const reorder = (offset: number) => { const ids = all.map(i => i.id); [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]]; void dispatch({ type: 'reorder', ids: i.stackReversed ? ids.reverse() : ids }); };

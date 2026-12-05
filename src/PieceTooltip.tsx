@@ -1,5 +1,8 @@
+import { useContext } from 'react';
 import { ComponentView } from './ComponentView';
+import { applyComponentBindings } from './bindings';
 import type { Component } from './domain';
+import { ProjectConverters, useMemoryFields } from './memoryBindings';
 import { popupSettings } from './popups';
 import { withTooltipData } from './tooltips';
 import { cssPx } from './uiScale';
@@ -17,7 +20,9 @@ export function PieceTooltip({ popup, data, x, y, components }: {
 }) {
   const view = { width: cssPx(window.innerWidth), height: cssPx(window.innerHeight) };
   const at = { x: cssPx(x), y: cssPx(y) };
-  const own = popupSettings(popup).scale;
+  // Its scale as its own bindings set it, from the piece's data (and memory), as its face shows.
+  const shown = withTooltipData(popup, data), memory = useMemoryFields(shown), converters = useContext(ProjectConverters);
+  const own = popupSettings(applyComponentBindings(shown, { ...memory, ...shown.rows[0] ?? {} }, converters)).scale;
   const scale = own * Math.min(1, view.width * .5 / (popup.width * own), view.height * .5 / (popup.height * own));
   const width = popup.width * scale, height = popup.height * scale;
   const side = (from: number, size: number, room: number) => {
@@ -28,7 +33,7 @@ export function PieceTooltip({ popup, data, x, y, components }: {
   return <div className="piece-tooltip" role="tooltip" aria-label={popup.name}
     style={{ left: side(at.x, width, view.width), top: side(at.y, height, view.height), width, height }}>
     <div className="popup-face" style={{ width: popup.width, height: popup.height, transform: `scale(${scale})` }}>
-      <ComponentView component={withTooltipData(popup, data)} components={components} row={0} />
+      <ComponentView component={shown} components={components} row={0} />
     </div>
   </div>;
 }

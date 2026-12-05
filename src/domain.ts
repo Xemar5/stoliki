@@ -7,7 +7,8 @@ import { withPivot } from './layerGeometry';
 import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
 import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, NO_ONE, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
-import { bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, layerBindingsSchema, sourceOf, type Binding } from './bindings';
+import { applyComponentBindings, bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, componentBindingsSchema, layerBindingsSchema, sourceOf, type Binding } from './bindings';
+import { flattenMemory, pieceMemoryFields } from './memoryFields';
 import { cleanInput, fieldAt, fieldBinding, inputProblem, INPUT_ACCEPT_KEYS, MAX_INPUT_LENGTH } from './inputFields';
 import { converterSchema, isBuiltInConverter } from './converters';
 import { tooltipSchema } from './tooltips';
@@ -229,6 +230,12 @@ export const componentSchema = z.object({
   asset: assetSchema.optional(),
   /** The predefined part it was added as (see src/presets.ts), so adding presets again reuses it instead of a copy. */
   preset: presetKey.optional(),
+  /**
+   * Its own settings bound to data (see COMPONENT_BINDABLE_PROPERTIES in src/bindings.ts): each piece works them out
+   * from its row, the scripts' memory and its own memory, and the table's rules use what they give for that piece
+   * (see pieceComponent).
+   */
+  bindings: componentBindingsSchema.optional(),
 });
 export type Component = z.infer<typeof componentSchema>;
 /** Components used through layers rather than on the table: textures, fonts and models (whose snapshots image layers show). */
@@ -238,6 +245,53 @@ export const isAsset = (component: Pick<Component, 'kind'>) => component.kind ==
  * bags (on the table as bags, persistent stacks that show the bag; see addBag).
  */
 export const isPlaceable = (component: Pick<Component, 'kind'>) => !isAsset(component) && component.kind !== 'popup' && component.kind !== 'bag';
+
+/** Memory as binding fields, worked out once per memory value (the table replaces memory rather than changing it). */
+const memoryFieldCache = new WeakMap<object, Record<string, string>>();
+const noMemory = {};
+export function memoryFieldsOf(memory: Memory | undefined): Record<string, string> {
+  const key = memory ?? noMemory;
+  let fields = memoryFieldCache.get(key);
+  if (!fields) memoryFieldCache.set(key, fields = flattenMemory(memory));
+  return fields;
+}
+
+/** What a piece's bound settings read: memory, its own memory ({{piece.…}}), then its row's fields (which win). */
+export function pieceBindingData(fields: Record<string, string>, component: Pick<Component, 'rows'>, item: Pick<Instance, 'id' | 'row'>): Record<string, string> {
+  return { ...fields, ...pieceMemoryFields(fields, item.id), ...component.rows[item.row] ?? {} };
+}
+
+const boundCache = new WeakMap<Component, WeakMap<Record<string, string>, Map<string, { converters: unknown; bound: Component }>>>();
+/**
+ * The component as one piece has it: its bound settings (see Component.bindings) worked out from the piece's row, the
+ * scripts' memory and its own memory. The component itself when it binds nothing; otherwise the same object until the
+ * piece's data changes, so faces showing it stay memoized.
+ */
+export function pieceComponent(project: Pick<Project, 'memory' | 'converters'>, item: Pick<Instance, 'id' | 'row'>, component: Component): Component {
+  if (!component.bindings || !Object.keys(component.bindings).length) return component;
+  const fields = memoryFieldsOf(project.memory);
+  let byFields = boundCache.get(component);
+  if (!byFields) boundCache.set(component, byFields = new WeakMap());
+  let byPiece = byFields.get(fields);
+  if (!byPiece) byFields.set(fields, byPiece = new Map());
+  const key = `${item.id}\n${item.row}`, known = byPiece.get(key);
+  if (known && known.converters === project.converters) return known.bound;
+  const bound = applyComponentBindings(component, pieceBindingData(fields, component, item), project.converters);
+  byPiece.set(key, { converters: project.converters, bound });
+  return bound;
+}
+
+/**
+ * A shown popup's component: the call's field values over its data row, and its own settings as that data binds them
+ * (see pieceComponent; {{piece.…}} reads the popup's own memory, by its id).
+ */
+export function popupComponent(project: Pick<Project, 'components' | 'memory' | 'converters'>, popup: Pick<Popup, 'id' | 'componentId' | 'row' | 'data'>): Component | undefined {
+  const source = project.components.find(c => c.id === popup.componentId);
+  if (!source) return undefined;
+  const shown = popup.data ? { ...source, rows: source.rows.length
+    ? source.rows.map((row, index) => index === popup.row ? { ...row, ...popup.data } : row) : [popup.data] } : source;
+  return pieceComponent(project, popup, shown);
+}
 /** Dice faces and book pages are rows of one piece, not separately spawnable variants. */
 export const hasPages = (component: Pick<Component, 'kind'>) => component.kind === 'dice' || component.kind === 'book';
 export const assetUrl = (component: Component) => component.asset ? `data:${component.asset.mime};base64,${component.asset.data}` : undefined;
@@ -952,12 +1006,12 @@ const recordFilter = (record: Pick<PersistentStack, 'tag' | 'filter'>): TagFilte
  * The filter deciding which pieces may join a stack (by id): a persistent stack's record filter, or the filter its
  * pieces share. Stacks from before filters (and persistent stacks without one) take their pieces' shared tags.
  */
-export function stackFilterOf(project: Pick<Project, 'instances' | 'components' | 'stacks'>, stackId: string): TagFilter {
+export function stackFilterOf(project: Pick<Project, 'instances' | 'components' | 'stacks' | 'memory' | 'converters'>, stackId: string): TagFilter {
   const record = project.stacks?.find(stack => stack.id === stackId);
   const members = project.instances.filter(i => i.stack === stackId);
   const own = record ? recordFilter(record) : members[0]?.stackFilter;
   if (own) return own;
-  return newStackFilter(members.flatMap(i => project.components.filter(c => c.id === i.componentId)));
+  return newStackFilter(members.flatMap(i => project.components.filter(c => c.id === i.componentId).map(c => pieceComponent(project, i, c))));
 }
 
 /** Whether searching a stack (by id) shows its flippable pieces turned over: unless its record or pieces say not to. */
@@ -975,8 +1029,8 @@ export function fitsPersistentStack(record: Pick<PersistentStack, 'tag' | 'filte
  * Why `moving` can't go onto `target` (a stack, or a loose piece they would form a new stack with), or undefined when
  * they can. Locks and hands are checked by the commands themselves.
  */
-export function stackJoinError(project: Pick<Project, 'instances' | 'components' | 'stacks'>, target: Instance, moving: Instance[]): string | undefined {
-  const comp = (item: Instance) => project.components.find(c => c.id === item.componentId)!;
+export function stackJoinError(project: Pick<Project, 'instances' | 'components' | 'stacks' | 'memory' | 'converters'>, target: Instance, moving: Instance[]): string | undefined {
+  const comp = (item: Instance) => pieceComponent(project, item, project.components.find(c => c.id === item.componentId)!);
   const members = target.stack ? project.instances.filter(i => i.stack === target.stack) : [target];
   const bag = target.stack ? project.stacks?.find(record => record.id === target.stack && record.bag) : undefined;
   const blocked = [...members, ...moving].map(comp).find(c => !c.stackable);
@@ -1313,10 +1367,11 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   const keepOrder = (pieces: Instance[], groups: PieceGroup[] = []) => {
     if (pieces.some(isOrderLocked) || groups.some(group => groupOrderLocked(p.groups ?? [], group.id, actor))) throw new Error(ORDER_LOCKED);
   };
+  // A piece's component as its bindings set it for that piece (see pieceComponent): the rules below use its settings.
   const component = (i: Instance) => {
     const c = p.components.find(c => c.id === i.componentId);
     if (!c) throw new Error('Component no longer exists.');
-    return c;
+    return pieceComponent(p, i, c);
   };
   // Snaps each moved unit (a stack, or a loose piece) to the grids: the stack's bottom piece decides where it snaps.
   // Units that carry grids snap first, so pieces moved with them land on their grids where they end up; a unit never
@@ -2159,8 +2214,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       // Typing goes into locked pieces too (as pressing locked buttons does), but not into others' hands.
       const item = get(command.id);
       editable(item);
-      const field = fieldAt(component(item), p.components, command.field, item.flipped);
-      if (!field) throw new Error('That input field is no longer there.');
+      // A nested field's own bound settings read the piece's data, as the piece's own do.
+      const nested = fieldAt(component(item), p.components, command.field, item.flipped);
+      if (!nested) throw new Error('That input field is no longer there.');
+      const field = command.field ? applyComponentBindings(nested, pieceBindingData(memoryFieldsOf(p.memory), component(item), item), p.converters) : nested;
       const settings = field.input ?? {};
       const value = cleanInput(settings, command.value);
       if (value !== command.value) throw new Error('That input field doesn’t take some of those characters.');
@@ -2209,7 +2266,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     }
     case 'closePopup': {
       const seats = command.players ?? (actor ? [actor] : undefined);
-      const shared = (popup: Popup) => !command.players && popupSettings(p.components.find(c => c.id === popup.componentId) ?? {}, popup).dismiss === 'all';
+      const shared = (popup: Popup) => !command.players && popupSettings(popupComponent(p, popup) ?? {}, popup).dismiss === 'all';
       const open = closePopups(p.popups ?? [], new Set(command.ids), seats, p.players.map(player => player.id), shared);
       p.popups = open.length ? open : undefined;
       break;
@@ -2310,7 +2367,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     applyScope(group, kind, { all: scope.all, players: known(scope.players) });
   }
   // Combined groups keep their pieces together, whichever moved (before held pieces leave their groups).
-  syncCombined(source, p, item => !!p.components.find(c => c.id === item.componentId)?.flippable);
+  syncCombined(source, p, item => {
+    const c = p.components.find(c => c.id === item.componentId);
+    return !!c && pieceComponent(p, item, c).flippable;
+  });
   normalizeGroups(p);
   normalizeGridLayers(p);
   syncPersistentStacks(p);

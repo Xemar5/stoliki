@@ -14,9 +14,10 @@
  */
 import { z } from 'zod';
 import { convert, convertBack, converterStepSchema, numberOf, truthy, type Converter, type ConverterStep } from './converters';
-import type { DesignNode } from './domain';
+import type { Component, DesignNode } from './domain';
+import { normalizeTags } from './tags';
 
-type Kind = 'number' | 'integer' | 'color' | 'text' | 'boolean' | 'enum';
+type Kind = 'number' | 'integer' | 'color' | 'text' | 'boolean' | 'enum' | 'tags';
 export type BindableProperty = {
   key: string; label: string; kind: Kind; section: string;
   /** The layer types that have it (all when absent). */
@@ -181,6 +182,8 @@ export function propertyValue(property: BindableProperty, text: string): unknown
       const key = trimmed.toLowerCase(), value = property.aliases?.[key] ?? key;
       return property.options?.includes(value) ? value : undefined;
     }
+    // A list of tags, separated by commas (or semicolons).
+    case 'tags': return normalizeTags(trimmed.split(/[,;]/)).slice(0, 50);
     default: return text;
   }
 }
@@ -209,6 +212,82 @@ export function applyBindings(node: DesignNode, data: Record<string, string>, cu
   }
   return bound ?? node;
 }
+
+/**
+ * Every component setting a binding can set, by where the designer shows it: the component's background (Design tab,
+ * no layer selected) and its Behavior tab, input field, popup and tooltip settings. Keys with a dot set one setting of
+ * a group (input.placeholder sets component.input.placeholder). Each piece works them out from its own data row, the
+ * scripts' memory and its own memory ({{piece.…}}), and the table's rules use what they give for that piece.
+ */
+export const COMPONENT_BINDABLE_PROPERTIES: readonly BindableProperty[] = [
+  { key: 'color', label: 'Component background', kind: 'color', section: 'Component' },
+  { key: 'flippable', label: 'Flippable', kind: 'boolean', section: 'Behavior' },
+  { key: 'hand', label: 'Can be put in hand', kind: 'boolean', section: 'Behavior' },
+  { key: 'hideInHand', label: 'Hide front in hand', kind: 'boolean', section: 'Behavior' },
+  { key: 'stackable', label: 'Can be stacked', kind: 'boolean', section: 'Behavior' },
+  { key: 'stackTags', label: 'Stack tags', kind: 'tags', section: 'Behavior' },
+  { key: 'shufflable', label: 'Shufflable', kind: 'boolean', section: 'Behavior' },
+  { key: 'previewWhenLocked', label: 'Preview when locked', kind: 'boolean', section: 'Behavior' },
+  { key: 'rotationStep', label: 'Rotation step (°)', kind: 'integer', section: 'Behavior', min: 1, max: 180 },
+  { key: 'action', label: 'Script action', kind: 'text', section: 'Behavior' },
+  { key: 'snapToGrid', label: 'Can snap to grids', kind: 'boolean', section: 'Behavior' },
+  { key: 'gridTags', label: 'Grid tags', kind: 'tags', section: 'Behavior' },
+  { key: 'tooltip.popup', label: 'Hover tooltip popup', kind: 'text', section: 'Hover tooltip' },
+  { key: 'tooltip.delay', label: 'Hover tooltip delay (ms)', kind: 'integer', section: 'Hover tooltip', min: 0, max: 5000 },
+  { key: 'input.placeholder', label: 'Placeholder', kind: 'text', section: 'Input field' },
+  // inputFields' INPUT_ACCEPT_KEYS (this module can't import it: it imports this one).
+  { key: 'input.accept', label: 'Accepts', kind: 'enum', section: 'Input field', options: ['text', 'integer', 'decimal', 'letters', 'alphanumeric', 'email', 'custom'],
+    aliases: { number: 'integer', whole: 'integer', float: 'decimal', alpha: 'letters' } },
+  { key: 'input.characters', label: 'Also allowed characters', kind: 'text', section: 'Input field' },
+  { key: 'input.pattern', label: 'Pattern', kind: 'text', section: 'Input field' },
+  { key: 'input.maxLength', label: 'Maximum length', kind: 'integer', section: 'Input field', min: 1, max: 10_000 },
+  { key: 'input.multiline', label: 'Multiline', kind: 'boolean', section: 'Input field' },
+  { key: 'input.delayed', label: 'Apply when submitted', kind: 'boolean', section: 'Input field' },
+  { key: 'popup.layout', label: 'Placement', kind: 'enum', section: 'Popup', options: ['layout', 'fixed'] },
+  // popups' POPUP_ANCHORS.
+  { key: 'popup.anchor', label: 'Anchor', kind: 'enum', section: 'Popup', options: ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'],
+    aliases: { centre: 'center', middle: 'center' } },
+  { key: 'popup.margin', label: 'Margin', kind: 'number', section: 'Popup', min: 0, max: 2000 },
+  { key: 'popup.fit', label: 'Fit', kind: 'enum', section: 'Popup', options: ['none', 'shrink', 'fill'] },
+  { key: 'popup.x', label: 'X', kind: 'number', section: 'Popup', min: -10000, max: 10000 },
+  { key: 'popup.y', label: 'Y', kind: 'number', section: 'Popup', min: -10000, max: 10000 },
+  { key: 'popup.scale', label: 'Scale', kind: 'number', section: 'Popup', min: .1, max: 10 },
+  { key: 'popup.blur', label: 'Blur the table', kind: 'boolean', section: 'Popup' },
+  { key: 'popup.draggable', label: 'Draggable', kind: 'boolean', section: 'Popup' },
+  { key: 'popup.closable', label: 'Closable', kind: 'boolean', section: 'Popup' },
+  { key: 'popup.dismiss', label: 'Closing closes it for', kind: 'enum', section: 'Popup', options: ['each', 'all'] },
+  { key: 'popup.duration', label: 'Closes by itself after (s)', kind: 'number', section: 'Popup', min: 0, max: 3600 },
+  { key: 'popup.closeOnAction', label: 'Close after its action', kind: 'boolean', section: 'Popup' },
+];
+export const COMPONENT_BINDABLE_KEYS = COMPONENT_BINDABLE_PROPERTIES.map(property => property.key) as [string, ...string[]];
+export const componentBindableProperty = (key: string) => COMPONENT_BINDABLE_PROPERTIES.find(property => property.key === key);
+export const componentBindingsSchema = z.partialRecord(z.enum(COMPONENT_BINDABLE_KEYS), bindingSchema);
+export type ComponentBindings = z.infer<typeof componentBindingsSchema>;
+
+/**
+ * The component as one piece's data shows it: each bound setting set from its binding, where the bound value fits (the
+ * component keeps its own value otherwise). Returns the component itself when it has no bindings.
+ */
+export function applyComponentBindings(component: Component, data: Record<string, string>, custom?: readonly Pick<Converter, 'name' | 'source'>[]): Component {
+  const bindings = component.bindings;
+  if (!bindings) return component;
+  let bound: Record<string, unknown> | undefined;
+  for (const [key, binding] of Object.entries(bindings)) {
+    const property = binding && componentBindableProperty(key);
+    if (!property || !bindsToLayer(binding)) continue;
+    const value = propertyValue(property, bindingValue(binding, data, custom).value);
+    if (value === undefined) continue;
+    bound ??= { ...component };
+    const [group, field] = key.split('.');
+    if (field) bound[group] = { ...(bound[group] as object | undefined), [field]: value };
+    else bound[group] = value;
+  }
+  // A bound tooltip popup with no tooltip set yet shows it without fields.
+  return (bound as Component | undefined) ?? component;
+}
+
+/** The binding texts of a component's own settings (for what they read, such as memory). */
+export const componentBindingTexts = (component: Pick<Component, 'bindings'>) => Object.values(component.bindings ?? {}).flatMap(binding => binding ? [binding.value] : []);
 
 /** The binding texts of a layer (for what they read, such as memory). */
 export const bindingTexts = (node: Pick<DesignNode, 'bindings'>) => Object.values(node.bindings ?? {}).flatMap(binding => binding ? [binding.value] : []);

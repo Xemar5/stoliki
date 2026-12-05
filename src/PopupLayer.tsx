@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { X } from 'lucide-react';
 import { ComponentView } from './ComponentView';
-import { layerPath, type Command, type Component, type Project } from './domain';
+import { layerPath, popupComponent, type Command, type Component, type Project } from './domain';
 import { popupBox, popupSettings, popupShownTo, type Popup } from './popups';
 import { cssPx } from './uiScale';
 
@@ -44,10 +44,14 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
   const gesture = useRef<Gesture | null>(null);
   const seat = viewer ? undefined : actor;
-  const components = useMemo(() => new Map(project.components.map(component => [component.id, component])), [project.components]);
+  // Each with its call's data over its row, and its own settings as that data binds them (see popupComponent).
   const shown = useMemo(() => [...(project.popups ?? []).filter(popup => popupShownTo(popup, seat) && !hidden.has(popup.id)), ...local ? [local] : []]
-    .flatMap(popup => { const component = components.get(popup.componentId); return component?.kind === 'popup' ? [{ popup, component, settings: popupSettings(component, popup) }] : []; }),
-  [project.popups, seat, hidden, local, components]);
+    .flatMap(popup => {
+      const component = popupComponent(project, popup);
+      return component?.kind === 'popup' ? [{ popup, component, settings: popupSettings(component, popup) }] : [];
+    }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only what popupComponent reads
+  [project.popups, project.components, project.memory, project.converters, seat, hidden, local]);
 
   const close = (popup: Popup) => {
     setOffsets(({ [popup.id]: _, ...rest }) => rest);
@@ -112,9 +116,6 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
   return <div ref={layer} className="popup-layer" aria-live="polite">
     {area.width > 0 && shown.map(({ popup, component, settings }) => {
       const box = popupBox(component, area, settings), offset = offsets[popup.id] ?? { x: 0, y: 0 };
-      // Its own data row, with the call's field values over it.
-      const shownComponent = popup.data ? { ...component, rows: component.rows.length
-        ? component.rows.map((row, index) => index === popup.row ? { ...row, ...popup.data } : row) : [popup.data] } : component;
       const clickable = !!component.action && !!seat && !(popup as LocalPopup).local;
       return <div key={popup.id} className="popup-slot">
         {settings.blur && <div className="popup-backdrop" aria-hidden="true" onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} />}
@@ -125,7 +126,7 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
           onPointerUp={event => end(event, popup, component)} onPointerCancel={() => { gesture.current = null; }}
           onWheel={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()} onContextMenu={event => event.stopPropagation()}>
           <div className="popup-face" style={{ width: component.width, height: component.height, transform: `scale(${box.scale})` }}>
-            <ComponentView component={shownComponent} components={project.components} row={popup.row}
+            <ComponentView component={component} components={project.components} row={popup.row}
               onNode={(id, event) => begin(event, popup, id)} />
           </div>
           {settings.closable && <button type="button" className="popup-close" aria-label={`Close ${component.name}`} title="Close (Esc)"
