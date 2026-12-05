@@ -1435,6 +1435,15 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   const setUnderGrids = (items: Instance[], under: boolean) => items.forEach(item => { if (under) item.underGrids = true; else delete item.underGrids; });
   // Table render order works on units: a stack or a single piece. Held pieces and boards (always drawn underneath)
   // are not ordered and keep their places at the start of the array.
+  /**
+   * Pieces played from a hand land on top, as pieces picked up on the table are raised (see `front`): unless their
+   * order is locked (as they are on the table, in their groups) or, joining a stack, the stack's is.
+   */
+  const raisePlayed = (items: Instance[], stack: Instance[] = []) => {
+    if (stack.some(isOrderLocked)) return;
+    const raised = items.filter(item => !isOrderLocked(item));
+    if (raised.length) p.instances = [...p.instances.filter(item => !raised.includes(item)), ...raised];
+  };
   const tableUnits = () => {
     const units = new Map<string, Instance[]>(), rest: Instance[] = [];
     for (const item of p.instances) {
@@ -1742,8 +1751,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         seen.add(item.stack);
         return items.filter(other => other.stack === item.stack).sort((a, b) => a.order - b.order);
       });
-      const at = members[0] ?? record;
+      const at = members[0] ?? record, played = ordered.filter(i => i.holder);
       ordered.forEach((i, n) => Object.assign(i, { holder: null, stack: record.id, stackReversed: false, order: members.length + n, x: at.x, y: at.y }));
+      raisePlayed(played, members);
       break;
     }
     case 'addBag': {
@@ -1829,6 +1839,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       });
       items.forEach((item, index) => Object.assign(item, { holder: null, x: command.x + index * 24, y: command.y + index * 24 }));
       if (command.snap) snapUnits(items);
+      raisePlayed(items);
       break;
     }
     case 'dropManyFromHand': {
@@ -1845,6 +1856,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       materialize(targetItems);
       [...stackMembers(p, target), ...items].forEach((item, order) => Object.assign(item, { holder: null, stack: command.stackId, stackReversed: false, order, x: target.x, y: target.y }));
       applyFilter(command.stackId, filter);
+      raisePlayed(items, targetItems);
       break;
     }
     case 'transferToHand': {
@@ -1885,9 +1897,11 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         stackMembers(p, target).forEach((i, order) => Object.assign(i, { stack: command.stackId, stackReversed: false, order, x: target.x, y: target.y }));
         Object.assign(item, { holder: null, stack: command.stackId, stackReversed: false, order: members.length, x: target.x, y: target.y });
         applyFilter(command.stackId, filter);
+        raisePlayed([item], members);
       } else {
         Object.assign(item, { holder: null, x: command.x, y: command.y });
         if (command.snap) snapUnits([item]);
+        raisePlayed([item]);
       }
       break;
     }
@@ -2069,10 +2083,12 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         stackMembers(p, target).forEach((i, order) => Object.assign(i, { stack: command.stackId, stackReversed: false, order, x: target.x, y: target.y }));
         Object.assign(item, { holder: null, stack: command.stackId, stackReversed: false, order: items.length, x: target.x, y: target.y });
         applyFilter(command.stackId, filter);
+        raisePlayed([item], items);
         break;
       }
       Object.assign(item, { holder: null, x: command.x, y: command.y });
       if (command.snap) snapUnits([item]);
+      raisePlayed([item]);
       break;
     }
     case 'reorderHand': {
@@ -2380,7 +2396,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   syncPersistentStacks(p);
   // Commands that change table order or grouping keep each group's pieces together (see gatherGroups), so raising a
   // grouped piece raises its whole group and the Pieces panel always lists pieces in table order.
-  if (['front', 'zOrder', 'arrangePieces', 'gridLayer', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn'].includes(command.type)) p.instances = gatherGroups(p);
+  if (['front', 'zOrder', 'arrangePieces', 'gridLayer', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn',
+    'release', 'releaseMany', 'dropFromHand', 'dropManyFromHand', 'playVisibleHand', 'dropIntoStack'].includes(command.type)) p.instances = gatherGroups(p);
   if (p.popups && ['component', 'removeComponent', 'removePlayer'].includes(command.type)) keepOpenPopups(p);
   return validateProject(p);
 }
