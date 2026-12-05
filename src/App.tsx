@@ -44,6 +44,7 @@ import { HeaderMenu } from './HeaderMenu';
 import { createMemoryStore, MemoryBindings, ProjectConverters } from './memoryBindings';
 import { scriptFunctions, scriptsMention } from './scripting';
 import { appStorage, onAppStorageFailure } from './appStorage';
+import { NEW_BUILD_NOTICE, takeNewBuildNotice } from './newBuild';
 import { clampPreviewScale, cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, PREVIEW_SCALE_MAX, PREVIEW_SCALE_MIN, PREVIEW_SCALE_PRESETS, saveSettings, validName, watchTheme, type UserSettings } from './settings';
 import { TableLogo } from './TableLogo';
 import './library.css';
@@ -405,6 +406,7 @@ export default function App() {
     : project.components, [home, archive.projects, project.components]);
   // A notification: plain, an error (`true`), or a warning that something you did didn't fully take effect.
   const notify = useCallback((message: string, error: boolean | 'warning' = false) => setToast({ message, error: error === true, warning: error === 'warning', id: Date.now() }), []);
+  useEffect(() => { try { if (takeNewBuildNotice(sessionStorage)) notify(NEW_BUILD_NOTICE, 'warning'); } catch { /* no session storage */ } }, [notify]);
   const [designerTab, setDesignerTab] = useState<'design' | 'behavior'>('design');
   const [playgroundTab, setPlaygroundTab] = useState<'selection' | 'table' | 'players'>('selection');
   // Drawers lie over the table, so in the phone layout no panel takes room from it.

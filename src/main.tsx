@@ -6,7 +6,14 @@ import './motion.css';
 import './mobile.css';
 import { applyTheme, loadSettings } from './settings';
 import { applyUiScale } from './uiScale';
-import { openAppStorage } from './appStorage';
+import { appStorageFlushed, openAppStorage } from './appStorage';
+import { reloadForNewBuild } from './newBuild';
+
+// A lazily loaded file of an older build than the server's (see newBuild.ts): reload into the new one, once its writes are saved.
+window.addEventListener('vite:preloadError', () => {
+  try { reloadForNewBuild(sessionStorage, () => { void appStorageFlushed().finally(() => window.location.reload()); }); }
+  catch { /* no session storage to remember the reload in: the error shows instead */ }
+});
 
 // Apply the saved theme and interface scale before the first render to avoid a flash.
 const initialSettings = loadSettings();
