@@ -43,7 +43,7 @@ import { HeaderMenu } from './HeaderMenu';
 import { createMemoryStore, MemoryBindings, ProjectConverters } from './memoryBindings';
 import { scriptFunctions, scriptsMention } from './scripting';
 import { appStorage, onAppStorageFailure } from './appStorage';
-import { cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, saveSettings, validName, watchTheme, type UserSettings } from './settings';
+import { clampPreviewScale, cleanName, DEFAULT_DATABASE, DEFAULT_SERVER, loadSettings, NAME_LIMIT, PREVIEW_SCALE_MAX, PREVIEW_SCALE_MIN, PREVIEW_SCALE_PRESETS, saveSettings, validName, watchTheme, type UserSettings } from './settings';
 import './library.css';
 
 // The code editor is large; it loads the first time the window opens.
@@ -1708,7 +1708,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
@@ -1869,9 +1869,17 @@ export default function App() {
           </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-table">
-          <header><span className="settings-section-icon"><Layers size={18} /></span><div><h3 id="settings-table">Table</h3><p>How your pointer handles pieces on the table.</p></div></header>
+          <header><span className="settings-section-icon"><Layers size={18} /></span><div><h3 id="settings-table">Table</h3><p>How your pointer handles pieces on the table, and how large it previews them.</p></div></header>
           <Toggle label="Drag the top piece off stacks" description="Dragging a stack takes its top piece; hold Shift to move the whole stack. Turn off to move whole stacks by default and Shift-drag to take the top piece."
             checked={settings.stackDragTakesTop} onChange={stackDragTakesTop => updateSettings({ stackDragTakesTop })} />
+          <div className="ui-scale-setting">
+            <div><strong id="settings-preview-scale">Hover preview size</strong><small>How large the preview at the top of the table (right, or left while your pointer is on that side) shows the piece under your pointer. 100% is the default; it still shrinks to fit the table. Ctrl+wheel over the preview changes it too.</small></div>
+            <div className="ui-scale-controls">
+              <div className="ui-scale-presets" role="radiogroup" aria-labelledby="settings-preview-scale">{PREVIEW_SCALE_PRESETS.map(value => <button key={value} type="button" role="radio" aria-checked={settings.previewScale === value}
+                className={settings.previewScale === value ? 'active' : ''} onClick={() => updateSettings({ previewScale: value })}>{value}%</button>)}</div>
+              <NumberField deferred label={`Custom size (${PREVIEW_SCALE_MIN}–${PREVIEW_SCALE_MAX}%)`} value={settings.previewScale} min={PREVIEW_SCALE_MIN} max={PREVIEW_SCALE_MAX} step={5} onChange={value => updateSettings({ previewScale: clampPreviewScale(value) })} />
+            </div>
+          </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-multiplayer">
           <header><span className="settings-section-icon"><Wifi size={18} /></span><div><h3 id="settings-multiplayer">Multiplayer</h3><p>Prefilled when you invite players or join a table. You can still change them for a single session.</p></div></header>

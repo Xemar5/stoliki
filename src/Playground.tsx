@@ -26,6 +26,7 @@ import { accessKindsOf, DOING, gameMasterOnly, playersMay, PLAYERS_MAY } from '.
 import { appliesTo, covers, scopeOf, type AccessKind, type Scope } from './access';
 import { pointGroupAncestors } from './grids';
 import { cssPx } from './uiScale';
+import { clampPreviewScale } from './settings';
 import { prepareScripts, scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
 import { PieceTooltip } from './PieceTooltip';
@@ -60,6 +61,8 @@ type Props = {
   libraryVisible?: boolean;
   /** Dragging a stack takes its top piece (Shift moves the whole stack), or the other way round when false. */
   stackDragTakesTop?: boolean;
+  /** The hover preview's size in percent of its default (the previewScale setting), and a change to it (Ctrl+wheel over the preview). */
+  previewScale?: number; onPreviewScale?: (percent: number) => void;
   /**
    * Game master mode (for the host, or a seat the host marks): hidden pieces show, faded and labelled, and other seats'
    * settings, hand settings and removal can be changed, marked red as game master overrides.
@@ -93,7 +96,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -203,7 +206,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   }, [selected]);
   const pickedGroups = (p.groups ?? []).filter(group => pickedGroupIds.includes(group.id));
   const [previewItem, setPreviewItem] = useState<string>();
-  const [previewScale, setPreviewScale] = useState(1);
+  const previewScale = previewPercent / 100;
+  // The latest size, so a quick run of Ctrl+wheel steps each build on the last before the setting comes back.
+  const previewPercentNow = useRef(previewPercent);
+  previewPercentNow.current = previewPercent;
   const [previewOnLeft, setPreviewOnLeft] = useState(false);
   // The table's size and the preview's height without its art, so the art can shrink to keep the preview on screen.
   const previewBox = useRef<HTMLDivElement>(null);
@@ -1757,7 +1763,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           const count = item && !item.holder ? stackMembers(p, item).length : 1;
           return item && comp ? <div ref={previewBox} className="hover-preview" style={{ width: fitted(comp).width, ...(previewOnLeft ? { left: 16, right: 'auto' } : {}) }} aria-label={`Preview ${comp.name}`} onPointerDown={e => e.stopPropagation()}
             onPointerLeave={() => setPreviewItem(undefined)} onWheel={e => {
-            if (e.ctrlKey) { e.preventDefault(); e.stopPropagation(); setPreviewScale(scale => Math.max(.5, Math.min(3, scale * (e.deltaY > 0 ? .9 : 1.1)))); }
+            if (e.ctrlKey) {
+              e.preventDefault(); e.stopPropagation();
+              const next = clampPreviewScale(previewPercentNow.current * (e.deltaY > 0 ? .9 : 1.1));
+              previewPercentNow.current = next; onPreviewScale?.(next);
+            }
           }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} {...bag ? {} : { piece: item.id, inputs: item.inputs }} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
             <table className="preview-shortcuts" aria-label="Piece shortcuts"><tbody>
               <tr><th scope="row">Flip</th><td><kbd>F</kbd></td></tr>

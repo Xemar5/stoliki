@@ -150,7 +150,7 @@ test('the interface scale zooms the page without page scrolling, and pieces stil
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('radio', { name: '125%', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Interface scale' }).getByRole('radio', { name: '125%', exact: true }).click();
   await expect(page.locator('html')).toHaveCSS('zoom', '1.25');
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await expect.poll(() => page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
@@ -172,7 +172,7 @@ test('the interface scale zooms the page without page scrolling, and pieces stil
   await page.reload();
   await expect(page.locator('html')).toHaveCSS('zoom', '1.25');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('radio', { name: '100%', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Interface scale' }).getByRole('radio', { name: '100%', exact: true }).click();
   await expect(page.locator('html')).toHaveCSS('zoom', '1');
 });
 

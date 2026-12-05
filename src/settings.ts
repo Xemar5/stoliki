@@ -9,6 +9,10 @@ export const DEFAULT_DATABASE = import.meta.env.VITE_SPACETIMEDB_DATABASE ?? 'ta
 export const DEFAULT_COLOR = '#b7cc91';
 
 export const NAME_LIMIT = 32;
+/** The table's hover preview size, in percent of its default size (Settings → Table, or Ctrl+wheel over the preview). */
+export const PREVIEW_SCALE_MIN = 50, PREVIEW_SCALE_MAX = 300;
+export const PREVIEW_SCALE_PRESETS = [75, 100, 125, 150, 200];
+export const clampPreviewScale = (percent: number) => Math.round(Math.max(PREVIEW_SCALE_MIN, Math.min(PREVIEW_SCALE_MAX, percent)));
 /** Names are printable ASCII only, up to 32 characters. Whitespace is kept while typing and trimmed before use. */
 export const cleanName = (name: string) => name.replace(/[^\x20-\x7E]/g, '').slice(0, NAME_LIMIT);
 export const validName = (name: string) => cleanName(name).trim().length > 0;
@@ -31,6 +35,8 @@ export const userSettingsSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
   /** Interface scale in percent (50–200), applied to the whole page. */
   uiScale: z.number().int().min(UI_SCALE_MIN).max(UI_SCALE_MAX).catch(100),
+  /** The table's hover preview size in percent (50–300) of its default size; it still shrinks to fit the table. */
+  previewScale: z.number().int().min(PREVIEW_SCALE_MIN).max(PREVIEW_SCALE_MAX).catch(100),
   /** Dragging a stack takes its top piece off (Shift drags the whole stack); when off, it's the other way round. */
   stackDragTakesTop: z.boolean().catch(true),
   /** Set once the first-launch profile (a name) is complete. */

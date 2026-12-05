@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, DEFAULT_COLOR, DEFAULT_DATABASE, DEFAULT_SERVER, defaultSettings, parseSettings, randomColor, resolveTheme, validName } from '../src/settings';
+import { clampPreviewScale, cleanName, DEFAULT_COLOR, DEFAULT_DATABASE, DEFAULT_SERVER, defaultSettings, parseSettings, randomColor, resolveTheme, validName } from '../src/settings';
 
 describe('user settings', () => {
   it('falls back to defaults for missing or malformed storage', () => {
@@ -10,7 +10,7 @@ describe('user settings', () => {
 
   it('keeps valid fields and replaces only the invalid ones', () => {
     const settings = parseSettings(JSON.stringify({ name: 'Ada', color: 'red', server: 'https://maincloud.spacetimedb.com', database: '', theme: 'neon' }));
-    expect(settings).toEqual({ name: 'Ada', color: DEFAULT_COLOR, server: 'https://maincloud.spacetimedb.com', database: DEFAULT_DATABASE, theme: 'system', uiScale: 100, stackDragTakesTop: true, onboarded: false });
+    expect(settings).toEqual({ name: 'Ada', color: DEFAULT_COLOR, server: 'https://maincloud.spacetimedb.com', database: DEFAULT_DATABASE, theme: 'system', uiScale: 100, previewScale: 100, stackDragTakesTop: true, onboarded: false });
     expect(parseSettings(JSON.stringify({ color: '#11223344', theme: 'dark', onboarded: true }))).toMatchObject({ color: '#112233', theme: 'dark', onboarded: true });
   });
 
@@ -18,6 +18,13 @@ describe('user settings', () => {
     expect(defaultSettings().uiScale).toBe(100);
     expect(parseSettings(JSON.stringify({ uiScale: 125 })).uiScale).toBe(125);
     for (const uiScale of [20, 400, 'big', 99.5]) expect(parseSettings(JSON.stringify({ uiScale })).uiScale).toBe(100);
+  });
+
+  it('keeps the hover preview size between 50% and 300%, in whole percents', () => {
+    expect(defaultSettings().previewScale).toBe(100);
+    expect(parseSettings(JSON.stringify({ previewScale: 83 })).previewScale).toBe(83);
+    for (const previewScale of [20, 400, 'big', 99.5]) expect(parseSettings(JSON.stringify({ previewScale })).previewScale).toBe(100);
+    expect([20, 82.5, 500].map(clampPreviewScale)).toEqual([50, 83, 300]);
   });
 
   it('limits names to 32 printable ASCII characters and requires more than whitespace', () => {
