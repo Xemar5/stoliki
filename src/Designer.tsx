@@ -12,7 +12,7 @@ import { PointsPanel } from './GridPoints';
 import { PopupSettingsEditor } from './PopupSettingsEditor';
 import { MemoryBindings, ProjectConverters } from './memoryBindings';
 import { BindingEditor, bindingSummary, shownValue } from './BindingEditor';
-import { bindableFor, bindableProperty, bindingValue, componentBindableProperty, propertyValue, type BindableProperty, type Binding, type ComponentBindings } from './bindings';
+import { bindableFor, bindableProperty, bindingValue, componentBindableFor, componentBindableProperty, propertyValue, type BindableProperty, type Binding, type ComponentBindings } from './bindings';
 import { ComponentGridCanvas } from './ComponentGridCanvas';
 import { normalizeTags } from './tags';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
@@ -1003,6 +1003,21 @@ export function Designer({ component: incoming, components, functions = [], onCh
     if (!node || !property) return field;
     return bindingShell(key, property, node.bindings?.[key], field, () => bindingPanel(key), variant);
   };
+  /** A component setting's own value (a dotted key reads one field of its group), the fallback of its binding. */
+  const componentValue = (key: string) => {
+    const [group, part] = key.split('.');
+    return part ? (component[group as keyof Component] as Record<string, unknown> | undefined)?.[part] : component[key as keyof Component];
+  };
+  const setComponentBinding = (key: string, binding: Binding | undefined) => {
+    const name = key as keyof ComponentBindings;
+    const { [name]: _old, ...rest } = component.bindings ?? {};
+    const bindings: ComponentBindings = binding ? { ...rest, [name]: binding } : rest;
+    update({ bindings: Object.keys(bindings).length ? bindings : undefined });
+  };
+  const componentBindingEditor = (property: BindableProperty, onClose: () => void) => <BindingEditor property={property}
+    binding={component.bindings?.[property.key as keyof ComponentBindings]} data={previewData} fields={dataColumns} memoryPaths={memoryPaths}
+    converters={projectConverters} fallback={componentValue(property.key)} onChange={binding => setComponentBinding(property.key, binding)}
+    onClose={onClose} onEditConverters={onEditConverters} />;
   /**
    * A setting of the component itself (its background, Behavior tab, input field, popup and tooltip settings) with its
    * bind button: each piece then works it out from its own data (see COMPONENT_BINDABLE_PROPERTIES in src/bindings.ts).
@@ -1010,16 +1025,30 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const componentBindable = (key: string, field: ReactNode, variant?: 'toggle' | 'wide') => {
     const property = componentBindableProperty(key);
     if (!property) return field;
-    const name = key as keyof ComponentBindings, [group, part] = key.split('.');
-    const own = part ? (component[group as keyof Component] as Record<string, unknown> | undefined)?.[part] : component[key as keyof Component];
-    const setComponentBinding = (binding: Binding | undefined) => {
-      const { [name]: _old, ...rest } = component.bindings ?? {};
-      const bindings: ComponentBindings = binding ? { ...rest, [name]: binding } : rest;
-      update({ bindings: Object.keys(bindings).length ? bindings : undefined });
-    };
-    return bindingShell(`@${key}`, property, component.bindings?.[name], field, () => <BindingEditor property={property} binding={component.bindings?.[name]} data={previewData}
-      fields={dataColumns} memoryPaths={memoryPaths} converters={projectConverters} fallback={own} onChange={setComponentBinding}
-      onClose={() => setBindingOpen(undefined)} onEditConverters={onEditConverters} />, variant);
+    return bindingShell(`@${key}`, property, component.bindings?.[key as keyof ComponentBindings], field,
+      () => componentBindingEditor(property, () => setBindingOpen(undefined)), variant);
+  };
+  /** Every binding of the component's own settings in one place, as the layer Bindings section lists a layer's. */
+  const componentBindingsSection = () => {
+    const all = componentBindableFor(component);
+    const bound = all.filter(property => component.bindings?.[property.key as keyof ComponentBindings]);
+    const sections = [...new Set(all.map(property => property.section))];
+    const listed = listBinding?.startsWith('@') ? listBinding.slice(1) : undefined;
+    const open = listed ? all.find(property => property.key === listed) : undefined;
+    return <div className="inspector-section design-section bindings-section component-bindings-section">
+      <SectionTitle title="Bindings" hint="The component’s own settings (its background and its Behavior tab) can take their value from each piece’s data row, the scripts’ memory or the piece’s own memory, through converters. Use the link button beside a setting, or pick one here. A bound setting keeps its own value for when the bound value doesn’t fit." />
+      {bound.length ? <ul className="binding-list" aria-label="Bound component settings">{bound.map(property => <li key={property.key}>
+        <button type="button" className={`binding-list-item${listed === property.key ? ' active' : ''}`} aria-expanded={listed === property.key}
+          onClick={() => { setBindingOpen(undefined); setListBinding(key => key === `@${property.key}` ? undefined : `@${property.key}`); }}>
+          <strong>{property.label}</strong><span>{bindingSummary(component.bindings![property.key as keyof ComponentBindings]!)}</span></button>
+      </li>)}</ul> : <p className="help-text">No bindings yet.</p>}
+      <select aria-label="Bind a component setting" value="" onChange={event => { if (event.target.value) { setBindingOpen(undefined); setListBinding(`@${event.target.value}`); } }}>
+        <option value="">Bind a setting…</option>
+        {sections.map(section => <optgroup key={section} label={section}>{all.filter(property => property.section === section).map(property =>
+          <option key={property.key} value={property.key}>{property.label}{component.bindings?.[property.key as keyof ComponentBindings] ? ' (bound)' : ''}</option>)}</optgroup>)}
+      </select>
+      {open && componentBindingEditor(open, () => setListBinding(undefined))}
+    </div>;
   };
   const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
     const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
@@ -1518,6 +1547,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
               }}>{component.kind === 'book' ? 'Remove page' : 'Remove variant'}</button></div>
             <p className="help-text">Keep at least one {component.kind === 'book' ? 'page' : 'variant'}. Removing a row shifts later dice and fixed nested-row references down; references to the removed result use the next result, or the last remaining result. Parent-field row bindings keep their CSV values.</p>
           </div>}
+          {componentBindingsSection()}
           <div className="inspector-section"><h3>Portable by design</h3><p className="help-text">Export the full component, including both faces, behavior and CSV data.</p>
             <button className="button full" onClick={() => {
               try { downloadZip(`${component.name}.component.zip`, componentZip(component, components)); }
@@ -1868,6 +1898,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             </div>}
             {componentBindable('color', <ColorField label="Component background" value={component.color} onChange={color => update({ color })} />)}
           </div>
+          {componentBindingsSection()}
           <div className="inspector-section design-section">
             <SectionTitle title="Data" hint="Use {{name}} in any text or image layer to connect it to a CSV column. Each row becomes a different instance of this component." />
             <button className="button full" onClick={() => openData()}><Database size={14} /> Connect your data <span className="subtle">{component.rows.length} rows</span></button>

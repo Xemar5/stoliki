@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ComponentView } from '../src/ComponentView';
-import { applyComponentBindings, COMPONENT_BINDABLE_KEYS, componentBindableProperty, componentBindingTexts } from '../src/bindings';
+import { applyComponentBindings, COMPONENT_BINDABLE_KEYS, componentBindableFor, componentBindableProperty, componentBindingTexts } from '../src/bindings';
 import { INPUT_ACCEPT_KEYS } from '../src/inputFields';
 import { applyCommand, componentSchema, makeInstance, makeNode, pieceComponent, popupComponent, type Component, type Project } from '../src/domain';
 import { usesMemory } from '../src/memoryBindings';
@@ -29,6 +29,15 @@ describe('component bindings', () => {
     // Their choices are the settings' own (bindings.ts can't import those modules).
     expect(componentBindableProperty('input.accept')!.options).toEqual([...INPUT_ACCEPT_KEYS]);
     expect(componentBindableProperty('popup.anchor')!.options).toEqual([...POPUP_ANCHORS]);
+    // Each kind offers the settings its Behavior tab has.
+    const keys = (kind: Component['kind']) => componentBindableFor({ kind }).map(property => property.key);
+    expect(keys('card')).toEqual(expect.arrayContaining(['color', 'flippable', 'tooltip.popup', 'gridTags']));
+    expect(keys('card').some(key => key.startsWith('input.') || key.startsWith('popup.'))).toBe(false);
+    expect(keys('input')).toEqual(expect.arrayContaining(['input.placeholder', 'flippable']));
+    expect(keys('popup')).toEqual(expect.arrayContaining(['color', 'action', 'popup.anchor']));
+    expect(keys('popup')).not.toEqual(expect.arrayContaining(['flippable']));
+    expect(keys('popup')).not.toEqual(expect.arrayContaining(['tooltip.popup']));
+    expect(keys('texture')).toEqual([]);
   });
 
   it('give each piece its settings from its row, memory and its own memory, keeping its own where a value does not fit', () => {

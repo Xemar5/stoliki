@@ -19,6 +19,9 @@ test('the component’s own background and Behavior settings bind to data, and t
   await expect.poll(async () => (await spiritCards(page)).bindings?.color).toEqual({ value: '#123456' });
   await expect.poll(() => page.locator('.artboard .component-face').first().evaluate(face => getComputedStyle(face).backgroundColor)).toBe('rgb(18, 52, 86)');
   await background.getByRole('button', { name: 'Close binding', exact: true }).click();
+  // Its Bindings section lists the component's own bindings.
+  const bound = inspector.getByRole('list', { name: 'Bound component settings' });
+  await expect(bound.getByRole('button')).toHaveText([/Component background/]);
 
   // The Behavior tab binds its settings: these cards can't be flipped any more.
   await inspector.getByRole('button', { name: 'Behavior', exact: true }).click();
@@ -42,6 +45,12 @@ test('the component’s own background and Behavior settings bind to data, and t
     expect(bind.x + bind.width).toBeLessThanOrEqual(summary.x + summary.width);
   }
   await page.screenshot({ path: test.info().outputPath('tags.png'), clip: (await inspector.boundingBox())! });
+  // The Behavior tab has the Bindings section too, which binds any of its settings.
+  await expect(bound.getByRole('button')).toHaveText([/Component background/, /Flippable/]);
+  await inspector.getByRole('combobox', { name: 'Bind a component setting', exact: true }).selectOption('rotationStep');
+  await inspector.getByRole('group', { name: 'Binding of Rotation step (°)' }).getByLabel('Binding value', { exact: true }).fill('45');
+  await expect.poll(async () => (await spiritCards(page)).bindings?.rotationStep).toEqual({ value: '45' });
+  await expect(bound.getByRole('button')).toHaveText([/Component background/, /Flippable/, /Rotation step/]);
   // Input, popup and tooltip settings have bind buttons too.
   await expect(inspector.getByRole('button', { name: 'Bind Hover tooltip popup', exact: true })).toBeVisible();
   await expect(inspector.getByRole('button', { name: 'Bind Script action', exact: true })).toBeVisible();

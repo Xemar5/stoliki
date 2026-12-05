@@ -261,6 +261,22 @@ export const COMPONENT_BINDABLE_PROPERTIES: readonly BindableProperty[] = [
 ];
 export const COMPONENT_BINDABLE_KEYS = COMPONENT_BINDABLE_PROPERTIES.map(property => property.key) as [string, ...string[]];
 export const componentBindableProperty = (key: string) => COMPONENT_BINDABLE_PROPERTIES.find(property => property.key === key);
+/**
+ * The component settings that apply to its kind, as its Behavior tab shows them: table-piece settings for pieces (not
+ * popups, bags or assets), grids for all but popups, tooltips for pieces and bags, input and popup settings for those.
+ */
+export function componentBindableFor(component: Pick<Component, 'kind'>): BindableProperty[] {
+  const asset = component.kind === 'texture' || component.kind === 'font' || component.kind === 'model';
+  const piece = !asset && component.kind !== 'popup' && component.kind !== 'bag';
+  return COMPONENT_BINDABLE_PROPERTIES.filter(property => {
+    if (property.key.startsWith('input.')) return component.kind === 'input';
+    if (property.key.startsWith('popup.')) return component.kind === 'popup';
+    if (property.key.startsWith('tooltip.')) return !asset && component.kind !== 'popup';
+    if (property.key === 'color' || property.key === 'action') return !asset;
+    if (property.key === 'snapToGrid' || property.key === 'gridTags') return !asset && component.kind !== 'popup';
+    return piece;
+  });
+}
 export const componentBindingsSchema = z.partialRecord(z.enum(COMPONENT_BINDABLE_KEYS), bindingSchema);
 export type ComponentBindings = z.infer<typeof componentBindingsSchema>;
 

@@ -69,6 +69,7 @@ test('a live field applies as it’s typed, Escape puts the value back, and undo
   await expect.poll(() => inputsOf(page, 'live-piece')).toBeUndefined();
 
   await field.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.type('Grace');
   await page.keyboard.press('Enter');
   await expect(editor).toHaveCount(0);
@@ -78,6 +79,7 @@ test('a live field applies as it’s typed, Escape puts the value back, and undo
   await expect(field).not.toHaveClass(/selected/);
   // Again, from Grace: undo goes back to Grace, then to before the first edit.
   await field.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.press('Control+A');
   await page.keyboard.type('Ada');
   await page.keyboard.press('Enter');
