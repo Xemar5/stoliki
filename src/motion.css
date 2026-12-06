@@ -237,9 +237,11 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .stack-shadow:not(.open-stack-shadow){box-shadow:0 8px 9px #29433120}
 .table-piece.shaped-piece{filter:drop-shadow(0 8px 9px #29433120)}
 .table-piece.shaped-piece.dragging{filter:drop-shadow(0 20px 14px #29433138)}
-/* Faces out of view aren't styled, laid out or painted, so a big table costs what is on screen. The pieces themselves
-   stay in the page (keyboard focus, screen readers, the table's picture), and faces already clip what they hold. */
-.table-piece>.piece-face>.component-face,.table-piece>.stack-shadow>.component-face{content-visibility:auto}
+/* Faces away from the view (data-far, see useFarFace) aren't styled, laid out or painted, so a big table costs what is
+   on screen. The pieces themselves stay in the page (keyboard focus, screen readers, the table's picture), and faces
+   already clip what they hold. Faces are contained alike either way, so being skipped never changes how one looks. */
+.table-piece>.piece-face>.component-face,.table-piece>.stack-shadow>.component-face{contain:layout style paint}
+.table-piece[data-far]>.piece-face>.component-face,.table-piece[data-far]>.stack-shadow>.component-face{content-visibility:hidden}
 .table-piece.selected,.table-piece.stack-drop-target{--ring-color:#0000}
 .stack-shadow.open-stack-shadow{background:none;border:0;border-radius:0;pointer-events:none}
 .stack-shadow.open-stack-shadow>.component-face{filter:brightness(0) invert(.91) sepia(.12) drop-shadow(0 0 .7px #8f927e)}

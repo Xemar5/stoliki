@@ -163,7 +163,8 @@ class StyleCopier {
   private write(computed: CSSStyleDeclaration, defaults: Map<string, string>) {
     let text = '';
     for (const name of computed) {
-      if (name.startsWith('--') || name.startsWith('animation') || name.startsWith('transition') || name === 'will-change' || name === 'cursor') continue;
+      // The picture shows every face, also those the table skips away from the view (see useFarFace).
+      if (name.startsWith('--') || name.startsWith('animation') || name.startsWith('transition') || name === 'will-change' || name === 'cursor' || name === 'content-visibility') continue;
       const value = computed.getPropertyValue(name);
       if (value !== defaults.get(name)) text += `${name}:${value};`;
     }

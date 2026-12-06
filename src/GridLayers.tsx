@@ -15,6 +15,18 @@ export const gridColor = (grid: Pick<Grid, 'color' | 'shape'>, index: number) =>
 export const opaqueColor = (color: string) => /^#[0-9a-f]{8}$/i.test(color) ? color.slice(0, 7) : /^#[0-9a-f]{4}$/i.test(color) ? color.slice(0, 4) : color;
 
 export type GridArea = { x: number; y: number; width: number; height: number };
+export type TableBox = { left: number; top: number; right: number; bottom: number };
+
+/** The upright box of the table that the view shows, in table coordinates (with the camera's pan, zoom and rotation). */
+export function viewOnTable(view: { width: number; height: number }, pan: { x: number; y: number }, zoom: number, camera: number): TableBox {
+  const angle = -camera * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+  const xs: number[] = [], ys: number[] = [];
+  for (const [x, y] of [[0, 0], [view.width, 0], [0, view.height], [view.width, view.height]]) {
+    const dx = x - pan.x, dy = y - pan.y;
+    xs.push((dx * cos - dy * sin) / zoom); ys.push((dx * sin + dy * cos) / zoom);
+  }
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
 
 /**
  * The part of the endless table that grids are drawn across: what the view shows (in table coordinates, with the
@@ -23,16 +35,11 @@ export type GridArea = { x: number; y: number; width: number; height: number };
  * or zooming within it redraws nothing.
  */
 export function gridArea(view: { width: number; height: number }, pan: { x: number; y: number }, zoom: number, camera: number): GridArea {
-  const angle = -camera * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-  const xs: number[] = [], ys: number[] = [];
-  for (const [x, y] of [[0, 0], [view.width, 0], [0, view.height], [view.width, view.height]]) {
-    const dx = x - pan.x, dy = y - pan.y;
-    xs.push((dx * cos - dy * sin) / zoom); ys.push((dx * sin + dy * cos) / zoom);
-  }
-  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  const { left, top, right, bottom } = viewOnTable(view, pan, zoom, camera);
+  const span = Math.max(right - left, bottom - top, 1);
   const step = 2 ** Math.ceil(Math.log2(Math.max(256, span / 2))), margin = span / 2;
-  const x = Math.floor((Math.min(...xs) - margin) / step) * step, y = Math.floor((Math.min(...ys) - margin) / step) * step;
-  return { x, y, width: Math.ceil((Math.max(...xs) + margin) / step) * step - x, height: Math.ceil((Math.max(...ys) + margin) / step) * step - y };
+  const x = Math.floor((left - margin) / step) * step, y = Math.floor((top - margin) / step) * step;
+  return { x, y, width: Math.ceil((right + margin) / step) * step - x, height: Math.ceil((bottom + margin) / step) * step - y };
 }
 
 /**

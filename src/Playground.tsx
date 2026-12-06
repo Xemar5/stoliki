@@ -17,8 +17,8 @@ import { PiecePreview } from './PiecePreview';
 import { hoverPreviewSize, hoverPreviewWidth, previewOnLeft as placePreviewOnLeft } from './playgroundPreview';
 import { tooltipWhenFlipped } from './tooltips';
 import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids';
-import { pieceCorners, pieceTransform } from './pieceGeometry';
-import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor } from './GridLayers';
+import { pieceBounds, pieceCorners, pieceTransform } from './pieceGeometry';
+import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor, viewOnTable, type TableBox } from './GridLayers';
 import { GridEditor } from './GridEditor';
 import { PointsPanel } from './GridPoints';
 import { BLOCKING_DIALOG, PopupLayer, type LocalPopup } from './PopupLayer';
@@ -138,7 +138,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const world = useRef<HTMLDivElement>(null);
   // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom,
   // along with the sizes that follow the settled zoom.
-  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => setSettledZoom(zoom));
+  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => { setSettledZoom(zoom); fitDrawnArea(); });
   // The settled zoom rounded down to a power of two, which the pieces' clip margins follow (see useClipMargin): they
   // change, without rendering the pieces, only when the zoom settles past a doubling or a halving.
   const [clipZoom] = useState(() => createLive(clipStep(settledZoom)));
@@ -776,6 +776,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Grids are drawn across the area around the view; it is a new object only when that area moves (see gridArea).
   const { x: areaX, y: areaY, width: areaWidth, height: areaHeight } = gridArea(viewArea, pan, zoom, camera);
   const shownGridArea = useMemo(() => ({ x: areaX, y: areaY, width: areaWidth, height: areaHeight }), [areaX, areaY, areaWidth, areaHeight]);
+  // Pieces draw their faces in the view and a quarter of a view around it (see useFarFace), told without rendering them
+  // when that area moves: only once the view leaves it, and to fit the view again when the camera settles. So panning and
+  // zooming re-pick the pieces now and then, not on every frame.
+  const { left: viewLeft, top: viewTop, right: viewRight, bottom: viewBottom } = viewOnTable(viewArea, pan, zoom, camera);
+  const [drawnArea] = useState(() => createLive(drawnAround({ left: viewLeft, top: viewTop, right: viewRight, bottom: viewBottom })));
+  useLayoutEffect(() => {
+    const area = drawnArea.get();
+    if (viewLeft < area.left || viewTop < area.top || viewRight > area.right || viewBottom > area.bottom)
+      drawnArea.set(drawnAround({ left: viewLeft, top: viewTop, right: viewRight, bottom: viewBottom }));
+  }, [drawnArea, viewLeft, viewTop, viewRight, viewBottom]);
+  const fitDrawnArea = () => drawnArea.set(drawnAround(viewOnTable(viewArea, pan, zoom, camera)));
   useEffect(() => {
     begin();
     viewSize.current = viewport.current ? { width: viewport.current.clientWidth, height: viewport.current.clientHeight } : undefined;
@@ -2016,7 +2027,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
               hiddenLabel={(showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined} hiddenFromYou={!!item.hidden}
               {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * settledZoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
-              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} />;
+              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} drawnArea={drawnArea} />;
           })}
           {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
             highlighted={pointGroup ? (editedGrid.points ?? []).filter(point => pointGroupAncestors(editedGrid.pointGroups ?? [], point.group).includes(pointGroup)).map(point => point.id) : undefined} />}
@@ -2487,6 +2498,8 @@ type TablePieceProps = {
   editing?: FieldEditing;
   /** The zoom its clip margin is for (see useClipMargin). */
   clipZoom: Live<number>;
+  /** The part of the table that pieces draw their faces in (see useFarFace). */
+  drawnArea: Live<TableBox>;
 };
 /** Other players' cursors on the table, in their seats' colours (a viewer's in grey), the same size at any zoom. */
 const PlayerCursors = memo(function PlayerCursors({ cursors, zoom, camera, names }: {
@@ -2509,7 +2522,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing, clipZoom }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnArea }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2559,6 +2572,9 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   const side = Math.max(comp.width, comp.height);
   useClipMargin(element, clipZoom, 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
     Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labels ? labelReach(labels, !!compactLabel) : 0) / Math.max(scale, .01));
+  // Where its faces reach on the table: its box, and the stack's edges under it (10 px, turned a little).
+  const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp), reach = scale * (10 + side * .04);
+  useFarFace(element, drawnArea, bounds.left - reach, bounds.top - reach, bounds.right + reach, bounds.bottom + reach);
   return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: item.x, top: item.y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
@@ -2598,6 +2614,11 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   </div>;
 });
 
+/** The part of the table pieces draw their faces in around the view (see useFarFace): a quarter of the view on every side. */
+function drawnAround(view: TableBox): TableBox {
+  const margin = Math.max(view.right - view.left, view.bottom - view.top) / 4;
+  return { left: view.left - margin, top: view.top - margin, right: view.right + margin, bottom: view.bottom + margin };
+}
 /** The zoom clip margins are for: the zoom rounded down to a power of two, so the margins are never too small for it. */
 const clipStep = (zoom: number) => 2 ** Math.floor(Math.log2(zoom));
 /**
@@ -2623,6 +2644,27 @@ function useClipMargin(element: React.RefObject<HTMLElement | null>, zoom: Live<
     apply();
     return zoom.subscribe(apply);
   }, [element, zoom, own, screen]);
+}
+
+/**
+ * Marks a piece `data-far` while its face (`left`..`bottom` on the table) is outside `area`, the part of the table around
+ * the view that faces are drawn in, so its face isn't styled, laid out or painted (see motion.css). The area moves now
+ * and then (see drawnAround), not on every frame of a pan or zoom, as the browser's own skipping (content-visibility:
+ * auto) would re-pick pieces at the view's edge: each re-pick has the browser sort the whole table into layers again.
+ * A piece that holds focus keeps its face: a skipped face can't hold it.
+ */
+function useFarFace(element: React.RefObject<HTMLElement | null>, area: Live<TableBox>, left: number, top: number, right: number, bottom: number) {
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    const apply = () => {
+      const drawn = area.get();
+      const far = right < drawn.left || bottom < drawn.top || left > drawn.right || top > drawn.bottom;
+      node.toggleAttribute('data-far', far && !node.contains(document.activeElement));
+    };
+    apply();
+    return area.subscribe(apply);
+  }, [element, area, left, top, right, bottom]);
 }
 
 /**
