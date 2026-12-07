@@ -256,8 +256,10 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .group-lock:hover:not(:disabled){background:#e8efdf}
 .group-lock.is-locked{color:#4f6b45}
 /* Stack and book labels (TablePiece): upright for the viewer at the piece's screen-bottom edge, a fixed screen size,
-   and just the icon on pieces too small for the full label. */
-.piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / var(--ring-zoom,1)))}
+   and just the icon on pieces too small for the full label. They keep their size at --label-zoom, which each piece
+   writes on its labels alone (see useLabelZoom): registered as not inherited, so a write restyles only them. */
+@property --label-zoom{syntax:'<number>';inherits:false;initial-value:1}
+.piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / (var(--label-zoom) * var(--piece-scale,1))))}
 .piece-labels .stack-count{position:static;transform:none}
 .piece-labels.compact .stack-count{padding:4px;gap:0}
 /* Smaller still (src/pieceLabels.ts), each label is a dot in its colour, ringed so it shows on any table. */

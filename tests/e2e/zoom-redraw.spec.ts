@@ -73,3 +73,66 @@ test('a zoom redraws the table on every step, unless turned off in Settings; a p
   await expect(world(page)).toHaveAttribute('data-settled', '');
   expect(await zoomFrames(page)).toContain('stretched');
 });
+
+/**
+ * Zooms out a step a frame and says, for each frame, how the camera was drawn (as zoomFrames does) and the class and
+ * on-screen height of the deck's label (the labels under pieces, src/pieceLabels.ts), and the table's --table-zoom.
+ */
+const labelFrames = (page: Page, steps: number) => page.evaluate(async steps => {
+  const table = document.querySelector<HTMLElement>('.table-world')!, view = table.parentElement!.getBoundingClientRect();
+  const deck = [...table.querySelectorAll<HTMLElement>(':scope > .table-piece')].find(piece => piece.querySelector('.stack-count'))!;
+  const frames: { way: string; mode: string; height?: number; tableZoom: string }[] = [];
+  for (let i = 0; i < steps; i++) {
+    table.parentElement!.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, clientX: view.left + view.width / 2, clientY: view.top + view.height / 2, bubbles: true, cancelable: true }));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const label = deck.querySelector('.piece-labels');
+    frames.push({
+      way: table.hasAttribute('data-sharp') ? 'sharp' : table.hasAttribute('data-settled') ? 'settled' : 'stretched',
+      mode: !label ? 'none' : label.classList.contains('dots') ? 'dot' : label.classList.contains('compact') ? 'icon' : 'full',
+      height: label?.getBoundingClientRect().height,
+      tableZoom: table.style.getPropertyValue('--table-zoom'),
+    });
+  }
+  return frames;
+}, steps);
+
+test('the labels under pieces keep their size and change mode on every redrawn zoom step; a stretched zoom scales them until it settles', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.table-piece').first()).toBeVisible();
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+  const label = page.locator('.table-world > .table-piece').filter({ has: page.locator('.stack-count') }).first().locator('.piece-labels');
+  await expect(label).not.toHaveClass(/compact|dots/);
+
+  // Redrawn (the default): the label stays the same size on screen through the zoom, and shrinks to its icon, then a
+  // dot, while the table is still zooming.
+  const redrawn = await labelFrames(page, 40);
+  const sharp = redrawn.filter(frame => frame.way === 'sharp');
+  expect(sharp.length).toBeGreaterThan(20);
+  for (const mode of ['full', 'icon']) {
+    const heights = sharp.filter(frame => frame.mode === mode).map(frame => frame.height!);
+    expect(heights.length, `frames showing the ${mode} label`).toBeGreaterThan(1);
+    expect(Math.max(...heights) - Math.min(...heights), `${mode} label heights ${heights}`).toBeLessThan(.5);
+  }
+  expect(sharp.map(frame => frame.mode)).toContain('dot');
+  // What else keeps a steady size (selection rings, order badges) still follows the zoom once it settles: changing
+  // --table-zoom restyles every piece.
+  expect(new Set(sharp.map(frame => frame.tableZoom)).size).toBe(1);
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+
+  // Turned off (and reloaded, back at the starting zoom): the label scales with the stretched table and keeps its mode
+  // until the zoom settles.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /Redraw while zooming/ }).uncheck({ force: true });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.table-piece').first()).toBeVisible();
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+  await expect(label).not.toHaveClass(/compact|dots/);
+  const stretched = (await labelFrames(page, 20)).filter(frame => frame.way === 'stretched');
+  expect(stretched.length).toBeGreaterThan(10);
+  for (const frame of stretched) expect(frame.mode).toBe('full');
+  expect(stretched.at(-1)!.height!).toBeLessThan(stretched[0].height! * .5);
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+  await expect(label).toHaveClass(/compact|dots/);
+});
