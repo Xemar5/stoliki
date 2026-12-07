@@ -43,9 +43,11 @@
 .other-hand.interactive-hand > div[data-grabbable="true"]:hover { outline: 3px solid #6b8c4f; outline-offset: 2px; filter: drop-shadow(0 0 5px #365d4680); }
 .other-hand.hand-drop-target { outline: 2px dashed #6b8c4f; border-radius: 5px; }
 .other-hand > .mini-drag-source { opacity: .25; }
-/* Your table hand's selected cards show the table's selection ring (2 screen pixels, 4 off the card), over the hover one. */
+/* Your table hand's selected cards show the table's selection ring (2 screen pixels, 4 off the card), over the hover one,
+   at the zoom the hand has them drawn at (--drawn-zoom, see drawnZoom in Playground). */
 .other-hand > div.hand-selected, .other-hand.interactive-hand > div.hand-selected[data-grabbable="true"]:hover {
-  outline: calc(2px / var(--table-zoom, 1)) solid #89a969; outline-offset: calc(4px / var(--table-zoom, 1));
+  --drawn-zoom: inherit;
+  outline: calc(2px / var(--drawn-zoom, var(--table-zoom, 1))) solid #89a969; outline-offset: calc(4px / var(--drawn-zoom, var(--table-zoom, 1)));
 }
 /* Hand cards' stacking badges sit at their top-left corner, as on the table. */
 .hand-order-badge { right: auto; bottom: auto; left: 0; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--piece-zoom, 1))) translate(calc(-100% + 10px), calc(-100% + 10px)); }
@@ -207,9 +209,22 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 /* Selection, focus and drop rings keep the same on-screen size at any table zoom or piece scale. Outline and border
    widths round up to whole pixels before the table's scale, so the ring is a box-shadow divided by the zoom. Only
    pieces that can show one have it: on every piece, a zoom would lay out and repaint the whole table for nothing. */
+/* What keeps a steady size on screen while a zoom is redrawn on every step gets the zoom on its own element, not through
+   --table-zoom (see drawnZoom in Playground): --drawn-zoom on labels, the grids pieces carry, pings and table hands, and
+   --piece-zoom on pieces showing a ring. Registered as not inherited, so a write restyles that element alone, where a
+   variable changed on .table-world restyles every piece on the table. Unset, they fall back to --table-zoom. */
+@property --drawn-zoom{syntax:'*';inherits:false}
+@property --piece-zoom{syntax:'*';inherits:false}
+/* The ring's colour, width and offset are typed, so a change of state (focus, a drop target) animates them alone: a
+   transition on the ring's box-shadow would trail every step of a zoom. */
+@property --ring-color{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --ring-width{syntax:'<length>';inherits:true;initial-value:2px}
+@property --ring-offset{syntax:'<length>';inherits:true;initial-value:4px}
 .table-piece{--ring-zoom:calc(var(--table-zoom,1) * var(--piece-scale,1));--ring-color:transparent;--ring-width:2px;--ring-offset:4px}
 .table-piece,.table-piece.selected,.table-piece:focus-visible,.table-piece.stack-drop-target{outline:none}
-.table-piece:is(.selected,.stack-drop-target,:focus-visible)::after{content:'';position:absolute;inset:calc(-1 * var(--ring-offset) / var(--ring-zoom));border-radius:calc(12px + var(--ring-offset) / var(--ring-zoom));box-shadow:0 0 0 calc(var(--ring-width) / var(--ring-zoom)) var(--ring-color);pointer-events:none;transition:box-shadow .2s}
+/* A piece showing a ring renders with --piece-zoom (pieceZoom in Playground, which follows the zoom on every step of a
+   zoom redrawn on every step): registered as not inherited, so the ring takes it explicitly. */
+.table-piece:is(.selected,.stack-drop-target,:focus-visible)::after{--piece-zoom:inherit;--ring-at:var(--piece-zoom,var(--ring-zoom));content:'';position:absolute;inset:calc(-1 * var(--ring-offset) / var(--ring-at));border-radius:calc(12px + var(--ring-offset) / var(--ring-at));box-shadow:0 0 0 calc(var(--ring-width) / var(--ring-at)) var(--ring-color);pointer-events:none;transition:--ring-color .2s,--ring-width .2s,--ring-offset .2s}
 .table-piece.selected{--ring-color:#89a969}
 .table-piece:focus-visible{--ring-color:#365d46;--ring-width:3px}
 .table-piece.stack-drop-target{--ring-color:#7d9b60;--ring-width:4px;--ring-offset:9px}
@@ -256,10 +271,8 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .group-lock:hover:not(:disabled){background:#e8efdf}
 .group-lock.is-locked{color:#4f6b45}
 /* Stack and book labels (TablePiece): upright for the viewer at the piece's screen-bottom edge, a fixed screen size,
-   and just the icon on pieces too small for the full label. They keep their size at --label-zoom, which each piece
-   writes on its labels alone (see useLabelZoom): registered as not inherited, so a write restyles only them. */
-@property --label-zoom{syntax:'<number>';inherits:false;initial-value:1}
-.piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / (var(--label-zoom) * var(--piece-scale,1))))}
+   and just the icon on pieces too small for the full label, at the zoom written on them (--drawn-zoom). */
+.piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / (var(--drawn-zoom,var(--table-zoom,1)) * var(--piece-scale,1))))}
 .piece-labels .stack-count{position:static;transform:none}
 .piece-labels.compact .stack-count{padding:4px;gap:0}
 /* Smaller still (src/pieceLabels.ts), each label is a dot in its colour, ringed so it shows on any table. */
@@ -313,10 +326,10 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 /* The designer's hover outline: drawn in screen space above every layer, like the selection box. */
 .hover-box{position:absolute;pointer-events:none;box-shadow:0 0 0 1px #a9c787;z-index:4}
 /* Pings: rings in a brightened version of the pinging seat's colour spread from the piece for every player, at a constant screen width. */
-.ping-pulse { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.ping-pulse { position: absolute; inset: 0; pointer-events: none; z-index: 3; --pulse-zoom: calc(var(--drawn-zoom, var(--table-zoom, 1)) * var(--piece-scale, 1)); }
 /* [data-theme-fixed] keeps the night theme from darkening the brightened colour. */
-.ping-pulse i, [data-theme-fixed] .ping-pulse i { position: absolute; inset: 0; border-radius: 12px; border: calc(3px / (var(--table-zoom, 1) * var(--piece-scale, 1))) solid color-mix(in srgb, var(--ping-color) 55%, white);
-  box-shadow: 0 0 calc(18px / (var(--table-zoom, 1) * var(--piece-scale, 1))) color-mix(in srgb, var(--ping-color) 70%, white); animation: ping-ring 0.9s cubic-bezier(.2, .7, .3, 1) 2 both; }
+.ping-pulse i, [data-theme-fixed] .ping-pulse i { position: absolute; inset: 0; border-radius: 12px; border: calc(3px / var(--pulse-zoom)) solid color-mix(in srgb, var(--ping-color) 55%, white);
+  box-shadow: 0 0 calc(18px / var(--pulse-zoom)) color-mix(in srgb, var(--ping-color) 70%, white); animation: ping-ring 0.9s cubic-bezier(.2, .7, .3, 1) 2 both; }
 .ping-pulse i + i { animation-delay: .3s; }
 @keyframes ping-ring { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
 @media (prefers-reduced-motion: reduce) { .ping-pulse i { animation: ping-ring-still 1.8s linear both; } @keyframes ping-ring-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }

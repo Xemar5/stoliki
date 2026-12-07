@@ -136,18 +136,23 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const viewport = useRef<HTMLDivElement>(null);
   const handScroller = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(.65);
-  // What keeps a steady size on screen at any zoom (selection rings, order badges: --table-zoom and pieceZoom) follows
-  // the zoom once it settles, not on every step of a zoom: changing --table-zoom restyles every piece on the table, which
-  // costs more than redrawing it. Meanwhile they grow and shrink with the table for a moment.
+  // What keeps a steady size on screen at any zoom (selection, hover and drop rings, order badges, the labels under
+  // pieces, grid markers, pings) is drawn at `drawnZoom`. That follows the zoom once it settles (`settledZoom`), not on
+  // every step of a zoom stretched on the compositor: meanwhile they grow and shrink with the table for a moment. While a
+  // zoom is redrawn on every step (redrawWhileZooming), it follows every step too, until the zoom falls back to
+  // stretching (`stretching`): then it holds where it was until the zoom settles.
+  // Only the settled zoom goes to --table-zoom on .table-world: changing a variable there restyles every piece on the
+  // table, which costs more than redrawing it. What shows such marks gets the drawn zoom on its own element instead: the
+  // pieces showing a ring or badge render with it (pieceZoom); labels, the grids pieces carry and pings have it written on
+  // them alone (`drawnScale`, see useDrawnZoom); table grids and hands take it from here. Label modes follow it too, so
+  // only the pieces that cross a step render again.
   const [settledZoom, setSettledZoom] = useState(zoom);
-  // The labels under pieces follow `labelZoom`: their modes (rendering only the pieces that cross a step) and their size
-  // (`labelScale`, which pieces write on their labels alone, see useLabelZoom). It is the settled zoom too, but while a
-  // zoom is redrawn on every step (redrawWhileZooming), it follows every step, until the zoom falls back to stretching on
-  // the compositor (`stretching`): then it holds where it was until the zoom settles.
   const [stretching, setStretching] = useState(false);
-  const labelZoom = redrawWhileZooming && labelsVisible && !stretching ? zoom : settledZoom;
-  const [labelScale] = useState(() => createLive(labelZoom));
-  useLayoutEffect(() => labelScale.set(labelZoom), [labelScale, labelZoom]);
+  const drawnZoom = redrawWhileZooming && !stretching ? zoom : settledZoom;
+  const [drawnScale] = useState(() => createLive(drawnZoom));
+  useLayoutEffect(() => drawnScale.set(drawnZoom), [drawnScale, drawnZoom]);
+  const gridLayers = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => gridLayers.current?.style.setProperty('--grid-zoom', String(drawnZoom)), [drawnZoom]);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [camera, setCamera] = useState(0);
   const world = useRef<HTMLDivElement>(null);
@@ -159,10 +164,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // redraws it on every step instead, unless that gets slow on a table of few pieces (see useCompositedTransform).
   useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => { setSettledZoom(zoom); setStretching(false); fitDrawnArea(); },
     redrawWhileZooming ? { key: `${zoom} ${camera}`, canStretch: fewPieces, onStretch: () => { if (!stretching) { setSettledZoom(zoom); setStretching(true); } } } : undefined);
-  // The smaller of the settled and label zooms rounded down to a power of two, which the pieces' clip margins follow (see
+  // The smaller of the settled and drawn zooms rounded down to a power of two, which the pieces' clip margins follow (see
   // useClipMargin): they change, without rendering the pieces, only when that passes a doubling or a halving.
-  const [clipZoom] = useState(() => createLive(clipStep(Math.min(settledZoom, labelZoom))));
-  useLayoutEffect(() => clipZoom.set(clipStep(Math.min(settledZoom, labelZoom))), [clipZoom, settledZoom, labelZoom]);
+  const [clipZoom] = useState(() => createLive(clipStep(Math.min(settledZoom, drawnZoom))));
+  useLayoutEffect(() => clipZoom.set(clipStep(Math.min(settledZoom, drawnZoom))), [clipZoom, settledZoom, drawnZoom]);
   const [tool, setTool] = useState<'select' | 'pan' | 'grid'>('select');
   // Touch (see src/touchGestures.ts): the fingers on the table (viewport pixels), a two-finger pinch, the long press the
   // current press waits for, a finger on the empty table that may still be a tap, and the last tap on a piece (double
@@ -1916,7 +1921,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         onPointerCancel={cancelGestures}>
         <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}${labelsVisible ? '' : ' labels-hidden'}`} style={{ '--table-zoom': settledZoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><TableLogo size={34} strokeWidth={1.4} /></span><p>STOLIKI</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
-          <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
+          <GridLayers ref={gridLayers} grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
           {remoteCursors.length > 0 && <PlayerCursors cursors={seatedCursors(p, remoteCursors)} zoom={zoom} camera={camera} names={cursorNames} />}
           {p.settings.hands && p.players.map(player => {
             const seatSpot = seatPosition?.id === player.id ? seatPosition : player;
@@ -1953,7 +1958,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             onPointerEnter={() => setHoveredSeat(player.id)} onPointerLeave={() => setHoveredSeat(seat => seat === player.id ? undefined : seat)}>
             <div className="seat-badge"><span className="seat-avatar">{player.name.slice(0, 1).toUpperCase()}</span><strong>{player.name}</strong>{player.id === actor && <YouTag />}
             <span>{playerHeld.length} cards</span></div>
-            <div className={`other-hand ${canTake ? 'interactive-hand' : ''} ${handDrop?.playerId === player.id ? handDrop.blocked ? 'hand-drop-blocked' : 'hand-drop-target' : ''}`} style={handDrop?.playerId === player.id ? { outlineOffset: 20 / zoom } : undefined} aria-label={`${player.name}'s hand`}>
+            <div className={`other-hand ${canTake ? 'interactive-hand' : ''} ${handDrop?.playerId === player.id ? handDrop.blocked ? 'hand-drop-blocked' : 'hand-drop-target' : ''}`} style={{ '--drawn-zoom': drawnZoom, ...handDrop?.playerId === player.id ? { outlineOffset: 20 / zoom } : {} } as React.CSSProperties} aria-label={`${player.name}'s hand`}>
               {playerHeld.map((i, index) => {
                 const comp = pieceComp(i)!;
                 return <div key={i.id} data-mini-id={i.id} data-grabbable={!i.locked && canTake} className={`${player.id === actor && selected.includes(i.id) ? 'hand-selected' : ''} ${handDrop?.playerId === player.id && remaining[handDrop.index]?.id === i.id ? 'mini-insert-before' : ''} ${handDrop?.ids.includes(i.id) || handDrag?.id === i.id || carried.includes(i.id) ? 'mini-drag-source' : ''}`} style={{ transform: `rotate(${(index - (playerHeld.length - 1) / 2) * 5}deg)` }}
@@ -2021,7 +2026,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                   onPointerCancel={() => { tableHandGesture.current = null; endCarry(); }}
                   onClick={e => { e.stopPropagation(); if (player.id === actor) selectHeld(i.id, e); }}>
                   <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} />
-                  {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={settledZoom} />}
+                  {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={drawnZoom} />}
                   {handDrop?.playerId === player.id && handDrop.index === remaining.length && remaining.at(-1)?.id === i.id && <span className="mini-insert-end" aria-label="Insert at end of table hand" />}
                 </div>;
               })}
@@ -2091,17 +2096,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const texts = pieceLabelTexts({ count, bag: !!bag, infinite: bag?.infinite, persistent, hidden: hiddenLabel,
               page: shown.component.kind === 'book' ? { row: item.row, pages: Math.max(1, shown.component.rows.length) } : undefined });
             const labelled = texts.length > 0;
-            const mode = labelled ? labelMode(Math.min(shown.component.width, shown.component.height) * labelZoom * shown.scale, texts, labelSteps) : 'full';
+            const mode = labelled ? labelMode(Math.min(shown.component.width, shown.component.height) * (labelsVisible ? drawnZoom : settledZoom) * shown.scale, texts, labelSteps) : 'full';
             return <TablePiece key={item.id} item={item} component={comp} components={p.components} count={count} bag={bag}
               zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={persistent} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
               hiddenLabel={hiddenLabel} hiddenFromYou={!!item.hidden}
-              {...labelled || isSelected ? { labelAngle: shown.rotation + camera, labelMode: mode } : {}} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
-              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} labelZoom={labelScale} drawnArea={drawnArea} />;
+              {...labelled || isSelected ? { labelAngle: shown.rotation + camera, labelMode: mode } : {}} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? drawnZoom * shown.scale : undefined}
+              badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} drawnZoom={drawnScale} drawnArea={drawnArea} />;
           })}
-          {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
+          {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} zoom={drawnZoom} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
             highlighted={pointGroup ? (editedGrid.points ?? []).filter(point => pointGroupAncestors(editedGrid.pointGroups ?? [], point.group).includes(pointGroup)).map(point => point.id) : undefined} />}
         </div>
         <PingPins viewport={viewport} pins={pins} onFocus={ids => { focusOn(ids); }} />
@@ -2586,8 +2591,8 @@ type TablePieceProps = {
   editing?: FieldEditing;
   /** The zoom its clip margin is for (see useClipMargin). */
   clipZoom: Live<number>;
-  /** The zoom its labels keep their size on screen at (see useLabelZoom). */
-  labelZoom: Live<number>;
+  /** The zoom its labels, grids and pings keep their size on screen at (see useDrawnZoom). */
+  drawnZoom: Live<number>;
   /** The part of the table that pieces draw their faces in (see useFarFace). */
   drawnArea: Live<TableBox>;
 };
@@ -2612,14 +2617,14 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, labelMode = 'full', badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, labelZoom, drawnArea }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, labelMode = 'full', badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnZoom, drawnArea }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
   // A book is one piece whose pages are its rows; it looks like a stack but nothing can be taken from it.
   const pages = comp.kind === 'book' ? Math.max(1, comp.rows.length) : 0;
   const element = useRef<HTMLDivElement>(null);
-  const labelsElement = useRef<HTMLDivElement>(null);
+  const labelsElement = useRef<HTMLDivElement>(null), gridsElement = useRef<SVGSVGElement>(null), pingElement = useRef<HTMLSpanElement>(null);
   // X/Y place the component's pivot, which the piece turns and scales about (see src/pieceGeometry.ts).
   const { transform, transformOrigin } = pieceTransform(comp, rotation, scale);
   const open = hasOpenFace(comp);
@@ -2664,7 +2669,10 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   // Where its faces reach on the table: its box, and the stack's edges under it (10 px, turned a little).
   const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp), reach = scale * (10 + side * .04);
   useFarFace(element, drawnArea, bounds.left - reach, bounds.top - reach, bounds.right + reach, bounds.bottom + reach);
-  useLabelZoom(labelsElement, labelZoom, shownLabels);
+  const gridsShown = !!comp.grids?.some(grid => grid.visible);
+  useDrawnZoom(labelsElement, drawnZoom, shownLabels);
+  useDrawnZoom(gridsElement, drawnZoom, gridsShown);
+  useDrawnZoom(pingElement, drawnZoom, pinged);
   return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: item.x, top: item.y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
@@ -2684,8 +2692,8 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
         : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} editing={editing} controls />}
     </div>
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
-    {comp.grids?.some(grid => grid.visible) && <ComponentGrids grids={comp.grids} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
-    {!!pinged && <span key={pinged} className="ping-pulse" aria-hidden="true" style={{ '--ping-color': pingColor ?? '#e0a43a' } as React.CSSProperties}><i /><i /></span>}
+    {gridsShown && <ComponentGrids ref={gridsElement} grids={comp.grids!} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
+    {!!pinged && <span key={pinged} ref={pingElement} className="ping-pulse" aria-hidden="true" style={{ '--ping-color': pingColor ?? '#e0a43a' } as React.CSSProperties}><i /><i /></span>}
     {shownLabels && (() => {
       // The labels sit on the piece's edge that faces down on screen, upright for the viewer and a fixed screen size.
       const angle = labelAngle ?? rotation, turn = angle * Math.PI / 180, dx = Math.sin(turn), dy = Math.cos(turn);
@@ -2732,15 +2740,16 @@ function useClipMargin(element: React.RefObject<HTMLElement | null>, zoom: Live<
 }
 
 /**
- * Writes the zoom the labels under a piece keep their size at (`--label-zoom`, see .piece-labels in motion.css) on the
- * labels alone, whenever it changes: it can change on every step of a zoom (see labelZoom in Playground). A property
- * registered as not inherited, so the write restyles just that element, where one on the table restyles every piece.
+ * Writes the zoom that a piece's labels, grids or ping keep their size on screen at (`--drawn-zoom`, see motion.css) on
+ * that element alone while it's shown (`shown`, a new value for a new element), whenever the zoom changes: it can on
+ * every step of a zoom (see drawnZoom in Playground). The property is registered as not inherited, so the write
+ * restyles just that element, where one on the table would restyle every piece.
  */
-function useLabelZoom(element: React.RefObject<HTMLElement | null>, zoom: Live<number>, shown: boolean) {
+function useDrawnZoom(element: React.RefObject<HTMLElement | SVGElement | null>, zoom: Live<number>, shown: unknown) {
   useLayoutEffect(() => {
     const node = element.current;
     if (!node || !shown) return;
-    const apply = () => node.style.setProperty('--label-zoom', String(zoom.get()));
+    const apply = () => node.style.setProperty('--drawn-zoom', String(zoom.get()));
     apply();
     return zoom.subscribe(apply);
   }, [element, zoom, shown]);

@@ -114,8 +114,8 @@ test('the labels under pieces keep their size and change mode on every redrawn z
     expect(Math.max(...heights) - Math.min(...heights), `${mode} label heights ${heights}`).toBeLessThan(.5);
   }
   expect(sharp.map(frame => frame.mode)).toContain('dot');
-  // What else keeps a steady size (selection rings, order badges) still follows the zoom once it settles: changing
-  // --table-zoom restyles every piece.
+  // The table's --table-zoom itself stays at the settled zoom (changing it restyles every piece): what keeps a steady
+  // size gets the zoom on its own element.
   expect(new Set(sharp.map(frame => frame.tableZoom)).size).toBe(1);
   await expect(world(page)).toHaveAttribute('data-settled', '');
 
@@ -135,4 +135,41 @@ test('the labels under pieces keep their size and change mode on every redrawn z
   expect(stretched.at(-1)!.height!).toBeLessThan(stretched[0].height! * .5);
   await expect(world(page)).toHaveAttribute('data-settled', '');
   await expect(label).toHaveClass(/compact|dots/);
+});
+
+test('selection rings and stack order badges keep their size on screen on every redrawn zoom step', async ({ page }) => {
+  await page.goto('/');
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+  // Two tokens selected to stack: each shows its ring and its order badge.
+  const tokens = page.locator('.table-world > .table-piece[aria-label="Amber token"]');
+  await tokens.nth(0).click();
+  await tokens.nth(1).click({ modifiers: ['Control'] });
+  await expect(page.locator('.table-world [data-testid="stack-order"]')).toHaveCount(2);
+  await page.mouse.move(5, 5);
+  await expect(world(page)).toHaveAttribute('data-settled', '');
+
+  const frames = await page.evaluate(async () => {
+    const table = document.querySelector<HTMLElement>('.table-world')!, view = table.parentElement!.getBoundingClientRect();
+    const piece = table.querySelector<HTMLElement>(':scope > .table-piece.selected')!;
+    // The ring's width on screen: a shaped piece's outline filter (its outer reach), or the ::after ring's spread.
+    const ring = (zoom: number) => {
+      const morph = piece.querySelector('filter feMorphology');
+      if (morph) return Number(morph.getAttribute('radius')) * zoom;
+      return parseFloat(getComputedStyle(piece, '::after').boxShadow.match(/([\d.]+)px\s*$/)?.[1] ?? 'NaN') * zoom;
+    };
+    const out: { sharp: boolean; ring: number; badge: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      table.parentElement!.dispatchEvent(new WheelEvent('wheel', { deltaY: i < 6 ? 100 : -100, clientX: view.left + view.width / 2, clientY: view.top + view.height / 2, bubbles: true, cancelable: true }));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const zoom = Number(table.style.transform.match(/scale\(([\d.e-]+)\)/)?.[1]);
+      out.push({ sharp: table.hasAttribute('data-sharp'), ring: ring(zoom), badge: piece.querySelector('[data-testid="stack-order"]')!.getBoundingClientRect().height });
+    }
+    return out;
+  });
+  const sharp = frames.filter(frame => frame.sharp);
+  expect(sharp.length).toBeGreaterThan(6);
+  for (const key of ['ring', 'badge'] as const) {
+    const sizes = sharp.map(frame => frame[key]);
+    expect(Math.max(...sizes) - Math.min(...sizes), `${key} sizes ${sizes}`).toBeLessThan(.5);
+  }
 });

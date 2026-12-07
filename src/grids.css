@@ -4,8 +4,9 @@
 .grid-layers { z-index: 0; }
 /* Visibility → Grids off: neither the table's grids nor the ones pieces carry are drawn (outside the grid tool). */
 .table-world.grids-hidden .grid-layers, .table-world.grids-hidden .component-grids { display: none; }
-/* A component's grids over its face: on a table piece they're drawn at the table zoom times the piece's scale. */
-.component-grids { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; --grid-zoom: calc(var(--table-zoom, 1) * var(--piece-scale, 1)); }
+/* A component's grids over its face: on a table piece they're drawn at the table zoom (or the one written on them,
+   --drawn-zoom, see drawnZoom in Playground) times the piece's scale. */
+.component-grids { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; --grid-zoom: calc(var(--drawn-zoom, var(--table-zoom, 1)) * var(--piece-scale, 1)); }
 /* A square or hex grid shows at its colour's own alpha (10% by default). */
 .grid-fill.hidden-grid, .grid-points.hidden-grid { opacity: .25; }
 .grid-dot { r: calc(1.6px / var(--grid-zoom, var(--table-zoom, 1))); fill: currentColor; }

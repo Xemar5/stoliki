@@ -58,18 +58,20 @@ const polygon = (corners: { x: number; y: number }[]) => `M${corners.map(at => `
 /**
  * The table's grids, drawn under the pieces in table coordinates: square grids as dots at their points, hex grids as
  * cell outlines, points grids as markers (with a tick for a forced rotation, and their labels). Line widths and
- * markers keep their screen size through `--table-zoom`. While the grid tool is on, hidden grids are drawn faintly
- * and the edited grid stands out.
+ * markers keep their screen size through `--grid-zoom`, which the table writes on `ref` on every step of a zoom redrawn
+ * on every step. While the grid tool is on, hidden grids are drawn faintly and the edited grid stands out.
  *
  * The table has no edge: square and hex grids fill `area` (see gridArea), which follows the camera. The SVG itself
  * is a point at the table's origin that shows everything around it, so a new area only changes the fills' attributes.
  * Grids whose cells are too small on screen at this zoom fade out (see gridFade); zooming redraws them only when a
  * grid's fade changes.
  */
-export const GridLayers = memo(function GridLayers({ grids, area, zoom, editing, selected }: {
+export const GridLayers = memo(function GridLayers({ grids, area, zoom, editing, selected, ref }: {
   grids: Grid[]; area: GridArea; zoom: number; editing?: boolean; selected?: string;
+  /** The SVG, where the table writes the zoom its markers keep their size at (--grid-zoom) on every step of a zoom. */
+  ref?: React.Ref<SVGSVGElement>;
 }) {
-  return <svg className={`grid-layers${editing ? ' editing' : ''}`} width={1} height={1} aria-hidden="true">
+  return <svg ref={ref} className={`grid-layers${editing ? ' editing' : ''}`} width={1} height={1} aria-hidden="true">
     <defs>{grids.map((grid, index) => grid.shape !== 'points' && <GridPattern key={grid.id} grid={grid} id={`grid-pattern-${index}`} color={gridColor(grid, index)} />)}</defs>
     {grids.map((grid, index) => {
       if (!grid.visible && !(editing && grid.id === selected)) return null;
@@ -93,10 +95,11 @@ export const GridLayers = memo(function GridLayers({ grids, area, zoom, editing,
  * move, turn and scale them) and in the designer. `idPrefix` keeps the fill patterns of many pieces apart. While its
  * grids are edited, hidden ones show faintly and the edited one stands out.
  */
-export const ComponentGrids = memo(function ComponentGrids({ grids, width, height, idPrefix, editing, selected, style }: {
+export const ComponentGrids = memo(function ComponentGrids({ grids, width, height, idPrefix, editing, selected, style, ref }: {
   grids: ComponentGrid[]; width: number; height: number; idPrefix: string; editing?: boolean; selected?: string; style?: React.CSSProperties;
+  ref?: React.Ref<SVGSVGElement>;
 }) {
-  return <svg className={`component-grids${editing ? ' editing' : ''}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={style} aria-hidden="true">
+  return <svg ref={ref} className={`component-grids${editing ? ' editing' : ''}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={style} aria-hidden="true">
     <defs>{grids.map((grid, index) => grid.shape !== 'points' && <GridPattern key={grid.id} grid={grid} id={`${idPrefix}-${index}`} color={gridColor(grid, index)} />)}</defs>
     {grids.map((grid, index) => {
       if (!grid.visible && !editing) return null;
@@ -143,13 +146,15 @@ function PointMarker({ x, y, rotation, label }: { x: number; y: number; rotation
  * The edited points grid's points as handles above the pieces, to select and drag them with the grid tool, each in a
  * dashed circle showing its snap distance (how close a piece's pivot must come to snap to it).
  */
-export function GridPointHandles({ grid, color, selected, highlighted, width, height }: {
+export function GridPointHandles({ grid, color, zoom, selected, highlighted, width, height }: {
   grid: Grid; color: string; selected?: string; width: number; height: number;
+  /** The zoom the handles keep their size on screen at, if not the table's --table-zoom. */
+  zoom?: number;
   /** Points of the Points panel's selected group. */
   highlighted?: string[];
 }) {
   const reach = grid.radius ?? DEFAULT_POINT_RADIUS;
-  return <svg className="grid-handles" width={width} height={height} style={{ color }}>
+  return <svg className="grid-handles" width={width} height={height} style={{ color, ...zoom !== undefined ? { '--grid-zoom': zoom } : {} } as React.CSSProperties}>
     <g aria-hidden="true">{(grid.points ?? []).map(point => <circle key={point.id} className="grid-snap-reach" cx={point.x} cy={point.y} r={reach} />)}</g>
     {(grid.points ?? []).map(point => <g key={point.id} data-grid-point={point.id} className={`grid-handle${point.id === selected ? ' selected' : ''}${highlighted?.includes(point.id) ? ' highlighted' : ''}`} transform={`translate(${point.x} ${point.y})`}
       role="button" aria-label={`Point ${point.label || point.id}`}>
