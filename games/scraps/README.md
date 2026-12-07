@@ -1,18 +1,27 @@
 # Scraps
 
 A worker-placement engine builder with no base game: every faction is an expansion, and a game uses one faction per
-player. Built as a Tablecraft project. The design documents are [scraps.md](scraps.md) (core) and
-[boilerwrights.md](boilerwrights.md) (the first faction).
+player. Built as Stoliki projects. The design documents are [scraps.md](scraps.md) (core),
+[boilerwrights.md](boilerwrights.md) and [technocracy.md](technocracy.md) (the factions).
+
+The build makes three projects:
+
+| Project | What it is |
+|---|---|
+| **Scraps · Boilerwrights** | The Boilerwrights alone, to look the faction over. Its **Set up Boilerwrights** button pairs its own cards. |
+| **Scraps · Technocracy** | The Technocracy alone, the same way. |
+| **Scraps** | The game: every faction's table side by side, one **Set up Scraps** button. Its components are links to the faction projects' components (by project name), so a faction's changes reach the game through **Refresh linked components**. |
 
 | File | What it is |
 |---|---|
-| `scraps.tablecraft.zip` | Portable project, written by the build with `--zip`. Import it from Tablecraft's Home (**Import projects**). |
-| `scraps.tablecraft.json` | Internal source snapshot for the contact sheet; not a portable import file. |
-| `build.ts` | Regenerates the project through the Tablecraft CLI, lays out the table and rebuilds the hosted room. |
-| `src/content.ts` | Factions, resources, cards and rules text. |
-| `src/components.ts`, `src/art.ts` | Card templates, boards, tokens and vector art. |
-| `src/setup.lua` | The **Setup** script behind the Setup button. |
-| `preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/preview.html`; add `?c=supports`, `?pairs` or `?back`). |
+| `scraps.tablecraft.zip`, `scraps-<faction>.tablecraft.zip` | Portable projects, written by the build with `--zip`. Import them from Stoliki's Home (**Import projects**), the faction projects first, so the game's links find them. |
+| `scraps.tablecraft.json` | Internal source snapshot of the game for the contact sheet; not a portable import file. |
+| `build.ts` | Regenerates the projects through the Stoliki CLI, lays out the tables and rebuilds the hosted rooms. |
+| `src/content.ts` | What every faction shares: rarities, keywords, the faction, card and board types, the game's name. |
+| `src/factions/*.ts` | Each faction's resources, tracks, cards, boards, pieces and rules text. |
+| `src/components.ts`, `src/art.ts` | Card templates, boards, tokens, popups and vector art. |
+| `src/setup.lua` | The **Setup** script behind the Set up buttons and the game's start popups. |
+| `preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/preview.html`; add `?c=supports`, `?pairs`, `?pairs=technocracy` or `?back`). |
 
 Rebuild after editing the content or templates (from the repository root):
 
@@ -20,78 +29,91 @@ Rebuild after editing the content or templates (from the repository root):
 npx tsx games/scraps/build.ts
 ```
 
-The build rebuilds the table of a hosted room in place. Host the project in Tablecraft, copy the room's MCP address from
-**AI access**, and put it in `games/scraps/.env` (git ignores it, since the address holds the room's key):
+Name projects to build only those (`boilerwrights`, `technocracy`, `scraps`). The build rebuilds the table of each
+project's hosted room in place. Host the project in Stoliki, copy the room's MCP address from **AI access**, and put it
+in `games/scraps/.env` (git ignores it, since the address holds the room's key):
 
 ```
-TABLECRAFT_ROOM=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>
+TABLECRAFT_ROOM_BOILERWRIGHTS=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>
+TABLECRAFT_ROOM_TECHNOCRACY=…
+TABLECRAFT_ROOM_SCRAPS=…
 ```
 
-or set `TABLECRAFT_ROOM` for one run. The build sends the components that changed, then one batch, applied completely or
-not at all, that resets the table: it clears it and lays it out again from scratch. Players keep their seats (moved to
-the faction's seat first if they sit elsewhere), and hands keep their cards. Add `--zip` to also write `scraps.tablecraft.zip`. Add `--dry` to write the table batch to
-`scraps-room-batch.json` in the temp folder instead of sending it.
+(`TABLECRAFT_ROOM` is the Boilerwrights' room too.) The build sends the components that changed, then one batch,
+applied completely or not at all, that resets the table: it closes its popups, clears it, resets the script memory and
+lays it out again from scratch. Players keep their seats (moved to one of the build's seats first if they sit
+elsewhere), and hands keep their cards. Add `--zip` to also write the ZIPs. Add `--dry` to write each table batch to
+`scraps-room-batch-<project>.json` in the temp folder instead of sending it.
 
 The room is the only place that holds the rebuilt table until the host saves it: right after a build, save it in the
-host's Tablecraft (**Save** in the Actions menu, to the draft or the open session). Closing or reloading the project
+host's Stoliki (**Save** in the Actions menu, to the draft or the open session). Closing or reloading the project
 otherwise returns it to its last saved snapshot, and a room closes when its host's connection drops (for example when the
 server module is republished, or the page hosting it navigates away) unless the host rejoins within a minute.
 
-## Boilerwrights
+## A faction's table
 
-Verdigris and copper. Converts resources into energy (Harnessing) or heat (Incineration).
+Each faction's table has the same layout, in its own colours:
 
-| Component | Pieces on the table |
+| Component | On the table |
 |---|---|
-| Joined actions (left half of a sideways card, support slot on the right edge) | 18 |
-| Actions (whole sideways card) | 15 |
-| Supporting actions (right half), in three face-down decks by rarity | 18 |
+| Joined actions (left half of a sideways card, support slot on the right edge) | one per copy |
+| Actions (whole sideways card) | one per copy |
+| Supporting actions (right half), in face-down decks by rarity | one per copy |
 | Table signs naming the action grid's sections | 5 |
-| Setup button | 1 |
-| Engine, Efficiency and Plasma boards | 1 each |
-| Incinerators (shared) | 2 |
-| Resource supplies (Steam Capsule, Oil Tank, Solar Battery, Compressed Energy, Nuclear Fuel), Flammable markers | endless bags |
-| Reminder card, rulebook (6 pages) | 1 each |
+| Boards with the faction's tracks | 1 each, locked |
+| Resource supplies and the faction's other token supplies | endless bags |
+| Reminder card, rulebook | 1 each |
 | Workers, in a stack by the seat (a placeholder count) | 16 |
-| Boilerwrights markers, by the seat | endless bag |
+| The faction's markers, by the seat | endless bag |
 | Units, Buildings, Achievements, Operators | templates only (one placeholder row each), not on the table |
 
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
-Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid,
-Harnessing actions fill the left half and Incineration actions the right half, Innovation actions above Processing
-ones, with signs in the spine between the halves. Production actions run in a row below both, one copy of each card
-on either side of the spine, so every row has the same five cells on each side. The Engine and Efficiency boards lie
-under the Harnessing half with the decks, reminder card and rulebook below them, the two Incinerators and the Plasma
-board below them under the Incineration half, and the supplies in the spine. Boards, Incinerators, signs and the button are
-locked. Every track space, the Incinerators' Heat track included, fits four tokens.
+Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid the
+faction's first profession fills the left half and its second the right half, Innovation actions above Processing ones,
+with signs in the spine between the halves. Production actions run in a row below both, split between the sides, so
+every row has the same five cells on each side. The boards lie under their half, with the decks, reminder card and
+rulebook below the left ones, and the supplies in the spine.
+
+- **Boilerwrights** (verdigris and copper; Harnessing and Incineration): the Engine and Efficiency boards on the left, two
+  Incinerators and the Plasma board on the right, Flammable markers.
+- **Technocracy** (navy and cyan; Electricity and Mechanics): the Electricity board (Usage, Electricity Cost and Upkeep)
+  and the Grid board on the left, the Metalurgy board on the right; Power Supply and Electricity Cost token supplies,
+  the Resupplier and the Overclock Module upgrade deck (one upgrade, 20 copies, for now).
 
 Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
-supporting actions, rules and setup, supplies, and the Boilerwrights player's workers and marker bag on top. Their order is
-locked, so picking up a card doesn't raise it over the pieces on it; markers and pieces taken from the supplies come in
-on top.
+supporting actions, rules and setup, supplies, and the player's workers and marker bag on top. Their order is locked, so
+picking up a card doesn't raise it over the pieces on it; markers and pieces taken from the supplies come in on top. In
+the game each of these groups holds one group per faction.
 
 The action grid is a set of snap points, one per cell, in three grids: whole actions snap to the cell's centre, joined
 actions to its left half and supporting actions to its right half. Each grid only takes its own kind of card, and
 every other component is tagged so it ignores them.
 
-**Set up Boilerwrights** (top of the spine) runs the `setup` function of the **Setup** script. It puts a Boilerwrights marker
-on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator's Heat track (the table starts without them;
-the build hands the script the marker and those places), and deals the supporting actions: every face-up joined action
-(a card with a `slot`) whose slot is empty gets a supporting action of the same rarity from the decks, face up on the
-right half of its cell, at random. Supports go to other factions' actions; only when no other faction's support of
-that rarity is left does one go to its own faction, so a single-faction table still fills up. Markers and supports
-already in place stay, so pressing it again only fills what is still empty.
+## Starting a game
 
-Action headers are coloured by type and profession: Production is greyest, Processing is mid, Innovation is
-the most saturated; Harnessing leans blue and Incineration leans green. On every card, costs (the Pay row) sit on a warm
-translucent panel and effects (the Gain row and the effect text) on a cool one.
+The game's table opens with a **Players** popup for the host: how many play (only 2, for now). Choosing adds the
+missing seats and shows each seat a **Faction** popup. Each player takes a faction no one else has (a taken faction
+shows who took it), and once everyone has one, **Set up Scraps** sets the table up. A seat stays where it was added,
+whichever faction it takes: scripts can't move seats.
 
-A faction is played by one player, so it brings one player's pieces: one seat, 16 workers (a placeholder until the core
-rules set a number) and an endless bag of Boilerwrights markers, used on every track and space the faction marks. The
-rebuild moves a player sitting in any other seat to the faction's seat while it's empty, then removes the seats the build
-doesn't make.
+## Set up
 
-## Editing cards in Tablecraft
+A Set up button runs the `setup` function of the **Setup** script, for every faction in play:
+
+- **Markers**: each player puts one of their markers on 0 of every track (the boards' and the Incinerators'), each
+  player in their own corner of the space. The places are the boards' **Start** pivot layers, which the script reads
+  with `game.pivots`. With the Technocracy, each player also puts an Electricity Cost token on that track's space for
+  their number (the board's **Cost token N** pivots).
+- **Sockets**: every socket icon (`common:o`, `uncommon:oA`, …) on a face-up action gets a resource token of that
+  rarity, locked over the socket (the icons' **Socket** pivot). It's a resource of a faction in play that the card
+  doesn't print and hasn't already got; sockets with the same letter get the same resource. When a rarity runs out of
+  unique resources, they repeat as evenly as possible.
+- **Supports**: every joined action whose slot is empty gets a supporting action of the same rarity, face up on the
+  right half of its cell, at random, always from another faction. A faction set up alone pairs its own cards.
+
+What is already in place stays, so pressing it again only fills what is still empty.
+
+## Editing cards in Stoliki
 
 Every card type is one component whose CSV rows are the cards, so cards can be added or changed in **Data bindings**
 without touching the design. `copies` records how many of each card the faction has. `tone` is the header colour.
@@ -100,27 +122,26 @@ Leave `effect` empty when the icons already say what the card does. `reminder` i
 
 | Component | Columns |
 |---|---|
-| `Boilerwrights · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, incinerate, overtime, pay1…pay6, gain1…gain4, effect, reminder, choice, copies` |
-| `Boilerwrights · Supporting actions` | `name, art, rarity, pay1…pay6, gain1…gain4, effect, reminder, copies` |
-| `Boilerwrights · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
-| `Boilerwrights · Buildings` | `name, art, type, effect` |
-| `Boilerwrights · Achievements` | `name, art, vp, cost1…cost6` |
-| `Boilerwrights · Operators` | `name, art, start1…start5, effect` |
-| `Boilerwrights · Efficiency board` / `· Plasma board` | `r0…` the reward shown under each track space (empty: none) |
+| `<Faction> · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, shared, repeatable, incinerate, resupply, overtime, pay1…pay8, gain1…gain6, effect, reminder, choice, copies` |
+| `<Faction> · Supporting actions` | `name, art, rarity, pay1…pay8, gain1…gain6, effect, reminder, copies` |
+| `<Faction> · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
+| `<Faction> · Buildings` | `name, art, type, effect` |
+| `<Faction> · Achievements` | `name, art, vp, cost1…cost6` |
+| `<Faction> · Operators` | `name, art, start1…start5, effect` |
+| A board with rewards | `r0…` the reward under each track space (empty: none); `<track>0…` when the board has several tracks |
 
 `slot` (joined actions) and `rarity` (supports) are `common`, `uncommon` or `rare`, and pick the edge joints: 1 circle,
 2 hexagons or 4 sawblades, each count at its own heights on the edge. The halves become whole shapes when an action and
-a support of the same rarity sit together.
-`open`, `incinerate` and `overtime` show their keyword when filled in.
+a support of the same rarity sit together. The keyword columns (`open` … `overtime`) show their keyword when filled in.
 
 Pay, gain and cost cells take one icon code each:
 
-- a resource key: `steam`, `oil`, `solar`, `compressed`, `nuclear`
+- a resource key: `steam`, `oil`, `solar`, `compressed`, `nuclear`, `circuit`, `metal`, `current`, `rareresource`
 - `common`, `uncommon`, `rare`: any resource of that rarity
 - `common:o`: socket (filled with a random resource during setup)
 - `common:A` … `common:C`: lettered; `common:oA` … `common:oC`: lettered socket
-- `common:boilerwrights`: any Boilerwrights resource of that rarity
-- `energy:1`…`energy:12`, `heat:1`…`heat:12`, `efficiency:1`…`efficiency:6`, `plasma:1`…`plasma:3`: track amounts
+- `common:boilerwrights`, `common:technocracy`: any resource of that faction and rarity
+- `<track>:<n>`: a track amount, such as `energy:4` or `heat:2`
 - `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
   are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).
 

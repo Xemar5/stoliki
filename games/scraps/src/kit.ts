@@ -80,6 +80,10 @@ export class Draw {
   textTop(x: number, y: number, w: number, text: string, props: Props & { size?: number } = {}) {
     return this.text(x, 0, w, 20, text, { heightMode: 'hug', marginTop: y, ...props });
   }
+  /** A pivot: a named point scripts find on the table (game.pivots); it draws nothing there. */
+  pivot(x: number, y: number, props: Props = {}) {
+    return this.layers.add('pivot', this.parent, { name: 'Pivot', x, y, width: 16, height: 16, pivotX: 0.5, pivotY: 0.5, fill: 'transparent', ...props });
+  }
   nest(x: number, y: number, w: number, h: number, componentId: string, props: Props = {}) {
     return this.layers.add('component', this.parent, { name: 'Linked component', x, y, width: w, height: h, componentId, fill: 'transparent', dataSource: 'inherit', ...props });
   }

@@ -1,21 +1,26 @@
 // Component (template) builders. Every card type is one component whose CSV rows are the cards. Icons, art and
 // resource faces are designed once and nested, so changing them updates every card.
 import type { Component } from '../../../src/domain';
-import { ART, RESOURCE_ART, boiler, boltPts, rarityOutline, rarityShape, shade, tint } from './art';
+import { ART, RESOURCE_ART, boltPts, currentPts, factionGlyph, rarityOutline, rarityShape, shade, tint } from './art';
 import {
-  FACTION, GAME, JOINED, FULL, KEYWORDS, MODULES, RARITIES, REMINDER, RESOURCES, RULEBOOK, SUPPORTS, TRACKS,
-  EFFICIENCY_MAX, ENGINE_MAX, HEAT_MAX, PLASMA_MAX, type Action, type Module, type Rarity, type Resource,
+  GAME, KEYWORDS, RARITIES, fullOf, joinedOf, type Action, type Board, type Faction, type Module, type Piece, type Rarity, type Resource,
 } from './content';
+import { ALL_RESOURCES, ALL_TRACKS, FACTIONS } from './factions';
+import { HEAT_MAX } from './factions/boilerwrights';
 import {
   type Draw, INK, Layers, MUTED, P, PAPER, TITLE, WHITE, WORDMARK, adjust, bound, circlePts, component, flamePts, gearPts, mix, rgba, roundRectPts,
   shownWhen, withRows, workerPts,
 } from './kit';
 
-const F = FACTION;
+/** The faction whose components the builders below make (see useFaction). */
+let F: Faction = FACTIONS[0];
+export function useFaction(faction: Faction) { F = faction; }
+export const currentFaction = () => F;
+const trackColor = (key: string) => ALL_TRACKS.find(t => t.key === key)!.color;
 const SEAM = '#2B2F36', SEAM_MARK = '#D9DEE5', RULE = rgba(INK, 0.14);
 export const ID = {
   icons: 'sc-icons', res: (key: string) => `sc-resource-${key}`, art: (n: number) => `sc-art-${n}`,
-  c: (part: string) => `sc-boilerwrights-${part}`, g: (part: string) => `sc-${part}`,
+  c: (part: string) => `sc-${F.key}-${part}`, of: (faction: Faction, part: string) => `sc-${faction.key}-${part}`, g: (part: string) => `sc-${part}`,
 };
 
 // ---------------------------------------------------------------- icon system
@@ -24,14 +29,15 @@ const icon = (code: string, kind: string, extra: Partial<IconRow> = {}): IconRow
   ({ code, kind, rarity: '', socket: '', letter: '', faction: '', track: '', n: '', ...extra });
 const MARKS: [string, Partial<IconRow>][] = [
   ['', {}], ['o', { socket: 'o' }], ...['A', 'B', 'C'].map(l => [l, { letter: l }] as [string, Partial<IconRow>]),
-  ...['A', 'B', 'C'].map(l => [`o${l}`, { socket: 'o', letter: l }] as [string, Partial<IconRow>]), [F.key, { faction: F.key }],
+  ...['A', 'B', 'C'].map(l => [`o${l}`, { socket: 'o', letter: l }] as [string, Partial<IconRow>]),
+  ...FACTIONS.map(f => [f.key, { faction: f.key }] as [string, Partial<IconRow>]),
 ];
 /** Row 0 is the "unknown code" icon, so a typo in a card's data shows a question mark. */
 export const ICON_ROWS: IconRow[] = [
   icon('?', 'unknown'),
   ...RARITIES.flatMap(rarity => MARKS.map(([mark, extra]) => icon(mark ? `${rarity}:${mark}` : rarity, 'rarity', { rarity, ...extra }))),
-  ...RESOURCES.map(r => icon(r.key, 'resource', { rarity: r.rarity })),
-  ...TRACKS.flatMap(t => Array.from({ length: t.max }, (_, i) => icon(`${t.key}:${i + 1}`, 'track', { track: t.key, n: String(i + 1) }))),
+  ...ALL_RESOURCES.map(r => icon(r.key, 'resource', { rarity: r.rarity })),
+  ...ALL_TRACKS.flatMap(t => Array.from({ length: t.max }, (_, i) => icon(`${t.key}:${i + 1}`, 'track', { track: t.key, n: String(i + 1) }))),
   icon('or', 'or'),
 ];
 export const ICON_CODES = ICON_ROWS.map(r => r.code);
@@ -41,7 +47,9 @@ const ICON_MAP = { name: 'map', args: [[...ICON_ROWS.map((r, i) => `${r.code}=${
 function trackGlyph(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(22, 6, 56, 88), color, { name: 'Bolt' });
   else if (track === 'heat') d.path(flamePts(50, 6, 64, 88), color, { name: 'Flame' });
-  else if (track === 'efficiency') { d.path(gearPts(50, 50, 42, 33, 9, 0.45), color, { name: 'Gear' }); }
+  else if (track === 'efficiency' || track === 'metalurgy') { d.path(gearPts(50, 50, 42, 33, 9, 0.45), color, { name: 'Gear' }); }
+  else if (track === 'usage' || track === 'cost' || track === 'upkeep') d.path(boltPts(22, 6, 56, 88), color, { name: 'Bolt' });
+  else if (track === 'grid') d.path([P(50, 4), P(72, 96), P(28, 96)], color, { name: 'Pylon' });
   else d.star(8, 8, 84, 84, 8, 0.4, color, { name: 'Spark' });
 }
 
@@ -50,15 +58,17 @@ export function icons(): Component {
   d.ell(4, 4, 92, 92, WHITE, { name: 'Backing', visibilityField: '{{kind}}', visibilityValue: 'rarity' });
   for (const r of RARITIES) {
     rarityOutline(d, r, INK, 7, { visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:` });
-    rarityOutline(d, r, F.primary, 9, { name: `${r} (${F.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${F.key}` });
+    for (const f of FACTIONS) rarityOutline(d, r, f.primary, 9, { name: `${r} (${f.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${f.key}` });
   }
-  const mark = d.frame(0, 0, 100, 100, { name: `${F.name} mark`, visibilityField: '{{faction}}', visibilityValue: F.key });
-  mark.ell(26, 26, 48, 48, F.primary); boiler(mark, 33, 32, 34, F.secondary, F.primary);
+  for (const f of FACTIONS) {
+    const mark = d.frame(0, 0, 100, 100, { name: `${f.name} mark`, visibilityField: '{{faction}}', visibilityValue: f.key });
+    mark.ell(26, 26, 48, 48, f.primary); factionGlyph(f.key, mark, 33, 32, 34, f.secondary, f.primary);
+  }
   d.ring(50, 50, 18, INK, 5, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
   d.text(0, 0, 100, 100, '{{letter}}', { name: 'Letter', size: 44, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: '', bindings: shownWhen('{{letter}}') });
   d.text(30, 30, 40, 40, '{{letter}}', { name: 'Socket letter', size: 22, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: 'o', bindings: shownWhen('{{letter}}') });
-  for (const r of RESOURCES) d.nest(0, 0, 100, 100, ID.res(r.key), { name: r.name, visibilityField: '{{code}}', visibilityValue: r.key });
-  for (const t of TRACKS) {
+  for (const r of ALL_RESOURCES) d.nest(0, 0, 100, 100, ID.res(r.key), { name: r.name, visibilityField: '{{code}}', visibilityValue: r.key });
+  for (const t of ALL_TRACKS.filter(item => item.max > 0)) {
     const chip = d.frame(0, 0, 100, 100, { name: t.name, visibilityField: '{{track}}', visibilityValue: t.key });
     chip.path(roundRectPts(4, 4, 92, 92, 24), t.color, { name: 'Badge', stroke: shade(t.color), sw: 4 });
     trackGlyph(chip, t.key, rgba(WHITE, 0.32));
@@ -68,13 +78,16 @@ export function icons(): Component {
   d.line([P(43, 94), P(57, 6)], MUTED, 8, { name: 'Or (slash)', visibilityField: '{{kind}}', visibilityValue: 'or' });
   const unknown = d.frame(0, 0, 100, 100, { name: 'Unknown code', visibilityField: '{{kind}}', visibilityValue: 'unknown' });
   unknown.ell(6, 6, 88, 88, '#B8BBC2'); unknown.text(0, 0, 100, 100, '?', { size: 56, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
+  // Where setup puts a socket's resource token: scripts find it on the cards (game.pivots), named Socket, in the layer
+  // named after the card's pay or gain field it shows.
+  d.pivot(50, 50, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
   return component(ID.icons, 'Icons · Costs and gains', 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(ICON_ROWS[0]), ICON_ROWS) });
 }
 
 /** Each resource is its own artwork: a tinted rectangular token, the rarity outline in the resource colour and its picture. */
 export function resourceArt(r: Resource): Component {
   const L = new Layers('res'), d = L.draw();
-  d.path(roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
+  d.path(r.key === 'current' ? currentPts() : roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
   rarityOutline(d, r.rarity, r.color, 6);
   RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
   return component(ID.res(r.key), `Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
@@ -110,7 +123,7 @@ function slots(d: Draw, fields: string[], size: number, gap: number) {
 function fixedIcon(d: Draw, code: string, x: number, y: number, size: number, props = {}) {
   return d.nest(x, y, size, size, ID.icons, { name: code, dataSource: 'row', dataRow: ICON_CODES.indexOf(code), ...props });
 }
-const PAY = ['pay1', 'pay2', 'pay3', 'pay4', 'pay5', 'pay6'], GAIN = ['gain1', 'gain2', 'gain3', 'gain4'];
+const PAY = ['pay1', 'pay2', 'pay3', 'pay4', 'pay5', 'pay6', 'pay7', 'pay8'], GAIN = ['gain1', 'gain2', 'gain3', 'gain4', 'gain5', 'gain6'];
 const iconFields = (pay: string[] = [], gain: string[] = []) => ({
   ...Object.fromEntries(PAY.map((f, i) => [f, pay[i] ?? ''])), ...Object.fromEntries(GAIN.map((f, i) => [f, gain[i] ?? ''])),
 });
@@ -154,9 +167,6 @@ function workerBadge(d: Draw, x: number, y: number, w: number) {
   d.rect(x, y + w * 0.4, w, w * 0.8, F.secondary, { name: 'Worker body', radius: w * 0.32 });
   d.text(x, y + w * 0.4, w, w * 0.8, '{{workers}}', { name: 'Workers', size: w * 0.62, font: TITLE, color: F.primary, align: 'center', verticalAlign: 'center' });
 }
-const CHIPS: Record<string, { color: string; width: number }> = {
-  open: { color: '#2F7F86', width: 40 }, incinerate: { color: '#D9482B', width: 66 }, overtime: { color: '#5B5F97', width: 58 },
-};
 /**
  * A column of the card body: keyword chips, a pay row and a gain row below it, effect text, then `extra`. Costs sit on a
  * warm translucent panel and effects (gains, effect text and `extra`) on a cool one, so they tell apart at a glance. A
@@ -165,10 +175,10 @@ const CHIPS: Record<string, { color: string; width: number }> = {
 const COST_TINT = rgba('#C0533A', 0.13), EFFECT_TINT = rgba('#2F7F86', 0.13);
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
-  const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen('{{open}}{{incinerate}}{{overtime}}') });
+  const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen(KEYWORDS.map(k => `{{${k.key}}}`).join('')) });
   for (const k of KEYWORDS) {
-    const chip = chips.frame(0, 0, CHIPS[k.key].width, 16, { name: k.label, fill: CHIPS[k.key].color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
-    chip.text(0, 0, CHIPS[k.key].width, 16, k.label.toUpperCase(), { name: 'Label', size: 7.5, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 0.8, fontWeight: 600 });
+    const chip = chips.frame(0, 0, k.width, 16, { name: k.label, fill: k.color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
+    chip.text(0, 0, k.width, 16, k.label.toUpperCase(), { name: 'Label', size: 7.5, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 0.8, fontWeight: 600 });
   }
   const row = (name: string, shown: string, fill: string) => col.frame(0, 0, w, size, {
     name, layout: 'row', gap: 0, wrap: true, widthMode: 'fill', heightMode: 'hug', align: 'center', fill, radius: 6, paddingLeft: 3, paddingRight: 1,
@@ -191,7 +201,7 @@ function body(d: Draw, x: number, y: number, w: number, h: number, size: number,
 /** The faction's icon (its boiler on a disc of its colour) and name, in a card's bottom-left corner. */
 function footer(d: Draw, x: number, y: number, w: number, text = F.name) {
   d.ell(x, y - 1.5, 12, 12, F.primary, { name: 'Faction icon' });
-  boiler(d, x + 2, y + 0.5, 8, F.secondary, F.primary);
+  factionGlyph(F.key, d, x + 2, y + 0.5, 8, F.secondary, F.primary);
   d.text(x + 16, y, w - 16, 12, text.toUpperCase(), { name: 'Faction', size: 6.5, color: MUTED, letterSpacing: 1.5 });
 }
 /** Where each rarity's joints sit on the seam, as fractions of the card height: a different count, and no position shared. */
@@ -212,7 +222,7 @@ function back(w: number, h: number, label: string, rarity = false) {
   d.path(roundRectPts(8, 8, w - 16, h - 16, 8), 'transparent', { name: 'Inset', stroke: rgba(F.secondary, 0.5), sw: 1.5 });
   const cy = h / 2 - s * 0.1, r = s * 0.27;
   d.path(circlePts(w / 2, cy, r), mix(F.primary, WHITE, 0.12), { name: 'Emblem ring', stroke: F.secondary, sw: 3 });
-  fixedArt(d, 'emblem', w / 2 - r * 0.66, cy - r * 0.66, r * 1.32);
+  fixedArt(d, F.emblem, w / 2 - r * 0.66, cy - r * 0.66, r * 1.32);
   d.text(0, cy + r + 8, w, 24, F.name.toUpperCase(), { name: 'Wordmark', size: s > 200 ? 20 : 15, font: WORDMARK, color: F.secondary, align: 'center' });
   d.text(0, cy + r + 32, w, 14, rarity ? '{{rarity}} support' : label, { name: 'Type', size: 7.5, color: WHITE, align: 'center', opacity: 0.85, letterSpacing: 2, textTransform: 'uppercase' });
   if (rarity) for (const rr of RARITIES) d.path(rarityShape(rr, w / 2, cy + r + 64, 11), 'transparent', { name: `${rr} outline`, stroke: F.secondary, sw: 2.5, visibilityField: '{{rarity}}', visibilityValue: rr });
@@ -226,13 +236,14 @@ export const TYPES = {
   processing: { title: 'Processing', art: 'gear' },
   innovation: { title: 'Innovation', art: 'bulb' },
 } as const;
-const actionLabel = (a: Action) => MODULES[a.module].label;
+const actionLabel = (a: Action) => F.professions.find(p => p.key === a.module)?.label ?? 'Production';
 /**
  * An action's header colour: the faction colour with its saturation set by the action's type (production muted,
  * Innovation vivid) and its hue turned slightly by profession (Harnessing bluer, Incineration greener).
  */
-const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 }, PROFESSION_TURN: Record<Module, number> = { production: 0, harnessing: 14, incineration: -16 };
-export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, PROFESSION_TURN[module], TYPE_SATURATION[type]);
+const TYPE_SATURATION = { production: 0.2, processing: 0.8, innovation: 1.6 };
+const professionTurn = (module: Module) => module === F.professions[0].key ? 14 : module === F.professions[1].key ? -16 : 0;
+export const toneOf = (module: Module, type: keyof typeof TYPE_SATURATION) => adjust(F.primary, professionTurn(module), TYPE_SATURATION[type]);
 const actionType = (a: Action) => a.module === 'production' ? 'production' : a.special ? 'innovation' : 'processing';
 /** The footer of an action: the faction on the left, the action type (with its name on whole cards) on a toned disc on the right. */
 function actionFooter(d: Draw, x: number, y: number, w: number) {
@@ -245,10 +256,11 @@ function actionFooter(d: Draw, x: number, y: number, w: number) {
 }
 const actionRow = (a: Action) => ({
   name: a.name, art: a.art, label: actionLabel(a), type: TYPES[actionType(a)].title, tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
-  open: a.open ? 'yes' : '', incinerate: a.incinerate ? 'yes' : '', overtime: a.overtime ? 'yes' : '',
+  ...Object.fromEntries(KEYWORDS.map(k => [k.key, a.keywords?.includes(k.key) ? 'yes' : ''])),
   ...iconFields(a.pay, a.gain), effect: a.effect, reminder: a.reminder ?? '', choice: a.choice ? 'yes' : '', copies: String(a.copies),
 });
-const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'reminder', 'choice', 'copies'];
+const KEYWORD_COLUMNS = KEYWORDS.map(k => k.key);
+const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', ...KEYWORD_COLUMNS, ...PAY, ...GAIN, 'effect', 'reminder', 'choice', 'copies'];
 
 /** Joined actions: the left half of a sideways card, with a support slot (rarity texture) on the right edge. */
 export function joinedActions(): Component {
@@ -265,7 +277,7 @@ export function joinedActions(): Component {
   edge.rect(0, 0, 14, 250, SEAM, { name: 'Edge' });
   seam(edge, 14, 250, 'slot');
   return component(ID.c('joined-actions'), `${F.name} · Joined actions`, 'card', 175, 250, {
-    color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(ACTION_COLUMNS, JOINED.map(actionRow)),
+    color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(ACTION_COLUMNS, joinedOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['joined action'],
   });
 }
@@ -290,7 +302,7 @@ export function fullActions(): Component {
   } });
   actionFooter(d, 14, 234, 322);
   return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, {
-    color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(ACTION_COLUMNS, FULL.map(actionRow)),
+    color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(ACTION_COLUMNS, fullOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['action'],
   });
 }
@@ -308,9 +320,9 @@ export function supports(): Component {
   d.text(22, 46, 145, 28, '{{name}}', { name: 'Name', size: 16, minFontSize: 10, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   body(d, 22, 86, 143, 144, 26, 12.5);
   footer(d, 22, 234, 143);
-  const rows = SUPPORTS.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, open: '', incinerate: '', overtime: '', ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
+  const rows = F.supports.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, ...Object.fromEntries(KEYWORD_COLUMNS.map(k => [k, ''])), ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
   return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, {
-    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', 'open', 'incinerate', 'overtime', ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
+    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', ...KEYWORD_COLUMNS, ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
     flippable: true, hand: true, stackable: true, shufflable: true, gridTags: ['supporting action'],
   });
 }
@@ -399,7 +411,7 @@ export function operators(): Component {
 export function reminder(): Component {
   const L = new Layers('front'), d = L.draw();
   d.rect(0, 0, 280, 62, F.primary, { name: 'Header' });
-  fixedArt(d, 'emblem', 228, 11, 40);
+  fixedArt(d, F.emblem, 228, 11, 40);
   d.text(16, 8, 200, 30, F.name, { name: 'Faction', size: 20, font: TITLE, color: WHITE });
   d.text(16, 40, 200, 14, 'Reminder', { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
   const col = d.frame(16, 72, 248, 318, { name: 'Sections', layout: 'column', gap: 6, align: 'start' });
@@ -408,7 +420,7 @@ export function reminder(): Component {
     col.rect(0, 0, 248, 1, rgba(F.primary, 0.3), { name: 'Rule', widthMode: 'fill' });
   };
   section('Resources');
-  for (const r of RESOURCES) {
+  for (const r of F.resources) {
     const row = col.frame(0, 0, 248, 20, { name: r.name, layout: 'row', gap: 8, align: 'center', widthMode: 'fill' });
     row.nest(0, 0, 20, 20, ID.res(r.key), { name: 'Icon' });
     row.text(0, 0, 150, 20, r.name, { name: 'Name', size: 9.5, verticalAlign: 'center' });
@@ -419,7 +431,7 @@ export function reminder(): Component {
   section('Keywords');
   col.text(0, 0, 248, 20, '{{keywords}}', { name: 'Keywords', size: 10, lineHeight: 1.35, widthMode: 'fill', heightMode: 'fill', autoFontSize: true, minFontSize: 6, verticalAlign: 'start' });
   return component(ID.c('reminder'), `${F.name} · Reminder card`, 'card', 280, 400, {
-    color: PAPER, front: L.nodes, back: back(280, 400, 'Reminder'), ...withRows(['tracks', 'keywords'], [REMINDER]), flippable: true, hand: true,
+    color: PAPER, front: L.nodes, back: back(280, 400, 'Reminder'), ...withRows(['tracks', 'keywords'], [F.reminder]), flippable: true, hand: true,
   });
 }
 
@@ -429,12 +441,12 @@ export function rulebook(): Component {
   d.text(28, 16, 300, 14, `${F.name} · Rulebook`, { name: 'Kicker', size: 8.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
   d.text(28, 32, 300, 48, '{{title}}', { name: 'Title', size: 26, minFontSize: 14, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   backdrop(d, 368, 46, 30);
-  fixedArt(d, 'emblem', 346, 24, 44);
+  fixedArt(d, F.emblem, 346, 24, 44);
   const page = d.frame(30, 110, 360, 450, { name: 'Page', layout: 'column', gap: 0, align: 'start' });
   page.text(0, 0, 360, 450, '{{body}}', { name: 'Body', size: 15, minFontSize: 7, autoFontSize: true, lineHeight: 1.42, widthMode: 'fill', heightMode: 'fill', verticalAlign: 'start' });
   d.rect(30, 570, 360, 1, rgba(F.primary, 0.22), { name: 'Rule' });
   d.text(30, 576, 360, 14, `${GAME.name.toUpperCase()}   ·   ${F.name.toUpperCase()}   ·   {{page}}`, { name: 'Page number', size: 7.5, color: MUTED, align: 'end', letterSpacing: 1 });
-  const rows = RULEBOOK.map((p, i) => ({ page: String(i + 1), title: p.title, body: p.body }));
+  const rows = F.rulebook.map((p, i) => ({ page: String(i + 1), title: p.title, body: p.body }));
   return component(ID.c('rulebook'), `${F.name} · Rulebook`, 'book', 420, 600, { color: PAPER, front: L.nodes, ...withRows(['page', 'title', 'body'], rows) });
 }
 
@@ -444,27 +456,41 @@ export const TRACK_CELL = 66, TRACK_GAP = 8, TRACK_PAD = 24, TRACK_TOP = 72;
 export const trackCell = (i: number) => ({ x: TRACK_PAD + i * (TRACK_CELL + TRACK_GAP) + TRACK_CELL / 2, y: TRACK_TOP + TRACK_CELL / 2 });
 export const trackWidth = (max: number) => TRACK_PAD * 2 + (max + 1) * (TRACK_CELL + TRACK_GAP) - TRACK_GAP;
 
-function trackBoard(part: string, title: string, subtitle: string, track: string, max: number, glyph: string, rewards: boolean, note = ''): Component {
-  const L = new Layers('front'), d = L.draw(), w = trackWidth(max), color = TRACKS.find(t => t.key === track)!.color;
-  const h = TRACK_TOP + TRACK_CELL + (rewards ? 44 : 0) + (note ? 34 : 0) + 18;
-  d.text(TRACK_PAD, 12, 400, 30, title, { name: 'Title', size: 22, font: TITLE, color: WHITE });
-  d.text(TRACK_PAD, 44, 600, 14, subtitle, { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
-  fixedArt(d, glyph, w - TRACK_PAD - 46, 12, 46, { opacity: 0.9 });
-  for (let i = 0; i <= max; i++) {
-    const cell = trackSpace(d, i, TRACK_TOP, track, color);
-    if (rewards) {
-      const reward = cell.frame(0, TRACK_CELL + 6, TRACK_CELL, 34, { name: 'Reward', bindings: shownWhen(`{{r${i}}}`) });
-      reward.rect(0, 0, TRACK_CELL, 34, rgba(F.secondary, 0.22), { radius: 8 });
-      reward.text(2, 0, TRACK_CELL - 4, 34, `{{r${i}}}`, { name: 'Text', size: 8, color: WHITE, align: 'center', verticalAlign: 'center', autoFontSize: true, minFontSize: 5 });
+const TRACK_LABEL = 18, REWARD_H = 44;
+/** A faction board: its tracks one under another, each 0–max, with a reward row under each space when it has rewards. */
+export function board(b: Board): Component {
+  const L = new Layers('front'), d = L.draw(), w = trackWidth(Math.max(...b.tracks.map(t => t.max)));
+  const labelled = b.tracks.some(t => t.label), rowH = (labelled ? TRACK_LABEL : 0) + TRACK_CELL + (b.rewards ? REWARD_H : 0) + 10;
+  const h = TRACK_TOP + b.tracks.length * rowH + (b.note ? 34 : 0) + 8;
+  d.text(TRACK_PAD, 12, 400, 30, b.title, { name: 'Title', size: 22, font: TITLE, color: WHITE });
+  d.text(TRACK_PAD, 44, 600, 14, b.subtitle, { name: 'Subtitle', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
+  fixedArt(d, b.glyph, w - TRACK_PAD - 46, 12, 46, { opacity: 0.9 });
+  b.tracks.forEach((t, k) => {
+    const top = TRACK_TOP + k * rowH + (labelled ? TRACK_LABEL : 0);
+    if (t.label) d.text(TRACK_PAD, top - TRACK_LABEL, 300, 14, t.label, { name: `${t.label} label`, size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
+    for (let i = 0; i <= t.max; i++) {
+      const cell = trackSpace(d, i, top, t.track, trackColor(t.track));
+      // The Electricity Cost tokens go on spaces 1 and up, one for each player (setup finds them by these pivots).
+      if (t.costTokens && i > 0) cell.pivot(TRACK_CELL / 2, TRACK_CELL / 2, { name: `Cost token ${i}` });
+      if (b.rewards) {
+        const field = b.tracks.length > 1 ? `${t.track}${i}` : `r${i}`;
+        const reward = cell.frame(0, TRACK_CELL + 6, TRACK_CELL, 34, { name: 'Reward', bindings: shownWhen(`{{${field}}}`) });
+        reward.rect(0, 0, TRACK_CELL, 34, rgba(F.secondary, 0.22), { radius: 8 });
+        reward.text(2, 0, TRACK_CELL - 4, 34, `{{${field}}}`, { name: 'Text', size: 8, color: WHITE, align: 'center', verticalAlign: 'center', autoFontSize: true, minFontSize: 5 });
+      }
     }
-  }
-  if (note) d.text(TRACK_PAD, h - 44, w - TRACK_PAD * 2, 24, note, { name: 'Note', size: 10, color: rgba(WHITE, 0.82), verticalAlign: 'center' });
-  const rows = rewards ? withRows(Array.from({ length: max + 1 }, (_, i) => `r${i}`), [{}]) : {};
-  return component(ID.c(part), `${F.name} · ${title[0]}${title.slice(1).toLowerCase()} board`, 'board', w, h, { color: F.primary, front: L.nodes, ...rows });
+  });
+  if (b.note) d.text(TRACK_PAD, h - 42, w - TRACK_PAD * 2, 30, b.note, { name: 'Note', size: 9.5, color: rgba(WHITE, 0.82), verticalAlign: 'center', autoFontSize: true, minFontSize: 6 });
+  const fields = b.rewards ? b.tracks.flatMap(t => Array.from({ length: t.max + 1 }, (_, i) => b.tracks.length > 1 ? `${t.track}${i}` : `r${i}`)) : [];
+  return component(ID.c(b.part), `${F.name} · ${b.title[0]}${b.title.slice(1).toLowerCase()} board`, 'board', w, h, { color: F.primary, front: L.nodes, ...(fields.length ? withRows(fields, [{}]) : {}) });
 }
-/** Track space i at height `top`: big enough for four player tokens (one in each corner). */
+/**
+ * Track space i at height `top`: big enough for four player tokens (one in each corner). Space 0 has a Start pivot,
+ * where setup puts every player's marker.
+ */
 function trackSpace(d: Draw, i: number, top: number, track: string, color: string) {
   const cell = d.frame(TRACK_PAD + i * (TRACK_CELL + TRACK_GAP), top, TRACK_CELL, TRACK_CELL, { name: `Space ${i}` });
+  if (i === 0) cell.pivot(TRACK_CELL / 2, TRACK_CELL / 2, { name: 'Start' });
   cell.path(roundRectPts(0, 0, TRACK_CELL, TRACK_CELL, 12), rgba(WHITE, i % 2 ? 0.06 : 0.11), { name: 'Cell', stroke: rgba(F.secondary, 0.45), sw: 1.5 });
   trackGlyphSmall(cell.frame(13, 13, 40, 40, { name: 'Glyph' }), track, rgba(color, 0.5));
   cell.text(0, 0, TRACK_CELL, TRACK_CELL, String(i), { name: 'Value', size: 24, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
@@ -474,13 +500,11 @@ function trackSpace(d: Draw, i: number, top: number, track: string, color: strin
 function trackGlyphSmall(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(9, 2, 22, 36), color, { name: 'Bolt' });
   else if (track === 'heat') d.path(flamePts(20, 2, 26, 36), color, { name: 'Flame' });
-  else if (track === 'efficiency') d.path(gearPts(20, 20, 18, 14, 9, 0.45), color, { name: 'Gear' });
+  else if (track === 'efficiency' || track === 'metalurgy') d.path(gearPts(20, 20, 18, 14, 9, 0.45), color, { name: 'Gear' });
+  else if (track === 'usage' || track === 'cost' || track === 'upkeep') d.path(boltPts(9, 2, 22, 36), color, { name: 'Bolt' });
+  else if (track === 'grid') d.path([P(20, 2), P(34, 38), P(6, 38)], color, { name: 'Pylon' });
   else d.star(2, 2, 36, 36, 8, 0.4, color, { name: 'Spark' });
 }
-export const engineBoard = () => trackBoard('engine', 'ENGINE', `Energy · 0–${ENGINE_MAX}`, 'energy', ENGINE_MAX, 'bolt', false, 'Compressed Energy is worth 3 Energy. Spending Energy also gains Efficiency (rate TBA).');
-export const efficiencyBoard = () => trackBoard('efficiency', 'EFFICIENCY', 'Unlocks & VP · TBA (fill r0…r15 in Data bindings)', 'efficiency', EFFICIENCY_MAX, 'gear', true);
-export const plasmaBoard = () => trackBoard('plasma', 'PLASMA', 'Rewards & VP · TBA (fill r0…r10 in Data bindings)', 'plasma', PLASMA_MAX, 'plasma', true);
-
 /** Incinerator: a row per rarity (tall enough for resource tokens) above a Heat track with full-size spaces. */
 const INC_ROW = { top: 72, h: 72, gap: 10 };
 const INC_HEAT_TOP = INC_ROW.top + 3 * (INC_ROW.h + INC_ROW.gap) + 22;
@@ -499,15 +523,14 @@ export function incinerator(): Component {
     d.text(TRACK_PAD + 72, y, 120, INC_ROW.h, r.toUpperCase(), { name: 'Label', size: 11, color: rgba(WHITE, 0.75), letterSpacing: 1.5, verticalAlign: 'center' });
   });
   d.text(TRACK_PAD, INC_HEAT_TOP - 18, 200, 14, 'Heat', { name: 'Heat', size: 7.5, color: F.secondary, letterSpacing: 2, textTransform: 'uppercase' });
-  for (let i = 0; i <= HEAT_MAX; i++) trackSpace(d, i, INC_HEAT_TOP, 'heat', TRACKS[1].color);
+  for (let i = 0; i <= HEAT_MAX; i++) trackSpace(d, i, INC_HEAT_TOP, 'heat', trackColor('heat'));
   return component(ID.c('incinerator'), `${F.name} · Incinerator`, 'board', INC.w, INC.h, { color: F.primary, front: L.nodes });
 }
 
 /** Signs naming the action grid's sections on the table. */
-export const SIGNS = [
+export const signRows = () => [
   { key: 'production', title: 'Production', art: 'factory', tone: toneOf('production', 'production') },
-  { key: 'harnessing', title: 'Harnessing', art: 'bolt', tone: toneOf('harnessing', 'processing') },
-  { key: 'incineration', title: 'Incineration', art: 'flame', tone: toneOf('incineration', 'processing') },
+  ...F.professions.map(p => ({ key: p.key, title: p.label, art: p.art, tone: toneOf(p.key, 'processing') })),
   { key: 'processing', title: 'Processing', art: TYPES.processing.art, tone: toneOf('production', 'processing') },
   { key: 'innovation', title: 'Innovation', art: TYPES.innovation.art, tone: toneOf('production', 'innovation') },
 ];
@@ -521,33 +544,35 @@ export function signs(): Component {
   const row = centre.frame(0, 0, 10, SIGN.h, { name: 'Content', layout: 'row', gap: 12, align: 'center', widthMode: 'hug' });
   art(row.frame(0, 0, 40, 40, { name: 'Glyph', bindings: shownWhen('{{art}}') }), 0, 0, 40);
   row.text(0, 0, 10, 44, '{{title}}', { name: 'Title', size: 28, font: TITLE, color: WHITE, letterSpacing: 2, textTransform: 'uppercase', widthMode: 'hug', verticalAlign: 'center' });
-  return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], SIGNS) });
+  return component(ID.c('signs'), `${F.name} · Table signs`, 'board', SIGN.w, SIGN.h, { color: F.primary, front: L.nodes, ...withRows(['key', 'title', 'art', 'tone'], signRows()) });
 }
 
 /** The setup button: runs setup from the Setup script (src/setup.lua). Shows a marker and the three slot joints. */
 export const SETUP_BUTTON = { w: SIGN.w, h: 64 };
-export function setupButton(): Component {
-  const L = new Layers('front'), d = L.draw(), { w, h } = SETUP_BUTTON;
-  d.rect(0, 0, w, h, F.secondary, { name: 'Plate', radius: 14, stroke: shade(F.secondary), strokeWidth: 2 });
-  d.nest(12, h / 2 - 15, 30, 30, ID.c('markers'), { name: 'Marker' });
-  RARITIES.forEach((r, i) => d.path(rarityShape(r, 54 + i * 18, h / 2, 7.5), F.primary, { name: `${r} joint` }));
-  d.text(108, 8, w - 118, 28, `Set up ${F.name}`, { name: 'Label', size: 20, font: TITLE, color: F.primary, textTransform: 'uppercase', letterSpacing: 1.2, verticalAlign: 'center', autoFontSize: true, minFontSize: 12 });
-  d.text(108, 36, w - 118, 18, 'Markers on the tracks · supports for empty slots', { name: 'Hint', size: 9, color: F.primary, verticalAlign: 'center', autoFontSize: true, minFontSize: 6 });
-  return component(ID.c('setup'), `${F.name} · Setup button`, 'button', w, h, { front: L.nodes, action: 'setup' });
+export function setupButton(factions: Faction[] = [F]): Component {
+  const L = new Layers('front'), d = L.draw(), { w, h } = SETUP_BUTTON, one = factions.length === 1;
+  const plate = one ? F.secondary : GAME.secondary, ink = one ? F.primary : GAME.primary;
+  d.rect(0, 0, w, h, plate, { name: 'Plate', radius: 14, stroke: shade(plate), strokeWidth: 2 });
+  factions.forEach((f, i) => d.nest(12 + i * 12, h / 2 - 15 - (factions.length - 1) * 4 + i * 8, 30, 30, ID.of(f, 'markers'), { name: `${f.name} marker` }));
+  const left = 54 + (factions.length - 1) * 12;
+  RARITIES.forEach((r, i) => d.path(rarityShape(r, left + i * 18, h / 2, 7.5), ink, { name: `${r} joint` }));
+  d.text(left + 54, 8, w - left - 64, 28, `Set up ${one ? F.name : GAME.name}`, { name: 'Label', size: 20, font: TITLE, color: ink, textTransform: 'uppercase', letterSpacing: 1.2, verticalAlign: 'center', autoFontSize: true, minFontSize: 12 });
+  d.text(left + 54, 36, w - left - 64, 18, 'Markers · sockets · supports for empty slots', { name: 'Hint', size: 9, color: ink, verticalAlign: 'center', autoFontSize: true, minFontSize: 6 });
+  return component(one ? ID.c('setup') : ID.g('setup'), one ? `${F.name} · Setup button` : `${GAME.name} · Setup button`, 'button', w, h, { front: L.nodes, action: 'setup' });
 }
 
 // ---------------------------------------------------------------- tokens and supplies
 export function resourceTokens(): Component {
   const L = new Layers('front'), d = L.draw();
-  RESOURCES.forEach(r => d.nest(0, 0, 64, 64, ID.res(r.key), { name: r.name, visibilityField: '{{key}}', visibilityValue: r.key }));
+  F.resources.forEach(r => d.nest(0, 0, 64, 64, ID.res(r.key), { name: r.name, visibilityField: '{{key}}', visibilityValue: r.key }));
   return component(ID.c('resources'), `${F.name} · Resources`, 'token', 64, 64, {
-    front: L.nodes, ...withRows(['key', 'name', 'rarity'], RESOURCES.map(r => ({ key: r.key, name: r.name, rarity: r.rarity }))), hand: true, stackable: true,
+    front: L.nodes, ...withRows(['key', 'name', 'rarity'], F.resources.map(r => ({ key: r.key, name: r.name, rarity: r.rarity }))), hand: true, stackable: true,
   });
 }
 export function flammable(): Component {
   const L = new Layers('front'), d = L.draw();
   const diamond = d.frame(0, 0, 52, 52, { name: 'Diamond', rotation: 45 });
-  diamond.rect(9, 9, 34, 34, WHITE, { name: 'Sign', radius: 4, stroke: TRACKS[1].color, strokeWidth: 3.5 });
+  diamond.rect(9, 9, 34, 34, WHITE, { name: 'Sign', radius: 4, stroke: trackColor('heat'), strokeWidth: 3.5 });
   d.path(flamePts(26, 12, 20, 26), INK, { name: 'Flame' });
   d.rect(15, 38, 22, 3, INK, { name: 'Ground', radius: 1.5 });
   return component(ID.c('flammable'), `${F.name} · Flammable marker`, 'token', 52, 52, { front: L.nodes, stackable: true });
@@ -555,21 +580,26 @@ export function flammable(): Component {
 
 // One player plays each faction, so a faction brings the pieces of a single player: its workers and an endless supply of
 // markers for every track and space it marks, both in its own colours.
-/** A Boilerwrights worker: a verdigris figure with copper trim and a pressure gauge on its chest. */
+/**
+ * A worker in the faction's colours: a Boilerwrights worker has a pressure gauge on its chest, a Technocracy worker a
+ * cog with a bolt.
+ */
 export function workers(): Component {
   const L = new Layers('front'), d = L.draw();
   d.ell(12, 1, 18, 18, F.secondary, { name: 'Head', stroke: shade(F.secondary), strokeWidth: 1.5 });
   d.path(workerPts(2, 16, 38, 31), mix(F.primary, WHITE, 0.12), { name: 'Body', stroke: F.secondary, sw: 2 });
-  d.ell(14, 23, 14, 14, F.secondary, { name: 'Gauge' });
-  d.line([P(21, 30), P(25, 26)], F.primary, 1.8, { name: 'Needle' });
+  if (F.key === 'boilerwrights') {
+    d.ell(14, 23, 14, 14, F.secondary, { name: 'Gauge' });
+    d.line([P(21, 30), P(25, 26)], F.primary, 1.8, { name: 'Needle' });
+  } else factionGlyph(F.key, d, 13, 22, 16, F.secondary, F.primary);
   return component(ID.c('workers'), `${F.name} · Worker`, 'token', 42, 48, { front: L.nodes, hand: true, stackable: true });
 }
-/** A Boilerwrights marker: a copper disc with the verdigris boiler, used on every track and space the faction marks. */
+/** A faction's marker (its player tokens): a disc of its second colour with its glyph, used on every track and space its player marks. */
 export function markers(): Component {
   const L = new Layers('front'), d = L.draw();
   d.ell(1, 1, 28, 28, F.secondary, { name: 'Disc', stroke: F.primary, strokeWidth: 2.5 });
   d.ring(15, 15, 9, rgba(F.primary, 0.35), 1.5, { name: 'Ring' });
-  boiler(d, 7, 6, 16, F.primary, F.secondary);
+  factionGlyph(F.key, d, 7, 6, 16, F.primary, F.secondary);
   return component(ID.c('markers'), `${F.name} · Marker`, 'token', 30, 30, { front: L.nodes, hand: true, stackable: true });
 }
 /** An infinite supply bin: taking its piece leaves another. */
@@ -581,13 +611,74 @@ export function supplyBag(key: string, label: string, componentId: string, row: 
   d.text(8, 100, 104, 16, label, { name: 'Label', size: 8, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 1, textTransform: 'uppercase', autoFontSize: true, minFontSize: 5 });
   return component(ID.g(`supply-${key}`), `Supply · ${label}`, 'bag', 120, 124, { front: L.nodes, bag: { infinite: { componentId, row } } });
 }
-export const resourceSupplies = () => RESOURCES.map((r, row) =>
-  supplyBag(r.key, r.plural, ID.c('resources'), row, d => d.nest(30, 38, 60, 60, ID.res(r.key), { name: r.name }), mix(F.primary, '#000000', 0.15)));
+export const resourceSupplies = () => F.resources.map((r, row) =>
+  supplyBag(`${F.key}-${r.key}`, r.plural, ID.c('resources'), row, d => d.nest(30, 38, 60, 60, ID.res(r.key), { name: r.name }), mix(F.primary, '#000000', 0.15)));
 export const markerSupply = () => supplyBag(`${F.key}-markers`, `${F.name} markers`, ID.c('markers'), 0, d => {
   d.nest(38, 46, 44, 44, ID.c('markers'), { name: 'Marker' });
 });
 export const flammableSupply = () => supplyBag('flammable', 'Flammable', ID.c('flammable'), 0, d => {
-  const f = d.frame(36, 44, 48, 48, { name: 'Sign', rotation: 45 }); f.rect(8, 8, 32, 32, WHITE, { radius: 4, stroke: TRACKS[1].color, strokeWidth: 3 });
+  const f = d.frame(36, 44, 48, 48, { name: 'Sign', rotation: 45 }); f.rect(8, 8, 32, 32, WHITE, { radius: 4, stroke: trackColor('heat'), strokeWidth: 3 });
   d.path(flamePts(60, 52, 18, 24), INK, { name: 'Flame' });
 }, mix(F.primary, '#000000', 0.15));
 
+// ---------------------------------------------------------------- a faction's other tokens and its upgrades
+/** A token of the faction's (Power Supply, Electricity Cost token, Resupplier): a disc in its colours with its art and name. */
+export function pieceToken(piece: Piece): Component {
+  const L = new Layers('front'), d = L.draw();
+  d.ell(2, 2, 60, 60, F.primary, { name: 'Disc', stroke: F.secondary, strokeWidth: 3 });
+  fixedArt(d, piece.art, 14, 10, 36);
+  d.text(4, 44, 56, 12, piece.name.split(' ')[0].toUpperCase(), { name: 'Label', size: 6.5, color: WHITE, align: 'center', letterSpacing: 0.8, autoFontSize: true, minFontSize: 4 });
+  return component(ID.c(piece.part), `${F.name} · ${piece.name}`, 'token', 64, 64, { front: L.nodes, hand: true, stackable: true });
+}
+export const pieceSupply = (piece: Piece) => supplyBag(`${F.key}-${piece.part}`, piece.plural, ID.c(piece.part), 0, d => {
+  d.nest(34, 40, 52, 52, ID.c(piece.part), { name: piece.name });
+}, mix(F.primary, '#000000', 0.15));
+
+/** Upgrade cards: a portrait card with its name, art, effect and VP. */
+export function upgrades(): Component {
+  const L = new Layers('front'), d = L.draw();
+  portraitHeader(d, 'Upgrade');
+  backdrop(d, 125, 140, 54);
+  art(d, 87, 102, 76);
+  d.text(16, 214, 218, 90, '{{effect}}', { name: 'Effect', size: 14, minFontSize: 8, autoFontSize: true, lineHeight: 1.3, verticalAlign: 'start' });
+  const vp = d.frame(170, 300, 64, 22, { name: 'VP', fill: F.secondary, radius: 11 });
+  vp.text(0, 0, 64, 22, '{{vp}} VP', { name: 'VP', size: 11, font: TITLE, color: F.primary, align: 'center', verticalAlign: 'center' });
+  footer(d, 16, 332, 140);
+  const rows = (F.upgrades ?? []).map(u => ({ name: u.name, art: u.art, effect: u.effect, vp: u.vp, copies: String(u.copies) }));
+  return component(ID.c('upgrades'), `${F.name} · Upgrades`, 'card', 250, 350, {
+    color: PAPER, front: L.nodes, back: back(250, 350, 'Upgrade'), ...withRows(['name', 'art', 'effect', 'vp', 'copies'], rows), flippable: true, hand: true, stackable: true, shufflable: true,
+  });
+}
+
+// ---------------------------------------------------------------- the combined game's start popups
+const POPUP_SETTINGS = { anchor: 'center' as const, blur: true, closable: false, draggable: true };
+/** Asks the host how many play (for now, 2 only). Its layers named "N players" run choosePlayers. */
+export function playersPopup(): Component {
+  const L = new Layers('front'), d = L.draw(), w = 420, h = 230;
+  d.rect(0, 0, w, h, GAME.primary, { name: 'Card', radius: 18, stroke: GAME.secondary, strokeWidth: 2 });
+  d.text(0, 22, w, 40, GAME.name.toUpperCase(), { name: 'Title', size: 30, font: WORDMARK, color: GAME.secondary, align: 'center' });
+  d.text(0, 70, w, 24, 'How many players will play?', { name: 'Question', size: 17, color: WHITE, align: 'center' });
+  const option = d.frame(w / 2 - 90, 112, 180, 52, { name: '2 players', fill: GAME.secondary, radius: 12 });
+  option.text(0, 0, 180, 52, '2 PLAYERS', { name: 'Label', size: 20, font: TITLE, color: GAME.primary, align: 'center', verticalAlign: 'center', letterSpacing: 1.5 });
+  d.text(24, 178, w - 48, 36, 'Each player plays one faction. More player counts come with more factions.', { name: 'Note', size: 10.5, color: rgba(WHITE, 0.7), align: 'center', verticalAlign: 'center' });
+  return component(ID.g('popup-players'), `${GAME.name} · Players`, 'popup', w, h, { front: L.nodes, action: 'choosePlayers', popup: POPUP_SETTINGS });
+}
+/** Asks a seat for its faction: one button per faction, dimmed and named once someone has taken it. Runs chooseFaction. */
+export function factionPopup(): Component {
+  const L = new Layers('front'), d = L.draw(), cardW = 200, gap = 20, w = FACTIONS.length * cardW + (FACTIONS.length + 1) * gap, h = 330;
+  d.rect(0, 0, w, h, GAME.primary, { name: 'Card', radius: 18, stroke: GAME.secondary, strokeWidth: 2 });
+  d.text(gap, 18, w - gap * 2, 30, '{{player}}, choose your faction', { name: 'Question', size: 20, font: TITLE, color: WHITE, align: 'center', autoFontSize: true, minFontSize: 12 });
+  FACTIONS.forEach((f, i) => {
+    const taken = `{{memory.takenBy.${f.key}}}`;
+    const b = d.frame(gap + i * (cardW + gap), 64, cardW, 246, { name: f.name, fill: f.primary, radius: 14, stroke: f.secondary, strokeWidth: 2 });
+    b.path(circlePts(cardW / 2, 66, 46), mix(f.primary, WHITE, 0.12), { name: 'Emblem ring', stroke: f.secondary, sw: 3 });
+    fixedArt(b, f.emblem, cardW / 2 - 32, 34, 64);
+    b.text(0, 122, cardW, 30, f.name.toUpperCase(), { name: 'Name', size: 20, font: WORDMARK, color: f.secondary, align: 'center' });
+    b.text(14, 156, cardW - 28, 60, f.theme, { name: 'Theme', size: 11, color: WHITE, align: 'center', verticalAlign: 'start', lineHeight: 1.3, autoFontSize: true, minFontSize: 7 });
+    const shade = b.frame(0, 0, cardW, 246, { name: 'Taken', fill: rgba('#000000', 0.55), radius: 14, bindings: shownWhen(taken) });
+    shade.text(10, 200, cardW - 20, 34, `Taken by ${taken}`, { name: 'Taken by', size: 13, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center', autoFontSize: true, minFontSize: 8 });
+  });
+  return component(ID.g('popup-faction'), `${GAME.name} · Choose a faction`, 'popup', w, h, {
+    front: L.nodes, action: 'chooseFaction', popup: POPUP_SETTINGS, ...withRows(['player'], [{ player: 'Player 1' }]),
+  });
+}

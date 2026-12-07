@@ -1,7 +1,13 @@
-// Builds the project through the Tablecraft CLI, writes a JSON copy for the contact sheet and rebuilds the live room's table.
-// Run from the repository root:  npx tsx games/scraps/build.ts [--zip]
-// The room is the MCP address of a hosted table (Tablecraft's AI access), in TABLECRAFT_ROOM or games/scraps/.env (which git
-// ignores, as the address holds the room's key). --zip also writes the portable scraps.tablecraft.zip.
+// Builds the Scraps projects through the Stoliki CLI and rebuilds their live rooms:
+//   Scraps · Boilerwrights, Scraps · Technocracy   one faction each, to look it over (a faction's own Set up button)
+//   Scraps                                         the game: every faction side by side, linked from the faction projects
+// Run from the repository root:  npx tsx games/scraps/build.ts [--zip] [--dry] [boilerwrights|technocracy|scraps …]
+// Naming projects builds only those. Each project's room is the MCP address of a hosted table (Stoliki's AI access) in
+// games/scraps/.env (which git ignores, as an address holds the room's key): TABLECRAFT_ROOM_BOILERWRIGHTS,
+// TABLECRAFT_ROOM_TECHNOCRACY and TABLECRAFT_ROOM_SCRAPS (TABLECRAFT_ROOM is the Boilerwrights' too). --zip also writes
+// each project's portable ZIP to import into Stoliki; --dry rebuilds no room and writes each
+// room's batch to the temp folder instead. The combined game's ZIP is scraps.tablecraft.zip, a faction's
+// scraps-<faction>.tablecraft.zip; the combined game's snapshot, scraps.tablecraft.json, feeds the contact sheet.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,243 +16,336 @@ import { fileURLToPath } from 'node:url';
 import type { Component, Project } from '../../src/domain';
 import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
-  ID, INC, achievements, artLibrary, buildings, engineBoard, efficiencyBoard, flammable, flammableSupply, fullActions,
-  heatCell, icons, incinerator, joinedActions, operators, plasmaBoard, reminder, resourceArt, resourceSupplies, resourceTokens,
-  markerSupply, markers, rulebook, setArtChunks, setupButton, SIGN, SIGNS, signs, supports, trackCell, TYPES, units, workers,
+  ID, INC, achievements, artLibrary, board, buildings, factionPopup, flammable, flammableSupply, fullActions, icons, incinerator, joinedActions,
+  markerSupply, markers, operators, pieceSupply, pieceToken, playersPopup, reminder, resourceArt, resourceSupplies, resourceTokens, rulebook,
+  setArtChunks, setupButton, SIGN, signRows, signs, supports, TYPES, units, upgrades, useFaction, workers,
 } from './src/components';
-import { ACTIONS, FACTION, FULL, GAME, JOINED, RARITIES, RESOURCES, SUPPORTS, type Action, type Module } from './src/content';
+import { GAME, RARITIES, fullOf, joinedOf, type Action, type Faction, type Module } from './src/content';
+import { ALL_RESOURCES, FACTIONS } from './src/factions';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
-const work = join(tmpdir(), 'scraps-build');  // per-component JSON and the project file handed to the CLI
-const archive = join(work, 'scraps.tablecraft.zip');
+const dry = process.argv.includes('--dry');
 
 function cli(...args: string[]): any {
-  const stdout = execFileSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), join(repo, 'scripts/tablecraft.ts'), ...args],
+  const stdout = execFileSync(process.execPath, [join(repo, 'node_modules/tsx/dist/cli.mjs'), join(repo, 'scripts/stoliki.ts'), ...args],
     { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'inherit'] });
   return JSON.parse(stdout);
 }
 
+type ProjectPlan = { key: string; name: string; factions: Faction[]; combined: boolean; env: string[] };
+const projectName = (f: Faction) => `${GAME.name} · ${f.name}`;
+const PROJECTS: ProjectPlan[] = [
+  ...FACTIONS.map(f => ({ key: f.key, name: projectName(f), factions: [f], combined: false,
+    env: [`TABLECRAFT_ROOM_${f.key.toUpperCase()}`, ...(f.key === 'boilerwrights' ? ['TABLECRAFT_ROOM'] : [])] })),
+  { key: 'scraps', name: GAME.name, factions: FACTIONS, combined: true, env: ['TABLECRAFT_ROOM_SCRAPS'] },
+];
+
 // ---------------------------------------------------------------- components (dependencies first)
 const art = artLibrary();
 setArtChunks(art);
-const shared: Component[] = [...RESOURCES.map(resourceArt), icons(), ...art];
-const boards = { engine: engineBoard(), efficiency: efficiencyBoard(), plasma: plasmaBoard() };
-const faction: Component[] = [
-  markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(), setupButton(),
-  boards.engine, boards.efficiency, boards.plasma, incinerator(),
-  workers(), markerSupply(), resourceTokens(), ...resourceSupplies(), flammable(), flammableSupply(),
-  units(), buildings(), achievements(), operators(),
-];
-
-// Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
-const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
-for (const c of faction) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
-
-rmSync(work, { recursive: true, force: true });
-mkdirSync(work, { recursive: true });
-const created = cli('new', '--out', archive, '--template', 'blank', '--name', GAME.name, '--force');
-let n = 0;
-for (const c of [...shared, ...faction]) {
-  const file = join(work, `${String(++n).padStart(2, '0')}-${c.id}.json`);
-  writeFileSync(file, JSON.stringify(c, null, 2));
-  cli('generate', '--file', archive, '--template', 'blank', '--data', file);
-  console.log(`generated ${c.id} (${c.front.length + c.back.length} layers, ${c.rows.length} rows)`);
+/** Icons and illustrations every project shares (each has a copy). */
+const shared: Component[] = [...art, ...ALL_RESOURCES.map(resourceArt), icons()];
+/** A faction's components, its marker before the buttons that show it. */
+function factionComponents(f: Faction): Component[] {
+  useFaction(f);
+  const list = [
+    markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(),
+    ...f.boards.map(board), ...(f.incinerators ? [incinerator()] : []),
+    workers(), markerSupply(), resourceTokens(), ...resourceSupplies(),
+    ...f.pieces.flatMap(p => p.part === 'flammable' ? [flammable(), flammableSupply()] : [pieceToken(p), ...(p.count ? [] : [pieceSupply(p)])]),
+    ...(f.upgrades ? [upgrades()] : []),
+    units(), buildings(), achievements(), operators(),
+  ];
+  // Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
+  const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
+  for (const c of list) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
+  return list;
 }
+const byFaction = new Map(FACTIONS.map(f => [f.key, factionComponents(f)]));
 
-// ---------------------------------------------------------------- table
+// ---------------------------------------------------------------- one faction's table
 type Spawn = { id: string; componentId: string; row: number; x: number; y: number; rotation: number; scale: number; flipped: boolean; holder: null; stack: null; order: number; locked: boolean };
-const commands: unknown[] = created.project.players.map((player: { id: string }) => ({ type: 'removePlayer', playerId: player.id }));
-const spawn: Spawn[] = [];
-const stacks: { ids: string[]; stackId: string }[] = [];
-const put = (id: string, componentId: string, row: number, x: number, y: number, extra: Partial<Spawn> = {}) => {
-  spawn.push({ id, componentId, row, x, y, rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: false, ...extra });
-  return id;
-};
-
-// The action grid. Harnessing actions fill the left half and Incineration actions the right half, Innovation actions
-// above Processing ones, with a spine of signs between the halves; Production actions run below both, one copy of each on either side.
-// Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action from
-// another faction.
 const CELL_W = 350, CELL_H = 250, PITCH_X = 400, PITCH_Y = 300, COLS = 5;  // 50 between actions
+const BAND_GAP = 140;  // the space between action types (Innovation, Processing, Production)
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
 const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
-const byJoinedFirst = (list: Action[]) => [...list.filter(a => a.slot), ...list.filter(a => !a.slot)];
-const copies = (list: Action[]) => byJoinedFirst(list).flatMap(a => Array.from({ length: a.copies }, (_, copy) => ({ a, copy })));
 const chunk = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
-const actionsOf = (module: Module, special = false) => ACTIONS.filter(a => a.module === module && !!a.special === special);
-/** One row of cells starting at x0 (left edge) and y (top); returns the piece ids. */
-const cellRow = (cells: ReturnType<typeof copies>, x0: number, y: number) => cells.map(({ a, copy }, c) => {
-  const x = x0 + c * PITCH_X, cy = y + CELL_H / 2, id = `piece-${slug(a.name)}-${copy + 1}`;
-  return a.slot ? put(id, ID.c('joined-actions'), JOINED.indexOf(a), x + CELL_W / 4, cy) : put(id, ID.c('actions'), FULL.indexOf(a), x + CELL_W / 2, cy);
-});
-const sign = (key: string, cx: number, cy: number) => put(`piece-sign-${key}`, ID.c('signs'), SIGNS.findIndex(s => s.key === key), cx, cy, { locked: true });
+const byJoinedFirst = (list: Action[]) => [...list.filter(a => a.slot), ...list.filter(a => !a.slot)];
 
-const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
-// Every cell of the action grid, filled or not, for its snap points: [point group, point id, left edge, top].
-const cells: [string, string, number, number][] = [];
-const addCells = (group: string, rows: number, x0: number, y: number, columns = COLS, first = 0) => {
-  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${first + c + 1}`, x0 + c * PITCH_X, y + r * PITCH_Y]);
-};
-type Cells = ReturnType<typeof copies>;
-const BAND_GAP = 140;  // the space between action types (Innovation, Processing, Production)
-let top = 0;
 /**
- * A band of rows with the same cells as every other: five on each side of the spine. The left cards hug the spine from
- * the left and the right cards start at it; the band's sign sits in the spine, halfway down.
+ * Lays out a faction's table with its left edge at ox, as its own project shows it: the action grid (its first
+ * profession's actions on the left, the second's on the right, Innovation above Processing, Production below both),
+ * boards under their halves, supplies in the spine, decks and rules, and its player's workers and markers at the bottom.
+ * Each cell is one sideways card: a joined action takes its left half, leaving the right half for a supporting action
+ * from another faction.
  */
-const band = (key: string, leftCards: Cells, rightCards: Cells) => {
-  const left = chunk(leftCards, COLS), right = chunk(rightCards, COLS), rows = Math.max(left.length, right.length), y = top;
-  const placed = {
-    left: left.flatMap((row, r) => cellRow(row, HALF - rowWidth(row.length), y + r * PITCH_Y)),
-    right: right.flatMap((row, r) => cellRow(row, RIGHT, y + r * PITCH_Y)),
+function layoutFaction(f: Faction, ox: number, withSetup: boolean) {
+  useFaction(f);
+  const components = byFaction.get(f.key)!, comp = (part: string) => components.find(c => c.id === ID.of(f, part))!;
+  const spawn: Spawn[] = [], stacks: { ids: string[]; stackId: string }[] = [], bags: object[] = [];
+  const pid = (part: string) => `piece-${f.key}-${part}`;
+  const put = (id: string, componentId: string, row: number, x: number, y: number, extra: Partial<Spawn> = {}) => {
+    spawn.push({ id, componentId, row, x, y, rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: false, ...extra });
+    return id;
   };
-  sign(key, CX, y + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
-  top += rows * PITCH_Y + BAND_GAP;
-  return { ...placed, rows, y };
-};
-sign('harnessing', HALF / 2, top + SIGN.h / 2);
-sign('incineration', RIGHT + HALF / 2, top + SIGN.h / 2);
-top += SIGN.h + 24;
-for (const [key, special] of [['innovation', true], ['processing', false]] as const) {
-  const { left, right, rows, y } = band(key, copies(actionsOf('harnessing', special)), copies(actionsOf('incineration', special)));
-  const name = TYPES[key].title;
-  sections.push([`harnessing-${key}`, `Harnessing ${name} actions`, left], [`incineration-${key}`, `Incineration ${name} actions`, right]);
-  addCells(`harnessing-${key}`, rows, 0, y);
-  addCells(`incineration-${key}`, rows, RIGHT, y);
+  const joined = joinedOf(f), full = fullOf(f), SIGNS = signRows();
+  const copies = (list: Action[]) => byJoinedFirst(list).flatMap(a => Array.from({ length: a.copies }, (_, copy) => ({ a, copy })));
+  const actionsOf = (module: Module, special = false) => f.actions.filter(a => a.module === module && !!a.special === special);
+  type Cells = ReturnType<typeof copies>;
+  const cellRow = (cells: Cells, x0: number, y: number) => cells.map(({ a, copy }, c) => {
+    const x = x0 + c * PITCH_X, cy = y + CELL_H / 2, id = pid(`action-${f.actions.indexOf(a) + 1}-${copy + 1}`);
+    return a.slot ? put(id, ID.of(f, 'joined-actions'), joined.indexOf(a), x + CELL_W / 4, cy) : put(id, ID.of(f, 'actions'), full.indexOf(a), x + CELL_W / 2, cy);
+  });
+  const sign = (key: string, cx: number, cy: number) => put(pid(`sign-${key}`), ID.of(f, 'signs'), SIGNS.findIndex(s => s.key === key), cx, cy, { locked: true });
+
+  const sections: [string, string, string[]][] = [];  // [key, Pieces panel name, piece ids]
+  // Every cell of the action grid, filled or not, for its snap points: [point group, point id, left edge, top].
+  const cells: [string, string, number, number][] = [];
+  const addCells = (group: string, rows: number, x0: number, y: number, columns = COLS, first = 0) => {
+    for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${first + c + 1}`, ox + x0 + c * PITCH_X, y + r * PITCH_Y]);
+  };
+  let top = 0;
+  /** A band of rows: five cells on each side of the spine, the left cards hugging it; the band's sign in the spine. */
+  const band = (key: string, leftCards: Cells, rightCards: Cells) => {
+    const left = chunk(leftCards, COLS), right = chunk(rightCards, COLS), rows = Math.max(left.length, right.length, 1), y = top;
+    const placed = {
+      left: left.flatMap((row, r) => cellRow(row, ox + HALF - rowWidth(row.length), y + r * PITCH_Y)),
+      right: right.flatMap((row, r) => cellRow(row, ox + RIGHT, y + r * PITCH_Y)),
+    };
+    sign(key, ox + CX, y + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
+    top += rows * PITCH_Y + BAND_GAP;
+    return { ...placed, rows, y };
+  };
+  const [p0, p1] = f.professions;
+  sign(p0.key, ox + HALF / 2, top + SIGN.h / 2);
+  sign(p1.key, ox + RIGHT + HALF / 2, top + SIGN.h / 2);
+  top += SIGN.h + 24;
+  for (const [key, special] of [['innovation', true], ['processing', false]] as const) {
+    const { left, right, rows, y } = band(key, copies(actionsOf(p0.key, special)), copies(actionsOf(p1.key, special)));
+    const name = TYPES[key].title;
+    sections.push([`${p0.key}-${key}`, `${p0.label} ${name} actions`, left], [`${p1.key}-${key}`, `${p1.label} ${name} actions`, right]);
+    addCells(`${p0.key}-${key}`, rows, 0, y);
+    addCells(`${p1.key}-${key}`, rows, RIGHT, y);
+  }
+  // Production actions below both, split between the two sides (every other copy on the right).
+  const production = copies(actionsOf('production'));
+  const prod = band('production', production.filter((_, i) => i % 2 === 0), production.filter((_, i) => i % 2 === 1));
+  sections.push([`${f.key}-production`, 'Production actions', [...prod.left, ...prod.right]]);
+  addCells(`${f.key}-production`, prod.rows, 0, prod.y);
+  addCells(`${f.key}-production`, prod.rows, RIGHT, prod.y, COLS, COLS);
+  // The faction's Set up button in the spine, between the profession signs (not in the combined game, which has one for all).
+  if (withSetup) put(pid('setup'), ID.of(f, 'setup'), 0, ox + CX, SIGN.h / 2, { locked: true });
+  const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
+
+  // Boards under their half, locked: the left ones in a column; on the right the Incinerators (side by side) and then the
+  // right ones. The supplies stand in the spine.
+  const boardsTop = gridBottom + 260;
+  const boardIds: string[] = [];
+  let leftY = boardsTop;
+  for (const b of f.boards.filter(item => item.side === 'left')) {
+    const c = comp(b.part);
+    boardIds.push(put(pid(`board-${b.part}`), c.id, 0, ox + HALF / 2, leftY + c.height / 2, { locked: true }));
+    leftY += c.height + 40;
+  }
+  const INC_GAP_X = 40, incCount = f.incinerators ?? 0, incBlock = incCount ? incCount * INC.w + (incCount - 1) * INC_GAP_X : 0;
+  const rightW = Math.max(HALF, incBlock), incLeft = ox + RIGHT + (rightW - incBlock) / 2;
+  let rightY = boardsTop;
+  const incinerators = Array.from({ length: incCount }, (_, i) => put(pid(`incinerator-${i + 1}`), ID.of(f, 'incinerator'), 0, incLeft + i * (INC.w + INC_GAP_X) + INC.w / 2, boardsTop + INC.h / 2, { locked: true }));
+  if (incCount) rightY += INC.h + 40;
+  for (const b of f.boards.filter(item => item.side === 'right')) {
+    const c = comp(b.part);
+    boardIds.push(put(pid(`board-${b.part}`), c.id, 0, ox + RIGHT + rightW / 2, rightY + c.height / 2, { locked: true }));
+    rightY += c.height + 40;
+  }
+  const width = RIGHT + rightW;
+  const supplies = [...f.resources.map(r => `${f.key}-${r.key}`), ...f.pieces.filter(p => !p.count).map(p => p.part === 'flammable' ? 'flammable' : `${f.key}-${p.part}`)];
+  supplies.forEach((key, i) => {
+    const alone = i === supplies.length - 1 && i % 2 === 0;
+    bags.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: ox + (alone ? CX : CX + (i % 2 ? 70 : -70)), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
+  });
+
+  // Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the left boards; under the
+  // right boards, the single tokens (the Resupplier) and the upgrade deck.
+  const rulesTop = leftY + 50;
+  const DECK_PITCH = 210, decksWidth = 2 * DECK_PITCH + 175;
+  let rx = ox + (HALF - (decksWidth + 60 + 280 + 60 + 420)) / 2;
+  RARITIES.forEach((rarity, d) => {
+    const deck = f.supports.flatMap((s, row) => s.rarity === rarity ? Array.from({ length: s.copies }, (_, copy) =>
+      put(pid(`support-${row + 1}-${copy + 1}`), ID.of(f, 'supports'), row, rx + d * DECK_PITCH + 175 / 2, rulesTop + 125, { flipped: true })) : []);
+    if (deck.length) stacks.push({ stackId: `stack-${f.key}-supports-${rarity}`, ids: deck });
+  });
+  rx += decksWidth + 60;
+  put(pid('reminder'), ID.of(f, 'reminder'), 0, rx + 140, rulesTop + 200);
+  rx += 280 + 60;
+  put(pid('rulebook'), ID.of(f, 'rulebook'), 0, rx + 210, rulesTop + 300);
+  let extrasX = ox + RIGHT + 60;
+  for (const p of f.pieces.filter(item => item.count)) {
+    for (let n = 0; n < p.count!; n++) put(pid(`${p.part}-${n + 1}`), ID.of(f, p.part), 0, extrasX + 32 + n * 70, rightY + 40);
+    extrasX += p.count! * 70 + 40;
+  }
+  for (const u of f.upgrades ?? []) {
+    const deck = Array.from({ length: u.copies }, (_, n) => put(pid(`upgrade-${n + 1}`), ID.of(f, 'upgrades'), (f.upgrades ?? []).indexOf(u), extrasX + 125, rightY + 175, { flipped: true }));
+    stacks.push({ stackId: `stack-${f.key}-upgrades`, ids: deck });
+    extrasX += 300;
+  }
+
+  // The faction's player: its workers (a placeholder count until the core rules set one) in a stack and its markers in an
+  // endless bag, on either side of the seat.
+  const seatsTop = Math.max(rulesTop + 600, rightY + 400, boardsTop + Math.ceil(supplies.length / 2) * 150) + 100;
+  const seat = { x: ox + width / 2, y: seatsTop + 150 };
+  stacks.push({ stackId: `stack-${f.key}-workers`, ids: Array.from({ length: f.workers }, (_, w) => put(pid(`worker-${w + 1}`), ID.of(f, 'workers'), 0, seat.x - 110, seatsTop)) });
+  bags.push({ type: 'addBag', stackId: `bag-${f.key}-markers`, componentId: ID.g(`supply-${f.key}-markers`), x: seat.x + 110, y: seatsTop });
+
+  const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(pid(prefix)));
+  return {
+    f, spawn, stacks, bags, sections, cells, width, seat, supplies, boardIds, incinerators,
+    groups: {
+      sections: sections.map(([key, name, pieces]) => ({ id: `group-grid-${key}`, name, pieces })),
+      signs: ids('sign-'), supports: ids('support-'), rules: [pid('reminder'), pid('rulebook'), ...(withSetup ? [pid('setup')] : [])],
+      extras: [...ids('upgrade-'), ...f.pieces.filter(p => p.count).flatMap(p => ids(`${p.part}-`))],
+      player: ids('worker-'),
+    },
+  };
 }
-// Production actions below both: one copy of each card on either side of the spine (the first copies on the left).
-const production = copies(actionsOf('production'));
-const prod = band('production', production.filter(c => c.copy % 2 === 0), production.filter(c => c.copy % 2 === 1));
-sections.push(['production', 'Production actions', [...prod.left, ...prod.right]]);
-addCells('production', prod.rows, 0, prod.y);
-addCells('production', prod.rows, RIGHT, prod.y, COLS, COLS);
-// The Setup button (the Setup script) in the spine, between the Harnessing and Incineration signs.
-put('piece-setup', ID.c('setup'), 0, CX, SIGN.h / 2, { locked: true });
-const gridBottom = top - BAND_GAP - (PITCH_Y - CELL_H);
 
-// Boards under their half: Engine and Efficiency under the Harnessing actions, the two Incinerators (side by side, as
-// wide as the Engine board) and the Plasma board below them under the Incineration actions, all locked. The supplies
-// stand in the spine. The Incinerators start at the spine and may reach past the action grid on the right.
-const boardsTop = gridBottom + 260;  // the boards keep well clear of the action grid
-const at = (c: Component, x: number, y: number) => ({ x, y, w: c.width, h: c.height });
-const engine = at(boards.engine, (HALF - boards.engine.width) / 2, boardsTop);
-const efficiency = at(boards.efficiency, (HALF - boards.efficiency.width) / 2, engine.y + engine.h + 40);
-const INC_COLS = 2, INC_GAP_X = 40, INC_GAP_Y = 30, incBlock = INC_COLS * INC.w + (INC_COLS - 1) * INC_GAP_X, rightW = Math.max(HALF, incBlock);
-const incLeft = RIGHT + (rightW - incBlock) / 2;
-const INCINERATORS = 2;
-const incinerators = Array.from({ length: INCINERATORS }, (_, i) => ({ x: incLeft + (i % INC_COLS) * (INC.w + INC_GAP_X), y: boardsTop + Math.floor(i / INC_COLS) * (INC.h + INC_GAP_Y) }));
-const plasma = at(boards.plasma, RIGHT + (rightW - boards.plasma.width) / 2, incinerators.at(-1)!.y + INC.h + 40);
-for (const [id, b] of [['engine', engine], ['efficiency', efficiency], ['plasma', plasma]] as const) put(`piece-${id}-board`, ID.c(id), 0, b.x + b.w / 2, b.y + b.h / 2, { locked: true });
-const TABLE_W = RIGHT + rightW;
-incinerators.forEach((b, i) => put(`piece-incinerator-${i + 1}`, ID.c('incinerator'), 0, b.x + INC.w / 2, b.y + INC.h / 2, { locked: true }));
-const SUPPLIES = [...RESOURCES.map(r => r.key), 'flammable'];
-SUPPLIES.forEach((key, i) => {
-  const alone = i === SUPPLIES.length - 1 && i % 2 === 0;
-  commands.push({ type: 'addBag', stackId: `bag-${key}`, componentId: ID.g(`supply-${key}`), x: alone ? CX : CX + (i % 2 ? 70 : -70), y: boardsTop + 62 + Math.floor(i / 2) * 150 });
-});
-
-// Where the Setup button puts the faction's markers: 0 of the Engine, Efficiency and Plasma tracks and of every
-// Incinerator's Heat track, relative to the centre of each board (the table starts without them).
-const MARKER_STARTS = [
-  ...[ID.c('engine'), ID.c('efficiency'), ID.c('plasma')].map((board, i) => {
-    const b = [boards.engine, boards.efficiency, boards.plasma][i], cell = trackCell(0);
-    return { board, dx: cell.x - b.width / 2, dy: cell.y - b.height / 2 };
-  }),
-  { board: ID.c('incinerator'), dx: heatCell(0).x - INC.w / 2, dy: heatCell(0).y - INC.h / 2 },
-];
-
-// Supporting-action decks (face down, by rarity), reminder card and rulebook in a row under the Engine and Efficiency boards.
-const rulesTop = efficiency.y + efficiency.h + 90;
-const DECK_PITCH = 210, decksWidth = 2 * DECK_PITCH + 175;
-let rx = (HALF - (decksWidth + 60 + 280 + 60 + 420)) / 2;
-RARITIES.forEach((rarity, d) => {
-  const deck = SUPPORTS.flatMap((s, row) => s.rarity === rarity ? Array.from({ length: s.copies }, (_, copy) =>
-    put(`piece-support-${slug(s.name)}-${copy + 1}`, ID.c('supports'), row, rx + d * DECK_PITCH + 175 / 2, rulesTop + 125, { flipped: true })) : []);
-  stacks.push({ stackId: `stack-supports-${rarity}`, ids: deck });
-});
-rx += decksWidth + 60;
-put('piece-reminder', ID.c('reminder'), 0, rx + 140, rulesTop + 200);
-rx += 280 + 60;
-put('piece-rulebook', ID.c('rulebook'), 0, rx + 210, rulesTop + 300);
-
-// One seat: a faction is played by one player. Its 16 workers (a placeholder until the core rules set a number) wait in a
-// stack and its markers in an endless bag, on either side of the seat.
-const seatsTop = Math.max(rulesTop + 600, plasma.y + plasma.h, boardsTop + Math.ceil(SUPPLIES.length / 2) * 150) + 100;
-const WORKERS = 16, SEAT = { id: `seat-${FACTION.key}`, x: TABLE_W / 2 };
-stacks.push({ stackId: 'stack-workers', ids: Array.from({ length: WORKERS }, (_, w) => put(`piece-worker-${w + 1}`, ID.c('workers'), 0, SEAT.x - 110, seatsTop)) });
-commands.push({ type: 'addBag', stackId: `bag-${FACTION.key}-markers`, componentId: ID.g(`supply-${FACTION.key}-markers`), x: SEAT.x + 110, y: seatsTop });
-commands.push({ type: 'player', player: { id: SEAT.id, owner: 'local', name: FACTION.name, color: FACTION.secondary, x: SEAT.x, y: seatsTop + 150, rotation: 0 } });
-
-commands.push({ type: 'spawn', instances: spawn });
-stacks.forEach(s => commands.push({ type: 'stack', ...s }));
-
-// The action grid as three points grids, one per card type, each taking only its own cards: whole actions snap to the
-// middle of a cell, joined actions to its left half and supporting actions to its right half. Their colours are 40%
-// opaque, so the grid stays faint under the cards.
-const pointGroups = [...new Set(cells.map(c => c[0]))].map(id => ({ id, name: sections.find(s => s[0] === id)?.[1] ?? id, parent: null }));
-const actionGrid = (id: string, name: string, tag: string, at: number, color: string) => commands.push({ type: 'grid', grid: {
-  id, name, shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, radius: 120, color,
-  filter: { anyOf: [{ has: [tag], lacks: [] }] }, pointGroups,
-  points: cells.map(([group, point, x, y]) => ({ id: point, x: x + at, y: y + CELL_H / 2, group })),
-} });
-actionGrid('grid-actions', 'Action grid · actions', 'action', CELL_W / 2, '#E39A5F66');
-actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined action', CELL_W / 4, '#7FC4C966');
-actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC66');
-// The first grid command turns the template's old table grid into a layer of its own; the table needs only the above.
-commands.push({ type: 'removeGrid', id: 'grid' });
-// The script gets the marker and its starting places from the build, ahead of src/setup.lua.
+// ---------------------------------------------------------------- a project
 const lua = (value: unknown): string => Array.isArray(value) ? `{ ${value.map(lua).join(', ')} }`
-  : value && typeof value === 'object' ? `{ ${Object.entries(value).map(([k, v]) => `${k} = ${lua(v)}`).join(', ')} }` : JSON.stringify(value);
-const prelude = `-- Generated by build.ts.\nlocal MARKER = ${lua(ID.c('markers'))}\nlocal MARKER_STARTS = ${lua(MARKER_STARTS)}\n\n`;
-commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: prelude + readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
+  : value && typeof value === 'object' ? `{ ${Object.entries(value).map(([k, v]) => `${k} = ${lua(v)}`).join(', ')} }` : JSON.stringify(value) ?? 'nil';
+const LAYOUT_GAP = 600;  // between the factions of the combined game
 
-// Pieces panel groups (a group is made around existing pieces or groups, so children come first). Every piece is in one.
-const ids = (prefix: string) => spawn.map(i => i.id).filter(id => id.startsWith(prefix));
-const members = new Map<string, string[]>();  // group id: its pieces, subgroups' included
-const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
-  commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
-  members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
-};
-const sectionOrder = ['harnessing-innovation', 'harnessing-processing', 'incineration-innovation', 'incineration-processing', 'production'];
-sectionOrder.forEach(key => { const [, name, pieces] = sections.find(s => s[0] === key)!; group(`group-grid-${key}`, name, pieces); });
-group('group-grid', 'Action grid', ids('piece-sign-'), sectionOrder.map(key => `group-grid-${key}`));
-group('group-incinerators', 'Incinerators', ids('piece-incinerator-'));
-group('group-boards', 'Boards', ['piece-engine-board', 'piece-efficiency-board', 'piece-plasma-board'], ['group-incinerators']);
-group('group-supports', 'Supporting actions', ids('piece-support-'));
-group('group-supply', 'Supply', SUPPLIES.map(key => `bag-${key}-1`));
-group('group-rules', 'Rules and setup', ['piece-reminder', 'piece-rulebook', 'piece-setup']);
-group(`group-${FACTION.key}`, `${FACTION.name} player`, [...ids('piece-worker-'), `bag-${FACTION.key}-markers-1`]);
-// The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the player's workers
-// and markers on top, so a card never covers them. Order locks keep it: picking a piece up doesn't raise its group.
-// Markers the Setup button or a player takes from the bag come in on top.
-const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', `group-${FACTION.key}`];
-LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
-commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
-// Library: the faction first, shared icons and art last.
-let last = faction.at(-1)!.id;
-for (const c of shared) { commands.push({ type: 'reorderComponent', id: c.id, targetId: last, position: 'after' }); last = c.id; }
-commands.push({ type: 'settings', patch: { turns: true, turn: 0, grid: false } });
-const commandFile = join(work, 'table-setup.commands.json');
-writeFileSync(commandFile, JSON.stringify(commands, null, 2));
-cli('apply', '--file', archive, '--commands', commandFile);
+function projectCommands(plan: ProjectPlan, created: any) {
+  const commands: object[] = created.project.players.map((player: { id: string }) => ({ type: 'removePlayer', playerId: player.id }));
+  // Components: a faction's project has its own; the combined game links every faction's from that faction's project (by
+  // name: the build can't know the projects' ids), and the shared icons and art from the first faction's.
+  const sharedHere = [...shared];
+  const own = plan.factions.flatMap(f => byFaction.get(f.key)!);
+  if (plan.combined) {
+    const linked = (c: Component, f: Faction): Component => ({ ...c, source: { componentId: c.id, projectName: projectName(f) } });
+    commands.push({ type: 'syncLinkedComponents', components: [...sharedHere.map(c => linked(c, FACTIONS[0])), ...plan.factions.flatMap(f => byFaction.get(f.key)!.map(c => linked(c, f)))] });
+    commands.push({ type: 'component', component: setupButton(plan.factions) });
+    commands.push({ type: 'component', component: playersPopup() }, { type: 'component', component: factionPopup() });
+  } else {
+    useFaction(plan.factions[0]);
+    for (const c of [...sharedHere, ...own, setupButton()]) commands.push({ type: 'component', component: c });
+  }
 
-const portable = readPortableZip(readFileSync(archive));
-if (portable.kind !== 'archive') throw new Error('Expected the generated project archive.');
-const saved = portable.archive;
-saved.projects[0].description = `${FACTION.name}: ${FACTION.theme} The first faction of ${GAME.name}, a game built only from faction expansions.`;
-writeFileSync(archive, createPortableZip(saved));
-writeFileSync(join(here, 'scraps.tablecraft.json'), JSON.stringify(saved, null, 2) + '\n');
-console.log(JSON.stringify(cli('validate', '--file', archive)));
-console.log(`components: ${saved.projects[0].components.length}, pieces: ${saved.projects[0].instances.length}, size: ${(JSON.stringify(saved).length / 1e6).toFixed(2)} MB`);
-if (process.argv.includes('--zip')) writeFileSync(join(here, 'scraps.tablecraft.zip'), readFileSync(archive));
-rmSync(work, { recursive: true, force: true });
+  // The tables, side by side.
+  let ox = 0;
+  const layouts = plan.factions.map(f => { const layout = layoutFaction(f, ox, !plan.combined); ox += layout.width + LAYOUT_GAP; return layout; });
+  const tableW = ox - LAYOUT_GAP;
+  const spawn = layouts.flatMap(l => l.spawn);
+  if (plan.combined) spawn.push({ id: 'piece-setup', componentId: ID.g('setup'), row: 0, x: tableW / 2, y: -SIGN.h * 1.5, rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: true });
+  commands.push(...layouts.flatMap(l => l.bags));
+  // Seats: a faction's project seats its one player; the combined game starts with the host's seat alone, and its script
+  // adds the others once the host has said how many play (SEAT_SPOTS: each faction's seat spot, left to right).
+  const seatSpots = layouts.map(l => l.seat);
+  if (plan.combined) commands.push({ type: 'player', player: { id: 'seat-1', owner: 'local', name: 'Player 1', color: GAME.secondary, x: seatSpots[0].x, y: seatSpots[0].y, rotation: 0 } });
+  else commands.push({ type: 'player', player: { id: `seat-${plan.key}`, owner: 'local', name: plan.factions[0].name, color: plan.factions[0].secondary, x: seatSpots[0].x, y: seatSpots[0].y, rotation: 0 } });
+  commands.push({ type: 'spawn', instances: spawn });
+  layouts.flatMap(l => l.stacks).forEach(s => commands.push({ type: 'stack', ...s }));
 
-// ---------------------------------------------------------------- the live room
-const room = process.env.TABLECRAFT_ROOM ?? envFile(join(here, '.env')).TABLECRAFT_ROOM;
-if (room) await rebuildRoom(room, saved.projects[0]);
-else console.log('No room: set TABLECRAFT_ROOM (or games/scraps/.env) to a hosted table\'s MCP address to rebuild it.');
+  // The action grid as three points grids, one per card type, each taking only its own cards: whole actions snap to the
+  // middle of a cell, joined actions to its left half and supporting actions to its right half.
+  const cells = layouts.flatMap(l => l.cells), sections = layouts.flatMap(l => l.sections);
+  const pointGroups = [...new Set(cells.map(c => c[0]))].map(id => ({ id, name: sections.find(s => s[0] === id)?.[1] ?? id, parent: null }));
+  const actionGrid = (id: string, name: string, tag: string, at: number, color: string) => commands.push({ type: 'grid', grid: {
+    id, name, shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, radius: 120, color,
+    filter: { anyOf: [{ has: [tag], lacks: [] }] }, pointGroups,
+    points: cells.map(([group, point, x, y]) => ({ id: point, x: x + at, y: y + CELL_H / 2, group })),
+  } });
+  actionGrid('grid-actions', 'Action grid · actions', 'action', CELL_W / 2, '#E39A5F66');
+  actionGrid('grid-joined-actions', 'Action grid · joined actions', 'joined action', CELL_W / 4, '#7FC4C966');
+  actionGrid('grid-supports', 'Action grid · supporting actions', 'supporting action', CELL_W * 3 / 4, '#C9D3DC66');
+  // The first grid command turns the template's old table grid into a layer of its own; the table needs only the above.
+  commands.push({ type: 'removeGrid', id: 'grid' });
+
+  // The setup script, with what it needs from the build ahead of src/setup.lua.
+  const resourceInfo = (f: Faction) => f.resources.map((r, row) => ({ key: r.key, rarity: r.rarity, component: ID.of(f, 'resources'), row: row + 1 }));
+  const costToken = plan.factions.flatMap(f => f.pieces.filter(p => p.part === 'cost-token').map(() => ID.of(f, 'cost-token')))[0];
+  const prelude = [
+    '-- Generated by build.ts.',
+    `local FACTIONS = ${lua(plan.factions.map(f => ({ key: f.key, name: f.name, marker: ID.of(f, 'markers'), resources: resourceInfo(f) })))}`,
+    `local COMBINED = ${plan.combined}`,
+    `local COST_TOKEN = ${costToken ? JSON.stringify(costToken) : 'nil'}`,
+    `local SEAT_SPOTS = ${lua(seatSpots)}`,
+    `local POPUPS = ${lua({ players: ID.g('popup-players'), faction: ID.g('popup-faction') })}`,
+    '', '',
+  ].join('\n');
+  commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: prelude + readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
+
+  // Pieces panel groups (a group is made around existing pieces or groups, so children come first), by layer, each holding
+  // a group per faction in the combined game.
+  const members = new Map<string, string[]>();
+  const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
+    commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
+    members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
+  };
+  const perFaction = (id: string, name: string, make: (l: typeof layouts[number], gid: string) => void) => {
+    if (!plan.combined) { make(layouts[0], id); return; }
+    for (const l of layouts) make(l, `${id}-${l.f.key}`);
+    group(id, name, [], layouts.map(l => `${id}-${l.f.key}`));
+  };
+  const named = (l: typeof layouts[number], name: string) => plan.combined ? `${l.f.name} ${name.toLowerCase()}` : name;
+  perFaction('group-boards', 'Boards', (l, gid) => {
+    if (l.incinerators.length) group(`${gid}-incinerators`, 'Incinerators', l.incinerators);
+    group(gid, named(l, 'Boards'), l.boardIds, l.incinerators.length ? [`${gid}-incinerators`] : []);
+  });
+  perFaction('group-grid', 'Action grid', (l, gid) => {
+    for (const s of l.groups.sections) group(`${gid}-${s.id.slice('group-grid-'.length)}`, s.name, s.pieces);
+    group(gid, named(l, 'Action grid'), l.groups.signs, l.groups.sections.map(s => `${gid}-${s.id.slice('group-grid-'.length)}`));
+  });
+  perFaction('group-supports', 'Supporting actions', (l, gid) => group(gid, named(l, 'Supporting actions'), [...l.groups.supports, ...l.groups.extras]));
+  perFaction('group-rules', 'Rules and setup', (l, gid) => group(gid, named(l, 'Rules'), l.groups.rules));
+  if (plan.combined) commands.push({ type: 'arrangePieces', parent: 'group-rules', ids: ['piece-setup'], groups: [], target: members.get('group-rules')!, position: 'above' });
+  perFaction('group-supply', 'Supply', (l, gid) => group(gid, named(l, 'Supply'), l.supplies.map(key => `bag-${key}-1`)));
+  perFaction('group-players', 'Players', (l, gid) => group(gid, `${l.f.name} player`, [...l.groups.player, `bag-${l.f.key}-markers-1`]));
+  if (plan.combined) members.set('group-rules', [...members.get('group-rules')!, 'piece-setup']);
+  // The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' workers
+  // and markers on top, so a card never covers them. Order locks keep it. Markers and tokens setup adds come in on top.
+  const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', 'group-players'];
+  LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
+  commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
+  commands.push({ type: 'settings', patch: { turns: true, turn: 0, grid: false } });
+  // The combined game starts by asking the host how many play (shown as the table opens, as Tidewater's setup is).
+  commands.push({ type: 'memory', changes: [{ path: [], value: plan.combined ? { phase: 'players' } : undefined }] });
+  if (plan.combined) commands.push({ type: 'openPopup', popup: { id: 'popup-start', componentId: ID.g('popup-players'), row: 0, to: ['seat-1'] } });
+  const description = plan.combined
+    ? `${GAME.name}: a game built only from faction expansions. Each player plays one faction: ${plan.factions.map(f => f.name).join(', ')}.`
+    : `${plan.factions[0].name}: ${plan.factions[0].theme} A faction of ${GAME.name}, a game built only from faction expansions. Set it up alone to look it over; play it in ${GAME.name}.`;
+  commands.push({ type: 'projectInfo', name: plan.name, description });
+  return commands;
+}
+
+function buildProject(plan: ProjectPlan): Project {
+  const work = join(tmpdir(), `scraps-build-${plan.key}`), archive = join(work, 'project.stoliki.zip');
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const created = cli('new', '--out', archive, '--template', 'blank', '--name', plan.name, '--force');
+  const commandFile = join(work, 'commands.json');
+  writeFileSync(commandFile, JSON.stringify(projectCommands(plan, created)));
+  cli('apply', '--file', archive, '--commands', commandFile);
+  const portable = readPortableZip(readFileSync(archive));
+  if (portable.kind !== 'archive') throw new Error('Expected the generated project archive.');
+  const saved = portable.archive;
+  console.log(`${plan.name}: ${JSON.stringify(cli('validate', '--file', archive))}`);
+  console.log(`${plan.name}: components ${saved.projects[0].components.length}, pieces ${saved.projects[0].instances.length}, ${(JSON.stringify(saved).length / 1e6).toFixed(2)} MB`);
+  const file = plan.combined ? 'scraps.tablecraft' : `scraps-${plan.key}.tablecraft`;
+  // The combined game holds every component: its snapshot feeds the contact sheet (preview.html).
+  if (plan.combined) writeFileSync(join(here, `${file}.json`), JSON.stringify(saved, null, 2) + '\n');
+  if (process.argv.includes('--zip')) writeFileSync(join(here, `${file}.zip`), createPortableZip(saved));
+  rmSync(work, { recursive: true, force: true });
+  return saved.projects[0];
+}
+
+const wanted = PROJECTS.filter(p => process.argv.includes(p.key));
+const env = { ...envFile(join(here, '.env')), ...process.env } as Record<string, string | undefined>;
+for (const plan of wanted.length ? wanted : PROJECTS) {
+  const built = buildProject(plan);
+  const room = plan.env.map(key => env[key]).find(Boolean);
+  if (room) await rebuildRoom(room, built, plan);
+  else console.log(`${plan.name}: no room (set ${plan.env[0]} in games/scraps/.env to a hosted table's MCP address to rebuild it).`);
+}
 
 function envFile(file: string): Record<string, string> {
   if (!existsSync(file)) return {};
@@ -268,20 +367,18 @@ async function roomTool(url: string, name: string, args: object): Promise<any> {
 }
 
 /**
- * Rebuilds the room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
- * then one batch, applied completely or not at all, that clears the table, drops what the build no longer makes and
- * replays the table commands above. Hands keep their cards. A player sitting in a seat the build doesn't make moves to
- * the faction's seat first (move_player) while it is empty, so the build's seats end up the only ones: empty seats the
- * build doesn't make are removed. The tools can't edit a taken seat, so if the faction's seat is taken somewhere else,
- * its workers and markers move to wherever it is.
+ * Rebuilds a room's table in place, as the ZIP import would make it: the components that changed (dependencies first),
+ * then one batch, applied completely or not at all, that clears the table, closes its popups, drops what the build no
+ * longer makes and replays the project's table. Hands keep their cards. A player sitting in a seat the build doesn't make
+ * moves to one of its seats first (move_player) while it is empty, so the build's seats end up the only ones: empty seats
+ * the build doesn't make are removed. The tools can't edit a taken seat, so a taken seat stays where it is.
  */
-async function rebuildRoom(url: string, built: Project) {
+async function rebuildRoom(url: string, built: Project, plan: ProjectPlan) {
   let current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
   const seatIds = new Set(built.players.map(seat => seat.id));
-  const dry = process.argv.includes('--dry');
   for (const sitting of dry ? [] : current.players.filter(seat => seat.owner && !seatIds.has(seat.id))) {
     let free = current.players.find(seat => seatIds.has(seat.id) && !seat.owner);
-    // A seat the room doesn't have yet (a renamed faction's) is added, empty, to move them into.
+    // A seat the room doesn't have yet is added, empty, to move them into.
     const missing = built.players.find(seat => !current.players.some(item => item.id === seat.id));
     if (!free && missing) {
       await roomTool(url, 'apply_commands', { commands: [{ type: 'player', player: { ...missing, owner: '' } }] });
@@ -289,23 +386,24 @@ async function rebuildRoom(url: string, built: Project) {
     }
     if (!free) break;
     await roomTool(url, 'move_player', { from: sitting.id, to: free.id });
-    console.log(`room: moved ${sitting.name} from ${sitting.id} to ${free.id}`);
+    console.log(`${plan.name} room: moved ${sitting.name} from ${sitting.id} to ${free.id}`);
     current = await roomTool(url, 'get_state', { detail: 'project' }) as Project;
   }
   // Compares with sorted keys: the room may store a component's fields in another order.
   const sorted = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value;
   const same = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
-  const generated = [...shared, ...faction].map(c => c.id), rank = (id: string) => (generated.indexOf(id) + 1 || Infinity);
-  const changed = [...built.components].sort((a, b) => rank(a.id) - rank(b.id))
-    .filter(c => !same(current.components.find(item => item.id === c.id), c));
+  const changed = built.components.filter(c => !same(current.components.find(item => item.id === c.id), c));
+  // A component the room has as its own can't become a link in place: it goes, and comes back linked.
+  const relinked = changed.filter(c => c.source && current.components.some(item => item.id === c.id && !item.source)).map(c => c.id);
+  const command = (c: Component) => c.source ? { type: 'syncLinkedComponents', components: [c] } : { type: 'component', component: c };
   // Large changes go in several steps of up to about 400 KB; the last one goes with the table.
   const batches: object[][] = [[]];
   let bytes = 0;
-  for (const component of changed) {
+  for (const component of changed.filter(c => !relinked.includes(c.id))) {
     const size = JSON.stringify(component).length;
     if (bytes + size > 400_000 && batches.at(-1)!.length) { batches.push([]); bytes = 0; }
-    batches.at(-1)!.push({ type: 'component', component });
+    batches.at(-1)!.push(command(component));
     bytes += size;
   }
   if (!dry && batches.length > 1) {
@@ -315,54 +413,43 @@ async function rebuildRoom(url: string, built: Project) {
   }
 
   const table: object[] = [];
+  const popups = (current as Project & { popups?: { id: string }[] }).popups ?? [];
+  if (popups.length) table.push({ type: 'closePopup', ids: popups.map(p => p.id) });
   // Bags first (an infinite bag puts its piece back while it stands), then every table piece, which empties the groups.
   for (const record of current.stacks ?? []) table.push({ type: 'unpersistStack', stackId: record.id });
   const pieces = current.instances.filter(item => !item.holder).map(item => item.id);
   if (pieces.length) table.push({ type: 'delete', ids: pieces });
-  table.push(...batches.at(-1)!);
-  for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
+  for (const group of current.groups ?? []) if (!group.parent) table.push({ type: 'ungroup', ids: [group.id] });
   // A component can't go while another uses it (a bag handing it out, a design nesting it), so users go first.
-  let dropped = current.components.filter(c => c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id));
+  let dropped = current.components.filter(c => (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) || relinked.includes(c.id));
   while (dropped.length) {
     const unused = dropped.filter(c => !dropped.some(other => other !== c && JSON.stringify(other).includes(`"${c.id}"`)));
     const next = unused.length ? unused : dropped;  // a cycle: let the room say what blocks it
     for (const c of next) table.push({ type: 'removeComponent', id: c.id });
     dropped = dropped.filter(c => !next.includes(c));
   }
+  if (relinked.length) table.push({ type: 'syncLinkedComponents', components: built.components.filter(c => relinked.includes(c.id)) });
+  table.push(...batches.at(-1)!);
+  for (const grid of current.grids ?? []) if (!built.grids?.some(item => item.id === grid.id)) table.push({ type: 'removeGrid', id: grid.id });
+  // The table as the project has it: its pieces, bags, stacks, grids, groups, script, memory and popups.
   const seats = new Map(current.players.map(seat => [seat.id, seat]));
-  const planned = (commands as { type: string; player?: { id: string; x: number; y: number } }[]).filter(c => c.type === 'player').map(c => c.player!);
-  const taken = current.players.find(seat => seat.owner && planned.some(p => p.id === seat.id));
-  const at = planned.find(p => p.id === taken?.id);
-  const dx = taken && at ? taken.x - at.x : 0, dy = taken && at ? taken.y - at.y : 0;
-  const own = (id: string) => id.startsWith('piece-worker-');
-  for (const command of commands as { type: string; [key: string]: any }[]) {
-    if (command.type === 'removePlayer') continue;
-    // Only a room still on the old single grid turns it into the layer this removes.
-    if (command.type === 'removeGrid' && current.grids) continue;
-    if (command.type === 'player') {
-      // A seat a player has taken stays as it is; the tools may only move empty seats, and add seats left empty.
-      const seat = seats.get(command.player.id);
-      if (!seat) table.push({ ...command, player: { ...command.player, owner: '' } });
-      else if (!seat.owner) table.push({ type: 'player', player: { ...seat, name: command.player.name, color: command.player.color, x: command.player.x, y: command.player.y, rotation: command.player.rotation } });
-      continue;
-    }
-    if (command.type === 'spawn' && (dx || dy)) {
-      table.push({ ...command, instances: command.instances.map((item: Spawn) => own(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item) });
-      continue;
-    }
-    if (command.type === 'addBag' && command.stackId === `bag-${FACTION.key}-markers` && (dx || dy)) {
-      table.push({ ...command, x: command.x + dx, y: command.y + dy });
-      continue;
-    }
-    table.push(command);
+  for (const seat of built.players) {
+    const there = seats.get(seat.id);
+    if (!there) table.push({ type: 'player', player: { ...seat, owner: '' } });
+    else if (!there.owner) table.push({ type: 'player', player: { ...there, name: seat.name, color: seat.color, x: seat.x, y: seat.y, rotation: seat.rotation } });
   }
-  for (const seat of current.players) if (!seat.owner && !planned.some(p => p.id === seat.id)) table.push({ type: 'removePlayer', playerId: seat.id });
-  table.push({ type: 'projectInfo', description: built.description });
+  for (const seat of current.players) if (!seat.owner && !seatIds.has(seat.id)) table.push({ type: 'removePlayer', playerId: seat.id });
+  const replay = projectCommands(plan, { project: { players: [] } }).filter(c => {
+    const type = (c as { type: string }).type;
+    return !['component', 'syncLinkedComponents', 'player', 'removePlayer'].includes(type) && !(type === 'removeGrid' && current.grids);
+  });
+  table.push(...replay);
   if (dry) {
-    writeFileSync(join(tmpdir(), 'scraps-room-batch.json'), JSON.stringify(table, null, 2));
-    console.log(`room: dry run, batch of ${table.length} commands in ${join(tmpdir(), 'scraps-room-batch.json')}`);
+    const file = join(tmpdir(), `scraps-room-batch-${plan.key}.json`);
+    writeFileSync(file, JSON.stringify(table, null, 2));
+    console.log(`${plan.name} room: dry run, batch of ${table.length} commands in ${file}`);
     return;
   }
   const result = await roomTool(url, 'apply_commands', { commands: table });
-  console.log(`room: ${changed.length} components updated, ${pieces.length} pieces replaced by ${built.instances.length} (${result.applied} commands)`);
+  console.log(`${plan.name} room: ${changed.length} components updated, ${pieces.length} pieces replaced by ${built.instances.length} (${result.applied} commands)`);
 }

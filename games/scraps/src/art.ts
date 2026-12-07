@@ -41,8 +41,71 @@ export function boiler(d: Draw, x: number, y: number, s: number, fill: string, d
   d.path(flamePts(x + 0.5 * s, y + 0.76 * s, 0.3 * s, 0.24 * s), fill, { name: 'Flame' });
 }
 
+/**
+ * The Technocracy's glyph in an s × s box at (x, y): a cog in fill with a lightning bolt through its hub in dark.
+ */
+export function cogBolt(d: Draw, x: number, y: number, s: number, fill: string, dark: string) {
+  d.path(gearPts(x + s / 2, y + s / 2, s * 0.5, s * 0.38, 8, 0.45), fill, { name: 'Cog' });
+  d.ell(x + 0.24 * s, y + 0.24 * s, 0.52 * s, 0.52 * s, dark, { name: 'Hub' });
+  d.path(boltPts(x + 0.3 * s, y + 0.2 * s, 0.4 * s, 0.6 * s), fill, { name: 'Bolt' });
+}
+
+/** A faction's glyph (footers, markers, the icons' faction mark) in an s × s box at (x, y). */
+export function factionGlyph(key: string, d: Draw, x: number, y: number, s: number, fill: string, dark: string) {
+  if (key === 'technocracy') cogBolt(d, x, y, s, fill, dark);
+  else boiler(d, x, y, s, fill, dark);
+}
+
+/**
+ * The Electric Current token's outline on a 100 × 100 face: a disc with a round notch on its right, the size of a player
+ * marker with some room, so about a third of a marker sits in it.
+ */
+export function currentPts(cx = 50, cy = 50, r = 46): Pt[] {
+  // The notch: a circle of radius n centred beyond the right edge, where the disc and the notch meet at ±meet degrees.
+  const n = r * 0.56, nx = cx + r * 1.18;
+  const meet = Math.acos((r * r + (nx - cx) ** 2 - n * n) / (2 * r * (nx - cx))) * 180 / Math.PI;
+  const inner = Math.acos(((nx - cx) ** 2 + n * n - r * r) / (2 * n * (nx - cx))) * 180 / Math.PI;
+  return [...arcPts(cx, cy, r, meet, 360 - meet, 16), ...arcPts(nx, cy, n, 180 + inner, 180 - inner, 8)];
+}
+
 /** Card illustrations on a 100 × 100 canvas. */
 export const ART: Record<string, (d: Draw) => void> = {
+  emblemTechnocracy: d => {
+    // A cog with a bolt through it, in a ring: the Technocracy powers its machines and upgrades them.
+    d.ring(50, 50, 40, W, 7);
+    cogBolt(d, 22, 22, 56, W, D);
+  },
+  circuitBoard: d => {
+    d.rect(14, 18, 72, 64, W, { radius: 6 });
+    for (const [x1, y1, x2, y2] of [[24, 30, 50, 30], [50, 30, 50, 52], [24, 70, 44, 70], [44, 70, 60, 54], [76, 28, 76, 72]]) d.line([P(x1, y1), P(x2, y2)], D, 4);
+    for (const [x, y] of [[24, 30], [50, 52], [24, 70], [60, 54], [76, 28], [76, 72]]) d.ell(x - 4, y - 4, 8, 8, D);
+    d.rect(56, 34, 14, 14, D, { radius: 2 });
+  },
+  pylon: d => {
+    d.path([P(50, 4), P(70, 96), P(58, 96), P(50, 50), P(42, 96), P(30, 96)], W);
+    d.rect(20, 24, 60, 7, W, { radius: 3 }); d.rect(28, 42, 44, 6, W, { radius: 3 });
+    for (const x of [20, 80]) d.ell(x - 5, 30, 10, 12, S);
+  },
+  battery: d => {
+    d.rect(42, 8, 16, 10, W, { radius: 3 }); d.rect(26, 16, 48, 78, W, { radius: 10 });
+    d.path(boltPts(36, 32, 28, 46), D);
+  },
+  crate: d => {
+    d.rect(10, 34, 80, 56, W, { radius: 6 }); d.rect(10, 34, 80, 12, S, { radius: 6 });
+    d.line([P(18, 54), P(82, 82)], D, 5); d.line([P(82, 54), P(18, 82)], D, 5);
+    d.path(gearPts(50, 18, 15, 11, 7, 0.45), W);
+  },
+  wrench: d => {
+    d.path([P(28, 86), P(16, 74), P(56, 34), P(68, 46)], W);
+    d.path([...ellipsePts(70, 30, 22, 22)], W);
+    d.path([P(70, 14), P(86, 30), P(78, 38), P(62, 22)], D);
+    d.ell(14, 72, 14, 14, D);
+  },
+  anvil: d => {
+    d.path([P(8, 34), P(78, 34), P(94, 26), P(92, 40), P(72, 52), P(64, 66), P(36, 66), P(30, 52), P(12, 48)], W);
+    d.rect(26, 72, 48, 10, W, { radius: 3 }); d.rect(36, 64, 28, 10, W);
+    d.star(60, 4, 20, 20, 4, 0.3, S);
+  },
   emblem: d => {
     // A boiler inside a ring: the Boilerwrights burn fuel under it and harness the steam it makes.
     d.ring(50, 50, 40, W, 7);
@@ -243,6 +306,26 @@ export const RESOURCE_ART: Record<string, (d: Draw, c: string, dark: string, lig
     d.path([P(27, 37), P(50, 50), P(50, 76), P(27, 63)], c);
     d.path([P(73, 37), P(73, 63), P(50, 76), P(50, 50)], k);
     d.path(boltPts(31, 46, 15, 24), t);
+  },
+  circuit: (d, c, k, t) => {
+    d.rect(28, 28, 44, 44, c, { radius: 4 });
+    for (const [x1, y1, x2, y2] of [[34, 36, 50, 36], [50, 36, 50, 50], [34, 64, 46, 64], [46, 64, 58, 52], [64, 34, 64, 66]]) d.line([P(x1, y1), P(x2, y2)], t, 3);
+    for (const [x, y] of [[34, 36], [50, 50], [34, 64], [58, 52], [64, 34], [64, 66]]) d.ell(x - 3, y - 3, 6, 6, k);
+  },
+  metal: (d, c, k, t) => {
+    // A hex nut.
+    d.path(polyPts(50, 50, 24, 6, 0), c);
+    d.ell(38, 38, 24, 24, t); d.ring(50, 50, 12, k, 3);
+  },
+  current: (d, c, _k, t) => {
+    d.path(boltPts(30, 26, 34, 48), c);
+    d.path(boltPts(36, 34, 20, 30), t);
+  },
+  rareresource: (d, c, k, t) => {
+    // A cut crystal.
+    d.path([P(50, 24), P(70, 42), P(50, 76), P(30, 42)], c);
+    d.path([P(50, 24), P(58, 42), P(50, 76), P(42, 42)], t, { opacity: 0.6 });
+    d.line([P(30, 42), P(70, 42)], k, 2);
   },
   nuclear: (d, c, k, t) => {
     d.rect(37, 24, 26, 52, c, { radius: 13 }); d.rect(37, 30, 26, 4, k); d.rect(37, 66, 26, 4, k);

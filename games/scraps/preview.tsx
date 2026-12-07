@@ -1,6 +1,7 @@
 // Contact sheet: renders every component variant with the app's own renderer.
 // Open /games/scraps/preview.html while `npm run dev` is running.
-// Query: ?c=<id filter>&s=<scale>&back (render back faces), ?pairs (joined actions next to supporting actions)
+// Query: ?c=<id filter>&s=<scale>&back (render back faces), ?pairs[=<faction>] (a faction's joined actions next to
+// another faction's supporting actions, as setup pairs them; the first faction's by default)
 import { Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ComponentView } from '../../src/ComponentView';
@@ -19,9 +20,12 @@ async function main() {
   const root = createRoot(document.getElementById('root')!);
   if (params.has('pairs')) {
     // Each joined action next to a supporting action of its slot's rarity, as they sit in the action grid.
-    const joined = components.find(c => c.id === 'sc-boilerwrights-joined-actions')!, support = components.find(c => c.id === 'sc-boilerwrights-supports')!;
+    const joinedAll = components.filter(c => c.id.endsWith('-joined-actions')), faction = params.get('pairs');
+    const joined = joinedAll.find(c => faction && c.id === `sc-${faction}-joined-actions`) ?? joinedAll[0];
+    const supportAll = components.filter(c => c.id.endsWith('-supports'));
+    const support = supportAll.find(c => c.id !== joined.id.replace('-joined-actions', '-supports')) ?? supportAll[0];
     root.render(<div className="grid">{joined.rows.map((r, i) => {
-      const match = support.rows.findIndex(s => s.rarity === r.slot);
+      const match = Math.max(0, support.rows.findIndex(s => s.rarity === r.slot));
       return <div key={i} style={{ display: 'flex' }}>{view(joined, i, 'a', false)}{view(support, match, 's', false)}</div>;
     })}</div>);
     return;
