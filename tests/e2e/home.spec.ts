@@ -373,8 +373,13 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await expect(page.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
   await page.getByLabel('Name', { exact: true }).fill('My local artwork');
   await page.reload();
+  // The library keeps local and linked components on their own tabs.
+  await page.getByRole('tab', { name: /Local/ }).click();
   await expect(page.getByRole('button', { name: 'Drag My local artwork onto the table', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: /Linked/ }).click();
   await expect(page.getByRole('button', { name: 'Drag Updated cards onto the table', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drag My local artwork onto the table', exact: true })).toHaveCount(0);
 });
 
 test('Home shows what each project takes in browser storage, and how full the storage is', async ({ page }) => {

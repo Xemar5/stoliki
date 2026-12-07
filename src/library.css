@@ -1,5 +1,11 @@
 /* The component library's three views (App.tsx): a large grid, a small grid of tiles without labels, and a list. The
    grids fit as many columns as the panel's width allows. */
+/* The Local and Linked tabs above the search: a project's own components and scripts, and those linked from others. */
+.library-tabs { display: flex; gap: 2px; margin-bottom: 8px; padding: 2px; border-radius: 7px; background: #f2f4ee; flex-shrink: 0; }
+.library-tabs [role=tab] { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 5px; font-size: 11px; color: #84907f; }
+.library-tabs [role=tab]:hover { color: #48633e; }
+.library-tabs [role=tab].active { background: #fff; color: #365d46; font-weight: 600; box-shadow: 0 1px 2px #293d3618; }
+.library-tabs .library-count { font-size: 10px; font-weight: 500; color: #9aa68e; }
 .library-section-label { align-items: center; }
 .library-section-label .library-count { margin-left: 4px; }
 .library-views { display: inline-flex; gap: 2px; }

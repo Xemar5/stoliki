@@ -28,6 +28,8 @@ test('live project links share readonly snapshots without requiring the source w
     }
     await a.getByRole('button', { name: 'Link from another project', exact: true }).click();
     await a.getByRole('button', { name: 'Link Spirit cards from Source artwork', exact: true }).click();
+    // Linked components have their own tab in the library.
+    await b.getByRole('tab', { name: /Linked/ }).click();
     await b.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
     await expect(b.locator('.linked-component-view')).toContainText('Read-only link from Source artwork');
     await expect(b.locator('.linked-component-view')).toContainText('Source unavailable locally');
@@ -40,6 +42,7 @@ test('live project links share readonly snapshots without requiring the source w
     await expect(b.locator('.table-piece')).toHaveCount(0);
     await b.getByRole('button', { name: 'Make local copy of Spirit cards', exact: true }).click();
     await expect(b.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
+    await a.getByRole('tab', { name: /Local/ }).click();
     await expect(a.getByRole('button', { name: 'Drag Spirit cards (copy) onto the table', exact: true })).toBeVisible();
   } finally { await first.close(); await second.close(); }
 });

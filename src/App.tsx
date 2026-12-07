@@ -306,6 +306,8 @@ export default function App() {
   const [curtain, setCurtain] = useState<Player & { pass?: 'waiting' | 'give' | 'follow' }>();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  /** The library's tabs: the project's own components (and scripts), or those linked from other projects. */
+  const [libraryTab, setLibraryTab] = useState<'local' | 'linked'>('local');
   // How the component library lays out its items; remembered in this browser.
   const [libraryView, setLibraryViewState] = useState<LibraryView>(() => {
     try { const saved = localStorage.getItem(LIBRARY_VIEW_KEY); return saved === 'small' || saved === 'list' ? saved : 'large'; } catch { return 'large'; }
@@ -1518,10 +1520,14 @@ export default function App() {
   };
   // The Models filter shows only while the project has a model; with the last one gone it shows everything again.
   useEffect(() => { if (filter === 'model' && !project.components.some(item => item.kind === 'model')) setFilter('all'); }, [filter, project.components]);
-  const visible = useMemo(() => project.components.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter)), [project.components, search, filter]);
+  const visible = useMemo(() => project.components.filter(c => (libraryTab === 'linked') === !!c.source && c.name.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || c.kind === filter)), [project.components, search, filter, libraryTab]);
+  const linkedCount = project.components.filter(c => c.source).length;
+  // The library shows the tab of the component being edited: a component just linked, or a local copy just made.
+  const activeLinked = !!activeComponent?.source;
+  useEffect(() => { if (componentId) setLibraryTab(activeLinked ? 'linked' : 'local'); }, [componentId, activeLinked]);
   const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; place: (component: Component) => void; copyLinked: (component: Component) => Promise<void> }>(undefined!);
   // Scripts are listed after the components (under All and Scripts), and found by the library search too.
-  const visibleScripts = filter === 'all' || filter === 'script' ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
+  const visibleScripts = libraryTab === 'local' && (filter === 'all' || filter === 'script') ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
   // Grids reorder across (the left and right halves of a tile); the list reorders up and down. Components and scripts
   // each reorder among themselves.
   const dropSide = (e: React.DragEvent<HTMLElement>) => {
@@ -1760,6 +1766,9 @@ export default function App() {
     <main className={`main-layout${backstage ? ' backstage' : ''}`} ref={panels.container} style={home && !backstage ? { display: 'none' } : undefined}>
       <aside id="component-library-panel" className="library-panel" style={{ width: panels.sizes.library, minWidth: 0, flex: `0 0 ${panels.sizes.library}px` }} hidden={!libraryVisible}>
         <div className="library-heading"><h2>Components <span>{project.components.length}</span></h2><span className="library-heading-actions"><button className="icon-button" aria-label="Import component ZIP" title="Import component ZIP" onClick={() => fileInput.current?.click()}><Upload size={16} /></button><button className="icon-button" aria-label="Link from another project" title="Link from another project" onClick={() => setModal('link')}><Link size={16} /></button><button className="icon-button" aria-label="Add component" title="Add component" onClick={() => setModal('templates')}><Plus size={18} /></button></span></div>
+        <div className="library-tabs" role="tablist" aria-label="Local and linked components">{([['local', 'Local', project.components.length - linkedCount + (project.scripts?.length ?? 0), 'This project’s own components and scripts'], ['linked', 'Linked', linkedCount, 'Read-only components linked from other projects']] as const).map(([tab, label, count, hint]) =>
+          <button key={tab} type="button" role="tab" aria-selected={libraryTab === tab} className={libraryTab === tab ? 'active' : ''} title={hint} onClick={() => setLibraryTab(tab)}>
+            {tab === 'linked' && <Link size={12} aria-hidden="true" />}{label}<span className="library-count">{count}</span></button>)}</div>
         <div className="library-search search-input"><Search size={14} /><input placeholder="Find a component..." value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
           {/* Clears the search (and keeps typing in the field); there only while there's something to clear. */}
           {search && <button type="button" className="search-clear" aria-label="Clear search" title="Clear search"
@@ -1793,7 +1802,9 @@ export default function App() {
             </div>
           </div>;
         })}
-          {!visible.length && !visibleScripts.length && <div className="empty-note">{search || filter !== 'all' ? 'No components match your search.' : 'Your first component is one click away.'}<button className="text-button" onClick={() => setModal('templates')}>Create a component <Plus size={13} /></button></div>}
+          {!visible.length && !visibleScripts.length && <div className="empty-note">{search || filter !== 'all' ? 'No components match your search.' : libraryTab === 'linked' ? 'No components linked from other projects yet.' : 'Your first component is one click away.'}{libraryTab === 'linked' && !search && filter === 'all'
+            ? <button className="text-button" onClick={() => setModal('link')}>Link from another project <Link size={13} /></button>
+            : <button className="text-button" onClick={() => setModal('templates')}>Create a component <Plus size={13} /></button>}</div>}
         </div>
       </aside>
       {libraryVisible && !compact && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
