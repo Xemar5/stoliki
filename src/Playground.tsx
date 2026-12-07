@@ -2757,11 +2757,13 @@ function useFarFace(element: React.RefObject<HTMLElement | null>, area: Live<Tab
  * That costs raster time but no layerizing, where each step of the animation can re-sort a big table into layers.
  * Panning alone still moves the animation, where nothing gets blurry.
  *
- * Measured, redrawing every frame was as smooth or smoother on tables of many small pieces, on a 4x slowed CPU too, but
- * a few big pictures seen up close took two or three frames to redraw. So frames are watched while it redraws: if they
- * get slow (SLOW_FRAME) and `sharp.canStretch()` says switching is cheap, the rest of the change and the next ones for a
- * while (SLOW_FOR) go to the animation. Switching layerizes the whole table once (half a second for a thousand pieces on
- * a slowed CPU), which is why a table of many pieces keeps redrawing: there, that was the faster way anyway.
+ * Measured, redrawing every frame was as smooth or smoother on tables of many small pieces, on a 4x slowed CPU too, and
+ * on an Android phone (where the animation redraws the table at each new zoom anyway, over a bigger area) it was twice
+ * as fast everywhere; but on a computer a few big pictures seen up close took two or three frames to redraw. So frames
+ * are watched while it redraws: if they get slow (SLOW_FRAME) and `sharp.canStretch()` says switching is cheap, the rest
+ * of the change and the next ones for a while (SLOW_FOR) go to the animation, and those frames are watched too: if they
+ * were no faster, it never switches again. Switching layerizes the whole table once (half a second for a thousand
+ * pieces on a slowed CPU), which is why a table of many pieces keeps redrawing: there, that was the faster way anyway.
  */
 function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transform: string | undefined, settleAfter?: number, onSettle?: () => void,
   sharp?: { key: string; canStretch: () => boolean }) {
@@ -2772,9 +2774,14 @@ function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transf
   const canStretch = useRef(sharp?.canStretch);
   canStretch.current = sharp?.canStretch;
   const sharpKey = sharp?.key;
-  // The last key drawn, whether changes are being drawn as plain styles (and the frame watching them, and whether one was
-  // drawn since its last frame), and when frames were last too slow for it.
-  const drawn = useRef<{ key?: string; drawing: boolean; frame?: number; changed?: boolean; slowAt: number }>({ drawing: false, slowAt: -Infinity });
+  // The last key drawn and whether changes are being drawn as plain styles; the frame watching zoom changes, whether one
+  // was drawn since its last frame, the gaps before the last frames that drew one (up to 30) and which way those were
+  // drawn; when redrawn frames were last too slow (and their average gap then), whether that was asked this change, and
+  // whether stretching turned out faster (false: it was no faster, so it isn't tried again).
+  const drawn = useRef<{
+    key?: string; drawing: boolean; frame?: number; changed?: boolean; gaps: number[]; way?: 'sharp' | 'stretched';
+    slowAt: number; sharpGap?: number; asked?: boolean; stretchHelps?: boolean;
+  }>({ drawing: false, gaps: [], slowAt: -Infinity });
   useLayoutEffect(() => {
     const element = ref.current;
     window.clearTimeout(settle.current);
@@ -2783,40 +2790,49 @@ function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transf
     state.key = sharpKey;
     if (!transform || !element) { animation.current?.cancel(); animation.current = undefined; return; }
     if (typeof element.animate !== 'function') { element.style.transform = transform; settled.current?.(); return; }
-    const stopDrawing = () => {
-      state.drawing = false;
+    const stopDrawing = () => { state.drawing = false; delete element.dataset.sharp; };
+    const stopWatching = () => {
       if (state.frame !== undefined) cancelAnimationFrame(state.frame);
       state.frame = undefined;
-      delete element.dataset.sharp;
+    };
+    // The last six gaps' average, quick to notice slow frames (redrawing slows as a zoom nears big pictures, so it's the
+    // recent frames that matter); and the median of them all, which a few stray slow frames (a switch, a page that loads)
+    // don't sway, for how fast stretching was.
+    const averageGap = () => state.gaps.length < 6 ? undefined : state.gaps.slice(-6).reduce((sum, gap) => sum + gap) / 6;
+    const medianGap = () => state.gaps.length < 6 ? undefined : [...state.gaps].sort((a, b) => a - b)[state.gaps.length >> 1];
+    // Watches the frames that draw zoom changes drawn this way (the first after a switch aside: frames that drew none,
+    // like those after a single step, are slow for other reasons, such as the page loading). Redrawn frames that are
+    // slow on average send the next changes to the animation, if that's cheap to switch to; asked once a change.
+    const watch = (way: 'sharp' | 'stretched') => {
+      state.changed = true;
+      if (state.frame !== undefined && state.way === way) return;
+      stopWatching();
+      state.way = way; state.gaps = [];
+      let last = -1;
+      const tick = (now: number) => {
+        if (last >= 0 && state.changed) { state.gaps.push(now - last); if (state.gaps.length > 30) state.gaps.shift(); }
+        state.changed = false;
+        last = now;
+        const gap = averageGap();
+        if (way === 'sharp' && gap !== undefined && gap > SLOW_FRAME && !state.asked && state.stretchHelps !== false) {
+          state.asked = true;
+          if (canStretch.current?.()) { state.slowAt = now; state.sharpGap = gap; stopDrawing(); stopWatching(); return; }
+        }
+        state.frame = requestAnimationFrame(tick);
+      };
+      state.frame = requestAnimationFrame(now => { last = now; state.changed = false; state.frame = requestAnimationFrame(tick); });
     };
     if (sharpKey !== undefined && (state.drawing || keyChanged && performance.now() - state.slowAt > SLOW_FOR)) {
       animation.current?.cancel(); animation.current = undefined;
       element.style.transform = transform;
       element.dataset.sharp = '';
       delete element.dataset.settled;
-      state.changed = true;
-      if (!state.drawing) {
-        state.drawing = true;
-        // The gaps before the last few frames that drew a change, the first after the switch aside (frames that drew none,
-        // like those after a single step, are slow for other reasons, such as the page loading). When they're slow on
-        // average, the next change goes to the animation, if that's cheap to switch to. Asked once a change.
-        const gaps: number[] = [];
-        let last = -1, asked = false;
-        const watch = (now: number) => {
-          if (last >= 0 && state.changed) gaps.push(now - last);
-          state.changed = false;
-          last = now;
-          if (gaps.length > 6) gaps.shift();
-          if (!asked && gaps.length === 6 && gaps.reduce((sum, gap) => sum + gap) / 6 > SLOW_FRAME) {
-            asked = true;
-            if (canStretch.current?.()) { state.slowAt = now; stopDrawing(); return; }
-          }
-          state.frame = requestAnimationFrame(watch);
-        };
-        state.frame = requestAnimationFrame(now => { last = now; state.changed = false; state.frame = requestAnimationFrame(watch); });
-      }
+      state.drawing = true;
+      watch('sharp');
     } else {
-      if (state.drawing) stopDrawing();
+      if (state.drawing) { stopDrawing(); stopWatching(); }
+      // A zoom stretched instead of redrawn, until it's known whether that's faster here.
+      if (keyChanged && state.sharpGap !== undefined && state.stretchHelps === undefined) watch('stretched');
       const frames = [{ transform }, { transform }];
       const effect = animation.current?.effect;
       if (effect instanceof KeyframeEffect && effect.target === element && animation.current?.playState === 'running') effect.setKeyframes(frames);
@@ -2827,7 +2843,14 @@ function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transf
       }
     }
     if (settleAfter !== undefined) settle.current = window.setTimeout(() => {
+      const gap = medianGap();
+      if (state.way === 'stretched' && state.frame !== undefined && gap !== undefined && state.sharpGap !== undefined) {
+        state.stretchHelps = gap < state.sharpGap * .9;
+        if (!state.stretchHelps) state.slowAt = -Infinity;
+      }
+      stopWatching();
       stopDrawing();
+      state.asked = false;
       element.style.transform = transform;
       element.dataset.settled = '';
       animation.current?.cancel(); animation.current = undefined;
@@ -2842,7 +2865,7 @@ function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transf
 }
 /** Frames slower than this (ms) on average over the last few (under 30 a second), while the table is redrawn on every zoom step, are too slow for it. */
 const SLOW_FRAME = 32;
-/** How long (ms) zooming stretches the table again, after frames were too slow to redraw it on every step. */
+/** How long (ms) zooming stretches the table again, after frames were too slow to redraw it on every step (unless stretching was no faster). */
 const SLOW_FOR = 10_000;
 /** Up to how many pieces on the table switching it between redrawn and stretched is cheap (see useCompositedTransform). */
 const CHEAP_SWITCH = 200;

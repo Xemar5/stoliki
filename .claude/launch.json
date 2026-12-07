@@ -7,6 +7,13 @@
       "runtimeArgs": ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "5173"],
       "port": 5173,
       "autoPort": false
+    },
+    {
+      "name": "stoliki-build",
+      "runtimeExecutable": "C:\\Users\\SirWoody\\AppData\\Local\\stoliki-tools\\node.exe",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "4180", "--strictPort"],
+      "port": 4180,
+      "autoPort": false
     }
   ]
 }
