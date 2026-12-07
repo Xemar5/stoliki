@@ -120,6 +120,8 @@ test('a long press opens a piece\'s actions, and taps add to the selection with 
   await touch.up();
   const sheet = page.getByRole('toolbar', { name: 'Actions for Spirit die' });
   await expect(sheet).toBeVisible();
+  // The sheet scrolls its actions under its title, which shows whole.
+  expect(await sheet.locator('.piece-context-menu-title').evaluate(title => title.clientHeight >= title.scrollHeight && title.clientHeight > 12)).toBe(true);
   // The lifting finger's click didn't close it, or pick an action from it.
   await page.waitForTimeout(400);
   await expect(sheet).toBeVisible();
