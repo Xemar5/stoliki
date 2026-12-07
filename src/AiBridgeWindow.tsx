@@ -4,7 +4,9 @@ import type { AgentStep } from './agent';
 import { BridgeFailure, bridgePrompt, failureText, readBridgeReply, resultsText, runBridge } from './aiBridge';
 import { uid, type Project } from './domain';
 import { emptyPlaygroundHistory, type PlaygroundHistory } from './playgroundHistory';
+import { LocalAi, type LocalAiLink } from './LocalAi';
 import './aiBridge.css';
+import './aiAccess.css';
 
 type Outcome = { ok: true; calls: number; changes: number; repairs: string[]; copy: string } | { ok: false; message: string; copy: string };
 
@@ -96,3 +98,20 @@ export function AiBridge({ project, history, actor, onApply }: {
     {manual?.what === 'results' && <ManualCopy text={manual.text} onDone={() => setManual(undefined)} />}
   </div>;
 }
+
+/**
+ * The Build with any AI window: the copy-paste bridge for any AI chat, and Local AI, which connects AI tools on this
+ * computer to a table that isn't hosted (src/localMcp.ts).
+ */
+export function AiWindow({ local, ...bridge }: Parameters<typeof AiBridge>[0] & { local: Parameters<typeof LocalAi>[0] }) {
+  const [tab, setTab] = useState<'bridge' | 'local'>(local.link && local.link.state !== 'off' ? 'local' : 'bridge');
+  return <div className="ai-window">
+    <div className="ai-window-tabs" role="tablist" aria-label="Ways to build with an AI">
+      <button type="button" role="tab" aria-selected={tab === 'bridge'} className={tab === 'bridge' ? 'active' : ''} onClick={() => setTab('bridge')}>Copy and paste</button>
+      <button type="button" role="tab" aria-selected={tab === 'local'} className={tab === 'local' ? 'active' : ''} onClick={() => setTab('local')}>
+        Local AI (MCP){local.link?.state === 'connected' && <span className="ai-window-live" aria-label="connected" />}</button>
+    </div>
+    <div className="ai-window-body" role="tabpanel">{tab === 'bridge' ? <AiBridge {...bridge} /> : <LocalAi {...local} />}</div>
+  </div>;
+}
+export type { LocalAiLink };

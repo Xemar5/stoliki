@@ -79,6 +79,12 @@ export const AGENT_GUIDE = `Stoliki is a board game workshop. You are connected 
 players see, and every change you make appears for them at once (they can undo each one).
 
 ${PROJECT_GUIDE}`;
+/** What the local MCP server (src/localMcp.ts) tells an AI it's connected to. */
+export const LOCAL_AGENT_GUIDE = `Stoliki is a board game workshop. You are connected to a table open in Stoliki on this computer (not
+hosted online): its project is the table the player sees, and every change you make appears there at once (they can undo
+each one). You act as the player at the screen.
+
+${PROJECT_GUIDE}`;
 
 const TEMPLATES = ['card', 'token', 'board', 'dice', 'book', 'artwork', 'button', 'input'] as const;
 const commandOptions = (commandSchema as unknown as { options: z.ZodObject[] }).options;
@@ -453,20 +459,23 @@ type Call = (name: string, input: unknown) => unknown;
 /** Tools that only add (pieces, a component, a snapshot), which MCP clients needn't confirm as destructive. */
 const ADDITIVE_TOOLS = new Set(['spawn_pieces', 'add_component', 'save']);
 const failure = (error: unknown) => error instanceof AgentError ? error.message : error instanceof z.ZodError ? z.prettifyError(error) : error instanceof Error ? error.message : String(error);
-const instructions = `${AGENT_GUIDE}\n\nStart with get_state. Tools: ${AGENT_TOOLS.map(tool => tool.name).join(', ')}.`;
+const instructions = (guide: string) => `${guide}\n\nStart with get_state. Tools: ${AGENT_TOOLS.map(tool => tool.name).join(', ')}.`;
 
-/** Answers one MCP request (or a batch of them). `call` runs a tool; it throws for the tool's own failures. */
-export function mcpReply(raw: string, call: Call): HttpReply {
+/**
+ * Answers one MCP request (or a batch of them). `call` runs a tool; it throws for the tool's own failures. `guide` is
+ * what `initialize` tells the AI it's connected to (a live room, unless the local MCP server passes its own).
+ */
+export function mcpReply(raw: string, call: Call, guide = AGENT_GUIDE): HttpReply {
   let message: unknown;
   try { message = JSON.parse(raw); } catch { return { status: 400, body: { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error: send a JSON-RPC message.' } } }; }
   if (Array.isArray(message)) {
-    const replies = message.map(item => mcpMessage(item, call)).filter(reply => reply !== undefined);
+    const replies = message.map(item => mcpMessage(item, call, guide)).filter(reply => reply !== undefined);
     return replies.length ? { status: 200, body: replies } : { status: 202 };
   }
-  const reply = mcpMessage(message, call);
+  const reply = mcpMessage(message, call, guide);
   return reply === undefined ? { status: 202 } : { status: 200, body: reply };
 }
-function mcpMessage(message: unknown, call: Call): unknown {
+function mcpMessage(message: unknown, call: Call, guide: string): unknown {
   const request = message as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> } | null;
   if (!request || typeof request !== 'object' || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
     return { jsonrpc: '2.0', id: request && typeof request === 'object' && 'id' in request ? request.id : null, error: { code: -32600, message: 'Invalid request.' } };
@@ -479,7 +488,7 @@ function mcpMessage(message: unknown, call: Call): unknown {
     case 'initialize': {
       const asked = String(request.params?.protocolVersion ?? '');
       return ok({ protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'stoliki', title: 'Stoliki', version: '1.0.0' }, instructions });
+        serverInfo: { name: 'stoliki', title: 'Stoliki', version: '1.0.0' }, instructions: instructions(guide) });
     }
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: AGENT_TOOLS.map(tool => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema,

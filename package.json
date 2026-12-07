@@ -11,6 +11,7 @@
     "cli:check": "tsc -p tsconfig.cli.json",
     "docs:scripting": "tsx scripts/scripting-docs.ts",
     "fonts:bundle": "tsx scripts/bundle-fonts.ts",
+    "mcp": "node public/stoliki-mcp.mjs",
     "dev": "vite --host 127.0.0.1 --open",
     "build": "tsc -b && vite build",
     "test": "vitest run",

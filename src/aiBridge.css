@@ -18,3 +18,22 @@
 .ai-bridge-manual p { font-size: 11px; line-height: 1.5; color: #6c7d5f; margin: 0; }
 .ai-bridge-manual textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; }
 .ai-bridge-manual .text-button { align-self: flex-end; font-size: 11px; }
+/* The window's tabs: copy and paste, or a local AI over MCP (LocalAi.tsx). */
+.ai-window { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.ai-window-tabs { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.ai-window-tabs [role=tab] { border: 0; background: none; padding: 5px 10px; border-radius: 6px; font-size: 11px; color: #7a8b6d; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.ai-window-tabs [role=tab].active { background: #e6efd9; color: #365d46; font-weight: 600; }
+.ai-window-live { width: 7px; height: 7px; border-radius: 50%; background: #6fa84f; }
+.ai-window-body { flex: 1; min-height: 0; }
+.local-ai .ai-access-copy textarea { flex: 1; min-width: 0; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; line-height: 1.45; padding: 8px 9px; }
+.local-ai section > a.button { align-self: flex-start; gap: 6px; }
+.local-ai-connect { display: flex; align-items: flex-end; gap: 8px; }
+.local-ai-connect .button { gap: 6px; }
+.local-ai-port { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: #7c8e6d; }
+.local-ai-port input { width: 80px; font-size: 12px; padding: 7px 9px; }
+.local-ai-status { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 11px; line-height: 1.5; border: 1px solid #e1e8d9; background: #fbfcf8; color: #6c7d5f; }
+.local-ai-status svg { flex: none; }
+.local-ai-status.connected { border-color: #d9e6c8; background: #f2f7ea; color: #57783e; }
+.local-ai-status.replaced { border-color: #eedacf; background: #fbede7; color: #ab7461; }
+.local-ai-hosted { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 11px; line-height: 1.5; color: #ab7461; }
+.local-ai-hosted svg { flex: none; margin-top: 2px; }

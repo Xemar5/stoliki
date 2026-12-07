@@ -25,6 +25,8 @@ import { useCompactLayout, type Drawer } from './compactLayout';
 import { PanelSeparator, readPanelVisibility, savePanelVisibility, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
 import type { AgentStep } from './agent';
+import type { LocalTable } from './localMcp';
+import type { LocalAiLink } from './LocalAi';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
@@ -54,7 +56,7 @@ import './library.css';
 // The code editor is large; it loads the first time the window opens.
 const ScriptEditor = lazy(() => import('./ScriptEditor').then(module => ({ default: module.ScriptEditor })));
 // The AI bridge carries the tools, their schemas and the scripting guide; it loads the first time it opens.
-const AiBridge = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiBridge })));
+const AiWindow = lazy(() => import('./AiBridgeWindow').then(module => ({ default: module.AiWindow })));
 const MemoryEditor = lazy(() => import('./MemoryEditor').then(module => ({ default: module.MemoryEditor })));
 const DataSources = lazy(() => import('./DataSources').then(module => ({ default: module.DataSources })));
 const ExternalAssets = lazy(() => import('./ExternalAssetsWindow').then(module => ({ default: module.ExternalAssets })));
@@ -175,6 +177,9 @@ const CLOSE_ON_LEAVE_HINT = 'Deletes it from the server for everyone when you le
  * minute a room whose host lost their connection stays open. Leaving or closing the room on purpose forgets it.
  */
 const LIVE_ROOM_KEY = 'tablecraft.live-room';
+/** Local AI's port (kept), and whether this tab's table is connected to the local MCP server (for the tab's life). */
+const LOCAL_MCP_PORT_KEY = 'stoliki.local-mcp-port';
+const LOCAL_MCP_KEY = 'stoliki.local-mcp';
 type LiveResume = { uri: string; database: string; code: string; seat: string };
 function readLiveRoom(): LiveResume | undefined {
   try {
@@ -746,6 +751,42 @@ export default function App() {
     }
     return true;
   };
+  // Local AI (src/localMcp.ts): AI tools on this computer use a table that isn't hosted, through Stoliki's local MCP
+  // server. The link lives here, so it outlives the window, pauses while the table is hosted (the room has its own AI
+  // access), and connects again when this tab reloads. `localAi` counts connects (0 is off), so Connect retries.
+  const [localPort, setLocalPort] = useState(() => Number(appStorage.getItem(LOCAL_MCP_PORT_KEY)) || undefined);
+  const [localAi, setLocalAi] = useState(() => { try { return sessionStorage.getItem(LOCAL_MCP_KEY) ? 1 : 0; } catch { return 0; } });
+  const [localLink, setLocalLink] = useState<LocalAiLink>();
+  const localTable = useRef({ home, projectId, name: project.name, actor, apply: applyAiSteps });
+  useEffect(() => { localTable.current = { home, projectId, name: project.name, actor, apply: applyAiSteps }; });
+  const hosted = !!session;
+  useEffect(() => {
+    try { if (localAi) sessionStorage.setItem(LOCAL_MCP_KEY, '1'); else sessionStorage.removeItem(LOCAL_MCP_KEY); } catch { /* no session storage */ }
+    if (!localAi || hosted) { setLocalLink(undefined); return; }
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('./localMcp').then(({ answerMcp, linkLocalMcp, LOCAL_MCP_PORT }) => {
+      if (cancelled) return;
+      const port = localPort ?? LOCAL_MCP_PORT;
+      setLocalLink({ port, state: 'searching', calls: 0 });
+      const table: LocalTable = {
+        // Read from the workspace's own queue, so a tool sees what the calls before it changed.
+        state: () => new Promise((resolve, reject) => setWorkspace(current => {
+          const { home, projectId } = localTable.current;
+          const open = home ? undefined : current.archive.projects.find(p => p.id === projectId);
+          queueMicrotask(() => open ? resolve({ project: open, history: current.histories[open.id] ?? emptyPlaygroundHistory() })
+            : reject(new Error('No table is open in Stoliki: open one from Home first.')));
+          return current;
+        })),
+        apply: steps => localTable.current.apply(steps),
+        seat: () => localTable.current.actor,
+        onCall: (tool, ok) => setLocalLink(link => link && { ...link, calls: link.calls + 1, last: { tool, ok } }),
+      };
+      stop = linkLocalMcp({ port, name: () => localTable.current.home ? '' : localTable.current.name, answer: raw => answerMcp(raw, table),
+        onState: state => setLocalLink(link => link && { ...link, state }) });
+    }, () => { if (!cancelled) setLocalAi(0); });
+    return () => { cancelled = true; stop?.(); };
+  }, [localAi, localPort, hosted]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       // Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo.
@@ -1644,7 +1685,7 @@ export default function App() {
           { label: 'Data sources', icon: <Sheet size={16} />, checked: dataWindow, onToggle: () => setDataWindow(!dataWindow),
             hint: 'Every component’s data rows as sheets to edit, and the spreadsheets (Google Sheets, Excel, CSV links) they refresh from' },
           { label: 'Build with any AI', icon: <Bot size={16} />, checked: aiWindow, onToggle: () => setAiWindow(!aiWindow),
-            hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply to the table' },
+            hint: 'Copy a prompt into any AI chat (Gemini, ChatGPT, Claude…) and apply its reply, or connect AI tools on this computer (MCP)' },
         ] }] : [],
         { label: 'Close project', icon: <FolderX size={16} />, onToggle: closeProject, hint: session ? 'Close it, leave its live room and go Home (asks to save unsaved changes first)' : 'Close it and go Home (asks to save unsaved changes first)' },
       ]} />{/* Live, it doesn't show the room code (it may be on a stream or a shared screen); the dialog does. */}<button className="button primary compact-invite" onClick={() => setModal('session')}
@@ -1789,7 +1830,9 @@ export default function App() {
     </FloatingWindow>}
     {!home && aiWindow && <FloatingWindow id="ai-bridge" title="Build with any AI" icon={<Bot size={15} />} onClose={() => setAiWindow(false)} minWidth={380} minHeight={360}
       initial={page => ({ width: Math.min(520, page.width - 80), height: Math.min(660, page.height - 140), x: Math.max(16, page.width - Math.min(520, page.width - 80) - 320), y: 90 })}>
-      <Suspense fallback={loadingWindow}><AiBridge project={project} history={session ? undefined : workspace.histories[project.id]} actor={actor} onApply={applyAiSteps} /></Suspense>
+      <Suspense fallback={loadingWindow}><AiWindow project={project} history={session ? undefined : workspace.histories[project.id]} actor={actor} onApply={applyAiSteps}
+        local={{ hosted, link: localLink, port: localLink?.port ?? localPort, onConnect: () => setLocalAi(count => count + 1), onDisconnect: () => setLocalAi(0),
+          onPort: port => { setLocalPort(port); try { appStorage.setItem(LOCAL_MCP_PORT_KEY, String(port)); } catch { /* kept for this visit */ } } }} /></Suspense>
     </FloatingWindow>}
     {!home && dataWindow && <FloatingWindow id="data-sources" title="Data sources" icon={<Sheet size={15} />} onClose={() => setDataWindow(false)} minWidth={560} minHeight={320}
       initial={page => ({ width: Math.min(980, page.width - 80), height: Math.min(620, page.height - 140), x: Math.max(16, (page.width - Math.min(980, page.width - 80)) / 2), y: 80 })}>

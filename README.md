@@ -193,6 +193,14 @@ The address is `…/v1/database/<database>/route/mcp?key=<key>`: the module serv
 
 Nothing leaves your browser except what you copy. If the browser won't copy, the text is shown selected for you to copy yourself.
 
+**AI tools on your computer, for a table that isn't hosted.** A web page can't take connections from AI tools, so Stoliki comes with a small local MCP server, `stoliki-mcp.mjs` (Node.js 18 or later, nothing to install), that passes their requests to the page. **Build with any AI → Local AI (MCP)** walks through it:
+
+1. **Download stoliki-mcp.mjs** and run it: `node stoliki-mcp.mjs` (or `npm run mcp` in a copy of this repository). It listens on `http://127.0.0.1:7357`; `--port` picks another port (set the same one in Stoliki).
+2. Press **Connect**. While the server isn't running, the table keeps looking for it and connects as soon as it starts; a reload connects again.
+3. Add `http://127.0.0.1:7357/mcp` to your AI tool as an MCP server (Streamable HTTP). For tools that start MCP servers themselves (Claude Desktop, Cursor, LM Studio and others), the window also gives the configuration: `node /path/to/stoliki-mcp.mjs --stdio` (it serves the page too, or passes requests to a server already running on the port).
+
+The tools are the connector's, run as you (your seat and permissions) on the table as it is, and each change is an ordinary undoable action. The table stays in your browser, and only one tab at a time is connected (connecting another takes over). Only this computer can reach the server, and it turns away web pages other than Stoliki's (from https://xemar5.github.io or this computer; `--origin` lets another site's copy of Stoliki connect). Hosting the table pauses the link: a room has its own AI access. Chrome may ask to let the Stoliki site reach apps on your device: allow it.
+
 For other computers, use a reachable SpaceTimeDB server and a reachable frontend. The default development listeners are deliberately loopback-only. For example, start Vite with `npm run dev -- --host 0.0.0.0`, bind SpaceTimeDB to a LAN interface, allow the chosen ports through your firewall, and enter that machine's LAN address in the connection dialog. Use HTTPS/WSS behind a reverse proxy for internet deployment.
 
 Optional frontend defaults in `.env.local`:
