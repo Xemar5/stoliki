@@ -21,6 +21,8 @@ test('hovering the zoom percentage offers preset levels in the playground and de
 test('Shift+F and the Focus action center the camera on the selection', async ({ page }) => {
   await page.goto('/');
   const fit = page.getByRole('button', { name: 'Fit table', exact: true });
+  // The button shows a placeholder zoom for a moment before the table is first fitted: fit it, and start from there.
+  await fit.click();
   const zoomBefore = await fit.textContent();
   const pieces = page.locator('#playground-pieces-panel');
   await pieces.getByRole('button', { name: /^Spirit die/ }).click();
