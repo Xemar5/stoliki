@@ -30,7 +30,7 @@ async function visited(context: BrowserContext) {
   return page;
 }
 
-test('once opened, the app starts and works with no network, without reaching for a multiplayer server', async ({ browser }) => {
+test('once opened, the app starts and works with no network, with its fonts, reaching for no other host', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'allow', storageState: { cookies: [], origins: [{ origin,
     localStorage: [{ name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Tester', onboarded: true }) }] }] } });
   const page = await visited(context);
@@ -46,6 +46,10 @@ test('once opened, the app starts and works with no network, without reaching fo
   await page.getByRole('button', { name: 'Load project Wildwood', exact: true }).click();
   await expect(page.locator('.table-viewport')).toBeVisible();
   await expect(page.locator('.table-piece').first()).toBeVisible();
+  // Wildwood's fonts (and the app's) ship with it: they load with no network.
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter(face => face.status === 'loaded').map(face => face.family.replace(/["']/g, ''))))
+    .toEqual(expect.arrayContaining(['DM Sans', 'Lora']));
 
   // The table works as ever: a token from the library is a new piece.
   const count = async () => Number((await page.getByText(/^\d+ pieces on the table$/).textContent())!.split(' ')[0]);
@@ -62,6 +66,7 @@ test('once opened, the app starts and works with no network, without reaching fo
   // Hosting says it needs a network; the workshop says it's local.
   await page.getByRole('button', { name: 'Host online' }).click();
   await expect(page.getByRole('status').filter({ hasText: "You're offline." })).toBeVisible();
-  expect(elsewhere.filter(url => /spacetimedb|:3000\//.test(url))).toEqual([]);
+  // Nothing tried to reach another host: no multiplayer server, no Google Fonts.
+  expect(elsewhere).toEqual([]);
   await context.close();
 });

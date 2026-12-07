@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+// The app's own fonts, which are also the built-in projects' (src/fonts.ts): from the build, so they show offline.
+import './fonts/fonts.css';
 import './styles.css';
 import './motion.css';
 import './mobile.css';

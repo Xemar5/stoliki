@@ -248,6 +248,22 @@ async function fontFaces(layer: HTMLElement, fonts: readonly SnapshotFont[]) {
       faces.push(await inlineUrls(block, href));
     }
   }
+  // The fonts that ship with the app (src/fonts/fonts.css), from the page's own stylesheets.
+  for (const sheet of document.styleSheets) {
+    if (sheet.href?.includes('fonts.googleapis.com')) continue;
+    let rules: CSSRuleList;
+    try { rules = sheet.cssRules; } catch { continue; }
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const family = rule.style.getPropertyValue('font-family');
+      if (!family || !families.has(unquote(family).toLowerCase())) continue;
+      const range = rule.style.getPropertyValue('unicode-range');
+      if (range && !coversAny(range, characters)) continue;
+      if (seen.has(rule.cssText)) continue;
+      seen.add(rule.cssText);
+      faces.push(await inlineUrls(rule.cssText, sheet.href ?? document.baseURI));
+    }
+  }
   return faces;
 }
 const unquote = (name: string) => name.trim().replace(/^(['"])(.*)\1$/, '$2');

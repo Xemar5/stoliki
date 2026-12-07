@@ -59,9 +59,11 @@ describe('external assets', () => {
     expect(assets.map(asset => [asset.kind, asset.name, asset.host])).toEqual([
       ['image', 'a', 'example.com'], ['image', 'b', 'example.com'], ['image', 'back', 'example.com'],
       ['pdf', 'rules', 'example.com'],
-      ['font', 'Cinzel', 'fonts.google.com'], ['font', 'Lora', 'fonts.google.com'],
+      ['font', 'Cinzel', 'fonts.google.com'],
       ['model', 'ship', 'example.com'],
     ]);
+    // Lora ships with the app (src/fonts.ts), so it shows offline as it is.
+    expect(assets.some(asset => asset.name === 'Lora')).toBe(false);
     // The back picture is shown by a layer and by a data column; the Art addresses are built from data.
     const back = assets.find(asset => asset.url === 'https://example.com/back.png')!;
     expect(back.uses).toEqual([

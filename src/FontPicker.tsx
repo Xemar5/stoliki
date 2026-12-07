@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { GOOGLE_FONTS } from './assets';
+import { isBundledFont } from './fonts';
 
 let previewsRequested = false;
-/** Loads the suggested Google fonts once, so each option can be shown in its own typeface. */
+/** Loads the suggested Google fonts once (but those that ship with the app), so each option can be shown in its own typeface. */
 function loadFontPreviews() {
   if (previewsRequested || typeof document === 'undefined') return;
   previewsRequested = true;
@@ -11,7 +12,7 @@ function loadFontPreviews() {
   link.rel = 'stylesheet';
   // Read with CORS, so the service worker may keep it for offline use (it never keeps opaque answers).
   link.crossOrigin = 'anonymous';
-  link.href = `https://fonts.googleapis.com/css2?${GOOGLE_FONTS.map(font => `family=${encodeURIComponent(font)}`).join('&')}&display=swap`;
+  link.href = `https://fonts.googleapis.com/css2?${GOOGLE_FONTS.filter(font => !isBundledFont(font)).map(font => `family=${encodeURIComponent(font)}`).join('&')}&display=swap`;
   document.head.appendChild(link);
 }
 
