@@ -450,6 +450,26 @@ test('on a phone the table tools collapse into one button showing the current to
   await expect(page.getByRole('group', { name: 'Camera' })).toHaveCount(0);
 });
 
+test('a toggle a finger switches off doesn’t stay highlighted (a phone keeps :hover on what was tapped last)', async ({ page }) => {
+  const background = (target: ReturnType<Page['locator']>) => target.evaluate(element => getComputedStyle(element).backgroundColor);
+  const several = await tableTool(page, 'Select several');
+  const untouched = await background(page.getByRole('button', { name: 'Pan table', exact: true }));
+  await several.tap();
+  await expect(several).toHaveAttribute('aria-pressed', 'true');
+  await several.tap();
+  await expect(several).toHaveAttribute('aria-pressed', 'false');
+  expect(await several.evaluate(element => element.matches(':hover'))).toBe(true);
+  await expect.poll(() => background(several)).toBe(untouched);
+  // The Actions menu's switches alike.
+  await page.getByRole('button', { name: 'Actions', exact: true }).tap();
+  await page.getByRole('menuitem', { name: 'Visibility', exact: true }).tap();
+  const grids = page.getByRole('menuitemcheckbox', { name: 'Grids', exact: true });
+  const idle = await background(page.getByRole('menuitemcheckbox', { name: 'Player names on cursors', exact: true }));
+  await grids.tap();
+  await expect(grids).toHaveAttribute('aria-checked', 'false');
+  await expect.poll(() => background(grids)).toBe(idle);
+});
+
 test('on a phone, a piece a finger picks or drags shows no preview; Fullscreen preview is in the selection bar', async ({ page }) => {
   const touch = await fingers(page);
   const die = await centre(page, 'Spirit die');
