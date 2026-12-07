@@ -1,6 +1,7 @@
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { pivotOf } from './layerGeometry';
+import { fontStack } from './fonts';
 import { sizingOf } from './layoutRules';
 import { MAX_SIZE, assetFontFamily, assetUrl, bind, modelSnapshot, snapshotUrl, resolveFontFamily, resolveImage, type Component, type DesignNode, type Instance } from './domain';
 import { cleanInput, fieldText, fieldTextNode, inputProblem, type InputSettings } from './inputFields';
@@ -108,7 +109,7 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       flex: fillsMainAxis ? '1 1 0' : undefined, flexShrink: widthMode === 'fill' || heightMode === 'fill' ? undefined : 0, boxSizing: 'border-box',
       background: sourceOutline || node.type === 'shape' || node.type === 'compound' ? 'transparent' : node.fill,
       color: node.color, borderRadius: node.type === 'shape' ? 0 : node.radius,
-      fontSize: node.fontSize, fontFamily: `"${node.type === 'text' ? resolveFontFamily(node, contextData, catalog) : node.font}", sans-serif`,
+      fontSize: node.fontSize, fontFamily: fontStack(node.type === 'text' ? resolveFontFamily(node, contextData, catalog) : node.font),
       ...(node.type === 'text' ? textStyle(node) : {}),
       transform, transformOrigin: node.rotation ? `${pivot.x * 100}% ${pivot.y * 100}%` : undefined, opacity: node.opacity,
       paddingTop: node.paddingTop ?? node.padding, paddingRight: node.paddingRight ?? node.padding,

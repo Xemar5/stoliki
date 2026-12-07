@@ -1,14 +1,14 @@
 /**
  * External assets: what a project loads from the internet, so it needs a connection to look right. Pictures and PDFs
  * image layers show by web address (typed in, or from a data column), Google fonts text layers name (any font that
- * isn't an imported one or one that ships with the app), and 3D models whose mesh is linked. `externalAssets` lists them with where they're used;
+ * isn't an imported one, one that ships with the app or a system font), and 3D models whose mesh is linked. `externalAssets` lists them with where they're used;
  * `makeLocal` downloads one into the project as an imported asset and points its uses at it, so the project works
  * offline. Pure apart from the download, which the caller passes in.
  */
 import { assetByName, assetSchema, bind, MAX_ASSET_BYTES, uid, uniqueAssetName, type Component, type DesignNode, type Project } from './domain';
 import { bindingValue, type Binding } from './bindings';
 import { assetMime, bytesToBase64 } from './assets';
-import { isBundledFont } from './fonts';
+import { isBundledFont, isSystemFont } from './fonts';
 
 export type ExternalKind = 'image' | 'pdf' | 'font' | 'model';
 /**
@@ -77,7 +77,7 @@ export function externalAssets(project: Pick<Project, 'components'>): ExternalAs
       if (node.type === 'text' && !node.fontId) {
         for (const value of valuesOf(node.font, node.bindings?.font, rows)) {
           const family = value.value;
-          if (!family || family.length > 100 || /[{}]/.test(family) || isBundledFont(family) || assetByName(project.components, 'font', family)) continue;
+          if (!family || family.length > 100 || /[{}]/.test(family) || isBundledFont(family) || isSystemFont(family) || assetByName(project.components, 'font', family)) continue;
           add('font', family, { component: component.id, layer: node.id, layerName: node.name, fixed: true });
         }
       }

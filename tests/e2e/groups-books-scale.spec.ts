@@ -193,14 +193,25 @@ test('hand cards fill the tray height and keep their aspect ratio', async ({ pag
   expect(taller.width / taller.height).toBeCloseTo(220 / 308, 1);
 });
 
-test('the Google font chooser lists every suggested font under its field', async ({ page }) => {
+test('the font chooser lists the app’s fonts, the device’s own and every suggested Google font under its field', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
-  const input = page.getByLabel('Google font / binding', { exact: true });
+  const input = page.getByLabel('Font / binding', { exact: true });
   await page.getByRole('button', { name: 'Show fonts', exact: true }).click();
-  const list = page.getByRole('listbox', { name: 'Google font / binding suggestions' });
-  await expect(list.getByRole('option')).toHaveCount(42);
+  const list = page.getByRole('listbox', { name: 'Font / binding suggestions' });
+  // The fonts that ship with the app, then the device's own (generic families on every device, then its system fonts
+  // this browser has: Windows' on the test machines), then the suggested Google fonts.
+  const group = (name: string) => list.getByRole('group', { name, exact: true });
+  await expect(group('In the app · work offline').getByRole('option')).toHaveText(['DM Sans', 'Lora', 'Noto Sans Symbols 2']);
+  const device = group('On this device');
+  await expect(device.getByRole('option').first()).toHaveText('system-ui');
+  for (const font of ['serif', 'monospace', 'cursive']) await expect(device.getByRole('option', { name: font, exact: true })).toBeVisible();
+  if (process.platform === 'win32') for (const font of ['Arial', 'Georgia', 'Segoe UI']) await expect(device.getByRole('option', { name: font, exact: true })).toBeVisible();
+  await expect(device.getByRole('option', { name: 'Zapfino', exact: true })).toHaveCount(process.platform === 'darwin' ? 1 : 0);
+  await expect(group('Google fonts · load from the web').getByRole('option')).toHaveCount(40);
+  // Each is shown in its own typeface; a generic family as its keyword.
+  await expect(device.getByRole('option', { name: 'serif', exact: true })).toHaveCSS('font-family', 'serif');
   const field = (await input.boundingBox())!, popup = (await list.boundingBox())!;
   expect(Math.abs(popup.x - field.x)).toBeLessThan(2);
   expect(popup.y).toBeGreaterThanOrEqual(field.y + field.height);
@@ -208,6 +219,14 @@ test('the Google font chooser lists every suggested font under its field', async
   await list.getByRole('option', { name: 'Cinzel', exact: true }).click();
   await expect(input).toHaveValue('Cinzel');
   await expect(page.locator('.designer-canvas .node-text').last()).toHaveCSS('font-family', /Cinzel/);
+  // A device's font is used as it is, never asked of Google; typing filters every group.
+  await page.getByRole('button', { name: 'Show fonts', exact: true }).click();
+  await input.fill('mono');
+  await expect(list.getByRole('option').first()).toHaveText('monospace');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('monospace');
+  await expect(page.locator('.designer-canvas .node-text').last()).toHaveCSS('font-family', 'monospace');
+  await expect(page.locator('link[href*="fonts.googleapis.com"][href*="monospace"]')).toHaveCount(0);
 });
 
 test('stacks, persistent stacks, bags, books and hidden pieces are labelled in tints of their own', async ({ page }) => {

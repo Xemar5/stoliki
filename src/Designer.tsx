@@ -1809,8 +1809,8 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <div className="inspector-section design-section typography-section">
               <SectionTitle title="Typography" hint="Pick a Google font, type an imported font's name, or bind a column such as {{font}}; values that match an imported font's name use it." />
               <SearchSelect label="Imported font" value={node.fontId ?? ''} onChange={value => updateNode({ fontId: value || undefined })}
-                options={[{ value: '', label: 'Use Google font or binding' }, ...components.filter(item => item.kind === 'font').map(item => ({ value: item.id, label: item.name }))]} />
-              {bindable('font', <FontPicker key={node.id} label="Google font / binding" value={node.font} disabled={!!node.fontId} onChange={font => updateNode({ font })} />, 'wide')}
+                options={[{ value: '', label: 'Use the font named below' }, ...components.filter(item => item.kind === 'font').map(item => ({ value: item.id, label: item.name }))]} />
+              {bindable('font', <FontPicker key={node.id} label="Font / binding" value={node.font} disabled={!!node.fontId} onChange={font => updateNode({ font })} />, 'wide')}
               {bindable('autoFontSize', <Toggle label="Auto font size" description="Shrinks the text to fit its box, from the max size down to the min size." checked={!!node.autoFontSize} onChange={setAutoFontSize} />, 'toggle')}
               <div className="field-grid">
                 {bindable('fontSize', <NumberField label={node.autoFontSize ? 'Max font size' : 'Font size'} value={node.fontSize} min={4} max={MAX_FONT_SIZE} onChange={fontSize => updateNode({ fontSize })} />)}

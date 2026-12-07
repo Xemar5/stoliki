@@ -41,7 +41,7 @@ test('imported textures and fonts render, travel in ZIP saves and are deleted wi
   await expect(page.locator('.designer-canvas .node-image img').last()).toHaveAttribute('src', /^data:image\/png;base64,/);
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
   await choose(page, page, 'Imported font', 'Custom font');
-  await expect(page.getByLabel('Google font / binding', { exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Font / binding', { exact: true })).toBeDisabled();
   const before = await page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!));
   const current = before.projects[0], importedFont = current.components.find((component: { kind: string }) => component.kind === 'font');
   await expect(page.locator('.designer-canvas .node-text').last()).toHaveCSS('font-family', new RegExp(importedFont.id));

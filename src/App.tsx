@@ -29,7 +29,7 @@ import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
 import { useOnline } from './offline';
-import { isBundledFont } from './fonts';
+import { isBundledFont, isSystemFont } from './fonts';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, uiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { tableSnapshot } from './tableSnapshot';
@@ -392,15 +392,15 @@ export default function App() {
   const activeComponent = project.components.find(c => c.id === componentId) ?? project.components[0];
   // A drawer covers what it acts on, so moving elsewhere (the other view, another component or project, Home) closes it.
   useEffect(() => setDrawer(undefined), [mode, activeComponent?.id, project.id, home]);
-  // Google fonts used by text layers, resolving {{bindings}} per data row and skipping names of imported fonts and of
-  // fonts that ship with the app (src/fonts.ts).
+  // Google fonts used by text layers, resolving {{bindings}} per data row and skipping names of imported fonts, of
+  // fonts that ship with the app and of the devices' own (src/fonts.ts).
   const fontFamilies = useMemo(() => {
     const families = new Set<string>();
     for (const c of project.components) for (const n of [...c.front, ...c.back]) {
       if (n.type !== 'text' || n.fontId) continue;
       for (const row of n.font.includes('{{') && c.rows.length ? c.rows.slice(0, 1000) : [{}]) {
         const family = bind(n.font, row).trim();
-        if (family && family.length <= 100 && !isBundledFont(family) && !assetByName(project.components, 'font', family)) families.add(family);
+        if (family && family.length <= 100 && !isBundledFont(family) && !isSystemFont(family) && !assetByName(project.components, 'font', family)) families.add(family);
       }
     }
     return [...families].sort().join('|');

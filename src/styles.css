@@ -273,10 +273,14 @@
 .font-picker-toggle:hover:not(:disabled){background:#eaf0e4}
 .font-picker.open .font-picker-toggle svg{transform:rotate(180deg)}
 .font-picker-list{position:absolute;left:0;right:0;top:100%;z-index:40;margin:4px 0 0;padding:4px;list-style:none;max-height:260px;overflow-y:auto;background:#fff;border:1px solid #dfe5da;border-radius:8px;box-shadow:0 10px 28px #273c321f;scrollbar-width:thin}
-.font-picker-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:5px;font-size:14px;color:#3d5446;cursor:pointer;white-space:nowrap}
-.font-picker-list li>span{overflow:hidden;text-overflow:ellipsis}
-.font-picker-list li[data-active=true]{background:#eef4e6}
-.font-picker-list li[aria-selected=true]{color:#365c45;font-weight:600}
+.font-picker-list [role=option],.font-picker-list li.font-picker-empty{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:5px;font-size:14px;color:#3d5446;cursor:pointer;white-space:nowrap}
+.font-picker-list [role=option]>span{overflow:hidden;text-overflow:ellipsis}
+.font-picker-group>ul{list-style:none;margin:0;padding:0}
+.font-picker-group+.font-picker-group{margin-top:4px;padding-top:2px;border-top:1px solid #eef1ea}
+.font-picker-heading{display:block;padding:7px 9px 3px;font-size:9px;letter-spacing:.8px;text-transform:uppercase;font-weight:600;color:#8a9b79}
+.font-picker-note{margin:4px 0 0;font-size:10px;line-height:1.4;color:#9a7b4d}
+.font-picker-list [role=option][data-active=true]{background:#eef4e6}
+.font-picker-list [role=option][aria-selected=true]{color:#365c45;font-weight:600}
 .font-picker-list li.font-picker-empty{cursor:default;font-size:10px;color:#9ca990;white-space:normal}
 
 /* Image picture placement editor */

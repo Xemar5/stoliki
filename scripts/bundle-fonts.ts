@@ -20,7 +20,7 @@ await mkdir(target, { recursive: true });
 for (const file of await readdir(target)) if (file.endsWith('.woff2')) await rm(new URL(file, target));
 const rules = ['/* Written by scripts/bundle-fonts.ts (npm run fonts:bundle) from Google Fonts; don\'t edit by hand. */'];
 for (const { family, axes } of BUNDLED_FONTS) {
-  const css = await (await get(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:${axes}&display=swap`)).text();
+  const css = await (await get(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}${axes ? `:${axes}` : ''}&display=swap`)).text();
   for (const [, subset, block] of css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*(@font-face\s*\{[^}]*\})/g)) {
     const style = /font-style:\s*(\w+)/.exec(block)?.[1] ?? 'normal';
     const url = /src:\s*url\(([^)]+)\)/.exec(block)?.[1];
