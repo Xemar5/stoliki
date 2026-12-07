@@ -28,6 +28,7 @@ import type { AgentStep } from './agent';
 import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { SCRIPTING_GUIDE_URL } from './links';
 import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
+import { useOnline } from './offline';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
 import { applyUiScale, clampUiScale, uiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { tableSnapshot } from './tableSnapshot';
@@ -350,6 +351,7 @@ export default function App() {
   const liveTarget = useRef<{ uri: string; database: string }>(undefined);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState('');
+  const online = useOnline();
   const [settings, setSettings] = useState(loadSettings);
   const [uri, setUri] = useState(settings.server);
   const [database, setDatabase] = useState(settings.database);
@@ -451,6 +453,8 @@ export default function App() {
     const fonts = fontFamilies.split('|');
     const link = document.createElement('link');
     link.rel = 'stylesheet';
+    // Read with CORS, so the service worker may keep it for offline use (it never keeps opaque answers).
+    link.crossOrigin = 'anonymous';
     link.href = `https://fonts.googleapis.com/css2?${fonts.map(font => `family=${encodeURIComponent(font)}`).join('&')}&display=swap`;
     document.head.appendChild(link);
     return () => link.remove();
@@ -1956,6 +1960,7 @@ export default function App() {
         </>}
         <button className="button full" onClick={() => leave()}><WifiOff size={15} /> {session.host === session.identity && liveRoom.closeOnLeave ? 'Leave & close the room' : 'Leave session & keep local copy'}</button>
       </> : <>
+        {!online && <div className="session-note offline-note" role="status"><WifiOff size={22} /><div><strong>You're offline.</strong><p>Everything in your workshop works without a network. Hosting or joining a room needs one.</p></div></div>}
         {!home && <div className="session-note"><Users size={22} /><div><strong>Already sharing a screen?</strong><p>Hotseat works offline. Add players in the Players tab and switch seats to keep hands hidden.</p></div></div>}
         <div className="session-identity"><span className="mini-avatar" style={{ background: settings.color }}>{settings.name.trim()[0]?.toUpperCase()}</span><div><small>Playing as</small><strong>{settings.name.trim()}</strong></div><span>Change your name in Settings.</span></div>
         <Field label="SpaceTimeDB server"><input value={uri} onChange={e => setUri(e.target.value)} placeholder="http://127.0.0.1:3000" /></Field>

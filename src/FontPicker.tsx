@@ -9,6 +9,8 @@ function loadFontPreviews() {
   previewsRequested = true;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
+  // Read with CORS, so the service worker may keep it for offline use (it never keeps opaque answers).
+  link.crossOrigin = 'anonymous';
   link.href = `https://fonts.googleapis.com/css2?${GOOGLE_FONTS.map(font => `family=${encodeURIComponent(font)}`).join('&')}&display=swap`;
   document.head.appendChild(link);
 }
