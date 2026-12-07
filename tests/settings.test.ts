@@ -10,7 +10,7 @@ describe('user settings', () => {
 
   it('keeps valid fields and replaces only the invalid ones', () => {
     const settings = parseSettings(JSON.stringify({ name: 'Ada', color: 'red', server: 'https://maincloud.spacetimedb.com', database: '', theme: 'neon' }));
-    expect(settings).toEqual({ name: 'Ada', color: DEFAULT_COLOR, server: 'https://maincloud.spacetimedb.com', database: DEFAULT_DATABASE, theme: 'system', uiScale: 100, previewScale: 100, labelSteps: [15, 40, 100], stackDragTakesTop: true, onboarded: false });
+    expect(settings).toEqual({ name: 'Ada', color: DEFAULT_COLOR, server: 'https://maincloud.spacetimedb.com', database: DEFAULT_DATABASE, theme: 'system', uiScale: 100, previewScale: 100, labelSteps: [15, 40, 100], zoomRedraw: true, stackDragTakesTop: true, onboarded: false });
     expect(parseSettings(JSON.stringify({ color: '#11223344', theme: 'dark', onboarded: true }))).toMatchObject({ color: '#112233', theme: 'dark', onboarded: true });
   });
 
@@ -18,6 +18,12 @@ describe('user settings', () => {
     expect(defaultSettings().uiScale).toBe(100);
     expect(parseSettings(JSON.stringify({ uiScale: 125 })).uiScale).toBe(125);
     for (const uiScale of [20, 400, 'big', 99.5]) expect(parseSettings(JSON.stringify({ uiScale })).uiScale).toBe(100);
+  });
+
+  it('redraws the table while zooming unless turned off', () => {
+    expect(defaultSettings().zoomRedraw).toBe(true);
+    expect(parseSettings(JSON.stringify({ zoomRedraw: false })).zoomRedraw).toBe(false);
+    for (const zoomRedraw of ['no', 0, null]) expect(parseSettings(JSON.stringify({ zoomRedraw })).zoomRedraw).toBe(true);
   });
 
   it('keeps the hover preview size between 50% and 300%, in whole percents', () => {

@@ -215,8 +215,9 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .table-piece.stack-drop-target{--ring-color:#7d9b60;--ring-width:4px;--ring-offset:9px}
 /* The corner preview's image is centred over its name and shortcut table. */
 .hover-preview .component-thumbnail{justify-self:center}
-/* A settled table (see useCompositedTransform) is redrawn at its zoom instead of being stretched. */
-.table-world[data-settled]{will-change:auto}
+/* A settled table (see useCompositedTransform) is redrawn at its zoom instead of being stretched, and so is one redrawn
+   on every zoom step (Settings → Performance). */
+.table-world:is([data-settled],[data-sharp]){will-change:auto}
 /* Pieces follow their face's drawn shape: a transparent face has no rounded box or edge line (ComponentView marks it
    .open-face), the selection and drop outlines are ShapeRing filters on .piece-face, and a shaped stack shows the
    pieces below as silhouettes. Only keyboard focus still uses the box ring. */

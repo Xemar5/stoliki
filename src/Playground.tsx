@@ -79,6 +79,8 @@ type Props = {
   labelsVisible?: boolean;
   /** Where the labels under pieces shrink to just the icon, a dot or nothing (Settings → Table; src/pieceLabels.ts). */
   labelSteps?: LabelSteps;
+  /** Whether a zoom or turn redraws the table on every step, rather than stretching it until the camera stops (Settings → Performance). */
+  redrawWhileZooming?: boolean;
   /** A popup component previewed on this screen only (from the library), and closing it. */
   popupPreview?: LocalPopup; onClosePopupPreview?: () => void;
   /** A transient table message (such as why undo history was cleared), shown as a dismissible toast. */
@@ -110,7 +112,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, labelsVisible = true, labelSteps = DEFAULT_LABEL_STEPS, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, labelsVisible = true, labelSteps = DEFAULT_LABEL_STEPS, redrawWhileZooming = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -141,9 +143,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [camera, setCamera] = useState(0);
   const world = useRef<HTMLDivElement>(null);
+  // Whether the table has few enough pieces that sorting it into layers again is cheap (faces away from the view too:
+  // a skipped face still leaves its piece to sort).
+  const fewPieces = useCallback(() => (world.current?.querySelectorAll(':scope > .table-piece').length ?? 0) <= CHEAP_SWITCH, []);
   // The table settles into a plain transform once zooming and panning stop, so it is redrawn sharp at the new zoom,
-  // along with the sizes that follow the settled zoom.
-  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => { setSettledZoom(zoom); fitDrawnArea(); });
+  // along with the sizes that follow the settled zoom. With redrawWhileZooming (Settings → Performance), a zoom or turn
+  // redraws it on every step instead, unless that gets slow on a table of few pieces (see useCompositedTransform).
+  useCompositedTransform(world, `translate(${pan.x}px, ${pan.y}px) rotate(${camera}deg) scale(${zoom})`, 150, () => { setSettledZoom(zoom); fitDrawnArea(); },
+    redrawWhileZooming ? { key: `${zoom} ${camera}`, canStretch: fewPieces } : undefined);
   // The settled zoom rounded down to a power of two, which the pieces' clip margins follow (see useClipMargin): they
   // change, without rendering the pieces, only when the zoom settles past a doubling or a halving.
   const [clipZoom] = useState(() => createLive(clipStep(settledZoom)));
@@ -2743,35 +2750,102 @@ function useFarFace(element: React.RefObject<HTMLElement | null>, area: Live<Tab
  * plain style once it stops changing and the element gets `data-settled`, which drops `will-change`, so the browser
  * redraws it at its real scale; the next change goes back to the animation. `onSettle` runs then too (or at once
  * where there are no animations), rendering in the same frame, so what it changes is redrawn with the table.
+ *
+ * With `sharp` (its `key` the part of the transform that scales or turns, such as the camera's zoom and angle), a change
+ * to that part is drawn as a plain style at once instead (the element gets `data-sharp`, which drops `will-change` too),
+ * and so is every change after it until the transform settles: the browser redraws it at its real scale on every frame.
+ * That costs raster time but no layerizing, where each step of the animation can re-sort a big table into layers.
+ * Panning alone still moves the animation, where nothing gets blurry.
+ *
+ * Measured, redrawing every frame was as smooth or smoother on tables of many small pieces, on a 4x slowed CPU too, but
+ * a few big pictures seen up close took two or three frames to redraw. So frames are watched while it redraws: if they
+ * get slow (SLOW_FRAME) and `sharp.canStretch()` says switching is cheap, the rest of the change and the next ones for a
+ * while (SLOW_FOR) go to the animation. Switching layerizes the whole table once (half a second for a thousand pieces on
+ * a slowed CPU), which is why a table of many pieces keeps redrawing: there, that was the faster way anyway.
  */
-function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transform: string | undefined, settleAfter?: number, onSettle?: () => void) {
+function useCompositedTransform(ref: React.RefObject<HTMLElement | null>, transform: string | undefined, settleAfter?: number, onSettle?: () => void,
+  sharp?: { key: string; canStretch: () => boolean }) {
   const animation = useRef<Animation>(undefined);
   const settle = useRef<number>(undefined);
   const settled = useRef(onSettle);
   settled.current = onSettle;
+  const canStretch = useRef(sharp?.canStretch);
+  canStretch.current = sharp?.canStretch;
+  const sharpKey = sharp?.key;
+  // The last key drawn, whether changes are being drawn as plain styles (and the frame watching them, and whether one was
+  // drawn since its last frame), and when frames were last too slow for it.
+  const drawn = useRef<{ key?: string; drawing: boolean; frame?: number; changed?: boolean; slowAt: number }>({ drawing: false, slowAt: -Infinity });
   useLayoutEffect(() => {
     const element = ref.current;
     window.clearTimeout(settle.current);
+    const state = drawn.current;
+    const keyChanged = sharpKey !== undefined && state.key !== undefined && sharpKey !== state.key;
+    state.key = sharpKey;
     if (!transform || !element) { animation.current?.cancel(); animation.current = undefined; return; }
     if (typeof element.animate !== 'function') { element.style.transform = transform; settled.current?.(); return; }
-    const frames = [{ transform }, { transform }];
-    const effect = animation.current?.effect;
-    if (effect instanceof KeyframeEffect && effect.target === element && animation.current?.playState === 'running') effect.setKeyframes(frames);
-    else {
-      animation.current?.cancel();
+    const stopDrawing = () => {
+      state.drawing = false;
+      if (state.frame !== undefined) cancelAnimationFrame(state.frame);
+      state.frame = undefined;
+      delete element.dataset.sharp;
+    };
+    if (sharpKey !== undefined && (state.drawing || keyChanged && performance.now() - state.slowAt > SLOW_FOR)) {
+      animation.current?.cancel(); animation.current = undefined;
+      element.style.transform = transform;
+      element.dataset.sharp = '';
       delete element.dataset.settled;
-      animation.current = element.animate(frames, { duration: 1000, iterations: Infinity });
+      state.changed = true;
+      if (!state.drawing) {
+        state.drawing = true;
+        // The gaps before the last few frames that drew a change, the first after the switch aside (frames that drew none,
+        // like those after a single step, are slow for other reasons, such as the page loading). When they're slow on
+        // average, the next change goes to the animation, if that's cheap to switch to. Asked once a change.
+        const gaps: number[] = [];
+        let last = -1, asked = false;
+        const watch = (now: number) => {
+          if (last >= 0 && state.changed) gaps.push(now - last);
+          state.changed = false;
+          last = now;
+          if (gaps.length > 6) gaps.shift();
+          if (!asked && gaps.length === 6 && gaps.reduce((sum, gap) => sum + gap) / 6 > SLOW_FRAME) {
+            asked = true;
+            if (canStretch.current?.()) { state.slowAt = now; stopDrawing(); return; }
+          }
+          state.frame = requestAnimationFrame(watch);
+        };
+        state.frame = requestAnimationFrame(now => { last = now; state.changed = false; state.frame = requestAnimationFrame(watch); });
+      }
+    } else {
+      if (state.drawing) stopDrawing();
+      const frames = [{ transform }, { transform }];
+      const effect = animation.current?.effect;
+      if (effect instanceof KeyframeEffect && effect.target === element && animation.current?.playState === 'running') effect.setKeyframes(frames);
+      else {
+        animation.current?.cancel();
+        delete element.dataset.settled;
+        animation.current = element.animate(frames, { duration: 1000, iterations: Infinity });
+      }
     }
     if (settleAfter !== undefined) settle.current = window.setTimeout(() => {
+      stopDrawing();
       element.style.transform = transform;
       element.dataset.settled = '';
       animation.current?.cancel(); animation.current = undefined;
       const done = settled.current;
       if (done) flushSync(done);
     }, settleAfter);
-  }, [ref, transform, settleAfter]);
-  useEffect(() => () => { window.clearTimeout(settle.current); animation.current?.cancel(); }, []);
+  }, [ref, transform, settleAfter, sharpKey]);
+  useEffect(() => () => {
+    window.clearTimeout(settle.current); animation.current?.cancel();
+    if (drawn.current.frame !== undefined) cancelAnimationFrame(drawn.current.frame);
+  }, []);
 }
+/** Frames slower than this (ms) on average over the last few (under 30 a second), while the table is redrawn on every zoom step, are too slow for it. */
+const SLOW_FRAME = 32;
+/** How long (ms) zooming stretches the table again, after frames were too slow to redraw it on every step. */
+const SLOW_FOR = 10_000;
+/** Up to how many pieces on the table switching it between redrawn and stretched is cheap (see useCompositedTransform). */
+const CHEAP_SWITCH = 200;
 
 /**
  * Places the selection order badge upright at the piece corner that is top-left on screen, just outside it (overlapping

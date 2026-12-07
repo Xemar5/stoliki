@@ -42,6 +42,11 @@ export const userSettingsSchema = z.object({
   previewScale: z.number().int().min(PREVIEW_SCALE_MIN).max(PREVIEW_SCALE_MAX).catch(100),
   /** Where the labels under pieces shrink (src/pieceLabels.ts): to none, a dot and just the icon, in percent of a label's width. */
   labelSteps: z.tuple([z.number(), z.number(), z.number()]).transform(cleanLabelSteps).catch([...DEFAULT_LABEL_STEPS]),
+  /**
+   * A zoom or turn of the table redraws it on every step, sharp at its new zoom; when off, the table is stretched until
+   * the camera stops and redrawn then (Settings → Performance).
+   */
+  zoomRedraw: z.boolean().catch(true),
   /** Dragging a stack takes its top piece off (Shift drags the whole stack); when off, it's the other way round. */
   stackDragTakesTop: z.boolean().catch(true),
   /** Set once the first-launch profile (a name) is complete. */
