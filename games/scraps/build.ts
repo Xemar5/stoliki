@@ -221,9 +221,45 @@ function layoutFaction(f: Faction, ox: number, withSetup: boolean) {
   };
 }
 
+/**
+ * A faction's table for the combined game's script, laid out from x = 0 (the script adds where its table goes): the pieces
+ * in table order (boards first, the player's pieces last), the decks to stack, the bags, the action grid's cells and the
+ * Pieces panel groups. Pieces and bags are named by key; the script maps keys to the ids it gets.
+ */
+function scriptLayout(f: Faction) {
+  const l = layoutFaction(f, 0, false);
+  const LAYER = ['boards', 'grid', 'supports', 'rules', 'supply', 'player'];
+  const layerOf = new Map<string, string>();
+  const mark = (layer: string, keys: string[]) => keys.forEach(key => layerOf.set(key, layer));
+  mark('boards', [...l.boardIds, ...l.incinerators]);
+  mark('grid', [...l.groups.signs, ...l.groups.sections.flatMap(section => section.pieces)]);
+  mark('supports', [...l.groups.supports, ...l.groups.extras]);
+  mark('rules', l.groups.rules);
+  mark('player', l.groups.player);
+  const pieces = [...l.spawn].sort((a, b) => LAYER.indexOf(layerOf.get(a.id) ?? 'grid') - LAYER.indexOf(layerOf.get(b.id) ?? 'grid'))
+    .map(item => ({ k: item.id, c: item.componentId, r: item.row + 1, x: Math.round(item.x), y: Math.round(item.y), up: !item.flipped, lock: item.locked }));
+  const bags = (l.bags as { stackId: string; componentId: string; x: number; y: number }[]).map(bag => ({ k: bag.stackId, c: bag.componentId, x: Math.round(bag.x), y: Math.round(bag.y) }));
+  const markerBag = `bag-${f.key}-markers`;
+  const node = (name: string, keys: string[], children: object[] = []) => ({ name, keys, children });
+  return {
+    width: Math.round(l.width), seat: { x: Math.round(l.seat.x), y: Math.round(l.seat.y) },
+    pieces, bags, stacks: l.stacks.map(stack => stack.ids),
+    cells: l.cells.map(([group, id, x, y]) => ({ g: group, id, x: Math.round(x), y: Math.round(y) })),
+    pointGroups: l.sections.map(([key, name]) => ({ id: key, name: `${f.name} · ${name}` })),
+    group: node(`${f.name} table`, [], [
+      node('Boards', l.boardIds, l.incinerators.length ? [node('Incinerators', l.incinerators)] : []),
+      node('Action grid', l.groups.signs, l.groups.sections.map(section => node(section.name, section.pieces))),
+      node('Supporting actions', [...l.groups.supports, ...l.groups.extras]),
+      node('Rules', l.groups.rules),
+      node('Supply', bags.map(bag => bag.k).filter(key => key !== markerBag)),
+      node(`${f.name} player`, [...l.groups.player, markerBag]),
+    ]),
+  };
+}
+
 // ---------------------------------------------------------------- a project
 const lua = (value: unknown): string => Array.isArray(value) ? `{ ${value.map(lua).join(', ')} }`
-  : value && typeof value === 'object' ? `{ ${Object.entries(value).map(([k, v]) => `${k} = ${lua(v)}`).join(', ')} }` : JSON.stringify(value) ?? 'nil';
+  : value && typeof value === 'object' ? `{ ${Object.entries(value).map(([k, v]) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${lua(v)}`).join(', ')} }` : JSON.stringify(value) ?? 'nil';
 const LAYOUT_GAP = 600;  // between the factions of the combined game
 
 function projectCommands(plan: ProjectPlan, created: any) {
@@ -239,24 +275,23 @@ function projectCommands(plan: ProjectPlan, created: any) {
     for (const c of byFaction.get(plan.factions[0].key)!) commands.push({ type: 'component', component: c });
   }
 
-  // The tables, side by side.
+  // A faction's project lays out its table and seats its one player. The combined game starts empty: no seats and no
+  // tables. Its script adds the seats once the host has said how many play, and a faction's table once a player picks it
+  // (LAYOUTS), to the right of the tables already there; SEAT_SPOTS is where the seats wait until then.
   let ox = 0;
   const layouts = plan.factions.map(f => { const layout = layoutFaction(f, ox, !plan.combined); ox += layout.width + LAYOUT_GAP; return layout; });
-  const tableW = ox - LAYOUT_GAP;
-  const spawn = layouts.flatMap(l => l.spawn);
-  if (plan.combined) spawn.push({ id: 'piece-setup', componentId: ID.g('setup'), row: 0, x: tableW / 2, y: -SIGN.h * 1.5, rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: true });
-  commands.push(...layouts.flatMap(l => l.bags));
-  // Seats: a faction's project seats its one player; the combined game starts with the host's seat alone, and its script
-  // adds the others once the host has said how many play (SEAT_SPOTS: each faction's seat spot, left to right).
   const seatSpots = layouts.map(l => l.seat);
-  if (plan.combined) commands.push({ type: 'player', player: { id: 'seat-1', owner: 'local', name: 'Player 1', color: GAME.secondary, x: seatSpots[0].x, y: seatSpots[0].y, rotation: 0 } });
-  else commands.push({ type: 'player', player: { id: `seat-${plan.key}`, owner: 'local', name: plan.factions[0].name, color: plan.factions[0].secondary, x: seatSpots[0].x, y: seatSpots[0].y, rotation: 0 } });
-  commands.push({ type: 'spawn', instances: spawn });
-  layouts.flatMap(l => l.stacks).forEach(s => commands.push({ type: 'stack', ...s }));
+  if (!plan.combined) {
+    commands.push(...layouts.flatMap(l => l.bags));
+    commands.push({ type: 'player', player: { id: `seat-${plan.key}`, owner: 'local', name: plan.factions[0].name, color: plan.factions[0].secondary, x: seatSpots[0].x, y: seatSpots[0].y, rotation: 0 } });
+    commands.push({ type: 'spawn', instances: layouts.flatMap(l => l.spawn) });
+    layouts.flatMap(l => l.stacks).forEach(s => commands.push({ type: 'stack', ...s }));
+  }
 
   // The action grid as three points grids, one per card type, each taking only its own cards: whole actions snap to the
   // middle of a cell, joined actions to its left half and supporting actions to its right half.
-  const cells = layouts.flatMap(l => l.cells), sections = layouts.flatMap(l => l.sections);
+  // The combined game's grids start empty: picking a faction adds its cells.
+  const cells = plan.combined ? [] : layouts.flatMap(l => l.cells), sections = layouts.flatMap(l => l.sections);
   const pointGroups = [...new Set(cells.map(c => c[0]))].map(id => ({ id, name: sections.find(s => s[0] === id)?.[1] ?? id, parent: null }));
   const actionGrid = (id: string, name: string, tag: string, at: number, color: string) => commands.push({ type: 'grid', grid: {
     id, name, shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, radius: 120, color,
@@ -274,56 +309,55 @@ function projectCommands(plan: ProjectPlan, created: any) {
   const costToken = plan.factions.flatMap(f => f.pieces.filter(p => p.part === 'cost-token').map(() => ID.of(f, 'cost-token')))[0];
   const prelude = [
     '-- Generated by build.ts.',
-    `local FACTIONS = ${lua(plan.factions.map(f => ({ key: f.key, name: f.name, color: f.secondary, spot: layouts[plan.factions.indexOf(f)].seat, marker: ID.of(f, 'markers'), resources: resourceInfo(f) })))}`,
+    `local FACTIONS = ${lua(plan.factions.map(f => ({ key: f.key, name: f.name, color: f.secondary, marker: ID.of(f, 'markers'), resources: resourceInfo(f) })))}`,
     `local COMBINED = ${plan.combined}`,
     `local COST_TOKEN = ${costToken ? JSON.stringify(costToken) : 'nil'}`,
     `local SEAT_SPOTS = ${lua(seatSpots)}`,
     `local POPUPS = ${lua({ players: ID.g('popup-players'), faction: ID.g('popup-faction') })}`,
+    ...plan.combined ? [
+      `local SETUP_BUTTON = ${lua({ component: ID.g('setup'), y: -SIGN.h * 1.5 })}`,
+      `local CELL = ${lua({ ['grid-actions']: CELL_W / 2, ['grid-joined-actions']: CELL_W / 4, ['grid-supports']: CELL_W * 3 / 4, middle: CELL_H / 2 })}`,
+      `local TABLE_GAP = ${LAYOUT_GAP}`,
+      `local LAYOUTS = ${lua(Object.fromEntries(plan.factions.map(f => [f.key, scriptLayout(f)])))}`,
+    ] : [],
     '', '',
   ].join('\n');
   commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: prelude + readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
 
-  // Pieces panel groups (a group is made around existing pieces or groups, so children come first), by layer, each holding
-  // a group per faction in the combined game.
-  const members = new Map<string, string[]>();
-  const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
-    commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
-    members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
-  };
-  const perFaction = (id: string, name: string, make: (l: typeof layouts[number], gid: string) => void) => {
-    if (!plan.combined) { make(layouts[0], id); return; }
-    for (const l of layouts) make(l, `${id}-${l.f.key}`);
-    group(id, name, [], layouts.map(l => `${id}-${l.f.key}`));
-  };
-  const named = (l: typeof layouts[number], name: string) => plan.combined ? `${l.f.name} ${name.toLowerCase()}` : name;
-  perFaction('group-boards', 'Boards', (l, gid) => {
-    if (l.incinerators.length) group(`${gid}-incinerators`, 'Incinerators', l.incinerators);
-    group(gid, named(l, 'Boards'), l.boardIds, l.incinerators.length ? [`${gid}-incinerators`] : []);
-  });
-  perFaction('group-grid', 'Action grid', (l, gid) => {
-    for (const s of l.groups.sections) group(`${gid}-${s.id.slice('group-grid-'.length)}`, s.name, s.pieces);
-    group(gid, named(l, 'Action grid'), l.groups.signs, l.groups.sections.map(s => `${gid}-${s.id.slice('group-grid-'.length)}`));
-  });
-  perFaction('group-supports', 'Supporting actions', (l, gid) => group(gid, named(l, 'Supporting actions'), [...l.groups.supports, ...l.groups.extras]));
-  perFaction('group-rules', 'Rules and setup', (l, gid) => group(gid, named(l, 'Rules'), l.groups.rules));
-  if (plan.combined) commands.push({ type: 'arrangePieces', parent: 'group-rules', ids: ['piece-setup'], groups: [], target: members.get('group-rules')!, position: 'above' });
-  perFaction('group-supply', 'Supply', (l, gid) => group(gid, named(l, 'Supply'), l.supplies.map(key => `bag-${key}-1`)));
-  perFaction('group-players', 'Players', (l, gid) => group(gid, `${l.f.name} player`, [...l.groups.player, `bag-${l.f.key}-markers-1`]));
-  if (plan.combined) members.set('group-rules', [...members.get('group-rules')!, 'piece-setup']);
-  // The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' workers
-  // and markers on top, so a card never covers them. Order locks keep it. Markers and tokens setup adds come in on top.
-  const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', 'group-players'];
-  LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
-  commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
+  // Pieces panel groups (a group is made around existing pieces or groups, so children come first), by layer. The
+  // combined game's script makes each faction's as it lays its table out.
+  if (!plan.combined) tableGroups(commands, layouts);
   commands.push({ type: 'settings', patch: { turns: true, turn: 0, grid: false } });
-  // The combined game starts by asking the host how many play (shown as the table opens, as Tidewater's setup is).
+  // The combined game starts by asking how many play: everyone sees it, and the host, who needs no seat, answers.
   commands.push({ type: 'memory', changes: [{ path: [], value: plan.combined ? { phase: 'players' } : undefined }] });
-  if (plan.combined) commands.push({ type: 'openPopup', popup: { id: 'popup-start', componentId: ID.g('popup-players'), row: 0, to: ['seat-1'] } });
+  if (plan.combined) commands.push({ type: 'openPopup', popup: { id: 'popup-start', componentId: ID.g('popup-players'), row: 0 } });
   const description = plan.combined
     ? `${GAME.name}: a game built only from faction expansions. Each player plays one faction: ${plan.factions.map(f => f.name).join(', ')}.`
     : `${plan.factions[0].name}: ${plan.factions[0].theme} A faction of ${GAME.name}, a game built only from faction expansions. Set it up alone to look it over; play it in ${GAME.name}.`;
   commands.push({ type: 'projectInfo', name: plan.name, description });
   return commands;
+}
+
+/** A faction project's Pieces panel groups, in the table order: boards, the action grid, supports, rules, supplies, player. */
+function tableGroups(commands: object[], [l]: ReturnType<typeof layoutFaction>[]) {
+  const members = new Map<string, string[]>();
+  const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
+    commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
+    members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
+  };
+  if (l.incinerators.length) group('group-boards-incinerators', 'Incinerators', l.incinerators);
+  group('group-boards', 'Boards', l.boardIds, l.incinerators.length ? ['group-boards-incinerators'] : []);
+  for (const s of l.groups.sections) group(s.id, s.name, s.pieces);
+  group('group-grid', 'Action grid', l.groups.signs, l.groups.sections.map(s => s.id));
+  group('group-supports', 'Supporting actions', [...l.groups.supports, ...l.groups.extras]);
+  group('group-rules', 'Rules and setup', l.groups.rules);
+  group('group-supply', 'Supply', l.supplies.map(key => `bag-${key}-1`));
+  group('group-players', 'Players', [...l.groups.player, `bag-${l.f.key}-markers-1`]);
+  // The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' workers
+  // and markers on top, so a card never covers them. Order locks keep it. Markers and tokens setup adds come in on top.
+  const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', 'group-players'];
+  LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
+  commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
 }
 
 function buildProject(plan: ProjectPlan): Project {

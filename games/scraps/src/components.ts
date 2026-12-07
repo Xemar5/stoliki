@@ -669,7 +669,7 @@ export function playersPopup(): Component {
   d.text(0, 70, w, 24, 'How many players will play?', { name: 'Question', size: 17, color: WHITE, align: 'center' });
   const option = d.frame(w / 2 - 90, 112, 180, 52, { name: '2 players', fill: GAME.secondary, radius: 12 });
   option.text(0, 0, 180, 52, '2 PLAYERS', { name: 'Label', size: 20, font: TITLE, color: GAME.primary, align: 'center', verticalAlign: 'center', letterSpacing: 1.5 });
-  d.text(24, 178, w - 48, 36, 'Each player plays one faction. More player counts come with more factions.', { name: 'Note', size: 10.5, color: rgba(WHITE, 0.7), align: 'center', verticalAlign: 'center' });
+  d.text(24, 178, w - 48, 36, 'The host chooses. Then each player takes a seat and picks a faction, which puts its table on the table.', { name: 'Note', size: 10.5, color: rgba(WHITE, 0.7), align: 'center', verticalAlign: 'center' });
   return component(ID.g('popup-players'), `${GAME.name} · Players`, 'popup', w, h, { front: L.nodes, action: 'choosePlayers', popup: POPUP_SETTINGS });
 }
 /** Asks a seat for its faction: one button per faction, dimmed and named once someone has taken it. Runs chooseFaction. */

@@ -95,10 +95,13 @@ every other component is tagged so it ignores them.
 
 ## Starting a game
 
-The game's table opens with a **Players** popup for the host: how many play (only 2, for now). Choosing adds the
-missing seats and shows each seat a **Faction** popup. Each player takes a faction no one else has (a taken faction
-shows who took it), and a seat moves to its faction's table and takes its colour. Once everyone has one, **Set up
-Scraps** sets the table up.
+The game's table opens empty, with no seats and no factions, and a **Players** popup: how many play (only 2, for now).
+Everyone sees it, and the host answers it without needing a seat. Choosing adds that many empty seats, and whoever takes
+one gets a **Faction** popup. Each player takes a faction no one else has (a taken faction shows who took it; a pick is
+final). Picking a faction lays out its table, to the right of the tables already there, as its own project shows it,
+with its pieces in one Pieces panel group (`<Faction> table`) whose place in the order is locked, and the seat moves to
+it and takes the faction's colour. More factions only add more choices: only the factions in play reach the table.
+Once everyone has one, the **Set up Scraps** button appears above the tables, and sets them up.
 
 ## Set up
 

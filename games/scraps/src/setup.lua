@@ -2,12 +2,17 @@
 -- which sets up every faction, and asks at the start how many play and which faction each player takes.
 --
 -- build.ts puts these ahead of this file:
---   FACTIONS    each faction in this project: { key, name, color, spot = { x, y } (its seat's place), marker,
+--   FACTIONS    each faction in this project: { key, name, color, marker,
 --               resources = { { key, rarity, component, row } } }
 --   COMBINED    true in the combined game: players choose their factions (memory.factions, by seat id)
 --   COST_TOKEN  the Electricity Cost token's component (Technocracy), or nil
---   SEAT_SPOTS  where the combined game's seats sit, by seat number: { x, y }
+--   SEAT_SPOTS  where the combined game's seats wait for their factions, by seat number: { x, y }
 --   POPUPS      the combined game's popups: { players = …, faction = … }
+-- and in the combined game, which starts with no seats and no tables:
+--   LAYOUTS     each faction's table, laid out from x = 0, which picking the faction lays out (see layOut)
+--   CELL        where each action grid's snap point sits in a cell, from its left edge; middle: from its top
+--   TABLE_GAP   the space between two factions' tables
+--   SETUP_BUTTON  the Set up Scraps button's component, and how high above the tables it goes
 --
 -- Setup finds its places on the pieces by their pivot layers (game.pivots):
 --   "Start"         space 0 of every track: every player's marker, one in each corner of the space
@@ -116,8 +121,14 @@ local function resourcePool(players)
 end
 
 -- A card with sockets and the resource tokens on them make one Pieces-panel group, named after the card, in the card's
--- group. The action grid's place in the order is locked, so its lock opens while the groups form.
-local GRID_GROUP = "group-grid"
+-- group. The action grids' places in the order are locked (a faction's project: its Action grid group; the combined
+-- game: each faction's table group), so their locks open while the groups form.
+local function orderLockedGroups()
+  if not COMBINED then return { "group-grid" } end
+  local list = {}
+  for _, id in pairs(memory.tableGroups or {}) do table.insert(list, id) end
+  return list
+end
 local function groupSocketed(card, tokens)
   memory.socketGroups = memory.socketGroups or {}
   local ids = { card.id }
@@ -193,9 +204,12 @@ local function fillSockets(players)
     end
   end
   if #socketed > 0 then
-    local gridLocked = pcall(game.lockGroup, GRID_GROUP, false, true)
+    local opened = {}
+    for _, id in ipairs(orderLockedGroups()) do
+      if pcall(game.lockGroup, id, false, true) then table.insert(opened, id) end
+    end
     for _, item in ipairs(socketed) do groupSocketed(item.card, item.tokens) end
-    if gridLocked then game.lockGroup(GRID_GROUP, true, true) end
+    for _, id in ipairs(opened) do game.lockGroup(id, true, true) end
   end
   return filled
 end
@@ -287,8 +301,61 @@ function setup(button, player)
   if COMBINED then memory.phase = "playing" end
 end
 
+-- ---------------------------------------------------------------- the combined game's tables
+-- Lays out a faction's table to the right of the tables already there, as the faction's own project shows it: its pieces
+-- (boards first, the player's pieces last), decks, bags, its cells on the action grids and its Pieces panel groups, in
+-- one group for the table whose place in the order is locked. Returns where its left edge went.
+local function layOut(f)
+  memory.tables = memory.tables or {}
+  if memory.tables[f.key] then return memory.tables[f.key] end
+  local layout = LAYOUTS[f.key]
+  local ox = memory.nextX or 0
+  memory.nextX = ox + layout.width + TABLE_GAP
+  memory.tables[f.key] = ox
+  local ids = {}
+  for _, p in ipairs(layout.pieces) do
+    ids[p.k] = game.spawn(p.c, { x = ox + p.x, y = p.y, row = p.r, faceUp = p.up, locked = p.lock })
+  end
+  for _, keys in ipairs(layout.stacks) do
+    local list = {}
+    for _, key in ipairs(keys) do table.insert(list, ids[key]) end
+    game.stack(list)
+  end
+  for _, bag in ipairs(layout.bags) do
+    local stack = game.stackOf(game.addBag(bag.c, { x = ox + bag.x, y = bag.y }))
+    if stack and stack.pieces[1] then ids[bag.k] = stack.pieces[1].id end
+  end
+  for grid, at in pairs(CELL) do
+    if grid ~= "middle" then
+      local points = {}
+      for _, cell in ipairs(layout.cells) do
+        table.insert(points, { id = cell.id, x = ox + cell.x + at, y = cell.y + CELL.middle, group = cell.g })
+      end
+      game.addGridPoints(grid, points, layout.pointGroups)
+    end
+  end
+  local function makeGroup(node)
+    local pieces, groups = {}, {}
+    for _, key in ipairs(node.keys) do if ids[key] then table.insert(pieces, ids[key]) end end
+    for _, child in ipairs(node.children) do table.insert(groups, makeGroup(child)) end
+    return game.group(pieces, { name = node.name, groups = groups })
+  end
+  local tableGroup = makeGroup(layout.group)
+  game.lockGroup(tableGroup, true, true)
+  memory.tableGroups = memory.tableGroups or {}
+  memory.tableGroups[f.key] = tableGroup
+  return ox
+end
+
+-- Once every player has a faction: the Set up Scraps button, above the middle of the tables.
+local function placeSetupButton()
+  if memory.setupButton then return end
+  memory.setupButton = game.spawn(SETUP_BUTTON.component, { x = ((memory.nextX or TABLE_GAP) - TABLE_GAP) / 2, y = SETUP_BUTTON.y, locked = true })
+end
+
 -- ---------------------------------------------------------------- the combined game's start
--- The Players popup: how many play (for now, 2). Adds the seats still missing and asks each seat for its faction.
+-- The Players popup, shown to everyone as the table opens: how many play (for now, 2). The host answers it, with or
+-- without a seat. Adds that many empty seats, each asking whoever takes it for a faction.
 function choosePlayers(popup, player, layer, path)
   local count
   for _, name in ipairs(path or {}) do count = count or tonumber(string.match(tostring(name), "^(%d+) players$")) end
@@ -326,21 +393,25 @@ function chooseFaction(popup, player, layer, path)
     game.announce(chosen.name .. " is taken. Choose another faction.", player)
     return
   end
-  local before = memory.factions[player.id]
-  if before then memory.taken[before] = nil end
+  if memory.factions[player.id] then
+    game.closePopup(popup.id, player)
+    return
+  end
   memory.factions[player.id] = chosen.key
   memory.taken[chosen.key] = player.id
   -- The popup shows who took which faction by name.
   memory.takenBy = memory.takenBy or {}
-  if before then memory.takenBy[before] = nil end
   memory.takenBy[chosen.key] = player.name
-  -- The seat moves to its faction's place at the table and takes its colour.
-  game.setPlayer(player.id, { x = chosen.spot.x, y = chosen.spot.y, rotation = chosen.spot.rotation or 0, color = chosen.color })
+  -- The faction's table goes on the table, and the seat moves to its place there and takes its colour.
+  local ox = layOut(chosen)
+  local seat = LAYOUTS[chosen.key].seat
+  game.setPlayer(player.id, { x = ox + seat.x, y = seat.y, rotation = 0, color = chosen.color })
   game.closePopup(popup.id, player)
   game.announce(player.name .. " plays the " .. chosen.name .. ".")
   local players = playersInPlay()
   if players and #players == (memory.playerCount or #players) then
     memory.phase = "setup"
+    placeSetupButton()
     game.announce("Every player has a faction. Press Set up Scraps.")
   end
 end
