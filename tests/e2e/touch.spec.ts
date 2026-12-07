@@ -14,6 +14,13 @@ async function fingers(page: Page) {
     down: (...points: Finger[]) => send('touchStart', points),
     move: (...points: Finger[]) => send('touchMove', points),
     up: () => send('touchEnd', []),
+    /** Lifts the fingers once they rest where they are. Chromium's emulated touch flings on a quick lift (a real finger
+     *  doesn't, over the table's touch-action: none), and the next tap would only stop that fling. */
+    async lift(...points: Finger[]) {
+      await page.waitForTimeout(300);
+      await send('touchMove', points);
+      await send('touchEnd', []);
+    },
     /** Moves the fingers from where they are to where they go, in steps, as a hand would. */
     async slide(from: Finger[], to: Finger[], steps = 8) {
       for (let step = 1; step <= steps; step++) {
@@ -27,7 +34,28 @@ const centre = async (page: Page, name: string) => {
   const box = (await page.getByTestId('table-piece').and(page.getByLabel(name, { exact: true })).first().boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-const zoomPercent = async (page: Page) => Number((await page.getByRole('button', { name: 'Fit table', exact: true }).innerText()).replace(/\D/g, ''));
+/** A camera button: on a phone they're in the table tools' Camera submenu, which this opens (and leaves open). */
+async function cameraButton(page: Page, name: string) {
+  const button = page.getByRole('button', { name, exact: true });
+  if (!await button.isVisible()) await page.getByRole('button', { name: 'Camera', exact: true }).tap();
+  return button;
+}
+/** The camera's zoom, in percent (closing the phone's Camera submenu again if this opened it). */
+async function zoomPercent(page: Page) {
+  const shut = !await page.getByRole('button', { name: 'Fit table', exact: true }).isVisible();
+  const value = Number((await (await cameraButton(page, 'Fit table')).innerText()).replace(/\D/g, ''));
+  if (shut) { await page.getByRole('button', { name: 'Camera', exact: true }).tap(); await expect(page.getByRole('group', { name: 'Camera' })).toHaveCount(0); }
+  return value;
+}
+/** A point of the empty table in view: no piece, tool or bar under it. */
+const emptyTable = (page: Page) => page.evaluate(() => {
+  const view = document.querySelector('.table-viewport')!.getBoundingClientRect();
+  for (let y = view.top + 40; y < view.bottom - 40; y += 16) for (let x = view.left + 70; x < view.right - 70; x += 16) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit?.closest('.table-viewport') && !hit.closest('.table-piece, button, [role="toolbar"], [role="group"], .floating-tools')) return { x, y };
+  }
+  throw new Error('No empty table in view');
+});
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -136,14 +164,7 @@ test('a long press opens a piece\'s actions, and taps add to the selection with 
   await expect(page.locator('.table-piece.selected')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Actions for 2 pieces', exact: true })).toBeVisible();
   // A finger held on the empty table draws no selection box (dragged, it pans).
-  const empty = await page.evaluate(() => {
-    const view = document.querySelector('.table-viewport')!.getBoundingClientRect();
-    for (let y = view.top + 40; y < view.bottom - 40; y += 16) for (let x = view.left + 16; x < view.right - 70; x += 16) {
-      const hit = document.elementFromPoint(x, y);
-      if (hit?.closest('.table-viewport') && !hit.closest('.table-piece, button, [role="toolbar"], .floating-tools')) return { x, y };
-    }
-    throw new Error('No empty table in view');
-  });
+  const empty = await emptyTable(page);
   await touch.down(empty);
   await page.waitForTimeout(800);
   await touch.slide([empty], [{ x: empty.x + 60, y: empty.y + 60 }]);
@@ -156,7 +177,7 @@ test.describe('without a touch screen', () => {
 
   test('a narrow window gets the phone layout, but no Select several: a mouse has Ctrl-click and box selection', async ({ page }) => {
     await expect(page.locator('html')).toHaveAttribute('data-layout', 'compact');
-    await expect(page.getByRole('button', { name: 'Rotate camera left', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Camera', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Select several', exact: true })).toBeHidden();
   });
 });
@@ -294,7 +315,7 @@ test('two fingers turning together turn the table, which settles on the nearest 
   const turned = await board();
   expect(turned.height).toBeCloseTo(wide.width, -1);
   // The rotate buttons step on from there.
-  await page.getByRole('button', { name: 'Rotate camera left', exact: true }).tap();
+  await (await cameraButton(page, 'Rotate camera left')).tap();
   await expect.poll(async () => { const box = await board(); return box.width > box.height; }).toBe(true);
 });
 
@@ -331,4 +352,72 @@ test('on a phone, each designer layer\'s eye is always there (a finger has no ho
   const layers = await panel.locator('.layer-row[data-layer-id]').allInnerTexts();
   expect(layers.length).toBeGreaterThan(2);
   for (const name of layers) await expect(panel.getByRole('button', { name: `Hide ${name}`, exact: true })).toBeVisible();
+});
+
+test('one finger zooms as on a map: double-tap the empty table to zoom in, or tap, then hold and drag', async ({ page }) => {
+  const touch = await fingers(page);
+  const at = await emptyTable(page);
+  const before = await zoomPercent(page);
+  // A double tap zooms in a step about where it tapped.
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(() => zoomPercent(page)).toBeGreaterThan(before * 1.8);
+  const stepped = await zoomPercent(page);
+  expect(stepped).toBeLessThan(before * 2.2);
+  // Tapped, then held: dragging down zooms in, about the point it pressed, which stays put.
+  const board = await centre(page, 'Forest clearing');
+  await page.touchscreen.tap(at.x, at.y);
+  await touch.down(at);
+  await touch.slide([at], [{ x: at.x + 30, y: at.y + 150 }]);
+  await touch.lift({ x: at.x + 30, y: at.y + 150 });
+  await expect.poll(() => zoomPercent(page)).toBeGreaterThan(stepped * 1.8);
+  const ratio = await zoomPercent(page) / stepped;
+  const zoomed = await centre(page, 'Forest clearing');
+  expect(zoomed.x - at.x).toBeCloseTo((board.x - at.x) * ratio, -1.3);
+  expect(zoomed.y - at.y).toBeCloseTo((board.y - at.y) * ratio, -1.3);
+  // Dragged up, it zooms out, and selects nothing.
+  const level = await zoomPercent(page);
+  await page.touchscreen.tap(at.x, at.y);
+  await touch.down(at);
+  await touch.slide([at], [{ x: at.x, y: at.y - 150 }]);
+  await touch.lift({ x: at.x, y: at.y - 150 });
+  await expect.poll(() => zoomPercent(page)).toBeLessThan(level * .6);
+  await expect(page.locator('.table-piece.selected')).toHaveCount(0);
+});
+
+test('on a phone the camera\'s buttons are a submenu of the slimmer table tools, at the top left', async ({ page }) => {
+  await expect(page.locator('.zoom-control')).toHaveCount(0);
+  const tools = (await page.locator('.floating-tools').boundingBox())!;
+  expect(tools.width).toBeLessThanOrEqual(46);
+  const menu = page.getByRole('group', { name: 'Camera' });
+  await expect(menu).toHaveCount(0);
+  await page.getByRole('button', { name: 'Camera', exact: true }).tap();
+  await expect(menu).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThan(tools.x + tools.width);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  const level = Number((await menu.getByRole('button', { name: 'Fit table' }).innerText()).replace(/\D/g, ''));
+  await menu.getByRole('button', { name: 'Zoom in', exact: true }).tap();
+  await menu.getByRole('button', { name: 'Zoom in', exact: true }).tap();
+  await expect.poll(async () => Number((await menu.getByRole('button', { name: 'Fit table' }).innerText()).replace(/\D/g, ''))).toBeGreaterThan(level);
+  // A tap anywhere else closes it.
+  const at = await emptyTable(page);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(menu).toHaveCount(0);
+});
+
+test('on a phone, a piece a finger picks or drags shows no preview; Fullscreen preview is in the selection bar', async ({ page }) => {
+  const touch = await fingers(page);
+  const die = await centre(page, 'Spirit die');
+  await page.touchscreen.tap(die.x, die.y);
+  const bar = page.getByRole('toolbar', { name: 'Selected pieces' });
+  await expect(bar).toBeVisible();
+  await expect(page.locator('.hover-preview')).toHaveCount(0);
+  const moved = { x: die.x + 40, y: die.y + 30 };
+  await touch.down(die);
+  await touch.slide([die], [moved]);
+  await expect(page.locator('.hover-preview')).toHaveCount(0);
+  await touch.lift(moved);
+  await bar.getByRole('button', { name: 'Fullscreen preview', exact: true }).tap();
+  await expect(page.getByRole('dialog', { name: 'Fullscreen preview: Spirit die' })).toBeVisible();
 });

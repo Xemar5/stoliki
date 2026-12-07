@@ -68,6 +68,22 @@ export function turnAbout(view: { pan: Point; angle: number }, about: Point, ang
   return { x: about.x - offset.x, y: about.y - offset.y };
 }
 
+/** How far (CSS pixels) a finger drags after a double tap, held down, to double the zoom (dragged down) or halve it (up). */
+export const DRAG_ZOOM_DOUBLING = 150;
+/** How much a double tap on the empty table zooms in, as map apps zoom in a level. */
+export const DOUBLE_TAP_ZOOM = 2;
+
+/**
+ * The zoom a finger gives that tapped twice and held the second tap: dragged down it zooms in, up it zooms out, as map
+ * apps do one-handed, doubling (or halving) every DRAG_ZOOM_DOUBLING pixels; sideways counts for nothing.
+ */
+export const dragZoom = (zoom: number, dy: number, minZoom: number, maxZoom: number) =>
+  Math.max(minZoom, Math.min(maxZoom, zoom * 2 ** (dy / DRAG_ZOOM_DOUBLING)));
+
+/** Where the table's origin goes as the camera zooms from `view.zoom` to `zoom` about a point of the view, which stays put. */
+export const zoomAbout = (view: { zoom: number; pan: Point }, about: Point, zoom: number): Point =>
+  ({ x: about.x - (about.x - view.pan.x) * zoom / view.zoom, y: about.y - (about.y - view.pan.y) * zoom / view.zoom });
+
 /** A tap: what it landed on, when, and where (viewport pixels). */
 export type Tap = { id: string; time: number; x: number; y: number };
 

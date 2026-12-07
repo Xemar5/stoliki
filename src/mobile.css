@@ -122,11 +122,23 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 .compact-dock button:active:not(:disabled) { transform: none; }
 .compact-dock button > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* The table: its tools in the corners, zoom as a column on the right, no status bar. */
-:root[data-layout="compact"] .floating-tools { top: 10px; left: 10px; }
-:root[data-layout="compact"] .zoom-control { right: 10px; bottom: 10px; flex-direction: column-reverse; border-radius: 10px; padding: 4px; }
-:root[data-layout="compact"] .zoom-control button, :root[data-layout="compact"] .zoom-control button:nth-child(2) { min-width: 40px; height: 40px; border: 0; }
-:root[data-layout="compact"] .zoom-control button[aria-label="Fit table"] { flex-direction: column; gap: 0; padding: 0; font-size: 9px; }
+/* The table: a slim column of tools at the top left, whose Camera button opens the zoom and turn buttons beside it (the
+   corner zoom control isn't drawn), and no status bar. */
+:root[data-layout="compact"] .floating-tools { top: 10px; left: 10px; padding: 3px; gap: 2px; border-radius: 10px; }
+:root[data-layout="compact"] .floating-tools button { width: 36px; height: 36px; border-radius: 7px; }
+:root[data-layout="compact"] .floating-tools button > svg { width: 17px; height: 17px; }
+:root[data-layout="compact"] .floating-tools > span { margin: 2px 4px; }
+.camera-menu-anchor { position: relative; display: flex; }
+.camera-menu { position: absolute; top: -4px; left: calc(100% + 8px); display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid #e0e6d8; border-radius: 10px;
+  background: #fffffff5; box-shadow: 0 3px 10px #3147280a; animation: camera-menu-in .14s ease-out; }
+.camera-menu button { font-size: 18px; }
+.camera-menu button[aria-label="Fit table"] { width: auto; min-width: 54px; padding: 0 7px; gap: 4px; font-size: 11px; font-weight: 600; }
+.camera-menu button[aria-label="Fit table"] > svg { width: 13px; height: 13px; }
+@keyframes camera-menu-in { from { opacity: 0; translate: -6px 0; } }
+/* The zoom levels (Fit table's menu) drop down from the top of the screen, with rows a finger can hit. */
+.camera-menu .zoom-preset-menu { bottom: auto; top: calc(100% + 8px); flex-direction: column; }
+.camera-menu .zoom-preset-menu::after { top: auto; bottom: 100%; }
+.camera-menu .zoom-preset-menu button { width: auto; min-width: 58px; height: 34px; font-size: 12px; }
 :root[data-layout="compact"] .table-status { display: none; }
 :root[data-layout="compact"] .table-viewport .hover-preview { max-width: calc(100% - 70px); }
 

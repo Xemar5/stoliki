@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOUBLE_TAP_MS, LONG_PRESS_MS, TWIST_THRESHOLD, isDoubleTap, movedPast, nearestQuarterTurn, pinchView, slopFor, turnAbout, watchLongPress } from '../src/touchGestures';
+import { DOUBLE_TAP_MS, DRAG_ZOOM_DOUBLING, LONG_PRESS_MS, TWIST_THRESHOLD, dragZoom, isDoubleTap, movedPast, nearestQuarterTurn, pinchView, slopFor, turnAbout, watchLongPress, zoomAbout } from '../src/touchGestures';
 
 describe('touch slop', () => {
   it('lets a finger wander farther than a mouse before a press becomes a drag', () => {
@@ -70,6 +70,24 @@ describe('turning the table with two fingers', () => {
     const pan = turnAbout(view, about, 90);
     const before = under(view, about.x, about.y), after = under({ ...view, pan, angle: 90 }, about.x, about.y);
     expect(after.x).toBeCloseTo(before.x); expect(after.y).toBeCloseTo(before.y);
+  });
+});
+
+describe('one-finger zoom (double tap, then drag)', () => {
+  it('zooms in as the finger drags down and out as it drags up, doubling every so many pixels, within the limits', () => {
+    expect(dragZoom(1, 0, .1, 4)).toBe(1);
+    expect(dragZoom(1, DRAG_ZOOM_DOUBLING, .1, 4)).toBeCloseTo(2);
+    expect(dragZoom(1, -DRAG_ZOOM_DOUBLING, .1, 4)).toBeCloseTo(.5);
+    expect(dragZoom(.5, DRAG_ZOOM_DOUBLING / 2, .1, 4)).toBeCloseTo(.5 * Math.SQRT2);
+    expect(dragZoom(1, DRAG_ZOOM_DOUBLING * 10, .1, 4)).toBe(4);
+    expect(dragZoom(1, -DRAG_ZOOM_DOUBLING * 10, .1, 4)).toBe(.1);
+  });
+
+  it('keeps the point it zooms about where it was on the screen', () => {
+    const view = { zoom: .5, pan: { x: 40, y: 60 } }, about = { x: 300, y: 250 };
+    const pan = zoomAbout(view, about, 2);
+    const under = (v: { zoom: number; pan: { x: number; y: number } }) => ({ x: (about.x - v.pan.x) / v.zoom, y: (about.y - v.pan.y) / v.zoom });
+    expect(under({ zoom: 2, pan })).toEqual(under(view));
   });
 });
 

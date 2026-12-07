@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
+import { ShoppingBag, ZoomIn, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
@@ -39,7 +39,7 @@ import { groupHoldNotice } from './groupHold';
 import { TagFilterEditor } from './TagEditors';
 import { describeFilter, filterTags, normalizeTags } from './tags';
 import { TableLogo } from './TableLogo';
-import { isDoubleTap, movedPast, nearestQuarterTurn, pinchView, turnAbout, watchLongPress, type PinchStart, type Point, type Tap } from './touchGestures';
+import { DOUBLE_TAP_ZOOM, dragZoom, isDoubleTap, movedPast, nearestQuarterTurn, pinchView, turnAbout, watchLongPress, zoomAbout, type PinchStart, type Point, type Tap } from './touchGestures';
 import { useCoarsePointer, useCompactLayout } from './compactLayout';
 
 type Props = {
@@ -154,11 +154,26 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const longPress = useRef<() => void>(undefined);
   const emptyTap = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const lastTap = useRef<Tap>(undefined);
+  // One-handed zoom, as map apps have it: a tap on the empty table (`lastEmptyTap`), then a second one held down, which
+  // zooms as it drags (`zoomDrag`: where it pressed, the camera then, and the point of the view it zooms about).
+  const lastEmptyTap = useRef<Tap>(undefined);
+  const zoomDrag = useRef<{ pointer: number; x: number; y: number; zoom: number; pan: Point; about: Point; moved: boolean } | null>(null);
   // The kind of pointer that pressed last: a double click or context menu event that a finger made is left to the touch
   // gestures, which work alike on every browser.
   const lastPointerType = useRef('mouse');
   const [multiSelect, setMultiSelect] = useState(false);
   const compact = useCompactLayout(), coarse = useCoarsePointer();
+  // On a phone, the camera's zoom and turn buttons are a submenu of the table tools (top left), open or not.
+  const [cameraMenu, setCameraMenu] = useState(false);
+  useEffect(() => {
+    if (!cameraMenu) return;
+    const close = (event: PointerEvent) => { if (!(event.target instanceof Element) || !event.target.closest('.camera-menu-anchor')) setCameraMenu(false); };
+    document.addEventListener('pointerdown', close, true);
+    return () => document.removeEventListener('pointerdown', close, true);
+  }, [cameraMenu]);
+  useEffect(() => { if (!compact) setCameraMenu(false); }, [compact]);
+  /** The camera's buttons: turn it, and zoom out, to a preset or to fit the table, and in. */
+  const cameraButtons = () => <><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></>;
   // The grid tool: which grid (and snap point) the panel edits, and a grid being dragged on the table before it's saved.
   const [gridId, setGridId] = useState<string>();
   const [gridPoint, setGridPoint] = useState<string>();
@@ -1533,6 +1548,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const cancelGestures = () => {
     longPress.current?.(); longPress.current = undefined;
     gesture.current = null; gridGesture.current = null; marqueeGesture.current = null; clickCandidate.current = null; emptyTap.current = null;
+    zoomDrag.current = null;
     if (seatGesture.current) { seatGesture.current = null; setSeatPosition(undefined); }
     if (tableHandGesture.current) { tableHandGesture.current = null; setHandDrag(undefined); }
     setGridDraft(undefined); setPressed(undefined); setHandDrop(undefined); setPreview({}); setDropHint(undefined); setCarried([]); setMarquee(undefined);
@@ -1633,8 +1649,18 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // on, as Shift keeps it for a mouse, which clears it as it presses).
     const blank = emptyTap.current;
     emptyTap.current = null;
-    if (blank && blank.pointer === e.pointerId && !movedPast(blank, at, e.pointerType) && !multiSelect) {
-      setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined);
+    if (blank && blank.pointer === e.pointerId && !movedPast(blank, at, e.pointerType)) {
+      lastEmptyTap.current = { id: 'table', time: e.timeStamp, x: at.x, y: at.y };
+      if (!multiSelect) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
+    }
+    // A double tap that didn't drag zooms in a step about where it tapped.
+    const zooming = zoomDrag.current;
+    if (zooming && zooming.pointer === e.pointerId) {
+      zoomDrag.current = null;
+      if (!zooming.moved) {
+        const z = Math.min(MAX_ZOOM, zooming.zoom * DOUBLE_TAP_ZOOM);
+        setZoom(z); setPan(zoomAbout(zooming, zooming.about, z));
+      }
     }
     const edit = gridGesture.current;
     if (edit && edit.pointer === e.pointerId) {
@@ -1775,6 +1801,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             }
             gridGesture.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld, grid, point, added, moved: false };
             e.currentTarget.setPointerCapture(e.pointerId);
+          } else if (e.button === 0 && e.pointerType === 'touch' && isDoubleTap(lastEmptyTap.current, { id: 'table', time: e.timeStamp, x: e.clientX, y: e.clientY })) {
+            // Tapped again and held, a finger zooms instead, about where it tapped: dragged down in, up out (endGesture
+            // zooms in a step if it doesn't drag), as map apps zoom one-handed.
+            lastEmptyTap.current = undefined;
+            zoomDrag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, zoom, pan, about: viewPoint({ x: e.clientX, y: e.clientY }), moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+            ownCamera(); setHovered(undefined); setPreviewItem(undefined); setTooltip(undefined);
           } else if (e.button === 0 && e.pointerType === 'touch') {
             // A finger on the empty table pans it, as on any map, and lifted where it pressed, it was a tap, which
             // clears the selection (see endGesture). A finger never draws a selection box: Select several picks pieces.
@@ -1790,6 +1823,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         }}
         onPointerMove={e => {
           pointer.current = { x: e.clientX, y: e.clientY };
+          const zooming = zoomDrag.current;
+          if (zooming && zooming.pointer === e.pointerId) {
+            if (!zooming.moved && !movedPast(zooming, { x: e.clientX, y: e.clientY }, e.pointerType)) return;
+            zooming.moved = true;
+            const z = dragZoom(zooming.zoom, cssPx(e.clientY - zooming.y), MIN_ZOOM, MAX_ZOOM);
+            setZoom(z); setPan(zoomAbout(zooming, zooming.about, z));
+            return;
+          }
           const edit = gridGesture.current;
           if (edit && edit.pointer === e.pointerId) {
             if (!edit.moved && !movedPast(edit, { x: e.clientX, y: e.clientY }, e.pointerType)) return;
@@ -2039,6 +2080,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {/* Touch screens have no Ctrl or Cmd key: on, taps add pieces (and cards) to the selection or take them away. */}
           <button className={`touch-tool${multiSelect ? ' active' : ''}`} aria-pressed={multiSelect} title="Select several: taps add pieces to the selection or take them away"
             aria-label="Select several" onClick={() => setMultiSelect(!multiSelect)}><ListChecks size={18} /></button>
+          {compact && <div className="camera-menu-anchor">
+            <button className={cameraMenu ? 'active' : ''} aria-expanded={cameraMenu} aria-haspopup="true" title="Camera: zoom and turn the table" aria-label="Camera"
+              onClick={() => setCameraMenu(open => !open)}><ZoomIn size={18} /></button>
+            {cameraMenu && <div className="camera-menu" role="group" aria-label="Camera">{cameraButtons()}</div>}
+          </div>}
           {gameMaster && <><span /><button className={`gm-tool${tool === 'grid' ? ' active' : ''}`} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points (game master mode)" aria-label="Grid tool"
             onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button></>}
         </div>
@@ -2073,15 +2119,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             <button type="button" aria-label={selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'} title={selectionStep ? `Rotate +${selectionStep}°` : 'Rotate on'} onClick={() => rotate(1)}><RotateCw size={18} /></button>
             {selectedPieces.some(i => pieceComp(i)?.flippable) && <button type="button" aria-label="Flip" title="Flip" onClick={flip}><FlipHorizontal2 size={18} /></button>}
           </>}
+          <button type="button" aria-label="Fullscreen preview" title="Fullscreen preview" onClick={() => setFullscreen({ id: piece.id })}><Maximize2 size={18} /></button>
           <button type="button" className="selection-actions-button" aria-haspopup="true"
             aria-label={`Actions for ${selected.length > 1 ? `${selected.length} pieces` : nameOf(piece)}`}
             onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setContextMenu({ x: r.left, y: r.top, ids: selected }); }}>
             <Ellipsis size={17} /><span>{selected.length > 1 ? `${selected.length} selected` : nameOf(piece)}</span></button>
         </div>}
-        <div className="zoom-control" onPointerDown={e => e.stopPropagation()}><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></div>
+        {!compact && <div className="zoom-control" onPointerDown={e => e.stopPropagation()}>{cameraButtons()}</div>}
         {tooltip && shownTooltip && createPortal(<PieceTooltip popup={shownTooltip.popup} components={p.components} x={tooltip.x} y={tooltip.y}
           data={tooltipData(shownTooltip.tooltip, { ...memory?.get() ?? {}, ...shownTooltip.comp.rows[shownTooltip.item.row] ?? {} }, p.converters ?? [])} />, document.body)}
-        {activePreviewId && !altDown && !fullscreenItem && !menuFits && (() => {
+        {/* On a phone the preview would cover the table: a finger opens the fullscreen preview from the selection bar instead. */}
+        {activePreviewId && !altDown && !fullscreenItem && !menuFits && !(compact && lastPointerType.current !== 'mouse') && (() => {
           const fitted = (comp: Component) => hoverPreviewSize(previewScale, comp.height / comp.width, previewRoom, previewRoom?.chrome);
           const item = p.instances.find(i => i.id === activePreviewId && (!i.locked || !!pieceComp(i)?.previewWhenLocked) && (!i.holder || i.holder === actor));
           // A bag previews as itself: what it holds stays hidden.
