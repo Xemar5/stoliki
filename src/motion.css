@@ -243,7 +243,8 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
    makes the browser re-layerize the whole table: hundreds of milliseconds on a big table, far more on a phone. A solid
    face has its kind's box shape, so its shadow is part of its box-shadow, which only repaints that piece (not transitioned: each frame of a transition would repaint it again). Shaped pieces
    (a transparent face, artwork) take their outline from their layers and keep a drop-shadow, which stays the same on
-   hover and selection (their outline ring shows those) and isn't transitioned, so it never changes the layers. */
+   hover and selection (their outline ring shows those) and isn't transitioned, so it never changes the layers. Keep a
+   face's shadow under 40% opacity: ShapeRing counts anything more opaque as the face's shape, and would trace it. */
 .table-piece>.piece-face>.component-face:not(.open-face){--piece-shadow:0 8px 9px #29433120;box-shadow:0 0 0 1px #2943310c,0 1px 0 #ffffff50 inset,var(--piece-shadow)}
 .table-piece:hover:not(.locked)>.piece-face>.component-face:not(.open-face){--piece-shadow:0 13px 10px #29433130}
 .table-piece.selected>.piece-face>.component-face:not(.open-face){--piece-shadow:0 10px 12px #2943312b}

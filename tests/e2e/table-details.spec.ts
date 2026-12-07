@@ -138,6 +138,31 @@ test('the selection grid starts with rotation and shows only the actions a piece
   await expect(page.locator('.page-status')).toContainText(/Face \d of 6/);
 });
 
+test('a selected card\'s ring closes under the card, not around its shadow', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('.table-viewport').getByRole('button', { name: 'Spirit cards', exact: true }).first();
+  await card.click();
+  await page.locator('.action-grid').getByRole('button', { name: /^Focus/ }).click();
+  await expect(page.locator('.table-world')).toHaveAttribute('data-settled', '');
+  await page.mouse.move(0, 0);
+  // The ring (#89a969) traces the card's face: it must cross the strip under the middle of the card's bottom edge. When
+  // it traced the face's shadow too, it ran past the filter's area there and had no bottom edge.
+  const box = (await page.locator('.table-viewport .table-piece.selected').boundingBox())!;
+  const strip = { x: box.x + box.width / 2 - 20, y: box.y + box.height * .85, width: 40, height: box.height * .15 + 24 };
+  const shot = (await page.screenshot({ clip: strip })).toString('base64');
+  const ringPixels = await page.evaluate(async png => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let count = 0;
+    // Bright green: neither the card's cream face nor the dark board under it.
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 1] > 120 && pixels[i + 1] - pixels[i + 2] > 40 && pixels[i + 1] - pixels[i] > 15) count++;
+    return count;
+  }, shot);
+  expect(ringPixels).toBeGreaterThan(20);
+});
+
 test('the hover preview stays put while clicking a piece with the hand tool', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Pan table', exact: true }).click();

@@ -2962,8 +2962,10 @@ function ShapeRing({ id, color, width, offset, scale, boxWidth, boxHeight }: {
   const outer = (offset + width) / scale, inner = offset / scale, margin = outer + 2 / scale;
   return <svg className="shape-ring-defs" width="0" height="0" aria-hidden="true" focusable="false">
     <filter id={id} filterUnits="userSpaceOnUse" x={-margin} y={-margin} width={boxWidth + margin * 2} height={boxHeight + margin * 2} colorInterpolationFilters="sRGB">
-      {/* Count faint pixels (soft shadows, antialiasing) as part of the shape only from about 10% opacity. */}
-      <feComponentTransfer in="SourceAlpha" result="solid"><feFuncA type="discrete" tableValues="0 1 1 1 1 1 1 1 1 1" /></feComponentTransfer>
+      {/* Count faint pixels as part of the shape only from 40% opacity: the face's own shadow (its box-shadow, up to
+          about 30% for a drop target's glow or a rolled die) mustn't count, or the ring traces it and is cut off by
+          this filter's area, which only reaches the ring's width past the box. */}
+      <feComponentTransfer in="SourceAlpha" result="solid"><feFuncA type="discrete" tableValues="0 0 0 0 1 1 1 1 1 1" /></feComponentTransfer>
       <feMorphology in="solid" operator="dilate" radius={outer} result="outer" />
       <feMorphology in="solid" operator="dilate" radius={inner} result="inner" />
       <feComposite in="outer" in2="inner" operator="out" result="band" />
