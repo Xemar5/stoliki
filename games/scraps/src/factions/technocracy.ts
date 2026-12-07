@@ -38,7 +38,7 @@ const actions: Action[] = [
     effect: '' },
   { name: 'Metalurgy Lab', art: 'anvil', module: 'mechanics', special: true, copies: 1, workers: 1, keywords: ['open'], pay: ['uncommon', 'common'], gain: ['metalurgy:1'], effect: '',
     reminder: 'Also pay the current Metalurgy track cost.' },
-  { name: 'Quartermaster', art: 'crate', module: 'mechanics', special: true, copies: 1, workers: 1, slot: 'rare', pay: ['uncommon', 'uncommon'], effect: 'Gain the Resupplier token, then resupply.' },
+  { name: 'Quartermaster', art: 'crate', module: 'mechanics', special: true, copies: 1, workers: 1, pay: ['uncommon', 'uncommon'], effect: 'Gain the Resupplier token, then resupply.' },
 ];
 
 const supports: Support[] = [

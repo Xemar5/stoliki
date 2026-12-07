@@ -2,7 +2,8 @@
 -- which sets up every faction, and asks at the start how many play and which faction each player takes.
 --
 -- build.ts puts these ahead of this file:
---   FACTIONS    each faction in this project: { key, name, marker, resources = { { key, rarity, component, row } } }
+--   FACTIONS    each faction in this project: { key, name, color, spot = { x, y } (its seat's place), marker,
+--               resources = { { key, rarity, component, row } } }
 --   COMBINED    true in the combined game: players choose their factions (memory.factions, by seat id)
 --   COST_TOKEN  the Electricity Cost token's component (Technocracy), or nil
 --   SEAT_SPOTS  where the combined game's seats sit, by seat number: { x, y }
@@ -114,13 +115,26 @@ local function resourcePool(players)
   return pool, byComponent
 end
 
+-- A card with sockets and the resource tokens on them make one Pieces-panel group, named after the card, in the card's
+-- group. The action grid's place in the order is locked, so its lock opens while the groups form.
+local GRID_GROUP = "group-grid"
+local function groupSocketed(card, tokens)
+  memory.socketGroups = memory.socketGroups or {}
+  local ids = { card.id }
+  for _, token in ipairs(tokens) do table.insert(ids, token) end
+  local before = memory.socketGroups[card.id]
+  if before and pcall(game.ungroup, before) == false then before = nil end
+  local name = (card.data and card.data.name ~= "" and card.data.name) or card.component
+  memory.socketGroups[card.id] = game.group(ids, { name = name })
+end
+
 local function fillSockets(players)
   local pool, resourceComponents = resourcePool(players)
   local tokens = {}
   for _, piece in ipairs(game.pieces({ holder = false })) do
     if resourceComponents[piece.componentId] then table.insert(tokens, piece) end
   end
-  local filled = 0
+  local filled, socketed = 0, {}
   for _, card in ipairs(game.pieces({ kind = "card", holder = false })) do
     if card.faceUp and not card.stack then
       local sockets = {}
@@ -129,6 +143,7 @@ local function fillSockets(players)
       end
       if #sockets > 0 then
         local data = card.data or {}
+        local onCard, added = {}, false
         -- How often each resource is on the card already: printed, or in a socket.
         local uses, letters = {}, {}
         for field, value in pairs(data) do
@@ -143,6 +158,7 @@ local function fillSockets(players)
             if near(token, socket.x, socket.y, ON_SPOT) then there = token break end
           end
           if there then
+            table.insert(onCard, there.id)
             local key = there.data and there.data.key
             if key then uses[key] = (uses[key] or 0) + 1 end
             if letter and letter ~= "" and key then letters[letter] = key end
@@ -167,12 +183,19 @@ local function fillSockets(players)
           if pick then
             uses[pick.key] = (uses[pick.key] or 0) + 1
             if item.letter ~= "" then letters[item.letter] = pick.key end
-            game.spawn(pick.component, { x = item.socket.x, y = item.socket.y, row = pick.row, scale = TOKEN_SCALE * card.scale, locked = true })
+            table.insert(onCard, game.spawn(pick.component, { x = item.socket.x, y = item.socket.y, row = pick.row, scale = TOKEN_SCALE * card.scale, locked = true }))
             filled = filled + 1
+            added = true
           end
         end
+        if added then table.insert(socketed, { card = card, tokens = onCard }) end
       end
     end
+  end
+  if #socketed > 0 then
+    local gridLocked = pcall(game.lockGroup, GRID_GROUP, false, true)
+    for _, item in ipairs(socketed) do groupSocketed(item.card, item.tokens) end
+    if gridLocked then game.lockGroup(GRID_GROUP, true, true) end
   end
   return filled
 end
@@ -311,6 +334,8 @@ function chooseFaction(popup, player, layer, path)
   memory.takenBy = memory.takenBy or {}
   if before then memory.takenBy[before] = nil end
   memory.takenBy[chosen.key] = player.name
+  -- The seat moves to its faction's place at the table and takes its colour.
+  game.setPlayer(player.id, { x = chosen.spot.x, y = chosen.spot.y, color = chosen.color })
   game.closePopup(popup.id, player)
   game.announce(player.name .. " plays the " .. chosen.name .. ".")
   local players = playersInPlay()

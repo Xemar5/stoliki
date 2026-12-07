@@ -3,9 +3,9 @@
 import type { Component } from '../../../src/domain';
 import { ART, RESOURCE_ART, boltPts, currentPts, factionGlyph, rarityOutline, rarityShape, shade, tint } from './art';
 import {
-  GAME, KEYWORDS, RARITIES, fullOf, joinedOf, type Action, type Board, type Faction, type Module, type Piece, type Rarity, type Resource,
+  GAME, RARITIES, keywordsOf, fullOf, joinedOf, type Action, type Board, type Faction, type Module, type Piece, type Rarity, type Resource,
 } from './content';
-import { ALL_RESOURCES, ALL_TRACKS, FACTIONS } from './factions';
+import { ALL_TRACKS, FACTIONS } from './factions';
 import { HEAT_MAX } from './factions/boilerwrights';
 import {
   type Draw, INK, Layers, MUTED, P, PAPER, TITLE, WHITE, WORDMARK, adjust, bound, circlePts, component, flamePts, gearPts, mix, rgba, roundRectPts,
@@ -19,7 +19,8 @@ export const currentFaction = () => F;
 const trackColor = (key: string) => ALL_TRACKS.find(t => t.key === key)!.color;
 const SEAM = '#2B2F36', SEAM_MARK = '#D9DEE5', RULE = rgba(INK, 0.14);
 export const ID = {
-  icons: 'sc-icons', res: (key: string) => `sc-resource-${key}`, art: (n: number) => `sc-art-${n}`,
+  // A faction's icons, resource art and illustrations are its own, holding only what it uses.
+  get icons() { return `sc-${F.key}-icons`; }, res: (key: string) => `sc-${F.key}-resource-${key}`, art: (n: number) => `sc-${F.key}-art-${n}`,
   c: (part: string) => `sc-${F.key}-${part}`, of: (faction: Faction, part: string) => `sc-${faction.key}-${part}`, g: (part: string) => `sc-${part}`,
 };
 
@@ -30,19 +31,18 @@ const icon = (code: string, kind: string, extra: Partial<IconRow> = {}): IconRow
 const MARKS: [string, Partial<IconRow>][] = [
   ['', {}], ['o', { socket: 'o' }], ...['A', 'B', 'C'].map(l => [l, { letter: l }] as [string, Partial<IconRow>]),
   ...['A', 'B', 'C'].map(l => [`o${l}`, { socket: 'o', letter: l }] as [string, Partial<IconRow>]),
-  ...FACTIONS.map(f => [f.key, { faction: f.key }] as [string, Partial<IconRow>]),
 ];
-/** Row 0 is the "unknown code" icon, so a typo in a card's data shows a question mark. */
-export const ICON_ROWS: IconRow[] = [
+/** The faction's icons. Row 0 is the "unknown code" icon, so a typo in a card's data shows a question mark. */
+export const iconRows = (): IconRow[] => [
   icon('?', 'unknown'),
-  ...RARITIES.flatMap(rarity => MARKS.map(([mark, extra]) => icon(mark ? `${rarity}:${mark}` : rarity, 'rarity', { rarity, ...extra }))),
-  ...ALL_RESOURCES.map(r => icon(r.key, 'resource', { rarity: r.rarity })),
-  ...ALL_TRACKS.flatMap(t => Array.from({ length: t.max }, (_, i) => icon(`${t.key}:${i + 1}`, 'track', { track: t.key, n: String(i + 1) }))),
+  ...RARITIES.flatMap(rarity => [...MARKS, [F.key, { faction: F.key }] as [string, Partial<IconRow>]].map(([mark, extra]) => icon(mark ? `${rarity}:${mark}` : rarity, 'rarity', { rarity, ...extra }))),
+  ...F.resources.map(r => icon(r.key, 'resource', { rarity: r.rarity })),
+  ...F.tracks.flatMap(t => Array.from({ length: t.max }, (_, i) => icon(`${t.key}:${i + 1}`, 'track', { track: t.key, n: String(i + 1) }))),
   icon('or', 'or'),
 ];
-export const ICON_CODES = ICON_ROWS.map(r => r.code);
-/** Converter that turns an icon code into its row of the icon component ("/" also reads as "or"). */
-const ICON_MAP = { name: 'map', args: [[...ICON_ROWS.map((r, i) => `${r.code}=${i}`), `/=${ICON_CODES.indexOf('or')}`].join('; ')] };
+export const iconCodes = () => iconRows().map(r => r.code);
+/** Converter that turns an icon code into its row of the faction's icon component ("/" also reads as "or"). */
+const iconMap = () => ({ name: 'map', args: [[...iconRows().map((r, i) => `${r.code}=${i}`), `/=${iconCodes().indexOf('or')}`].join('; ')] });
 
 function trackGlyph(d: Draw, track: string, color: string) {
   if (track === 'energy') d.path(boltPts(22, 6, 56, 88), color, { name: 'Bolt' });
@@ -58,17 +58,15 @@ export function icons(): Component {
   d.ell(4, 4, 92, 92, WHITE, { name: 'Backing', visibilityField: '{{kind}}', visibilityValue: 'rarity' });
   for (const r of RARITIES) {
     rarityOutline(d, r, INK, 7, { visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:` });
-    for (const f of FACTIONS) rarityOutline(d, r, f.primary, 9, { name: `${r} (${f.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${f.key}` });
+    rarityOutline(d, r, F.primary, 9, { name: `${r} (${F.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${F.key}` });
   }
-  for (const f of FACTIONS) {
-    const mark = d.frame(0, 0, 100, 100, { name: `${f.name} mark`, visibilityField: '{{faction}}', visibilityValue: f.key });
-    mark.ell(26, 26, 48, 48, f.primary); factionGlyph(f.key, mark, 33, 32, 34, f.secondary, f.primary);
-  }
+  const mark = d.frame(0, 0, 100, 100, { name: `${F.name} mark`, visibilityField: '{{faction}}', visibilityValue: F.key });
+  mark.ell(26, 26, 48, 48, F.primary); factionGlyph(F.key, mark, 33, 32, 34, F.secondary, F.primary);
   d.ring(50, 50, 18, INK, 5, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
   d.text(0, 0, 100, 100, '{{letter}}', { name: 'Letter', size: 44, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: '', bindings: shownWhen('{{letter}}') });
   d.text(30, 30, 40, 40, '{{letter}}', { name: 'Socket letter', size: 22, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: 'o', bindings: shownWhen('{{letter}}') });
-  for (const r of ALL_RESOURCES) d.nest(0, 0, 100, 100, ID.res(r.key), { name: r.name, visibilityField: '{{code}}', visibilityValue: r.key });
-  for (const t of ALL_TRACKS.filter(item => item.max > 0)) {
+  for (const r of F.resources) d.nest(0, 0, 100, 100, ID.res(r.key), { name: r.name, visibilityField: '{{code}}', visibilityValue: r.key });
+  for (const t of F.tracks.filter(item => item.max > 0)) {
     const chip = d.frame(0, 0, 100, 100, { name: t.name, visibilityField: '{{track}}', visibilityValue: t.key });
     chip.path(roundRectPts(4, 4, 92, 92, 24), t.color, { name: 'Badge', stroke: shade(t.color), sw: 4 });
     trackGlyph(chip, t.key, rgba(WHITE, 0.32));
@@ -81,7 +79,8 @@ export function icons(): Component {
   // Where setup puts a socket's resource token: scripts find it on the cards (game.pivots), named Socket, in the layer
   // named after the card's pay or gain field it shows.
   d.pivot(50, 50, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
-  return component(ID.icons, 'Icons · Costs and gains', 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(ICON_ROWS[0]), ICON_ROWS) });
+  const rows = iconRows();
+  return component(ID.icons, `${F.name} · Icons · Costs and gains`, 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(rows[0]), rows) });
 }
 
 /** Each resource is its own artwork: a tinted rectangular token, the rarity outline in the resource colour and its picture. */
@@ -90,7 +89,7 @@ export function resourceArt(r: Resource): Component {
   d.path(r.key === 'current' ? currentPts() : roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
   rarityOutline(d, r.rarity, r.color, 6);
   RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
-  return component(ID.res(r.key), `Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
+  return component(ID.res(r.key), `${F.name} · Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
 }
 
 /**
@@ -110,7 +109,7 @@ function slots(d: Draw, fields: string[], size: number, gap: number) {
     d.nest(0, 0, size, size, ID.icons, {
       name: field, dataSource: 'row', dataRow: 0, nestedFit: 'cover',
       bindings: {
-        dataRow: bound(`{{${field}}}`, ICON_MAP), ...shownWhen(`{{${field}}}`),
+        dataRow: bound(`{{${field}}}`, iconMap()), ...shownWhen(`{{${field}}}`),
         width: bound(`{{${field}}}`, { name: 'map', args: [`or=${narrow}; /=${narrow}`, String(size)] }),
         marginLeft: hasOr(touching, '0', String(gap)),
         ...(next ? { marginBottom: bound(`{{${next}}}`, isOr(lift)) } : {}),
@@ -121,7 +120,7 @@ function slots(d: Draw, fields: string[], size: number, gap: number) {
 }
 /** A fixed icon, by code. */
 function fixedIcon(d: Draw, code: string, x: number, y: number, size: number, props = {}) {
-  return d.nest(x, y, size, size, ID.icons, { name: code, dataSource: 'row', dataRow: ICON_CODES.indexOf(code), ...props });
+  return d.nest(x, y, size, size, ID.icons, { name: code, dataSource: 'row', dataRow: iconCodes().indexOf(code), ...props });
 }
 const PAY = ['pay1', 'pay2', 'pay3', 'pay4', 'pay5', 'pay6', 'pay7', 'pay8'], GAIN = ['gain1', 'gain2', 'gain3', 'gain4', 'gain5', 'gain6'];
 const iconFields = (pay: string[] = [], gain: string[] = []) => ({
@@ -129,15 +128,17 @@ const iconFields = (pay: string[] = [], gain: string[] = []) => ({
 });
 
 // ---------------------------------------------------------------- card art library
-export function artLibrary(): Component[] {
+/** The faction's illustrations: every one, or only those in `only` (those its components use; see usedArt). */
+export function artLibrary(only?: Iterable<string>): Component[] {
+  const wanted = only ? new Set(only) : undefined;
   const chunks: Component[] = [];
   let L = new Layers('art1'), keys: string[] = [];
   const flush = () => {
     const n = chunks.length + 1;
-    chunks.push(component(ID.art(n), `Art · Illustrations ${n}`, 'artwork', 100, 100, { front: L.nodes, ...withRows(['art'], keys.map(art => ({ art }))) }));
+    chunks.push(component(ID.art(n), `${F.name} · Art · Illustrations ${n}`, 'artwork', 100, 100, { front: L.nodes, ...withRows(['art'], keys.map(art => ({ art }))) }));
     L = new Layers(`art${n + 1}`); keys = [];
   };
-  for (const key of Object.keys(ART)) {
+  for (const key of Object.keys(ART).filter(item => !wanted || wanted.has(item))) {
     const probe = new Layers('probe'); ART[key](probe.draw(probe.draw().frame(0, 0, 100, 100).parent));
     if (L.nodes.length + probe.nodes.length + 1 > 290) flush();
     ART[key](L.draw().frame(0, 0, 100, 100, { name: key, visibilityField: '{{art}}', visibilityValue: key })); keys.push(key);
@@ -145,13 +146,20 @@ export function artLibrary(): Component[] {
   flush();
   return chunks;
 }
-let artChunks: Component[] = [];
-export function setArtChunks(chunks: Component[]) { artChunks = chunks; }
+const artChunks = new Map<string, Component[]>(), fixedKeys = new Map<string, Set<string>>();
+/** Sets the current faction's illustrations, and forgets which of them its fixed art used. */
+export function setArtChunks(chunks: Component[]) { artChunks.set(F.key, chunks); fixedKeys.set(F.key, new Set()); }
+/** The illustrations a faction's components use: their rows' art and the fixed art drawn since setArtChunks. */
+export function usedArt(components: Component[]): Set<string> {
+  return new Set([...(fixedKeys.get(F.key) ?? []), ...components.flatMap(c => c.rows.map(r => r.art).filter(Boolean))]);
+}
 /** Card art from the row's {{art}} field. */
-function art(d: Draw, x: number, y: number, size: number) { artChunks.forEach(c => d.nest(x, y, size, size, c.id, { name: 'Art' })); }
+function art(d: Draw, x: number, y: number, size: number) { artChunks.get(F.key)!.forEach(c => d.nest(x, y, size, size, c.id, { name: 'Art' })); }
 /** A fixed illustration, independent of the row data. */
 function fixedArt(d: Draw, key: string, x: number, y: number, size: number, props = {}) {
-  const chunk = artChunks.find(c => c.rows.some(r => r.art === key))!;
+  fixedKeys.get(F.key)?.add(key);
+  const chunk = artChunks.get(F.key)!.find(c => c.rows.some(r => r.art === key));
+  if (!chunk) throw new Error(`${F.name} has no illustration ${key}.`);
   d.nest(x, y, size, size, chunk.id, { name: key, dataSource: 'row', dataRow: chunk.rows.findIndex(r => r.art === key), ...props });
 }
 /** Lighter disc of the faction colour with a copper ring, behind art. */
@@ -175,8 +183,8 @@ function workerBadge(d: Draw, x: number, y: number, w: number) {
 const COST_TINT = rgba('#C0533A', 0.13), EFFECT_TINT = rgba('#2F7F86', 0.13);
 function body(d: Draw, x: number, y: number, w: number, h: number, size: number, textSize: number, opts: { extra?: (col: Draw) => void } = {}) {
   const col = d.frame(x, y, w, h, { name: 'Body', layout: 'column', gap: 5, align: 'start' });
-  const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen(KEYWORDS.map(k => `{{${k.key}}}`).join('')) });
-  for (const k of KEYWORDS) {
+  const chips = col.frame(0, 0, w, 16, { name: 'Keywords', layout: 'row', gap: 4, widthMode: 'fill', bindings: shownWhen(keywordsOf(F).map(k => `{{${k.key}}}`).join('')) });
+  for (const k of keywordsOf(F)) {
     const chip = chips.frame(0, 0, k.width, 16, { name: k.label, fill: k.color, radius: 8, bindings: shownWhen(`{{${k.key}}}`) });
     chip.text(0, 0, k.width, 16, k.label.toUpperCase(), { name: 'Label', size: 7.5, color: WHITE, align: 'center', verticalAlign: 'center', letterSpacing: 0.8, fontWeight: 600 });
   }
@@ -256,11 +264,11 @@ function actionFooter(d: Draw, x: number, y: number, w: number) {
 }
 const actionRow = (a: Action) => ({
   name: a.name, art: a.art, label: actionLabel(a), type: TYPES[actionType(a)].title, tone: toneOf(a.module, actionType(a)), workers: String(a.workers), slot: a.slot ?? '',
-  ...Object.fromEntries(KEYWORDS.map(k => [k.key, a.keywords?.includes(k.key) ? 'yes' : ''])),
-  ...iconFields(a.pay, a.gain), effect: a.effect, reminder: a.reminder ?? '', choice: a.choice ? 'yes' : '', copies: String(a.copies),
+  ...Object.fromEntries(keywordsOf(F).map(k => [k.key, a.keywords?.includes(k.key) ? 'yes' : ''])),
+  ...iconFields(a.pay, a.gain), effect: a.effect, reminder: a.reminder ?? '', ...(F.actions.some(item => item.choice) ? { choice: a.choice ? 'yes' : '' } : {}), copies: String(a.copies),
 });
-const KEYWORD_COLUMNS = KEYWORDS.map(k => k.key);
-const ACTION_COLUMNS = ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', ...KEYWORD_COLUMNS, ...PAY, ...GAIN, 'effect', 'reminder', 'choice', 'copies'];
+const keywordColumns = () => keywordsOf(F).map(k => k.key);
+const actionColumns = () => ['name', 'art', 'label', 'type', 'tone', 'workers', 'slot', ...keywordColumns(), ...PAY, ...GAIN, 'effect', 'reminder', ...(F.actions.some(a => a.choice) ? ['choice'] : []), 'copies'];
 
 /** Joined actions: the left half of a sideways card, with a support slot (rarity texture) on the right edge. */
 export function joinedActions(): Component {
@@ -277,7 +285,7 @@ export function joinedActions(): Component {
   edge.rect(0, 0, 14, 250, SEAM, { name: 'Edge' });
   seam(edge, 14, 250, 'slot');
   return component(ID.c('joined-actions'), `${F.name} · Joined actions`, 'card', 175, 250, {
-    color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(ACTION_COLUMNS, joinedOf(F).map(actionRow)),
+    color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(actionColumns(), joinedOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['joined action'],
   });
 }
@@ -291,10 +299,11 @@ export function fullActions(): Component {
   d.text(54, 28, 222, 42, '{{name}}', { name: 'Name', size: 22, minFontSize: 12, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   backdrop(d, 309, 39, 30, 2, false, true);
   art(d, 287, 17, 44);
-  body(d, 14, 88, 322, 142, 26, 14, { extra: col => {
+  // A choice action (mark one of the faction's common resources) gets the row to mark it on; only factions with one have it.
+  body(d, 14, 88, 322, 142, 26, 14, { extra: !F.actions.some(a => a.choice) ? undefined : col => {
     const choice = col.frame(0, 0, 312, 28, { name: 'Choice', layout: 'row', gap: 10, align: 'center', widthMode: 'fill', bindings: shownWhen('{{choice}}') });
     choice.text(0, 0, 92, 28, 'MARK ONE WITH YOUR PLAYER TOKEN', { name: 'Label', size: 6.5, color: MUTED, letterSpacing: 0.6, verticalAlign: 'center', fontWeight: 600 });
-    for (const key of ['steam', 'oil', 'solar']) {
+    for (const key of F.resources.filter(r => r.rarity === 'common').map(r => r.key)) {
       const spot = choice.frame(0, 0, 50, 28, { name: key, fill: rgba(F.primary, 0.08), radius: 14 });
       spot.nest(2, 2, 24, 24, ID.res(key), { name: key });
       spot.ring(38, 14, 9, rgba(F.primary, 0.45), 1.5, { name: 'Token spot' });
@@ -302,7 +311,7 @@ export function fullActions(): Component {
   } });
   actionFooter(d, 14, 234, 322);
   return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, {
-    color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(ACTION_COLUMNS, fullOf(F).map(actionRow)),
+    color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(actionColumns(), fullOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['action'],
   });
 }
@@ -320,9 +329,9 @@ export function supports(): Component {
   d.text(22, 46, 145, 28, '{{name}}', { name: 'Name', size: 16, minFontSize: 10, autoFontSize: true, font: TITLE, color: WHITE, verticalAlign: 'center' });
   body(d, 22, 86, 143, 144, 26, 12.5);
   footer(d, 22, 234, 143);
-  const rows = F.supports.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, ...Object.fromEntries(KEYWORD_COLUMNS.map(k => [k, ''])), ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
+  const rows = F.supports.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, ...Object.fromEntries(keywordColumns().map(k => [k, ''])), ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
   return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, {
-    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', ...KEYWORD_COLUMNS, ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
+    color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', ...keywordColumns(), ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
     flippable: true, hand: true, stackable: true, shufflable: true, gridTags: ['supporting action'],
   });
 }
@@ -668,7 +677,9 @@ export function factionPopup(): Component {
   const L = new Layers('front'), d = L.draw(), cardW = 200, gap = 20, w = FACTIONS.length * cardW + (FACTIONS.length + 1) * gap, h = 330;
   d.rect(0, 0, w, h, GAME.primary, { name: 'Card', radius: 18, stroke: GAME.secondary, strokeWidth: 2 });
   d.text(gap, 18, w - gap * 2, 30, '{{player}}, choose your faction', { name: 'Question', size: 20, font: TITLE, color: WHITE, align: 'center', autoFontSize: true, minFontSize: 12 });
+  const current = F;
   FACTIONS.forEach((f, i) => {
+    useFaction(f);
     const taken = `{{memory.takenBy.${f.key}}}`;
     const b = d.frame(gap + i * (cardW + gap), 64, cardW, 246, { name: f.name, fill: f.primary, radius: 14, stroke: f.secondary, strokeWidth: 2 });
     b.path(circlePts(cardW / 2, 66, 46), mix(f.primary, WHITE, 0.12), { name: 'Emblem ring', stroke: f.secondary, sw: 3 });
@@ -678,6 +689,7 @@ export function factionPopup(): Component {
     const shade = b.frame(0, 0, cardW, 246, { name: 'Taken', fill: rgba('#000000', 0.55), radius: 14, bindings: shownWhen(taken) });
     shade.text(10, 200, cardW - 20, 34, `Taken by ${taken}`, { name: 'Taken by', size: 13, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center', autoFontSize: true, minFontSize: 8 });
   });
+  useFaction(current);
   return component(ID.g('popup-faction'), `${GAME.name} · Choose a faction`, 'popup', w, h, {
     front: L.nodes, action: 'chooseFaction', popup: POPUP_SETTINGS, ...withRows(['player'], [{ player: 'Player 1' }]),
   });

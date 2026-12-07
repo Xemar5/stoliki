@@ -12,6 +12,9 @@ The build makes three projects:
 | **Scraps · Technocracy** | The Technocracy alone, the same way. |
 | **Scraps** | The game: every faction's table side by side, one **Set up Scraps** button. Its components are links to the faction projects' components (by project name), so a faction's changes reach the game through **Refresh linked components**. |
 
+A faction project holds only what that faction uses: its own icons, resource art and illustrations (`<Faction> · Icons`,
+`<Faction> · Art · Illustrations 1`), and only the keyword columns its cards use.
+
 | File | What it is |
 |---|---|
 | `scraps.tablecraft.zip`, `scraps-<faction>.tablecraft.zip` | Portable projects, written by the build with `--zip`. Import them from Stoliki's Home (**Import projects**), the faction projects first, so the game's links find them. |
@@ -70,8 +73,9 @@ Each faction's table has the same layout, in its own colours:
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
 Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid the
 faction's first profession fills the left half and its second the right half, Innovation actions above Processing ones,
-with signs in the spine between the halves. Production actions run in a row below both, split between the sides, so
-every row has the same five cells on each side. The boards lie under their half, with the decks, reminder card and
+with signs in the spine between the halves. Each half of the Processing tier is a grid of 6 by 3 cells, with room to
+spare; Innovation rows have five cells on each side. Production actions run in a row below both, split between the
+sides, five cells each. The boards lie under their half, with the decks, reminder card and
 rulebook below the left ones, and the supplies in the spine.
 
 - **Boilerwrights** (verdigris and copper; Harnessing and Incineration): the Engine and Efficiency boards on the left, two
@@ -93,8 +97,8 @@ every other component is tagged so it ignores them.
 
 The game's table opens with a **Players** popup for the host: how many play (only 2, for now). Choosing adds the
 missing seats and shows each seat a **Faction** popup. Each player takes a faction no one else has (a taken faction
-shows who took it), and once everyone has one, **Set up Scraps** sets the table up. A seat stays where it was added,
-whichever faction it takes: scripts can't move seats.
+shows who took it), and a seat moves to its faction's table and takes its colour. Once everyone has one, **Set up
+Scraps** sets the table up.
 
 ## Set up
 
@@ -107,7 +111,8 @@ A Set up button runs the `setup` function of the **Setup** script, for every fac
 - **Sockets**: every socket icon (`common:o`, `uncommon:oA`, …) on a face-up action gets a resource token of that
   rarity, locked over the socket (the icons' **Socket** pivot). It's a resource of a faction in play that the card
   doesn't print and hasn't already got; sockets with the same letter get the same resource. When a rarity runs out of
-  unique resources, they repeat as evenly as possible.
+  unique resources, they repeat as evenly as possible. The card and its tokens become one Pieces panel group, named
+  after the card, in the card's section.
 - **Supports**: every joined action whose slot is empty gets a supporting action of the same rarity, face up on the
   right half of its cell, at random, always from another faction. A faction set up alone pairs its own cards.
 
@@ -122,8 +127,8 @@ Leave `effect` empty when the icons already say what the card does. `reminder` i
 
 | Component | Columns |
 |---|---|
-| `<Faction> · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot, open, shared, repeatable, incinerate, resupply, overtime, pay1…pay8, gain1…gain6, effect, reminder, choice, copies` |
-| `<Faction> · Supporting actions` | `name, art, rarity, pay1…pay8, gain1…gain6, effect, reminder, copies` |
+| `<Faction> · Joined actions` / `· Actions` | `name, art, label, type, tone, workers, slot`, the faction's keywords (of `open, shared, repeatable, incinerate, resupply, overtime`), `pay1…pay8, gain1…gain6, effect, reminder`, `choice` (Boilerwrights), `copies` |
+| `<Faction> · Supporting actions` | `name, art, rarity`, the faction's keywords, `pay1…pay8, gain1…gain6, effect, reminder, copies` |
 | `<Faction> · Units` | `name, art, type, cost1…cost6, extra, effect, uses, copies` |
 | `<Faction> · Buildings` | `name, art, type, effect` |
 | `<Faction> · Achievements` | `name, art, vp, cost1…cost6` |
@@ -145,5 +150,6 @@ Pay, gain and cost cells take one icon code each:
 - `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
   are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).
 
-An unknown code shows a question mark. The codes are the rows of **Icons · Costs and gains**; `art` picks an
-illustration from **Art · Illustrations 1** (its variant list shows every key).
+An unknown code shows a question mark. The codes are the rows of the faction's **Icons · Costs and gains**; `art` picks
+an illustration from its **Art · Illustrations 1** (its variant list shows every key). The build puts in a faction's
+illustrations only those its cards and pieces use.

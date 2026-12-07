@@ -18,10 +18,10 @@ import { createPortableZip, readPortableZip } from '../../src/portable';
 import {
   ID, INC, achievements, artLibrary, board, buildings, factionPopup, flammable, flammableSupply, fullActions, icons, incinerator, joinedActions,
   markerSupply, markers, operators, pieceSupply, pieceToken, playersPopup, reminder, resourceArt, resourceSupplies, resourceTokens, rulebook,
-  setArtChunks, setupButton, SIGN, signRows, signs, supports, TYPES, units, upgrades, useFaction, workers,
+  setArtChunks, setupButton, usedArt, SIGN, signRows, signs, supports, TYPES, units, upgrades, useFaction, workers,
 } from './src/components';
 import { GAME, RARITIES, fullOf, joinedOf, type Action, type Faction, type Module } from './src/content';
-import { ALL_RESOURCES, FACTIONS } from './src/factions';
+import { FACTIONS } from './src/factions';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -42,14 +42,24 @@ const PROJECTS: ProjectPlan[] = [
 ];
 
 // ---------------------------------------------------------------- components (dependencies first)
-const art = artLibrary();
-setArtChunks(art);
-/** Icons and illustrations every project shares (each has a copy). */
-const shared: Component[] = [...art, ...ALL_RESOURCES.map(resourceArt), icons()];
-/** A faction's components, its marker before the buttons that show it. */
+/**
+ * A faction's components, only what it uses: its illustrations, resource art and icons first (the cards nest them), its
+ * marker before the buttons that show it. They are built twice: with every illustration, to see which ones they use, and
+ * then with only those.
+ */
 function factionComponents(f: Faction): Component[] {
   useFaction(f);
-  const list = [
+  setArtChunks(artLibrary());
+  const art = artLibrary(usedArt(parts(f)));
+  setArtChunks(art);
+  const list = [...art, ...f.resources.map(resourceArt), icons(), ...parts(f), setupButton()];
+  // Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
+  const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
+  for (const c of list) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
+  return list;
+}
+function parts(f: Faction): Component[] {
+  return [
     markers(), rulebook(), reminder(), joinedActions(), fullActions(), supports(), signs(),
     ...f.boards.map(board), ...(f.incinerators ? [incinerator()] : []),
     workers(), markerSupply(), resourceTokens(), ...resourceSupplies(),
@@ -57,19 +67,17 @@ function factionComponents(f: Faction): Component[] {
     ...(f.upgrades ? [upgrades()] : []),
     units(), buildings(), achievements(), operators(),
   ];
-  // Only action cards snap to the action grid: every other piece gets a grid tag of its own (untagged ones snap anywhere).
-  const GRID_TAG: Partial<Record<Component['kind'], string>> = { token: 'token', board: 'board', card: 'card', book: 'book', bag: 'supply', button: 'button' };
-  for (const c of list) if (!c.gridTags && GRID_TAG[c.kind]) c.gridTags = [GRID_TAG[c.kind]!];
-  return list;
 }
 const byFaction = new Map(FACTIONS.map(f => [f.key, factionComponents(f)]));
 
 // ---------------------------------------------------------------- one faction's table
 type Spawn = { id: string; componentId: string; row: number; x: number; y: number; rotation: number; scale: number; flipped: boolean; holder: null; stack: null; order: number; locked: boolean };
 const CELL_W = 350, CELL_H = 250, PITCH_X = 400, PITCH_Y = 300, COLS = 5;  // 50 between actions
+/** The Processing tier: each profession's half is a grid of 6 by 3 cells, whatever it holds (more cards add rows). */
+const PROCESSING = { columns: 6, rows: 3 };
 const BAND_GAP = 140;  // the space between action types (Innovation, Processing, Production)
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
-const HALF = rowWidth(COLS), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
+const HALF = rowWidth(Math.max(COLS, PROCESSING.columns)), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
 const chunk = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const byJoinedFirst = (list: Action[]) => [...list.filter(a => a.slot), ...list.filter(a => !a.slot)];
 
@@ -106,33 +114,37 @@ function layoutFaction(f: Faction, ox: number, withSetup: boolean) {
     for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) cells.push([group, `${group}-${r + 1}-${first + c + 1}`, ox + x0 + c * PITCH_X, y + r * PITCH_Y]);
   };
   let top = 0;
-  /** A band of rows: five cells on each side of the spine, the left cards hugging it; the band's sign in the spine. */
-  const band = (key: string, leftCards: Cells, rightCards: Cells) => {
-    const left = chunk(leftCards, COLS), right = chunk(rightCards, COLS), rows = Math.max(left.length, right.length, 1), y = top;
+  /**
+   * A band of rows: `columns` cells on each side of the spine (at least `minRows` rows), the left cells and cards hugging
+   * it; the band's sign in the spine.
+   */
+  const band = (key: string, leftCards: Cells, rightCards: Cells, columns = COLS, minRows = 1) => {
+    const left = chunk(leftCards, columns), right = chunk(rightCards, columns), rows = Math.max(left.length, right.length, minRows), y = top;
     const placed = {
       left: left.flatMap((row, r) => cellRow(row, ox + HALF - rowWidth(row.length), y + r * PITCH_Y)),
       right: right.flatMap((row, r) => cellRow(row, ox + RIGHT, y + r * PITCH_Y)),
     };
     sign(key, ox + CX, y + (rows * PITCH_Y - (PITCH_Y - CELL_H)) / 2);
     top += rows * PITCH_Y + BAND_GAP;
-    return { ...placed, rows, y };
+    return { ...placed, rows, y, columns };
   };
   const [p0, p1] = f.professions;
   sign(p0.key, ox + HALF / 2, top + SIGN.h / 2);
   sign(p1.key, ox + RIGHT + HALF / 2, top + SIGN.h / 2);
   top += SIGN.h + 24;
   for (const [key, special] of [['innovation', true], ['processing', false]] as const) {
-    const { left, right, rows, y } = band(key, copies(actionsOf(p0.key, special)), copies(actionsOf(p1.key, special)));
+    const grid = key === 'processing' ? PROCESSING : { columns: COLS, rows: 1 };
+    const { left, right, rows, y, columns } = band(key, copies(actionsOf(p0.key, special)), copies(actionsOf(p1.key, special)), grid.columns, grid.rows);
     const name = TYPES[key].title;
     sections.push([`${p0.key}-${key}`, `${p0.label} ${name} actions`, left], [`${p1.key}-${key}`, `${p1.label} ${name} actions`, right]);
-    addCells(`${p0.key}-${key}`, rows, 0, y);
-    addCells(`${p1.key}-${key}`, rows, RIGHT, y);
+    addCells(`${p0.key}-${key}`, rows, HALF - rowWidth(columns), y, columns);
+    addCells(`${p1.key}-${key}`, rows, RIGHT, y, columns);
   }
   // Production actions below both, split between the two sides (every other copy on the right).
   const production = copies(actionsOf('production'));
   const prod = band('production', production.filter((_, i) => i % 2 === 0), production.filter((_, i) => i % 2 === 1));
   sections.push([`${f.key}-production`, 'Production actions', [...prod.left, ...prod.right]]);
-  addCells(`${f.key}-production`, prod.rows, 0, prod.y);
+  addCells(`${f.key}-production`, prod.rows, HALF - rowWidth(COLS), prod.y);
   addCells(`${f.key}-production`, prod.rows, RIGHT, prod.y, COLS, COLS);
   // The faction's Set up button in the spine, between the profession signs (not in the combined game, which has one for all).
   if (withSetup) put(pid('setup'), ID.of(f, 'setup'), 0, ox + CX, SIGN.h / 2, { locked: true });
@@ -217,17 +229,14 @@ const LAYOUT_GAP = 600;  // between the factions of the combined game
 function projectCommands(plan: ProjectPlan, created: any) {
   const commands: object[] = created.project.players.map((player: { id: string }) => ({ type: 'removePlayer', playerId: player.id }));
   // Components: a faction's project has its own; the combined game links every faction's from that faction's project (by
-  // name: the build can't know the projects' ids), and the shared icons and art from the first faction's.
-  const sharedHere = [...shared];
-  const own = plan.factions.flatMap(f => byFaction.get(f.key)!);
+  // name: the build can't know the projects' ids), all but its Set up button, and has its own button and popups.
   if (plan.combined) {
     const linked = (c: Component, f: Faction): Component => ({ ...c, source: { componentId: c.id, projectName: projectName(f) } });
-    commands.push({ type: 'syncLinkedComponents', components: [...sharedHere.map(c => linked(c, FACTIONS[0])), ...plan.factions.flatMap(f => byFaction.get(f.key)!.map(c => linked(c, f)))] });
+    commands.push({ type: 'syncLinkedComponents', components: plan.factions.flatMap(f => byFaction.get(f.key)!.filter(c => c.id !== ID.of(f, 'setup')).map(c => linked(c, f))) });
     commands.push({ type: 'component', component: setupButton(plan.factions) });
     commands.push({ type: 'component', component: playersPopup() }, { type: 'component', component: factionPopup() });
   } else {
-    useFaction(plan.factions[0]);
-    for (const c of [...sharedHere, ...own, setupButton()]) commands.push({ type: 'component', component: c });
+    for (const c of byFaction.get(plan.factions[0].key)!) commands.push({ type: 'component', component: c });
   }
 
   // The tables, side by side.
@@ -265,7 +274,7 @@ function projectCommands(plan: ProjectPlan, created: any) {
   const costToken = plan.factions.flatMap(f => f.pieces.filter(p => p.part === 'cost-token').map(() => ID.of(f, 'cost-token')))[0];
   const prelude = [
     '-- Generated by build.ts.',
-    `local FACTIONS = ${lua(plan.factions.map(f => ({ key: f.key, name: f.name, marker: ID.of(f, 'markers'), resources: resourceInfo(f) })))}`,
+    `local FACTIONS = ${lua(plan.factions.map(f => ({ key: f.key, name: f.name, color: f.secondary, spot: layouts[plan.factions.indexOf(f)].seat, marker: ID.of(f, 'markers'), resources: resourceInfo(f) })))}`,
     `local COMBINED = ${plan.combined}`,
     `local COST_TOKEN = ${costToken ? JSON.stringify(costToken) : 'nil'}`,
     `local SEAT_SPOTS = ${lua(seatSpots)}`,
