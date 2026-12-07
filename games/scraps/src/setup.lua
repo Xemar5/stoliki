@@ -298,7 +298,7 @@ function choosePlayers(popup, player, layer, path)
   local seats = game.players()
   for i = #seats + 1, count do
     local spot = SEAT_SPOTS[i] or {}
-    game.addPlayer({ name = "Player " .. i, x = spot.x, y = spot.y })
+    game.addPlayer({ name = "Player " .. i, x = spot.x, y = spot.y, rotation = spot.rotation or 0 })
   end
   game.closePopup(popup.id)
   memory.phase = "factions"
@@ -335,7 +335,7 @@ function chooseFaction(popup, player, layer, path)
   if before then memory.takenBy[before] = nil end
   memory.takenBy[chosen.key] = player.name
   -- The seat moves to its faction's place at the table and takes its colour.
-  game.setPlayer(player.id, { x = chosen.spot.x, y = chosen.spot.y, color = chosen.color })
+  game.setPlayer(player.id, { x = chosen.spot.x, y = chosen.spot.y, rotation = chosen.spot.rotation or 0, color = chosen.color })
   game.closePopup(popup.id, player)
   game.announce(player.name .. " plays the " .. chosen.name .. ".")
   local players = playersInPlay()
