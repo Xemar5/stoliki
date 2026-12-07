@@ -11,13 +11,13 @@ test('the header has one menu, with the panel and scripting toggles in its Visib
   await visibility.hover();
   await expect(visibility).toHaveAttribute('aria-expanded', 'true');
   const toggles = page.getByRole('menu', { name: 'Visibility' }).getByRole('menuitemcheckbox');
-  await expect(toggles.locator('.header-menu-label')).toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector', 'Grids', 'Player names on cursors']);
+  await expect(toggles.locator('.header-menu-label')).toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector', 'Grids', 'Labels under pieces', 'Player names on cursors']);
   // Each shows its shortcut, ticked or not.
   await expect(toggles.locator('.header-menu-shortcut')).toHaveText(['Shift 1', 'Shift 2', 'Shift 3', 'Shift 4']);
   await expect(page.getByRole('menu', { name: 'Visibility' }).getByRole('menuitem', { name: 'Hide all panels' })).toHaveAttribute('aria-keyshortcuts', 'Shift+0');
-  // Hiding them all comes right after the panels, with a line setting the grids and cursor names apart.
+  // Hiding them all comes right after the panels, with a line setting the grids, labels and cursor names apart.
   await expect(page.getByRole('menu', { name: 'Visibility' }).locator('.header-menu-label'))
-    .toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector', 'Hide all panels', 'Grids', 'Player names on cursors']);
+    .toHaveText(['Component library', 'Pieces panel', 'Hand panel', 'Table inspector', 'Hide all panels', 'Grids', 'Labels under pieces', 'Player names on cursors']);
   await expect(page.getByRole('menu', { name: 'Visibility' }).locator('.header-menu-divider')).toHaveCount(1);
   await expect(page.getByRole('menu', { name: 'Visibility' }).locator('button:has-text("Hide all panels") + .header-menu-divider')).toHaveCount(1);
   // Items toggle without closing the menu; a click elsewhere closes it.

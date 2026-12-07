@@ -259,6 +259,9 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / var(--ring-zoom,1)))}
 .piece-labels .stack-count{position:static;transform:none}
 .piece-labels.compact .stack-count{padding:4px;gap:0}
+/* Visibility → Labels under pieces off: no labels under stacks, bags, books or hidden pieces on this screen, nor the
+   count under an empty bag (which would take the pointer); the pieces keep their clip margins. */
+.table-world.labels-hidden .piece-labels,.table-world.labels-hidden .bag-slot .bag-count{display:none}
 /* A table hand the dragged pieces can't go into (see tableHandInsertion): dimmed, with a red dashed outline. Nothing
    here may change the hand's size: the seat would shift and the pointer could leave and re-enter it on every move. */
 .other-hand.hand-drop-blocked{outline:2px dashed #b9584a;border-radius:5px;opacity:.6}

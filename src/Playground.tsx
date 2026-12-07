@@ -74,6 +74,8 @@ type Props = {
   gameMaster?: boolean;
   /** Whether this screen draws the grids (Actions → Visibility → Grids); the grid tool shows them regardless. */
   gridsVisible?: boolean;
+  /** Whether this screen draws the labels under stacks, bags, books and hidden pieces (Actions → Visibility → Labels under pieces). */
+  labelsVisible?: boolean;
   /** A popup component previewed on this screen only (from the library), and closing it. */
   popupPreview?: LocalPopup; onClosePopupPreview?: () => void;
   /** A transient table message (such as why undo history was cleared), shown as a dismissible toast. */
@@ -105,7 +107,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, labelsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -1891,7 +1893,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         }}
         onPointerUp={endGesture}
         onPointerCancel={cancelGestures}>
-        <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}`} style={{ '--table-zoom': settledZoom } as React.CSSProperties}>
+        <div ref={world} className={`table-world${gridsVisible || tool === 'grid' ? '' : ' grids-hidden'}${labelsVisible ? '' : ' labels-hidden'}`} style={{ '--table-zoom': settledZoom } as React.CSSProperties}>
           <div className="table-watermark" aria-hidden="true"><span><TableLogo size={34} strokeWidth={1.4} /></span><p>STOLIKI</p><small>MAKE SOMETHING WORTH PLAYING</small></div>
           <GridLayers grids={shownGrids} area={shownGridArea} zoom={zoom} editing={tool === 'grid'} selected={editedGrid?.id} />
           {remoteCursors.length > 0 && <PlayerCursors cursors={seatedCursors(p, remoteCursors)} zoom={zoom} camera={camera} names={cursorNames} />}

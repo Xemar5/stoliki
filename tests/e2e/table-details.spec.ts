@@ -1,4 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { makeInstance, type Component, type Project } from '../../src/domain';
+import { templateBundle } from '../../src/templates';
+import { starterTable } from '../fixtures';
+import { closeHeaderMenu, expectHeaderChecked, openHeaderMenu, toggleHeader } from './headerMenus';
+import { savedWorkspace } from './savedWorkspace';
 
 const deckOf = (page: Page) => page.locator('.table-viewport .table-piece').filter({ has: page.locator('.stack-count') }).first();
 const center = async (page: Page, selector: string) => { const box = (await page.locator(selector).first().boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
@@ -27,6 +32,66 @@ test('stack labels stay upright on the stack\'s screen-bottom edge at a fixed si
   await expect(label).toHaveClass(/compact/);
   // The count stays readable to screen readers.
   await expect(label.locator('.visually-hidden')).toHaveText('12');
+});
+
+test.describe('a table with bags and a book', () => {
+  // The starter table (with its deck) and a pouch holding two amber tokens, an empty sack and a book.
+  const base = starterTable();
+  const [card, token] = base.components;
+  const bag = (id: string, name: string): Component => ({ ...card, id, name, kind: 'bag', width: 120, height: 140, color: '#7b5a3a',
+    csv: '', rows: [], flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, front: [], back: [] });
+  const book = templateBundle('book').root;
+  const tokens = base.instances.filter(item => item.componentId === token.id).slice(0, 2);
+  const project: Project = {
+    ...base,
+    components: [...base.components, bag('pouch', 'Pouch'), bag('sack', 'Sack'), book],
+    instances: [
+      ...base.instances.map(item => tokens.some(t => t.id === item.id)
+        ? { ...item, x: 300, y: 300, stack: 'pouch-1', order: tokens.findIndex(t => t.id === item.id), rotation: 0 } : item),
+      { ...makeInstance(book.id, 0, 300, 650), id: 'guide' },
+    ],
+    stacks: [{ id: 'pouch-1', tag: '', x: 300, y: 300, rotation: 0, scale: 1, bag: 'pouch' }, { id: 'sack-1', tag: '', x: 1500, y: 300, rotation: 0, scale: 1, bag: 'sack' }],
+  };
+  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [
+    { name: 'tablecraft.workspace.v1', value: JSON.stringify({ format: 'tablecraft', version: 1, projects: [project] }) },
+    { name: 'tablecraft.last-project', value: project.id },
+    { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
+  ] }] } });
+
+  test('Visibility → Labels under pieces hides the labels under stacks, bags and books on this screen', async ({ page }) => {
+    await page.goto('/');
+    const labels = page.locator('.table-world .piece-labels');
+    const deck = labels.filter({ has: page.locator('.stack-count:not(.bag-count, .book-page-count, .hidden-count)') });
+    const pouch = labels.filter({ has: page.locator('.bag-count') }), pages = labels.filter({ has: page.getByTestId('book-page') });
+    // An empty bag shows the bag itself, with its count under it.
+    const sack = page.getByRole('button', { name: 'Bag Sack, empty', exact: true }).locator('.bag-count');
+    const all = [deck, pouch, pages, sack];
+    await expect(deck).toContainText('12');
+    await expect(pouch).toContainText('2');
+    await expect(pages).toContainText('1 /');
+    await expect(sack).toHaveText('0');
+    for (const label of all) await expect(label).toBeVisible();
+    await openHeaderMenu(page, 'Labels under pieces');
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Labels under pieces', exact: true })).toHaveAttribute('title', /On your screen only/);
+    await closeHeaderMenu(page);
+    await expectHeaderChecked(page, 'Labels under pieces', true);
+    const table = async () => { const { instances, settings, stacks } = (await savedWorkspace(page)).projects[0]; return { instances, settings, stacks }; };
+    const before = await table();
+
+    await toggleHeader(page, 'Labels under pieces');
+    await expectHeaderChecked(page, 'Labels under pieces', false);
+    // None is left to take room or the pointer under a piece (the empty bag's count reached out of its slot)...
+    for (const label of all) await expect(label).toBeHidden();
+    expect(await labels.evaluateAll(found => found.filter(label => label.getClientRects().length > 0).length)).toBe(0);
+    // ...and the pieces still say their count and page to screen readers.
+    await expect(page.getByRole('button', { name: 'Bag Pouch, holds 2', exact: true })).toBeAttached();
+    await expect(page.locator('.table-world .table-piece[data-piece-id="guide"]')).toHaveAttribute('aria-label', /, page 1 of \d+$/);
+    // It's a view setting: the table is as it was.
+    expect(await table()).toEqual(before);
+
+    await toggleHeader(page, 'Labels under pieces');
+    for (const label of all) await expect(label).toBeVisible();
+  });
 });
 
 test('a table hand the pieces can\'t go into shows as blocked, with the reason', async ({ page }) => {

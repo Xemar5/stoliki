@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 /** The submenu of the header's Actions menu each panel and scripting item is in (other items are in the menu itself). */
 const SUBMENU: Record<string, 'Visibility' | 'Scripting'> = {
   'Component library': 'Visibility', 'Pieces panel': 'Visibility', 'Layers panel': 'Visibility', 'Hand panel': 'Visibility',
-  'Table inspector': 'Visibility', 'Designer inspector': 'Visibility', Grids: 'Visibility', 'Player names on cursors': 'Visibility',
+  'Table inspector': 'Visibility', 'Designer inspector': 'Visibility', Grids: 'Visibility', 'Labels under pieces': 'Visibility', 'Player names on cursors': 'Visibility',
   Scripts: 'Scripting', Memory: 'Scripting',
   'Data sources': 'Scripting', 'Build with any AI': 'Scripting',
 };
