@@ -1,0 +1,28 @@
+/* ThresholdSlider: a track split into coloured parts by its handles, with each part named in a legend below. */
+.threshold-slider { display: grid; gap: 8px; margin-top: 10px; }
+/* The track is taller than its bar, so it's easy to press (fingers too); it never scrolls the page under a drag. */
+.threshold-track { position: relative; height: 34px; margin: 10px 11px 0; touch-action: none; cursor: pointer; }
+.threshold-part { position: absolute; top: 12px; height: 10px; }
+.threshold-part.threshold-part-0 { border-radius: 5px 0 0 5px; }
+.threshold-part.threshold-part-3 { border-radius: 0 5px 5px 0; }
+.threshold-part-0 { background: #e4e8df; }
+.threshold-part-1 { background: #cfe0bd; }
+.threshold-part-2 { background: #9fbd84; }
+.threshold-part-3 { background: #5f8a4b; }
+.threshold-handle { position: absolute; top: 17px; z-index: 1; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #4f6b45; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px #29433133; cursor: grab; touch-action: none; }
+.threshold-handle:active { cursor: grabbing; }
+.threshold-handle:focus-visible { outline: 2px solid #89a969; outline-offset: 2px; }
+.threshold-value { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 600; line-height: 1;
+  color: #4f6b45; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+@media (any-pointer: coarse) { .threshold-handle { width: 26px; height: 26px; margin: -13px 0 0 -13px; } .threshold-track { margin-inline: 15px; } }
+.threshold-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.threshold-legend li { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 7px; border-left: 3px solid; border-radius: 7px; background: #f6f8f2; }
+.threshold-legend li.threshold-part-0 { border-left-color: #cfd6c7; }
+.threshold-legend li.threshold-part-1 { border-left-color: #cfe0bd; }
+.threshold-legend li.threshold-part-2 { border-left-color: #9fbd84; }
+.threshold-legend li.threshold-part-3 { border-left-color: #5f8a4b; }
+.threshold-part-name { display: flex; flex-direction: column; min-width: 0; }
+.threshold-legend strong { overflow: hidden; font-size: 10px; color: #4f6b45; white-space: nowrap; text-overflow: ellipsis; }
+.threshold-legend small { font-size: 9px; color: #8a9a7c; font-variant-numeric: tabular-nums; }
+:root[data-layout="compact"] .threshold-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }

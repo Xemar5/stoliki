@@ -33,6 +33,8 @@ import { AI_ACCESS_HINT, AiAccess, newAgentKey } from './AiAccess';
 import { useOnline } from './offline';
 import { isBundledFont, isSystemFont } from './fonts';
 import { ColorField, Field, Modal, Notice, NumberField, ScrollArrows, Toggle, useSmoothHorizontalWheel } from './ui';
+import { ThresholdSlider } from './ThresholdSlider';
+import { cleanLabelSteps, DEFAULT_LABEL_STEPS, LABEL_MODE_NAMES, LABEL_STEP, LABEL_STEP_MAX } from './pieceLabels';
 import { applyUiScale, clampUiScale, uiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { tableSnapshot } from './tableSnapshot';
 import { Home } from './Home';
@@ -1795,7 +1797,7 @@ export default function App() {
         </div>
       </aside>
       {libraryVisible && !compact && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
-      <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} labelsVisible={pieceLabels} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
+      <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} labelsVisible={pieceLabels} labelSteps={settings.labelSteps} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
@@ -1970,7 +1972,7 @@ export default function App() {
           </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-table">
-          <header><span className="settings-section-icon"><Layers size={18} /></span><div><h3 id="settings-table">Table</h3><p>How your pointer handles pieces on the table, and how large it previews them.</p></div></header>
+          <header><span className="settings-section-icon"><Layers size={18} /></span><div><h3 id="settings-table">Table</h3><p>How your pointer handles pieces on the table, how large it previews them, and how the labels under them shrink.</p></div></header>
           <Toggle label="Drag the top piece off stacks" description="Dragging a stack takes its top piece; hold Shift to move the whole stack. Turn off to move whole stacks by default and Shift-drag to take the top piece."
             checked={settings.stackDragTakesTop} onChange={stackDragTakesTop => updateSettings({ stackDragTakesTop })} />
           <div className="ui-scale-setting">
@@ -1980,6 +1982,16 @@ export default function App() {
                 className={settings.previewScale === value ? 'active' : ''} onClick={() => updateSettings({ previewScale: value })}>{value}%</button>)}</div>
               <NumberField deferred label={`Custom size (${PREVIEW_SCALE_MIN}–${PREVIEW_SCALE_MAX}%)`} value={settings.previewScale} min={PREVIEW_SCALE_MIN} max={PREVIEW_SCALE_MAX} step={5} onChange={value => updateSettings({ previewScale: clampPreviewScale(value) })} />
             </div>
+          </div>
+          {/* Labels under pieces keep their size on screen, so they shrink in steps as pieces get small next to them (src/pieceLabels.ts). */}
+          <div className="label-steps-setting">
+            <div><strong id="settings-label-steps">Labels under pieces</strong><small>Counts, pages and other labels under pieces keep their size on screen, so as a piece gets small next to its label, the label shrinks: to just its icon, then a dot in its colour, then nothing. Drag a handle to set where each starts, by the piece’s size on screen in percent of its label’s width (100%: as wide as the label with its text).</small></div>
+            <ThresholdSlider values={settings.labelSteps} min={0} max={LABEL_STEP_MAX} step={LABEL_STEP} unit="%" parts={LABEL_MODE_NAMES} labelledBy="settings-label-steps"
+              onChange={values => updateSettings({ labelSteps: cleanLabelSteps(values) })}>
+              {part => <span className={`label-sample label-sample-${part}`} aria-hidden="true">{part >= 2 && <Layers size={10} />}{part === 3 && '12'}</span>}
+            </ThresholdSlider>
+            <button className="button settings-reset" disabled={settings.labelSteps.every((step, i) => step === DEFAULT_LABEL_STEPS[i])}
+              onClick={() => updateSettings({ labelSteps: DEFAULT_LABEL_STEPS })}><Undo2 size={14} /> Restore default steps</button>
           </div>
         </section>
         <section className="settings-section" aria-labelledby="settings-multiplayer">

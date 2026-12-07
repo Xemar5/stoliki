@@ -3,6 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { ShoppingBag, ZoomIn, ChevronUp, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
+import { DEFAULT_LABEL_STEPS, labelMode, labelReach, pieceLabelTexts, type LabelMode, type LabelSteps } from './pieceLabels';
 import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createGroupCommand, groupMembers, nudgeCommand, pieceLayer, pieceTree, selectedGroups } from './pieceGroups';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
@@ -76,6 +77,8 @@ type Props = {
   gridsVisible?: boolean;
   /** Whether this screen draws the labels under stacks, bags, books and hidden pieces (Actions → Visibility → Labels under pieces). */
   labelsVisible?: boolean;
+  /** Where the labels under pieces shrink to just the icon, a dot or nothing (Settings → Table; src/pieceLabels.ts). */
+  labelSteps?: LabelSteps;
   /** A popup component previewed on this screen only (from the library), and closing it. */
   popupPreview?: LocalPopup; onClosePopupPreview?: () => void;
   /** A transient table message (such as why undo history was cleared), shown as a dismissible toast. */
@@ -107,7 +110,7 @@ const noticeTitle = (message: string) => message.startsWith(CLEARED) ? 'Undo his
 const noticeDetail = (message: string) => message.startsWith(CLEARED) ? message.charAt(CLEARED.length).toUpperCase() + message.slice(CLEARED.length + 1) : message;
 const SEAT_COMMANDS = new Set<Command['type']>(['player', 'removePlayer', 'reorderPlayers', 'handSettings']);
 
-export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, labelsVisible = true, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
+export function Playground({ project: source, actor, owner, host = false, viewer = false, onWatch, onNewSeat, selected, setSelected: setSelectedIds, inspectorVisible, layersVisible = true, defaultSeat, handVisible, onShowInspector, onProjectSettings, dispatch: dispatchCommand, onSpawn, onEdit, onSwitch, onEndTurn, notify, panel, setPanel, panels, libraryVisible, stackDragTakesTop = true, previewScale: previewPercent = 100, onPreviewScale, gameMaster = false, gridsVisible = true, labelsVisible = true, labelSteps = DEFAULT_LABEL_STEPS, notice, onDismissNotice, popupPreview, onClosePopupPreview, cursors, cursorNames = true }: Props) {
   // Play works from the project as your seat plays it (see withGroupLocks): a piece's `locked`, `orderLocked` and
   // `hidden` say whether its own settings or its groups' cover you, so pieces locked for you behave as locked everywhere.
   // The Lock buttons and L still switch a piece's own lock for everyone. Pieces hidden from you are left out of the table
@@ -2066,13 +2069,21 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const bag = bagLook(item.stack);
             // What the table shows: a bag's own component, turn and size, not the piece on top of what it holds.
             const shown = bag ? { component: bag.component, rotation: bag.rotation, scale: bag.scale } : { component: comp, rotation: item.rotation, scale: item.scale };
+            const persistent = !!item.stack && persistentIds.has(item.stack);
+            const hiddenLabel = (showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined;
+            // Its labels shrink as it gets small on screen next to them (see src/pieceLabels.ts): a string, so only pieces
+            // whose labels change step render again as the zoom settles.
+            const texts = pieceLabelTexts({ count, bag: !!bag, infinite: bag?.infinite, persistent, hidden: hiddenLabel,
+              page: shown.component.kind === 'book' ? { row: item.row, pages: Math.max(1, shown.component.rows.length) } : undefined });
+            const labelled = texts.length > 0;
+            const mode = labelled ? labelMode(Math.min(shown.component.width, shown.component.height) * settledZoom * shown.scale, texts, labelSteps) : 'full';
             return <TablePiece key={item.id} item={item} component={comp} components={p.components} count={count} bag={bag}
               zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
-              persistent={!!item.stack && persistentIds.has(item.stack)} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
+              persistent={persistent} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
               pingColor={item.pingedBy ? p.players.find(player => player.id === item.pingedBy)?.color : undefined} pingHidden={!!item.pingedFor && (viewer || !item.pingedFor.includes(actor))}
-              hiddenLabel={(showHidden || item.hidden) && hiddenFor.get(item.id)?.length ? hiddenText(hiddenFor.get(item.id)!) : undefined} hiddenFromYou={!!item.hidden}
-              {...(count > 1 || shown.component.kind === 'book' || isSelected || (!!item.stack && persistentIds.has(item.stack)) || (showHidden && hiddenFor.get(item.id)?.length) ? { labelAngle: shown.rotation + camera, compactLabel: Math.min(shown.component.width, shown.component.height) * settledZoom * shown.scale < 56 } : {})} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
+              hiddenLabel={hiddenLabel} hiddenFromYou={!!item.hidden}
+              {...labelled || isSelected ? { labelAngle: shown.rotation + camera, labelMode: mode } : {}} pieceZoom={isSelected || isHovered || dropHint?.id === item.id ? settledZoom * shown.scale : undefined}
               badgeIndex={badge} badgeTotal={plan?.units.length ?? 0} badgeError={plan?.error} events={pieceEvents} clipZoom={clipZoom} drawnArea={drawnArea} />;
           })}
           {editedGrid?.shape === 'points' && <GridPointHandles grid={editedGrid} color={opaqueColor(gridColor(editedGrid, shownGrids.indexOf(editedGrid)))} selected={gridPoint} width={TABLE_WIDTH} height={TABLE_HEIGHT}
@@ -2553,8 +2564,8 @@ type TablePieceProps = {
   /** For stacks, books and selected pieces: the piece's rotation on screen (with the camera's), so its labels and selection
    * badge stay upright, at its screen-bottom edge and screen top-left corner. */
   labelAngle?: number;
-  /** For stacks and books too small on screen for a full label: show just the icon. */
-  compactLabel?: boolean;
+  /** How its labels show: in full, just their icons, as dots or not at all, as it gets small on screen next to them. */
+  labelMode?: LabelMode;
   badgeIndex: number; badgeTotal: number; badgeError?: string; events: React.RefObject<PieceEvents>;
   /** The input field of this piece being typed into, if any. */
   editing?: FieldEditing;
@@ -2584,7 +2595,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, compactLabel, badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnArea }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, labelMode = 'full', badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnArea }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2624,16 +2635,14 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     const timer = window.setTimeout(() => setPinged(0), 1800);
     return () => window.clearTimeout(timer);
   }, [pinged]);
-  const labels = count > 1 || pages > 0 || persistent || hiddenLabel ? [
-    ...bag ? [bag.infinite ? '∞' : String(count)] : count > 1 || persistent ? [String(count)] : [],
-    ...hiddenLabel ? [hiddenLabel] : [], ...pages > 0 ? [`${item.row + 1} / ${pages}`] : [],
-  ] : undefined;
+  const labels = pieceLabelTexts({ count, bag: !!bag, infinite: bag?.infinite, persistent, hidden: hiddenLabel, page: pages > 0 ? { row: item.row, pages } : undefined });
+  const shownLabels = labels.length > 0 && labelMode !== 'none';
   // What the piece draws outside its box, in its own pixels: shadows and the stack under it (and its rounded corners
   // take 5 px off the margin there), and a ping, shuffle or roll growing it. Then, at a constant screen size, its
   // outlines (16 px), a ping's glow, its order badge and its labels.
   const side = Math.max(comp.width, comp.height);
   useClipMargin(element, clipZoom, 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
-    Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labels ? labelReach(labels, !!compactLabel) : 0) / Math.max(scale, .01));
+    Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labelReach(labels, labelMode)) / Math.max(scale, .01));
   // Where its faces reach on the table: its box, and the stack's edges under it (10 px, turned a little).
   const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp), reach = scale * (10 + side * .04);
   useFarFace(element, drawnArea, bounds.left - reach, bounds.top - reach, bounds.right + reach, bounds.bottom + reach);
@@ -2658,15 +2667,18 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
     {comp.grids?.some(grid => grid.visible) && <ComponentGrids grids={comp.grids} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
     {!!pinged && <span key={pinged} className="ping-pulse" aria-hidden="true" style={{ '--ping-color': pingColor ?? '#e0a43a' } as React.CSSProperties}><i /><i /></span>}
-    {(count > 1 || pages > 0 || persistent || hiddenLabel) && (() => {
+    {shownLabels && (() => {
       // The labels sit on the piece's edge that faces down on screen, upright for the viewer and a fixed screen size.
       const angle = labelAngle ?? rotation, turn = angle * Math.PI / 180, dx = Math.sin(turn), dy = Math.cos(turn);
       const reach = Math.min(Math.abs(dx) > 1e-6 ? comp.width / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? comp.height / 2 / Math.abs(dy) : Infinity);
-      return <div className={`piece-labels${compactLabel ? ' compact' : ''}`} style={{ left: comp.width / 2 + dx * reach, top: comp.height / 2 + dy * reach, '--label-turn': `${-angle}deg` } as React.CSSProperties}>
-        {bag && <span className="stack-count persistent bag-count" title={bag.infinite ? 'Bag: never runs out' : `Bag holding ${count}`}><ShoppingBag size={13} />{compactLabel ? <span className="visually-hidden">{bag.infinite ? '∞' : count}</span> : <> {bag.infinite ? '∞' : count}</>}</span>}
-        {(count > 1 || persistent) && !bag && <span className={`stack-count${persistent ? ' persistent' : ''}`} title={`${persistent ? 'Persistent stack' : 'Stack'} of ${count}`}>{persistent ? <Pin size={13} /> : <Layers size={13} />}{compactLabel ? <span className="visually-hidden">{count}</span> : <> {count}</>}</span>}
-        {hiddenLabel && <span className="stack-count hidden-count" title={hiddenLabel}><EyeOff size={13} />{compactLabel ? <span className="visually-hidden">{hiddenLabel}</span> : <> {hiddenLabel}</>}</span>}
-        {pages > 0 && <span className="stack-count book-page-count" data-testid="book-page" title={`Page ${item.row + 1} of ${pages}`}><BookOpen size={13} />{compactLabel ? <span className="visually-hidden">{item.row + 1} / {pages}</span> : <> {item.row + 1} / {pages}</>}</span>}
+      // Smaller pieces show just the icon, then a dot in the label's colour; the text stays for screen readers.
+      const icon = (Icon: typeof Layers) => labelMode === 'dot' ? null : <Icon size={13} />;
+      const text = (value: React.ReactNode) => labelMode === 'full' ? <> {value}</> : <span className="visually-hidden">{value}</span>;
+      return <div className={`piece-labels${labelMode === 'icon' ? ' compact' : labelMode === 'dot' ? ' dots' : ''}`} style={{ left: comp.width / 2 + dx * reach, top: comp.height / 2 + dy * reach, '--label-turn': `${-angle}deg` } as React.CSSProperties}>
+        {bag && <span className="stack-count persistent bag-count" title={bag.infinite ? 'Bag: never runs out' : `Bag holding ${count}`}>{icon(ShoppingBag)}{text(bag.infinite ? '∞' : count)}</span>}
+        {(count > 1 || persistent) && !bag && <span className={`stack-count${persistent ? ' persistent' : ''}`} title={`${persistent ? 'Persistent stack' : 'Stack'} of ${count}`}>{icon(persistent ? Pin : Layers)}{text(count)}</span>}
+        {hiddenLabel && <span className="stack-count hidden-count" title={hiddenLabel}>{icon(EyeOff)}{text(hiddenLabel)}</span>}
+        {pages > 0 && <span className="stack-count book-page-count" data-testid="book-page" title={`Page ${item.row + 1} of ${pages}`}>{icon(BookOpen)}{text(`${item.row + 1} / ${pages}`)}</span>}
       </div>;
     })()}
     {slot && <span className={`stack-order-badge ${badgeError ? 'blocked' : ''}`} data-testid="stack-order" data-slot={slot} style={orderBadgePlace(comp, labelAngle ?? item.rotation, pieceZoom)}
@@ -2683,14 +2695,6 @@ function drawnAround(view: TableBox): TableBox {
 }
 /** The zoom clip margins are for: the zoom rounded down to a power of two, so the margins are never too small for it. */
 const clipStep = (zoom: number) => 2 ** Math.floor(Math.log2(zoom));
-/**
- * How far a piece's stack, hidden and page labels reach out of its box, in screen pixels: they sit centred on its edge
- * at .72 of their size, 26 px high, about 38 px wide plus 9 px a character, 21 px with just their icons.
- */
-function labelReach(texts: string[], compact: boolean) {
-  const width = texts.reduce((sum, text) => sum + (compact ? 21 : 38 + 9 * [...text].length), 6 * (texts.length - 1));
-  return .36 * Math.hypot(width, 26) + 6;
-}
 /**
  * Each piece clips what it draws (see .table-piece in motion.css) to a margin around its box: `own` in its own pixels,
  * plus `screen` screen pixels at the settled zoom, for what keeps a constant size on screen (outlines, labels, badges),

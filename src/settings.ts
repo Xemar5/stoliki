@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UI_SCALE_MAX, UI_SCALE_MIN } from './uiScale';
 import { currentDatabaseName } from './renamedDatabases';
+import { cleanLabelSteps, DEFAULT_LABEL_STEPS } from './pieceLabels';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -39,6 +40,8 @@ export const userSettingsSchema = z.object({
   uiScale: z.number().int().min(UI_SCALE_MIN).max(UI_SCALE_MAX).catch(100),
   /** The table's hover preview size in percent (50–300) of its default size; it still shrinks to fit the table. */
   previewScale: z.number().int().min(PREVIEW_SCALE_MIN).max(PREVIEW_SCALE_MAX).catch(100),
+  /** Where the labels under pieces shrink (src/pieceLabels.ts): to none, a dot and just the icon, in percent of a label's width. */
+  labelSteps: z.tuple([z.number(), z.number(), z.number()]).transform(cleanLabelSteps).catch([...DEFAULT_LABEL_STEPS]),
   /** Dragging a stack takes its top piece off (Shift drags the whole stack); when off, it's the other way round. */
   stackDragTakesTop: z.boolean().catch(true),
   /** Set once the first-launch profile (a name) is complete. */

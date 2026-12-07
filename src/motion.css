@@ -259,6 +259,8 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / var(--ring-zoom,1)))}
 .piece-labels .stack-count{position:static;transform:none}
 .piece-labels.compact .stack-count{padding:4px;gap:0}
+/* Smaller still (src/pieceLabels.ts), each label is a dot in its colour, ringed so it shows on any table. */
+.piece-labels.dots .stack-count{width:10px;height:10px;padding:0;gap:0;box-shadow:0 0 0 1.5px #ffffffd9,0 1px 2px #20362640}
 /* Visibility → Labels under pieces off: no labels under stacks, bags, books or hidden pieces on this screen, nor the
    count under an empty bag (which would take the pointer); the pieces keep their clip margins. */
 .table-world.labels-hidden .piece-labels,.table-world.labels-hidden .bag-slot .bag-count{display:none}

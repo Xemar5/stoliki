@@ -225,6 +225,16 @@
 .ui-scale-setting>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:180px;flex:1}
 .ui-scale-setting strong{font-size:11px;color:#4f6b45}
 .ui-scale-setting small{font-size:9px;color:#a1ad95;line-height:1.6}
+.label-steps-setting{margin-top:16px;padding-top:14px;border-top:1px solid #e9eee2}
+.label-steps-setting>div:first-child{display:flex;flex-direction:column;gap:3px}
+.label-steps-setting strong{font-size:11px;color:#4f6b45}
+.label-steps-setting>div:first-child small{font-size:9px;color:#a1ad95;line-height:1.6}
+.label-steps-setting .settings-reset{margin-top:10px}
+/* Settings' samples of the labels under pieces: none, a dot, the icon, the icon and text (as .stack-count draws them). */
+.label-sample{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:3px;height:16px;min-width:16px;padding:0 6px;border-radius:9px;background:#365b42;color:#edf2df;font-size:9px;font-weight:600}
+.label-sample-0{padding:0;border:1.5px dashed #c3cdb8;background:none}
+.label-sample-1{min-width:8px;width:8px;height:8px;margin:4px;padding:0}
+.label-sample-2{padding:0}
 .ui-scale-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .ui-scale-controls .field{width:150px}
 .ui-scale-presets{display:flex;gap:4px;background:#f2f4ee;padding:3px;border-radius:7px}

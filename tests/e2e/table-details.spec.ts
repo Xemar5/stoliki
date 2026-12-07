@@ -8,7 +8,7 @@ import { savedWorkspace } from './savedWorkspace';
 const deckOf = (page: Page) => page.locator('.table-viewport .table-piece').filter({ has: page.locator('.stack-count') }).first();
 const center = async (page: Page, selector: string) => { const box = (await page.locator(selector).first().boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 
-test('stack labels stay upright on the stack\'s screen-bottom edge at a fixed size, shrinking to an icon on small stacks', async ({ page }) => {
+test('stack labels stay upright on the stack\'s screen-bottom edge at a fixed size, shrinking to an icon, then a dot, on small stacks', async ({ page }) => {
   await page.goto('/');
   const deck = deckOf(page);
   const id = await deck.getAttribute('data-piece-id');
@@ -25,12 +25,18 @@ test('stack labels stay upright on the stack\'s screen-bottom edge at a fixed si
   // Rotated a quarter turn, the label is still upright (wider than tall) and below the piece's middle.
   await page.locator('.action-grid').getByRole('button', { name: /^Rotate \+90/ }).click();
   await expect.poll(async () => { const box = (await piece.boundingBox())!, at = await size(); return at.y > box.y + box.height / 2 && at.width > at.height; }).toBe(true);
-  // Zooming doesn't change its size on screen; zoomed far out, only the icon remains.
+  // Zooming doesn't change its size on screen; zoomed out, it shrinks to just its icon, then (far out) a dot
+  // (src/pieceLabels.ts), as each zoom settles.
   await page.locator('.zoom-control').getByRole('button', { name: 'Zoom in' }).click();
   await expect.poll(async () => Math.round((await size()).width)).toBe(Math.round(before.width));
-  for (let i = 0; i < 30; i++) await page.locator('.zoom-control').getByRole('button', { name: 'Zoom out' }).click();
-  await expect(label).toHaveClass(/compact/);
+  const zoomOut = page.locator('.zoom-control').getByRole('button', { name: 'Zoom out' });
+  const zoomOutTo = (mode: RegExp) => expect.poll(async () => { await zoomOut.click(); await page.waitForTimeout(250); return label.getAttribute('class'); }, { timeout: 30000, intervals: [50] }).toMatch(mode);
+  await zoomOutTo(/compact/);
   // The count stays readable to screen readers.
+  await expect(label.locator('svg')).toHaveCount(1);
+  await expect(label.locator('.visually-hidden')).toHaveText('12');
+  await zoomOutTo(/dots/);
+  await expect(label.locator('svg')).toHaveCount(0);
   await expect(label.locator('.visually-hidden')).toHaveText('12');
 });
 
