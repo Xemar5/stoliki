@@ -34,10 +34,17 @@ const centre = async (page: Page, name: string) => {
   const box = (await page.getByTestId('table-piece').and(page.getByLabel(name, { exact: true })).first().boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
+/** The collapsed table tools: on a phone they're one button showing the current tool. */
+const collapsedTools = (page: Page) => page.getByRole('button', { name: /^Table tools: / });
+/** A table tool, opening the collapsed tools first (and leaving them open). */
+async function tableTool(page: Page, name: string) {
+  if (await collapsedTools(page).isVisible()) await collapsedTools(page).tap();
+  return page.getByRole('button', { name, exact: true });
+}
 /** A camera button: on a phone they're in the table tools' Camera submenu, which this opens (and leaves open). */
 async function cameraButton(page: Page, name: string) {
   const button = page.getByRole('button', { name, exact: true });
-  if (!await button.isVisible()) await page.getByRole('button', { name: 'Camera', exact: true }).tap();
+  if (!await button.isVisible()) await (await tableTool(page, 'Camera')).tap();
   return button;
 }
 /** The camera's zoom, in percent (closing the phone's Camera submenu again if this opened it). */
@@ -159,7 +166,7 @@ test('a long press opens a piece\'s actions, and taps add to the selection with 
   // (The die was selected by the long press: a tap on it keeps it the only one.)
   await page.touchscreen.tap(die.x, die.y);
   await expect(page.locator('.table-piece.selected')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Select several', exact: true }).tap();
+  await (await tableTool(page, 'Select several')).tap();
   await page.touchscreen.tap(token.x, token.y);
   await expect(page.locator('.table-piece.selected')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Actions for 2 pieces', exact: true })).toBeVisible();
@@ -177,6 +184,7 @@ test.describe('without a touch screen', () => {
 
   test('a narrow window gets the phone layout, but no Select several: a mouse has Ctrl-click and box selection', async ({ page }) => {
     await expect(page.locator('html')).toHaveAttribute('data-layout', 'compact');
+    await page.getByRole('button', { name: 'Table tools: Select and move', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Camera', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Select several', exact: true })).toBeHidden();
   });
@@ -391,7 +399,7 @@ test('on a phone the camera\'s buttons are a submenu of the slimmer table tools,
   expect(tools.width).toBeLessThanOrEqual(46);
   const menu = page.getByRole('group', { name: 'Camera' });
   await expect(menu).toHaveCount(0);
-  await page.getByRole('button', { name: 'Camera', exact: true }).tap();
+  await (await tableTool(page, 'Camera')).tap();
   await expect(menu).toBeVisible();
   const box = (await menu.boundingBox())!;
   expect(box.x).toBeGreaterThan(tools.x + tools.width);
@@ -404,6 +412,42 @@ test('on a phone the camera\'s buttons are a submenu of the slimmer table tools,
   const at = await emptyTable(page);
   await page.touchscreen.tap(at.x, at.y);
   await expect(menu).toHaveCount(0);
+});
+
+test('on a phone the table tools collapse into one button showing the current tool, which opens them', async ({ page }) => {
+  const tools = page.locator('.floating-tools'), collapsed = collapsedTools(page);
+  const collapse = page.getByRole('button', { name: 'Collapse table tools', exact: true });
+  // Collapsed, they're one button: the current tool, with nothing else beside it.
+  await expect(collapsed).toHaveAccessibleName('Table tools: Select and move');
+  await expect(collapsed).toHaveAttribute('aria-expanded', 'false');
+  await expect(tools.getByRole('button')).toHaveCount(1);
+  const at = (await collapsed.boundingBox())!;
+  // A tap opens them, with a button to collapse them again in its place.
+  await collapsed.tap();
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  for (const name of ['Select and move', 'Pan table', 'Select several', 'Camera']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  const place = (await collapse.boundingBox())!;
+  expect(Math.abs(place.x - at.x) + Math.abs(place.y - at.y)).toBeLessThan(2);
+  // Picking a tool leaves them open; collapsed, the button shows it.
+  await page.getByRole('button', { name: 'Pan table', exact: true }).tap();
+  await expect(collapse).toBeVisible();
+  await collapse.tap();
+  await expect(collapsed).toHaveAccessibleName('Table tools: Pan table');
+  await expect(page.getByRole('button', { name: 'Pan table', exact: true })).toHaveCount(0);
+  // Select several shows as the tool while it's on.
+  await collapsed.tap();
+  await page.getByRole('button', { name: 'Select and move', exact: true }).tap();
+  await page.getByRole('button', { name: 'Select several', exact: true }).tap();
+  await collapse.tap();
+  await expect(collapsed).toHaveAccessibleName('Table tools: Select several');
+  // Collapsing them closes the Camera submenu too.
+  await collapsed.tap();
+  await page.getByRole('button', { name: 'Camera', exact: true }).tap();
+  await expect(page.getByRole('group', { name: 'Camera' })).toBeVisible();
+  await collapse.tap();
+  await expect(page.getByRole('group', { name: 'Camera' })).toHaveCount(0);
+  await collapsed.tap();
+  await expect(page.getByRole('group', { name: 'Camera' })).toHaveCount(0);
 });
 
 test('on a phone, a piece a finger picks or drags shows no preview; Fullscreen preview is in the selection bar', async ({ page }) => {

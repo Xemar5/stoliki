@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, ZoomIn, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
+import { ShoppingBag, ZoomIn, ChevronUp, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
@@ -174,6 +174,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     return () => document.removeEventListener('pointerdown', close, true);
   }, [cameraMenu]);
   useEffect(() => { if (!compact) setCameraMenu(false); }, [compact]);
+  // On a phone the table tools collapse into one button showing the current tool; tapping it opens them, with a button
+  // in its place that collapses them again (so a second tap there closes them).
+  const [toolsOpen, setToolsOpen] = useState(false);
   /** The camera's buttons: turn it, and zoom out, to a preset or to fit the table, and in. */
   const cameraButtons = () => <><button aria-label="Rotate camera left" onClick={() => rotateCamera(-90)}>↶</button><button aria-label="Rotate camera right" onClick={() => rotateCamera(90)}>↷</button><button aria-label="Zoom out" onClick={() => changeZoom(zoom - .1)}><Minus size={14} /></button><ZoomPresets levels={[.25, .5, .75, 1, 1.5, 2, 3]} zoom={zoom} onSelect={level => changeZoom(level)}><button title="Fit table" aria-label="Fit table" onClick={fit}><Maximize size={14} /><ZoomPercent zoom={zoom} /></button></ZoomPresets><button aria-label="Zoom in" onClick={() => changeZoom(zoom + .1)}><Plus size={14} /></button></>;
   // The grid tool: which grid (and snap point) the panel edits, and a grid being dragged on the table before it's saved.
@@ -2076,19 +2079,28 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             highlighted={pointGroup ? (editedGrid.points ?? []).filter(point => pointGroupAncestors(editedGrid.pointGroups ?? [], point.group).includes(pointGroup)).map(point => point.id) : undefined} />}
         </div>
         <PingPins viewport={viewport} pins={pins} onFocus={ids => { focusOn(ids); }} />
-        <div className="floating-tools" onPointerDown={e => e.stopPropagation()}>
-          <button className={tool === 'select' ? 'active' : ''} title="Select & move" aria-label="Select and move" onClick={() => setTool('select')}><MousePointer2 size={19} /></button>
-          <button className={tool === 'pan' ? 'active' : ''} title="Pan table" aria-label="Pan table" onClick={() => setTool('pan')}><Hand size={19} /></button>
-          {/* Touch screens have no Ctrl or Cmd key: on, taps add pieces (and cards) to the selection or take them away. */}
-          <button className={`touch-tool${multiSelect ? ' active' : ''}`} aria-pressed={multiSelect} title="Select several: taps add pieces to the selection or take them away"
-            aria-label="Select several" onClick={() => setMultiSelect(!multiSelect)}><ListChecks size={18} /></button>
-          {compact && <div className="camera-menu-anchor">
-            <button className={cameraMenu ? 'active' : ''} aria-expanded={cameraMenu} aria-haspopup="true" title="Camera: zoom and turn the table" aria-label="Camera"
-              onClick={() => setCameraMenu(open => !open)}><ZoomIn size={18} /></button>
-            {cameraMenu && <div className="camera-menu" role="group" aria-label="Camera">{cameraButtons()}</div>}
-          </div>}
-          {gameMaster && <><span /><button className={`gm-tool${tool === 'grid' ? ' active' : ''}`} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points (game master mode)" aria-label="Grid tool"
-            onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button></>}
+        <div className={`floating-tools${compact && !toolsOpen ? ' collapsed' : ''}`} onPointerDown={e => e.stopPropagation()}>
+          {compact && !toolsOpen ? (() => {
+            const [label, icon] = tool === 'pan' ? ['Pan table', <Hand size={19} />] : tool === 'grid' ? ['Grid tool', <Grid2X2 size={18} />]
+              : multiSelect ? ['Select several', <ListChecks size={18} />] : ['Select and move', <MousePointer2 size={19} />];
+            return <button className={`tools-toggle active${tool === 'grid' ? ' gm-tool' : ''}`} aria-expanded={false} aria-label={`Table tools: ${label}`}
+              title={`${label}: tap for the table tools`} onClick={() => setToolsOpen(true)}>{icon}</button>;
+          })() : <>
+            {compact && <><button className="tools-toggle" aria-expanded={true} aria-label="Collapse table tools" title="Collapse the table tools into one button"
+              onClick={() => { setToolsOpen(false); setCameraMenu(false); }}><ChevronUp size={18} /></button><span /></>}
+            <button className={tool === 'select' ? 'active' : ''} title="Select & move" aria-label="Select and move" onClick={() => setTool('select')}><MousePointer2 size={19} /></button>
+            <button className={tool === 'pan' ? 'active' : ''} title="Pan table" aria-label="Pan table" onClick={() => setTool('pan')}><Hand size={19} /></button>
+            {/* Touch screens have no Ctrl or Cmd key: on, taps add pieces (and cards) to the selection or take them away. */}
+            <button className={`touch-tool${multiSelect ? ' active' : ''}`} aria-pressed={multiSelect} title="Select several: taps add pieces to the selection or take them away"
+              aria-label="Select several" onClick={() => setMultiSelect(!multiSelect)}><ListChecks size={18} /></button>
+            {compact && <div className="camera-menu-anchor">
+              <button className={cameraMenu ? 'active' : ''} aria-expanded={cameraMenu} aria-haspopup="true" title="Camera: zoom and turn the table" aria-label="Camera"
+                onClick={() => setCameraMenu(open => !open)}><ZoomIn size={18} /></button>
+              {cameraMenu && <div className="camera-menu" role="group" aria-label="Camera">{cameraButtons()}</div>}
+            </div>}
+            {gameMaster && <><span /><button className={`gm-tool${tool === 'grid' ? ' active' : ''}`} aria-pressed={tool === 'grid'} title="Grids: add and edit grids and snap points (game master mode)" aria-label="Grid tool"
+              onClick={() => { if (tool === 'grid') setTool('select'); else { setTool('grid'); onShowInspector(); } }}><Grid2X2 size={18} /></button></>}
+          </>}
         </div>
         {(plan?.error || notice) && <div className="table-warnings" onPointerDown={e => e.stopPropagation()}>
           {notice && <div className="warning-card undo-toast" role="status" title="Click to dismiss" onClick={onDismissNotice}>

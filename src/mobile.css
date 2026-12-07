@@ -128,6 +128,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 :root[data-layout="compact"] .floating-tools button { width: 36px; height: 36px; border-radius: 7px; }
 :root[data-layout="compact"] .floating-tools button > svg { width: 17px; height: 17px; }
 :root[data-layout="compact"] .floating-tools > span { margin: 2px 4px; }
+/* Collapsed (Playground's toolsOpen), the tools are one button showing the current tool, with a small caret saying it
+   opens; open, a button in its place collapses them again. */
+:root[data-layout="compact"] .floating-tools .tools-toggle { position: relative; }
+:root[data-layout="compact"] .floating-tools.collapsed .tools-toggle::after { content: ''; position: absolute; right: 3px; bottom: 3px;
+  border: 3px solid transparent; border-bottom-width: 0; border-top-color: currentColor; opacity: .75; }
 .camera-menu-anchor { position: relative; display: flex; }
 .camera-menu { position: absolute; top: -4px; left: calc(100% + 8px); display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid #e0e6d8; border-radius: 10px;
   background: #fffffff5; box-shadow: 0 3px 10px #3147280a; animation: camera-menu-in .14s ease-out; }
