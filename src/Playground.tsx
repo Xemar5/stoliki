@@ -427,7 +427,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const piecesHovered = useRef(false);
   useEffect(() => { if (!layersVisible) piecesHovered.current = false; }, [layersVisible]);
   const dispatch = useCallback((command: Command) => {
-    if (viewer && !(host && SEAT_COMMANDS.has(command.type))) { notify(VIEWER_NOTICE, true); return Promise.resolve(false); }
+    // The host may also answer a popup shown to everyone without a seat (a game's start may ask before there are seats).
+    if (viewer && !(host && (SEAT_COMMANDS.has(command.type) || (command.type === 'call' && !!command.popup)))) { notify(VIEWER_NOTICE, true); return Promise.resolve(false); }
     // Table settings, grids, the order of players, and locks or hiding the table keeps from players are game master mode's.
     const refused = !gameMaster && gameMasterOnly(source, command);
     if (refused) { notify(`Only game master mode can ${refused}${accessKindsOf(command).length ? ' at this table' : ''}.`, true); return Promise.resolve(false); }
@@ -2143,7 +2144,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           </div>}
         </div>}
         {/* Popups scripts show (game.popup) sit over the table, which is their game area. */}
-        <PopupLayer project={p} actor={actor} viewer={viewer} dispatch={dispatch} local={popupPreview} onCloseLocal={onClosePopupPreview} />
+        <PopupLayer project={p} actor={actor} viewer={viewer} host={host || !online} dispatch={dispatch} local={popupPreview} onCloseLocal={onClosePopupPreview} />
         {/* Game master mode is on: hidden pieces show, and red controls change what's normally others' to change. */}
         {gameMaster && <div className="gm-pill" role="status" title="Game master mode: hidden pieces show (on the table, and red in the Pieces panel), Ctrl-click selects locked pieces, and changes marked red override other players' settings. Turn it off in the Actions menu.">
           <Crown size={13} /> Game master mode</div>}

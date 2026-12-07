@@ -248,8 +248,10 @@ export const dispatch = db.reducer({ command: t.string(), actor: t.string() }, (
     if (args.actor && (!actor || actor.owner !== identity)) throw new Error('Take this seat before acting as it.');
     const command = commandSchema.parse(JSON.parse(args.command));
     const host = ctx.db.room_host.code.find(member.code)?.identity === identity;
-    // Viewers (no seat) only inspect the table. They may still edit designs, and the host may still manage seats and scripts.
-    if (!actor && !designCommands.has(command.type) && !(host && (seatCommands.has(command.type) || scriptCommands.has(command.type)))) {
+    // Viewers (no seat) only inspect the table. They may still edit designs, and the host may still manage seats and scripts,
+    // and answer a popup shown to everyone (a game's start may ask before there are seats).
+    const everyonesPopup = command.type === 'call' && !!command.popup && !!project.popups?.some(popup => popup.id === command.popup && !popup.to);
+    if (!actor && !designCommands.has(command.type) && !(host && (seatCommands.has(command.type) || scriptCommands.has(command.type) || everyonesPopup))) {
       throw new Error('Take a seat to play. Viewers can only inspect the table.');
     }
     // The host, and seats the host marks as game masters, may do what a seat normally can't: change scripts when players

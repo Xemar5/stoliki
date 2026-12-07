@@ -114,10 +114,10 @@ end`,
 /** The API's sections, in order, by entry name; anything not listed lands in "Other". */
 const SECTIONS: { title: string; names: string[] }[] = [
   { title: 'Reading the table', names: ['game.pieces', 'game.piece', 'game.hand', 'game.stackOf', 'game.stacks', 'game.components', 'game.component', 'game.players', 'game.player', 'game.currentPlayer', 'game.actor', 'game.settings'] },
-  { title: 'Moving and changing pieces', names: ['game.move', 'game.moveBy', 'game.rotate', 'game.setRotation', 'game.flip', 'game.setFaceUp', 'game.setScale', 'game.setRow', 'game.setInput', 'game.roll', 'game.toFront', 'game.toBack', 'game.spawn', 'game.delete'] },
+  { title: 'Moving and changing pieces', names: ['game.move', 'game.moveBy', 'game.rotate', 'game.setRotation', 'game.flip', 'game.setFaceUp', 'game.setScale', 'game.setRow', 'game.setInput', 'game.roll', 'game.toFront', 'game.toBack', 'game.spawn', 'game.addBag', 'game.delete'] },
   { title: 'Groups, locks and hiding', names: ['game.lock', 'game.unlock', 'game.lockOrder', 'game.hide', 'game.group', 'game.ungroup', 'game.lockGroup', 'game.hideGroup', 'game.hideFrom'] },
   { title: 'Stacks and hands', names: ['game.stack', 'game.stackOnto', 'game.unstack', 'game.extract', 'game.setStackFilter', 'game.shuffle', 'game.draw', 'game.give', 'game.play'] },
-  { title: 'Grids', names: ['game.grids', 'game.gridPoint', 'game.gridPoints', 'game.nearestGridPoint', 'game.snapTo', 'game.piecesAt'] },
+  { title: 'Grids', names: ['game.grids', 'game.gridPoint', 'game.gridPoints', 'game.addGridPoints', 'game.nearestGridPoint', 'game.snapTo', 'game.piecesAt'] },
   { title: 'Pivots', names: ['game.pivots', 'game.pivot'] },
   { title: 'Turns and seats', names: ['game.endTurn', 'game.setTurn', 'game.lockTurn', 'game.unlockTurn', 'game.setTurnOrder', 'game.addPlayer', 'game.setPlayer', 'game.movePlayer', 'game.removePlayer'] },
   { title: 'Messages and popups', names: ['game.announce', 'game.ping', 'game.popup', 'game.closePopup', 'game.popups', 'game.log'] },

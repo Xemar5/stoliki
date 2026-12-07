@@ -233,6 +233,10 @@ Lowers pieces below the others (boards stay underneath).
 
 Adds a piece and returns its id. options: { x, y, row, rotation, scale, faceUp, locked, count } (count returns a list of ids).
 
+#### `game.addBag(bag, options?)`
+
+Puts a bag component on the table and returns its stack id: an endless bag hands out its piece without running out. options: { x, y }.
+
 #### `game.delete(pieces)`
 
 Removes pieces.
@@ -257,7 +261,7 @@ Hides table pieces (with their stacks) from everyone (or with false from no one)
 
 #### `game.group(pieces, options?)`
 
-Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).
+Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent, groups }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group; groups are groups (by name or id) to move into it too, so pieces may be an empty list. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).
 
 #### `game.ungroup(group)`
 
@@ -326,6 +330,10 @@ A grid point { grid, point, x, y, rotation, label } on the table, or nil. point 
 #### `game.gridPoints(grid)`
 
 The points of a points grid, on the table (nil for square and hex grids).
+
+#### `game.addGridPoints(grid, points, groups?)`
+
+Adds snap points to a table points grid (by name or id): each { id, x, y, group, rotation, label }, in table coordinates; a point with an existing id moves. groups adds point groups for the Points panel, each { id, name, parent }.
 
 #### `game.nearestGridPoint(x, y, grid?)`
 

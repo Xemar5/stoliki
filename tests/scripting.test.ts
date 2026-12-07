@@ -211,6 +211,30 @@ describe('table scripts', () => {
     expect(undone.instances.find(item => item.id === a.id)!.group).toBeUndefined();
   });
 
+  it('nest groups, add bags and add snap points to a points grid', () => {
+    const base = starterTable(), [a, b] = base.instances.filter(item => !item.holder && !item.stack);
+    const card = base.components.find(c => c.stackable && c.kind !== 'bag')!;
+    const bag = { ...card, id: 'bag-coins', name: 'Coins', kind: 'bag' as const, bag: { infinite: { componentId: card.id, row: 0 } } };
+    const grid = { id: 'cells', name: 'Cells', shape: 'points' as const, visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, points: [{ id: 'old', x: 0, y: 0 }] };
+    const p = withScript(`function build()
+        local inner = game.group({ "${a.id}" }, { name = "Inner" })
+        memory.outer = game.group({}, { name = "Outer", groups = { inner } })
+        memory.bag = game.addBag("Coins", { x = 300, y = 400 })
+        game.addGridPoints("Cells", { { id = "a-1", x = 10, y = 20, group = "row" }, { id = "old", x = 5, y = 6 } }, { { id = "row", name = "Row" } })
+      end
+      function empty() game.group({}) end
+      function notBag() game.addBag("${card.name}") end`, { ...base, components: [...base.components, bag], grids: [grid] });
+    const built = applyCommand(p, call('build'));
+    expect(errors(built)).toEqual([]);
+    const outer = built.memory!.outer as string;
+    expect(built.groups!.find(group => group.name === 'Inner')!.parent).toBe(outer);
+    expect(built.stacks!.find(stack => stack.id === built.memory!.bag)).toMatchObject({ x: 300, y: 400, bag: 'bag-coins' });
+    expect(built.grids!.find(item => item.id === 'cells')).toMatchObject({ points: [{ id: 'old', x: 5, y: 6 }, { id: 'a-1', x: 10, y: 20, group: 'row' }], pointGroups: [{ id: 'row', name: 'Row', parent: null }] });
+    expect(b.group).toBeUndefined();
+    expect(errors(applyCommand(p, call('empty')))[0]).toMatch(/needs pieces or groups/);
+    expect(errors(applyCommand(p, call('notBag')))[0]).toMatch(/is not a bag component/);
+  });
+
   it('change, move players between and remove seats', () => {
     const base = starterTable();
     const seats = [...base.players, { ...base.players[0], id: 'seat-extra', name: 'Extra' }];

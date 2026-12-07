@@ -24,8 +24,9 @@ type Gesture = { pointer: number; popup: string; x: number; y: number; from: { x
  * here). Clicking a layer runs the popup component's script action with (popup, player, layer name, layer path), and
  * closes it after when `closeOnAction` is on.
  */
-export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLocal }: {
-  project: Project; actor?: string; viewer: boolean; dispatch: (command: Command) => Promise<boolean>;
+export function PopupLayer({ project, actor, viewer, host = false, dispatch, local, onCloseLocal }: {
+  /** The room's host (or anyone offline): answers popups shown to everyone even without a seat, as a game's start may ask. */
+  project: Project; actor?: string; viewer: boolean; host?: boolean; dispatch: (command: Command) => Promise<boolean>;
   local?: LocalPopup; onCloseLocal?: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -44,6 +45,8 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
   const gesture = useRef<Gesture | null>(null);
   const seat = viewer ? undefined : actor;
+  /** Whether this screen may press the popup's layers: from a seat, or as the host when it's shown to everyone. */
+  const answers = (popup: Popup) => !!seat || (host && !popup.to);
   // Each with its call's data over its row, and its own settings as that data binds them (see popupComponent).
   const shown = useMemo(() => [...(project.popups ?? []).filter(popup => popupShownTo(popup, seat) && !hidden.has(popup.id)), ...local ? [local] : []]
     .flatMap(popup => {
@@ -88,7 +91,7 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
   }, [top]);
 
   const runAction = (popup: Popup, component: Component, node: string | undefined) => {
-    if ((popup as LocalPopup).local || !seat || !component.action) return;
+    if ((popup as LocalPopup).local || !answers(popup) || !component.action) return;
     const path = node ? layerPath(component.front, node) : [];
     void dispatch({ type: 'call', name: component.action, popup: popup.id, args: [path.at(-1) ?? '', path], seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff })
       .then(ok => { if (ok && popupSettings(component, popup).closeOnAction) close(popup); });
@@ -116,7 +119,7 @@ export function PopupLayer({ project, actor, viewer, dispatch, local, onCloseLoc
   return <div ref={layer} className="popup-layer" aria-live="polite">
     {area.width > 0 && shown.map(({ popup, component, settings }) => {
       const box = popupBox(component, area, settings), offset = offsets[popup.id] ?? { x: 0, y: 0 };
-      const clickable = !!component.action && !!seat && !(popup as LocalPopup).local;
+      const clickable = !!component.action && answers(popup) && !(popup as LocalPopup).local;
       return <div key={popup.id} className="popup-slot">
         {settings.blur && <div className="popup-backdrop" aria-hidden="true" onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} />}
         <div className={`table-popup${settings.draggable ? ' draggable' : ''}${clickable ? ' clickable' : ''}`} role="dialog" aria-modal={settings.blur || undefined}

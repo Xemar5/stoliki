@@ -18,7 +18,7 @@ import {
   appendScriptLog, componentTags, isAsset, memoryAt, memoryPathText, nextSeatPlacement, playerSchema, setMemory, stackFilterOf, stackMembers, visibleBack, visibleStackMembers,
   type Command, type Component, type Instance, type Memory, type MemoryPath, type MemoryValue, type Player, type Project, type Script, type ScriptLogEntry,
 } from './domain';
-import { nearestPlacedPoint, placedGrids, placedPointPosition, snapOf, type PlacedGrid } from './grids';
+import { gridSchema, nearestPlacedPoint, placedGrids, placedPointPosition, snapOf, type PlacedGrid } from './grids';
 import { filterTags } from './tags';
 import { popupSettingsSchema, type Popup } from './popups';
 import { scopeOf, seatsCovered, type AccessKind } from './access';
@@ -90,7 +90,7 @@ export const SCRIPT_API = [
   { name: 'game.unlock', args: '(pieces)', doc: 'Unlocks pieces for everyone.' },
   { name: 'game.lockOrder', args: '(pieces, locked?, players?)', doc: 'Keeps pieces in their places in the table order and their groups (or lets them go with false), with players as for game.lock; they can still move on the table.' },
   { name: 'game.hide', args: '(pieces, hidden?, players?)', doc: 'Hides table pieces (with their stacks) from everyone (or with false from no one), with players as the exceptions: with hidden, seats that still see them (seats that join later don’t); with false, the only seats they’re hidden from.' },
-  { name: 'game.group', args: '(pieces, options?)', doc: 'Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).' },
+  { name: 'game.group', args: '(pieces, options?)', doc: 'Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent, groups }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group; groups are groups (by name or id) to move into it too, so pieces may be an empty list. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).' },
   { name: 'game.ungroup', args: '(group)', doc: 'Removes a Pieces-panel group (by name or id); its pieces and subgroups move up into its parent.' },
   { name: 'game.lockGroup', args: '(group, locked?, order?, players?)', doc: 'Locks a Pieces-panel group (by name or id), holding its pieces and subgroups in place, or unlocks it with false; with order true, it locks or unlocks the group’s place in the order instead. players are the exceptions, as for game.lock.' },
   { name: 'game.hideGroup', args: '(group, hidden?, players?)', doc: 'Hides a Pieces-panel group’s pieces (by name or id) from everyone, or with false from no one, with players as the exceptions, as for game.hide.' },
@@ -114,6 +114,8 @@ export const SCRIPT_API = [
   { name: 'game.draw', args: '(stack, player?, count?, faceUp?)', doc: 'Draws count pieces (1) from the top of a stack into a hand (the acting or current seat) and returns them.' },
   { name: 'game.give', args: '(pieces, player, faceUp?)', doc: 'Puts pieces from the table or another hand into a seat’s hand.' },
   { name: 'game.play', args: '(pieces, x, y)', doc: 'Puts held pieces on the table at x, y.' },
+  { name: 'game.addBag', args: '(bag, options?)', doc: 'Puts a bag component on the table and returns its stack id: an endless bag hands out its piece without running out. options: { x, y }.' },
+  { name: 'game.addGridPoints', args: '(grid, points, groups?)', doc: 'Adds snap points to a table points grid (by name or id): each { id, x, y, group, rotation, label }, in table coordinates; a point with an existing id moves. groups adds point groups for the Points panel, each { id, name, parent }.' },
   { name: 'game.spawn', args: '(component, options?)', doc: 'Adds a piece and returns its id. options: { x, y, row, rotation, scale, faceUp, locked, count } (count returns a list of ids).' },
   { name: 'game.delete', args: '(pieces)', doc: 'Removes pieces.' },
   { name: 'game.ping', args: '(pieces, players?)', doc: 'Highlights pieces for every player (or only these seats), like pressing P (not an undo step).' },
@@ -962,16 +964,53 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     },
     group: L => {
       const items = withStacks(pieces(arg(L, 1, 'pieces')));
-      if (!items.length) throw new ScriptError('game.group needs pieces.');
       const options = arg(L, 2, 'options') ?? {};
       if (typeof options !== 'object' || Array.isArray(options)) throw new ScriptError('game.group options should be a table.');
+      const moving = options.groups === undefined ? [] : asList(options.groups).map(groupArg);
+      if (!items.length && !moving.length) throw new ScriptError('game.group needs pieces or groups.');
       const name = options.name === undefined ? 'Group' : String(options.name).trim().slice(0, 100) || 'Group';
-      const parent = options.parent === undefined ? items[0].group ?? null : groupArg(options.parent).id;
+      const parent = options.parent === undefined ? (items[0] ? items[0].group ?? null : moving[0].parent) : groupArg(options.parent).id;
       let id = newId('group');
       while (state.live.groups?.some(group => group.id === id)) id = newId('group');
-      act({ type: 'createGroup', id, name, parent, ids: items.map(item => item.id), groups: [] });
+      act({ type: 'createGroup', id, name, parent, ids: items.map(item => item.id), groups: moving.map(group => group.id) });
       pushValue(L, id);
       return 1;
+    },
+    addBag: L => {
+      const bag = component(arg(L, 1, 'bag'));
+      if (bag.kind !== 'bag') throw new ScriptError(`${bag.name} is not a bag component (its type is ${bag.kind}).`);
+      const options = (arg(L, 2, 'options') ?? {}) as Record<string, MemoryValue>;
+      if (typeof options !== 'object' || Array.isArray(options)) throw new ScriptError('game.addBag options should be a table.');
+      const id = newId('bag');
+      act({ type: 'addBag', stackId: id, componentId: bag.id, x: number(options.x, 'x', 0), y: number(options.y, 'y', 0) });
+      pushValue(L, id);
+      return 1;
+    },
+    addGridPoints: L => {
+      const placed = findGrid(arg(L, 1, 'grid'));
+      if (placed.host) throw new ScriptError('game.addGridPoints adds points to the table’s own grids, not to a piece’s.');
+      if (placed.grid.shape !== 'points') throw new ScriptError(`${placed.grid.name} is a ${placed.grid.shape} grid; snap points go on points grids.`);
+      const list = asList(arg(L, 2, 'points') ?? []), groupList = asList(arg(L, 3, 'groups') ?? []);
+      const points = new Map((placed.grid.points ?? []).map(point => [point.id, point]));
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new ScriptError('game.addGridPoints points should be tables { id, x, y, group }.');
+        const value = entry as Record<string, MemoryValue>;
+        let id = value.id === undefined ? newId('point') : String(value.id);
+        while (value.id === undefined && points.has(id)) id = newId('point');
+        points.set(id, { id, x: number(value.x, 'x'), y: number(value.y, 'y'),
+          ...value.group !== undefined ? { group: String(value.group) } : {}, ...value.rotation !== undefined ? { rotation: number(value.rotation, 'rotation') } : {},
+          ...value.label !== undefined ? { label: String(value.label) } : {} });
+      }
+      const groups = new Map((placed.grid.pointGroups ?? []).map(group => [group.id, group]));
+      for (const entry of groupList) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new ScriptError('game.addGridPoints groups should be tables { id, name, parent }.');
+        const value = entry as Record<string, MemoryValue>;
+        groups.set(String(value.id), { id: String(value.id), name: String(value.name ?? value.id), parent: value.parent === undefined ? null : String(value.parent) });
+      }
+      const parsed = gridSchema.safeParse({ ...placed.grid, points: [...points.values()], pointGroups: [...groups.values()] });
+      if (!parsed.success) throw new ScriptError(`game.addGridPoints ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+      act({ type: 'grid', grid: parsed.data });
+      return 0;
     },
     ungroup: L => {
       act({ type: 'ungroup', ids: [groupArg(arg(L, 1, 'group')).id] });
