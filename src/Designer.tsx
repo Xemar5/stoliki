@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
+import { Maximize, Crosshair, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
 import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, isPlaceable, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
@@ -1118,7 +1118,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             setDraggedLayer(moving);
           }}
           onDragEnd={() => { setDraggedLayer([]); setDropTarget(undefined); }}>
-          {item.type === 'text' ? <Type size={14} /> : item.type === 'frame' ? <Frame size={14} /> : item.type === 'image' ? <ImagePlus size={14} /> : item.type === 'component' ? <Layers size={14} /> : <Square size={14} />}
+          {item.type === 'text' ? <Type size={14} /> : item.type === 'frame' ? <Frame size={14} /> : item.type === 'image' ? <ImagePlus size={14} /> : item.type === 'component' ? <Layers size={14} /> : item.type === 'pivot' ? <Crosshair size={14} /> : <Square size={14} />}
           <span>{item.name}</span>
         </button>
         <button className={`layer-visibility${item.visible === false ? ' is-hidden' : ''}`}
@@ -1351,6 +1351,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             {toolMenu === 'shape' && createPortal(<div className="designer-popover designer-toolbar-popover" style={toolMenuPosition} role="menu">{(['rectangle', 'ellipse', 'polygon', 'star'] as const).map(kind => <button role="menuitem" key={kind} onClick={() => { addNode('shape', kind); setToolMenu(null); }}>{kind[0].toUpperCase() + kind.slice(1)}</button>)}</div>, document.body)}</div>
           <button title="Add image" aria-label="Add image" onClick={() => addNode('image')}><ImagePlus size={19} /></button>
           <button title={selected.length ? 'Group selected layers' : 'Create empty group'} aria-label="Create group" onClick={createGroup}><FolderPlus size={17} /></button>
+          <button title="Add pivot: a named point scripts can find on the table (game.pivots), drawn only here" aria-label="Add pivot" onClick={() => addNode('pivot')}><Crosshair size={17} /></button>
           <button title="Add linked component: shows another component; choose which in the Design panel" aria-label="Add linked component" onClick={addLinkedComponent}><Link2 size={17} /></button>
           <div className="designer-tool-menu"><button aria-label="Add grid" title="Add grid: a square, hex or snap-point grid this component carries onto the table" aria-expanded={toolMenu === 'grid'}
             onClick={event => toggleToolMenu('grid', event.currentTarget)}><Grid2X2 size={17} /><ChevronDown className="tool-indicator" size={9} /></button>

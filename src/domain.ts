@@ -72,7 +72,7 @@ export const vectorPointSchema = z.object({
 });
 const nodeFields = z.object({
   id, parent: id.nullable(), name: z.string().max(100),
-  type: z.enum(['frame', 'text', 'image', 'shape', 'compound', 'component']),
+  type: z.enum(['frame', 'text', 'image', 'shape', 'compound', 'component', 'pivot']),
   x: num, y: num, width: num.min(1).max(MAX_SIZE), height: num.min(1).max(MAX_SIZE),
   text: z.string().max(10000), fill: color, color, fontSize: num.min(4).max(MAX_FONT_SIZE),
   font: z.string().max(100), radius: num.min(0).max(MAX_SIZE), rotation: num,
@@ -2562,7 +2562,9 @@ export function makeNode(type: DesignNode['type'], values: Partial<DesignNode> =
     x: 16, y: 16, width: 150, height: 40, text: type === 'text' ? 'Your text' : '',
     fill: type === 'text' ? 'transparent' : '#e8b86d', color: '#253d37',
     fontSize: 20, font: 'DM Sans', radius: 0, rotation: 0,
-    layout: 'absolute', gap: 8, padding: 0, align: 'start', opacity: 1, ...values,
+    layout: 'absolute', gap: 8, padding: 0, align: 'start', opacity: 1,
+    // A pivot is a point: a small marker centred on it (only the designer draws it).
+    ...(type === 'pivot' ? { width: 16, height: 16, fill: 'transparent', pivotX: 0.5, pivotY: 0.5 } : {}), ...values,
     shapeKind: values.shapeKind ?? 'rectangle', points: values.points ?? [], pathClosed: values.pathClosed ?? true,
     sides: values.sides ?? 5, innerRadius: values.innerRadius ?? 0.5, stroke: values.stroke ?? 'transparent',
     strokeWidth: values.strokeWidth ?? 0, compoundOperation: values.compoundOperation ?? 'union',

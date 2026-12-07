@@ -331,6 +331,16 @@ Puts pieces (with their stacks) on a grid point, turned to its rotation if it ha
 
 The table pieces snapped to a grid point.
 
+### Pivots
+
+#### `game.pivots(piece)`
+
+The pivot layers of the face a table piece shows, on the table: a list of { name, x, y, path } (path: the layers it is in, outermost first), in layer order. Hidden layers’ pivots are left out. A pivot whose place depends on a layer hugging its text (laid out by the font) raises an error.
+
+#### `game.pivot(piece, name)`
+
+The first pivot layer called name on the face a table piece shows, as { name, x, y, path } on the table, or nil.
+
 ### Turns and seats
 
 #### `game.endTurn(player?)`
@@ -589,7 +599,11 @@ function gatherAmber(button, player)
   end
   local seat = player or game.currentPlayer() or game.players()[1]
   if not seat then
-    game.announce("Add a seat in Players to gather amber.")
+    -- No seat to gather into: the amber lands below the button, at its Drop pivot (a pivot layer in its design, which
+    -- game.pivot finds on the table wherever the button lies).
+    local drop = button and game.pivot(button, "Drop")
+    if drop then game.extract(supply.top, drop.x, drop.y) end
+    game.announce("Add a seat in Players to gather amber into your hand.")
     return
   end
   game.draw(SUPPLY, seat, 1, true)

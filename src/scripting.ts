@@ -24,6 +24,7 @@ import { popupSettingsSchema, type Popup } from './popups';
 import { scopeOf, seatsCovered, type AccessKind } from './access';
 import { fieldAt, fieldBinding, fieldTextNode } from './inputFields';
 import { bindingMode, sourceOf } from './bindings';
+import { piecePivots } from './pivots';
 
 type Apply = (project: Project, command: Command, actor?: string) => Project;
 type LogLine = Omit<ScriptLogEntry, 'seq'>;
@@ -104,6 +105,8 @@ export const SCRIPT_API = [
   { name: 'game.nearestGridPoint', args: '(x, y, grid?)', doc: 'The grid point nearest to x, y: of one grid, or of any grid.' },
   { name: 'game.snapTo', args: '(pieces, grid, point)', doc: 'Puts pieces (with their stacks) on a grid point, turned to its rotation if it has one.' },
   { name: 'game.piecesAt', args: '(grid, point)', doc: 'The table pieces snapped to a grid point.' },
+  { name: 'game.pivots', args: '(piece)', doc: 'The pivot layers of the face a table piece shows, on the table: a list of { name, x, y, path } (path: the layers it is in, outermost first), in layer order. Hidden layers’ pivots are left out. A pivot whose place depends on a layer hugging its text (laid out by the font) raises an error.' },
+  { name: 'game.pivot', args: '(piece, name)', doc: 'The first pivot layer called name on the face a table piece shows, as { name, x, y, path } on the table, or nil.' },
   { name: 'game.setStackFilter', args: '(stack, rules)', doc: 'Sets which pieces may join a stack: a list of rules { has = {"blue", "red"}, lacks = {"white"} }; a piece fits when it matches any rule (an empty list takes any piece).' },
   { name: 'game.shuffle', args: '(stack)', doc: 'Shuffles a stack.' },
   { name: 'game.draw', args: '(stack, player?, count?, faceUp?)', doc: 'Draws count pieces (1) from the top of a stack into a hand (the acting or current seat) and returns them.' },
@@ -760,6 +763,15 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
     }
     return [...found.values()];
   };
+  /** A table piece's pivots (src/pivots.ts), or only those called `name`; a pivot laid out by a font is an error. */
+  const tablePivots = (item: Instance | undefined, name?: string) => {
+    if (!item) throw new ScriptError('game.pivots takes a piece.');
+    if (item.holder) throw new ScriptError('Pieces in a hand have no place on the table.');
+    const found = piecePivots(state.live, item).filter(pivot => name === undefined || pivot.name === name);
+    const unknown = found.find(pivot => pivot.unknown);
+    if (unknown) throw new ScriptError(`Pivot “${unknown.name}” has no place on the table: ${unknown.unknown}.`);
+    return found.map(({ name, x, y, path }) => ({ name, x, y, path }));
+  };
   const withStacks = (items: Instance[]) => [...new Map(items.flatMap(item => stackMembers(state.live, item)).map(item => [item.id, item])).values()];
   const stackPiece = (value: MemoryValue | undefined) => {
     const key = text(value, 'stack');
@@ -1022,6 +1034,15 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       const items = pieces(arg(L, 1, 'pieces')), grid = findGrid(arg(L, 2, 'grid')), point = pointArg(L, 3);
       if (items.length) act({ type: 'snapTo', ids: items.map(i => i.id), grid: grid.key, point });
       return 0;
+    },
+    pivots: L => {
+      pushValue(L, tablePivots(pieces(arg(L, 1, 'piece'), 'piece')[0]));
+      return 1;
+    },
+    pivot: L => {
+      const item = pieces(arg(L, 1, 'piece'), 'piece')[0], name = text(arg(L, 2, 'name'), 'name');
+      pushValue(L, tablePivots(item, name)[0]);
+      return 1;
     },
     piecesAt: L => {
       const grid = findGrid(arg(L, 1, 'grid')), point = pointArg(L, 2), placed = placedOn(state.live);

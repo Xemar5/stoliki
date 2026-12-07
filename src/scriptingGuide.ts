@@ -118,6 +118,7 @@ const SECTIONS: { title: string; names: string[] }[] = [
   { title: 'Locks and hiding', names: ['game.lock', 'game.unlock', 'game.lockOrder', 'game.hide', 'game.lockGroup', 'game.hideGroup', 'game.hideFrom'] },
   { title: 'Stacks and hands', names: ['game.stack', 'game.stackOnto', 'game.unstack', 'game.extract', 'game.setStackFilter', 'game.shuffle', 'game.draw', 'game.give', 'game.play'] },
   { title: 'Grids', names: ['game.grids', 'game.gridPoint', 'game.gridPoints', 'game.nearestGridPoint', 'game.snapTo', 'game.piecesAt'] },
+  { title: 'Pivots', names: ['game.pivots', 'game.pivot'] },
   { title: 'Turns and seats', names: ['game.endTurn', 'game.setTurn', 'game.lockTurn', 'game.unlockTurn', 'game.setTurnOrder', 'game.addPlayer'] },
   { title: 'Messages and popups', names: ['game.announce', 'game.ping', 'game.popup', 'game.closePopup', 'game.popups', 'game.log'] },
   { title: 'Randomness, undo and data', names: ['game.random', 'game.beginNoUndo', 'game.endNoUndo', 'json.encode', 'json.decode', 'memory'] },

@@ -85,7 +85,10 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   const render = (layer: DesignNode, parent?: DesignNode, contextData = data, sourceOutline = false): React.ReactNode => {
     const node = applyBindings(layer, contextData, converters);
     if (node.visible === false) return null;
-    const flow = !!parent && parent.layout !== 'absolute';
+    // Pivots are points for scripts (src/pivots.ts): only the designer draws them, and X/Y place them even in a row or
+    // column, where they take no space.
+    if (node.type === 'pivot' && !onNode) return null;
+    const flow = !!parent && parent.layout !== 'absolute' && node.type !== 'pivot';
     const text = bind(node.text, contextData);
     // Sizing and placement follow src/layoutRules.ts (Hug on a layer without contents to hug counts as Fixed).
     const widthMode = sizingOf(node, 'x'), heightMode = sizingOf(node, 'y');
@@ -192,6 +195,7 @@ export const ComponentView = memo(function ComponentView({ component: source, co
         if (src && (isPdf(src) || node.pdfPage !== undefined)) return <PdfPageLayer src={src} page={Number(bind(node.pdfPage ?? '1', contextData)) || 1} node={node} contained={style.containerType === 'size'} />;
         return src ? <ImageLayer src={src} node={node} contained={style.containerType === 'size'} /> : <div className="image-placeholder">Image / texture</div>;
       })()}
+      {node.type === 'pivot' && <svg className="pivot-marker" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M8 0v16M0 8h16" /></svg>}
       {shape}{nested}
       {node.type === 'compound'
         ? (sourceOutline || compoundEditing.has(node.id)) && nodes.filter(child => child.parent === node.id).map(child => render(child, node, contextData, true))
