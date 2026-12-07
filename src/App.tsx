@@ -40,7 +40,7 @@ import { tableSnapshot } from './tableSnapshot';
 import { Home } from './Home';
 import { progressView, usePictureWait, type ProjectProgress } from './ProjectProgress';
 import { LinkedComponent } from './LinkedComponent';
-import { linkComponent, localComponentCopy, refreshProjectLinks } from './projectLinks';
+import { linkComponent, linkedProject, localComponentCopy, refreshProjectLinks } from './projectLinks';
 import { LibraryVariants } from './LibraryVariants';
 import { PrintDialog } from './PrintProject';
 import { ConverterManager } from './ConverterManager';
@@ -1001,7 +1001,7 @@ export default function App() {
       if (imported.kind === 'archive') {
         const incoming = imported.archive;
         const ids = new Map(incoming.projects.map(p => [p.id, uid('project')]));
-        const projects = incoming.projects.map(p => ({ ...p, id: ids.get(p.id)!, components: p.components.map(c => c.source && ids.has(c.source.projectId)
+        const projects = incoming.projects.map(p => ({ ...p, id: ids.get(p.id)!, components: p.components.map(c => c.source?.projectId && ids.has(c.source.projectId)
           ? { ...c, source: { ...c.source, projectId: ids.get(c.source.projectId)! } } : c) }));
         if (archive.projects.length + projects.length > 100) throw new Error('A workspace can contain at most 100 projects.');
         if (!projects.length) throw new Error('The imported archive has no projects.');
@@ -1799,7 +1799,7 @@ export default function App() {
       {libraryVisible && !compact && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
       <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} labelsVisible={pieceLabels} labelSteps={settings.labelSteps} redrawWhileZooming={settings.zoomRedraw} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
-          available={archive.projects.some(p => p.id === activeComponent.source?.projectId && p.components.some(c => c.id === activeComponent.source?.componentId))}
+          available={!!linkedProject(archive.projects, activeComponent.source, project.id)?.components.some(c => c.id === activeComponent.source?.componentId)}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
         activeComponent?.kind === 'model' ? <Suspense fallback={<div className="no-component"><p>Loading the 3D view…</p></div>}><ModelDesigner key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {

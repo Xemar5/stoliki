@@ -216,7 +216,7 @@ export function selectHistory(history: History, chosen: ReadonlySet<string>): Hi
 export function remapHistory(history: History, projectIds: ReadonlyMap<string, string>, projectId: string): History {
   const ids = new Map<string, string>();
   const fresh = (old: string, prefix: string) => { const next = uid(prefix); ids.set(old, next); return next; };
-  const project = (snapshot: Snapshot): Project => ({ ...snapshot.project, id: projectId, components: (snapshot.project.components ?? []).map(component => component.source && projectIds.has(component.source.projectId)
+  const project = (snapshot: Snapshot): Project => ({ ...snapshot.project, id: projectId, components: (snapshot.project.components ?? []).map(component => component.source?.projectId && projectIds.has(component.source.projectId)
     ? { ...component, source: { ...component.source, projectId: projectIds.get(component.source.projectId)! } } : component) });
   const snapshot = (item: Snapshot): Snapshot => ({ ...item, id: fresh(item.id, 'snapshot'), project: project(item) });
   const snapshots = history.snapshots.map(snapshot);

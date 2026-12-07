@@ -1,4 +1,18 @@
 import { applyCommand, componentSchema, uid, validateProject, type Archive, type Component, type Project } from './domain';
+
+type LinkSource = NonNullable<Component['source']>;
+/** Whether a link comes from this project: by its id, or (a link made by name, without one) by its name. */
+export const linksTo = (reference: LinkSource, project: Pick<Project, 'id' | 'name'>) =>
+  reference.projectId ? reference.projectId === project.id : reference.projectName === project.name;
+/**
+ * The project a link comes from: the one with its id, or for a link made by name, the only other project of that name
+ * (none when two share it, so a link never picks one at random).
+ */
+export function linkedProject<P extends Pick<Project, 'id' | 'name'>>(projects: readonly P[], reference: LinkSource, from?: string): P | undefined {
+  if (reference.projectId) return projects.find(p => p.id === reference.projectId);
+  const named = projects.filter(p => p.id !== from && p.name === reference.projectName);
+  return named.length === 1 ? named[0] : undefined;
+}
 import { exportComponentBundle, remapComponentBundle } from './storage';
 
 export function linkComponent(target: Project, source: Project, componentId: string, rootId?: string): { project: Project; rootId: string } {
@@ -7,7 +21,7 @@ export function linkComponent(target: Project, source: Project, componentId: str
   if (!component) throw new Error('The source component no longer exists.');
   const bundle = exportComponentBundle(component, source.components);
   const mapped = remapComponentBundle(bundle, item => item.id === componentId && rootId ? rootId : target.components.find(c =>
-    c.source?.projectId === source.id && c.source.componentId === item.id)?.id ?? uid('component'));
+    !!c.source && linksTo(c.source, source) && c.source.componentId === item.id)?.id ?? uid('component'));
   const components = mapped.components.map((c, index) => {
     const original = bundle.components[index];
     return componentSchema.parse({ ...c, source: { projectId: source.id, componentId: original.id, projectName: source.name } });
@@ -38,9 +52,9 @@ export function refreshProjectLinks(archive: Archive): Archive {
     let project = original;
     // Include new nested dependencies introduced by source edits.
     for (const linked of original.components.filter(c => c.source)) {
-      const reference = linked.source!;
-      if (!projects.has(reference.projectId)) continue;
-      const source = resolve(reference.projectId);
+      const found = linkedProject([...projects.values()], linked.source!, id);
+      if (!found) continue;
+      const reference = linked.source!, source = resolve(found.id);
       if (!source.components.some(c => c.id === reference.componentId)) continue;
       const added = linkComponent(project, source, reference.componentId, linked.id).project;
       project = added;

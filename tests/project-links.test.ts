@@ -102,4 +102,21 @@ describe('cross-project component links', () => {
     const { source, archive } = setup();
     expect(() => parseArchive(JSON.stringify({ ...archive, projects: [source, source] }))).toThrow('unique');
   });
+
+  it('resolves links made by project name, keeping their ids, and leaves ambiguous names alone', () => {
+    const { source, root } = setup();
+    source.name = 'Faction A';
+    // A build sends a linked copy that names its project but can't know its id; nested dependencies keep their ids too.
+    const copied = linkComponent({ ...starterTable(), id: 'scratch', components: [], instances: [] }, source, root.id).project.components;
+    const byName = copied.map(c => ({ ...c, source: { componentId: c.source!.componentId, projectName: 'Faction A' } }));
+    const target = applyCommand({ ...starterTable(), id: 'combined', components: [], instances: [] }, { type: 'syncLinkedComponents', components: byName });
+    source.components.find(c => c.id === root.id)!.name = 'Renamed card';
+    const refreshed = refreshProjectLinks({ format: 'tablecraft', version: 1, projects: [source, target] }).projects[1];
+    expect(refreshed.components.map(c => c.id)).toEqual(byName.map(c => c.id));
+    expect(refreshed.components.every(c => c.source?.projectId === source.id && c.source.projectName === 'Faction A')).toBe(true);
+    expect(refreshed.components.find(c => c.source?.componentId === root.id)?.name).toBe('Renamed card');
+    // Two projects of that name: the link waits until the name is unique again.
+    const twin = { ...source, id: 'twin' };
+    expect(refreshProjectLinks({ format: 'tablecraft', version: 1, projects: [source, twin, target] }).projects[2]).toBe(target);
+  });
 });

@@ -227,7 +227,12 @@ export const componentSchema = z.object({
     maxLength: z.number().int().min(1).max(MAX_INPUT_LENGTH).optional(),
     multiline: z.boolean().optional(), delayed: z.boolean().optional(), textLayer: id.optional(),
   }).optional(),
-  source: z.object({ projectId: id, componentId: id, projectName: z.string().min(1).max(100) }).optional(),
+  /**
+   * Where a linked (read-only) component comes from. A link without projectId names its project instead (as builds and
+   * AI tools make them, not knowing the host's project ids): Stoliki finds the one project of that name when it refreshes
+   * links, and keeps its id from then on (see src/projectLinks.ts).
+   */
+  source: z.object({ projectId: id.optional(), componentId: id, projectName: z.string().min(1).max(100) }).optional(),
   asset: assetSchema.optional(),
   /** The predefined part it was added as (see src/presets.ts), so adding presets again reuses it instead of a copy. */
   preset: presetKey.optional(),
@@ -1550,8 +1555,11 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
           assertUniqueAssetName(p.components, component);
           p.components.push(component);
         } else {
+          // A link made by name may gain its project's id; otherwise a refresh keeps the project and component it links.
+          const sameProject = (before: NonNullable<Component['source']>, after: NonNullable<Component['source']>) =>
+            before.projectId === after.projectId || (!before.projectId && before.projectName === after.projectName);
           if (!component.source || (previous && (!previous.source ||
-            component.source.projectId !== previous.source.projectId || component.source.componentId !== previous.source.componentId))) {
+            !sameProject(previous.source, component.source) || component.source.componentId !== previous.source.componentId))) {
             throw new Error('Only matching read-only component links can be refreshed.');
           }
           if (previous) p.components[p.components.indexOf(previous)] = component;
