@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-c6e34536-87e",
+      "id": "project-4b17ed35-85a",
       "name": "Scraps",
       "description": "Scraps: a game built only from faction expansions. Each player plays one faction: Boilerwrights, Technocracy.",
       "components": [
@@ -153571,30 +153571,36 @@
           "points": [
             {
               "id": "harnessing-innovation-1-1",
-              "x": 575,
+              "x": 175,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-2",
-              "x": 975,
+              "x": 575,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-3",
-              "x": 1375,
+              "x": 975,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-4",
-              "x": 1775,
+              "x": 1375,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-5",
+              "x": 1775,
+              "y": 221,
+              "group": "harnessing-innovation"
+            },
+            {
+              "id": "harnessing-innovation-1-6",
               "x": 2175,
               "y": 221,
               "group": "harnessing-innovation"
@@ -153626,6 +153632,12 @@
             {
               "id": "incineration-innovation-1-5",
               "x": 4525,
+              "y": 221,
+              "group": "incineration-innovation"
+            },
+            {
+              "id": "incineration-innovation-1-6",
+              "x": 4925,
               "y": 221,
               "group": "incineration-innovation"
             },
@@ -153847,90 +153859,108 @@
             },
             {
               "id": "boilerwrights-production-1-1",
-              "x": 575,
+              "x": 175,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-2",
-              "x": 975,
+              "x": 575,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-3",
-              "x": 1375,
+              "x": 975,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-4",
-              "x": 1775,
+              "x": 1375,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-5",
-              "x": 2175,
+              "x": 1775,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-6",
-              "x": 2925,
+              "x": 2175,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-7",
-              "x": 3325,
+              "x": 2925,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-8",
-              "x": 3725,
+              "x": 3325,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-9",
-              "x": 4125,
+              "x": 3725,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-10",
+              "x": 4125,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
+              "id": "boilerwrights-production-1-11",
               "x": 4525,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
+              "id": "boilerwrights-production-1-12",
+              "x": 4925,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
               "id": "electricity-innovation-1-1",
-              "x": 6275,
+              "x": 5875,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-2",
-              "x": 6675,
+              "x": 6275,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-3",
-              "x": 7075,
+              "x": 6675,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-4",
-              "x": 7475,
+              "x": 7075,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-5",
+              "x": 7475,
+              "y": 221,
+              "group": "electricity-innovation"
+            },
+            {
+              "id": "electricity-innovation-1-6",
               "x": 7875,
               "y": 221,
               "group": "electricity-innovation"
@@ -153962,6 +153992,12 @@
             {
               "id": "mechanics-innovation-1-5",
               "x": 10225,
+              "y": 221,
+              "group": "mechanics-innovation"
+            },
+            {
+              "id": "mechanics-innovation-1-6",
+              "x": 10625,
               "y": 221,
               "group": "mechanics-innovation"
             },
@@ -154183,61 +154219,73 @@
             },
             {
               "id": "technocracy-production-1-1",
-              "x": 6275,
+              "x": 5875,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-2",
-              "x": 6675,
+              "x": 6275,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-3",
-              "x": 7075,
+              "x": 6675,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-4",
-              "x": 7475,
+              "x": 7075,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-5",
-              "x": 7875,
+              "x": 7475,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-6",
-              "x": 8625,
+              "x": 7875,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-7",
-              "x": 9025,
+              "x": 8625,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-8",
-              "x": 9425,
+              "x": 9025,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-9",
-              "x": 9825,
+              "x": 9425,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-10",
+              "x": 9825,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-11",
               "x": 10225,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-12",
+              "x": 10625,
               "y": 1701,
               "group": "technocracy-production"
             }
@@ -154319,30 +154367,36 @@
           "points": [
             {
               "id": "harnessing-innovation-1-1",
-              "x": 487.5,
+              "x": 87.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-2",
-              "x": 887.5,
+              "x": 487.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-3",
-              "x": 1287.5,
+              "x": 887.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-4",
-              "x": 1687.5,
+              "x": 1287.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-5",
+              "x": 1687.5,
+              "y": 221,
+              "group": "harnessing-innovation"
+            },
+            {
+              "id": "harnessing-innovation-1-6",
               "x": 2087.5,
               "y": 221,
               "group": "harnessing-innovation"
@@ -154374,6 +154428,12 @@
             {
               "id": "incineration-innovation-1-5",
               "x": 4437.5,
+              "y": 221,
+              "group": "incineration-innovation"
+            },
+            {
+              "id": "incineration-innovation-1-6",
+              "x": 4837.5,
               "y": 221,
               "group": "incineration-innovation"
             },
@@ -154595,90 +154655,108 @@
             },
             {
               "id": "boilerwrights-production-1-1",
-              "x": 487.5,
+              "x": 87.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-2",
-              "x": 887.5,
+              "x": 487.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-3",
-              "x": 1287.5,
+              "x": 887.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-4",
-              "x": 1687.5,
+              "x": 1287.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-5",
-              "x": 2087.5,
+              "x": 1687.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-6",
-              "x": 2837.5,
+              "x": 2087.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-7",
-              "x": 3237.5,
+              "x": 2837.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-8",
-              "x": 3637.5,
+              "x": 3237.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-9",
-              "x": 4037.5,
+              "x": 3637.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-10",
+              "x": 4037.5,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
+              "id": "boilerwrights-production-1-11",
               "x": 4437.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
+              "id": "boilerwrights-production-1-12",
+              "x": 4837.5,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
               "id": "electricity-innovation-1-1",
-              "x": 6187.5,
+              "x": 5787.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-2",
-              "x": 6587.5,
+              "x": 6187.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-3",
-              "x": 6987.5,
+              "x": 6587.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-4",
-              "x": 7387.5,
+              "x": 6987.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-5",
+              "x": 7387.5,
+              "y": 221,
+              "group": "electricity-innovation"
+            },
+            {
+              "id": "electricity-innovation-1-6",
               "x": 7787.5,
               "y": 221,
               "group": "electricity-innovation"
@@ -154710,6 +154788,12 @@
             {
               "id": "mechanics-innovation-1-5",
               "x": 10137.5,
+              "y": 221,
+              "group": "mechanics-innovation"
+            },
+            {
+              "id": "mechanics-innovation-1-6",
+              "x": 10537.5,
               "y": 221,
               "group": "mechanics-innovation"
             },
@@ -154931,61 +155015,73 @@
             },
             {
               "id": "technocracy-production-1-1",
-              "x": 6187.5,
+              "x": 5787.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-2",
-              "x": 6587.5,
+              "x": 6187.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-3",
-              "x": 6987.5,
+              "x": 6587.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-4",
-              "x": 7387.5,
+              "x": 6987.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-5",
-              "x": 7787.5,
+              "x": 7387.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-6",
-              "x": 8537.5,
+              "x": 7787.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-7",
-              "x": 8937.5,
+              "x": 8537.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-8",
-              "x": 9337.5,
+              "x": 8937.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-9",
-              "x": 9737.5,
+              "x": 9337.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-10",
+              "x": 9737.5,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-11",
               "x": 10137.5,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-12",
+              "x": 10537.5,
               "y": 1701,
               "group": "technocracy-production"
             }
@@ -155067,30 +155163,36 @@
           "points": [
             {
               "id": "harnessing-innovation-1-1",
-              "x": 662.5,
+              "x": 262.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-2",
-              "x": 1062.5,
+              "x": 662.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-3",
-              "x": 1462.5,
+              "x": 1062.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-4",
-              "x": 1862.5,
+              "x": 1462.5,
               "y": 221,
               "group": "harnessing-innovation"
             },
             {
               "id": "harnessing-innovation-1-5",
+              "x": 1862.5,
+              "y": 221,
+              "group": "harnessing-innovation"
+            },
+            {
+              "id": "harnessing-innovation-1-6",
               "x": 2262.5,
               "y": 221,
               "group": "harnessing-innovation"
@@ -155122,6 +155224,12 @@
             {
               "id": "incineration-innovation-1-5",
               "x": 4612.5,
+              "y": 221,
+              "group": "incineration-innovation"
+            },
+            {
+              "id": "incineration-innovation-1-6",
+              "x": 5012.5,
               "y": 221,
               "group": "incineration-innovation"
             },
@@ -155343,90 +155451,108 @@
             },
             {
               "id": "boilerwrights-production-1-1",
-              "x": 662.5,
+              "x": 262.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-2",
-              "x": 1062.5,
+              "x": 662.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-3",
-              "x": 1462.5,
+              "x": 1062.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-4",
-              "x": 1862.5,
+              "x": 1462.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-5",
-              "x": 2262.5,
+              "x": 1862.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-6",
-              "x": 3012.5,
+              "x": 2262.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-7",
-              "x": 3412.5,
+              "x": 3012.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-8",
-              "x": 3812.5,
+              "x": 3412.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-9",
-              "x": 4212.5,
+              "x": 3812.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
               "id": "boilerwrights-production-1-10",
+              "x": 4212.5,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
+              "id": "boilerwrights-production-1-11",
               "x": 4612.5,
               "y": 1701,
               "group": "boilerwrights-production"
             },
             {
+              "id": "boilerwrights-production-1-12",
+              "x": 5012.5,
+              "y": 1701,
+              "group": "boilerwrights-production"
+            },
+            {
               "id": "electricity-innovation-1-1",
-              "x": 6362.5,
+              "x": 5962.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-2",
-              "x": 6762.5,
+              "x": 6362.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-3",
-              "x": 7162.5,
+              "x": 6762.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-4",
-              "x": 7562.5,
+              "x": 7162.5,
               "y": 221,
               "group": "electricity-innovation"
             },
             {
               "id": "electricity-innovation-1-5",
+              "x": 7562.5,
+              "y": 221,
+              "group": "electricity-innovation"
+            },
+            {
+              "id": "electricity-innovation-1-6",
               "x": 7962.5,
               "y": 221,
               "group": "electricity-innovation"
@@ -155458,6 +155584,12 @@
             {
               "id": "mechanics-innovation-1-5",
               "x": 10312.5,
+              "y": 221,
+              "group": "mechanics-innovation"
+            },
+            {
+              "id": "mechanics-innovation-1-6",
+              "x": 10712.5,
               "y": 221,
               "group": "mechanics-innovation"
             },
@@ -155679,61 +155811,73 @@
             },
             {
               "id": "technocracy-production-1-1",
-              "x": 6362.5,
+              "x": 5962.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-2",
-              "x": 6762.5,
+              "x": 6362.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-3",
-              "x": 7162.5,
+              "x": 6762.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-4",
-              "x": 7562.5,
+              "x": 7162.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-5",
-              "x": 7962.5,
+              "x": 7562.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-6",
-              "x": 8712.5,
+              "x": 7962.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-7",
-              "x": 9112.5,
+              "x": 8712.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-8",
-              "x": 9512.5,
+              "x": 9112.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-9",
-              "x": 9912.5,
+              "x": 9512.5,
               "y": 1701,
               "group": "technocracy-production"
             },
             {
               "id": "technocracy-production-1-10",
+              "x": 9912.5,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-11",
               "x": 10312.5,
+              "y": 1701,
+              "group": "technocracy-production"
+            },
+            {
+              "id": "technocracy-production-1-12",
+              "x": 10712.5,
               "y": 1701,
               "group": "technocracy-production"
             }

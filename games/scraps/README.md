@@ -73,9 +73,9 @@ Each faction's table has the same layout, in its own colours:
 Actions come in three types, each with its icon in the card's footer and on its sign: Production (factory),
 Processing (gear), a profession's regular actions, and Innovation (light bulb), its special ones. In the action grid the
 faction's first profession fills the left half and its second the right half, Innovation actions above Processing ones,
-with signs in the spine between the halves. Each half of the Processing tier is a grid of 6 by 3 cells, with room to
-spare; Innovation rows have five cells on each side. Production actions run in a row below both, split between the
-sides, five cells each. The boards lie under their half, with the decks, reminder card and
+with signs in the spine between the halves. Every tier has six cells on each side: each half of the Processing tier is
+a grid of 6 by 3 cells, with room to spare, and Innovation is one row. Production actions run in a row below both,
+split between the sides. The boards lie under their half, with the decks, reminder card and
 rulebook below the left ones, and the supplies in the spine.
 
 - **Boilerwrights** (verdigris and copper; Harnessing and Incineration): the Engine and Efficiency boards on the left, two

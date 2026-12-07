@@ -72,9 +72,9 @@ const byFaction = new Map(FACTIONS.map(f => [f.key, factionComponents(f)]));
 
 // ---------------------------------------------------------------- one faction's table
 type Spawn = { id: string; componentId: string; row: number; x: number; y: number; rotation: number; scale: number; flipped: boolean; holder: null; stack: null; order: number; locked: boolean };
-const CELL_W = 350, CELL_H = 250, PITCH_X = 400, PITCH_Y = 300, COLS = 5;  // 50 between actions
+const CELL_W = 350, CELL_H = 250, PITCH_X = 400, PITCH_Y = 300, COLS = 6;  // 50 between actions; 6 cells a side in every tier
 /** The Processing tier: each profession's half is a grid of 6 by 3 cells, whatever it holds (more cards add rows). */
-const PROCESSING = { columns: 6, rows: 3 };
+const PROCESSING = { columns: COLS, rows: 3 };
 const BAND_GAP = 140;  // the space between action types (Innovation, Processing, Production)
 const rowWidth = (cells: number) => cells * PITCH_X - (PITCH_X - CELL_W);
 const HALF = rowWidth(Math.max(COLS, PROCESSING.columns)), SPINE = SIGN.w + 60, RIGHT = HALF + SPINE, CX = HALF + SPINE / 2;
