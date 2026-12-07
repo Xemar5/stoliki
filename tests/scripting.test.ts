@@ -194,6 +194,54 @@ describe('table scripts', () => {
     expect(errors(applyCommand(p, call('wrong'), p.players[0].id))[0]).toMatch(/game.addPlayer options should be a table/);
   });
 
+  it('group pieces in the Pieces panel and ungroup them', () => {
+    const base = starterTable(), [a, b] = base.instances.filter(item => !item.holder && !item.stack);
+    const p = withScript(`function make() memory.id = game.group({ "${a.id}", "${b.id}" }, { name = "Pair" }) end
+      function nested() local outer = game.group({ "${a.id}" }, { name = "Outer" }); memory.inner = game.group({ "${b.id}" }, { parent = outer }) end
+      function undo() game.ungroup("Pair") end`, base);
+    const made = applyCommand(p, call('make'));
+    expect(errors(made)).toEqual([]);
+    const group = made.groups!.find(item => item.id === made.memory!.id)!;
+    expect(group).toMatchObject({ name: 'Pair', parent: null });
+    expect(made.instances.filter(item => item.group === group.id).map(item => item.id).sort()).toEqual([a.id, b.id].sort());
+    const nested = applyCommand(p, call('nested'));
+    expect(nested.groups!.find(item => item.id === nested.memory!.inner)).toMatchObject({ name: 'Group', parent: nested.groups!.find(item => item.name === 'Outer')!.id });
+    const undone = applyCommand(made, call('undo'));
+    expect(undone.groups ?? []).toEqual([]);
+    expect(undone.instances.find(item => item.id === a.id)!.group).toBeUndefined();
+  });
+
+  it('change, move players between and remove seats', () => {
+    const base = starterTable();
+    const seats = [...base.players, { ...base.players[0], id: 'seat-extra', name: 'Extra' }];
+    const seated: Project = { ...base, players: seats.map((seat, index) => ({ ...seat, owner: index === 0 ? 'someone' : '' })) };
+    const [first, second, third] = seated.players;
+    const source = `function place() local seat = game.setPlayer("${first.id}", { x = 10, y = 20, rotation = 180, color = "#112233", handFaceUp = true }); memory.taken = seat.taken; memory.x = seat.x end
+      function rename() game.setPlayer("${first.id}", { name = "Someone else" }) end
+      function renameEmpty() game.setPlayer("${second.id}", { name = "Guest" }) end
+      function move() memory.now = game.movePlayer("${first.id}", "${second.id}").id end
+      function leave() memory.left = game.movePlayer("${first.id}") == nil end
+      function remove() game.removePlayer("${third.id}") end
+      function removeTaken() game.removePlayer("${first.id}") end
+      function wrong() game.setPlayer("${first.id}", { owner = "me" }) end`;
+    const p = withScript(source, seated);
+    const placed = applyCommand(p, call('place'));
+    expect(errors(placed)).toEqual([]);
+    expect(placed.players[0]).toMatchObject({ x: 10, y: 20, rotation: 180, color: '#112233', handFaceUp: true, owner: 'someone', name: first.name });
+    expect(placed.memory).toMatchObject({ taken: true, x: 10 });
+    expect(errors(applyCommand(p, call('rename')))[0]).toMatch(/keeps its player's name/);
+    expect(applyCommand(p, call('renameEmpty')).players[1].name).toBe('Guest');
+    const moved = applyCommand(p, call('move'));
+    expect(moved.players.slice(0, 2)).toMatchObject([{ id: first.id, owner: '' }, { id: second.id, owner: 'someone', name: first.name }]);
+    expect(moved.memory!.now).toBe(second.id);
+    const left = applyCommand(p, call('leave'));
+    expect(left.players[0].owner).toBe('');
+    expect(left.memory!.left).toBe(true);
+    expect(applyCommand(p, call('remove')).players.map(seat => seat.id)).not.toContain(third.id);
+    expect(errors(applyCommand(p, call('removeTaken')))[0]).toMatch(/is taken: move its player first/);
+    expect(errors(applyCommand(p, call('wrong')))[0]).toMatch(/has no option owner/);
+  });
+
   it('rearrange the seats into a new turn order as part of the action, keeping the turn with the same player', () => {
     const source = `function order() game.setTurnOrder({ "Player 3", 1 }); memory.seats = game.players()[1].name .. "," .. game.players()[3].seat end
       function first() game.setTurnOrder(game.players()[2]) end

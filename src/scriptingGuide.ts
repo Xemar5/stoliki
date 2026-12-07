@@ -115,11 +115,11 @@ end`,
 const SECTIONS: { title: string; names: string[] }[] = [
   { title: 'Reading the table', names: ['game.pieces', 'game.piece', 'game.hand', 'game.stackOf', 'game.stacks', 'game.components', 'game.component', 'game.players', 'game.player', 'game.currentPlayer', 'game.actor', 'game.settings'] },
   { title: 'Moving and changing pieces', names: ['game.move', 'game.moveBy', 'game.rotate', 'game.setRotation', 'game.flip', 'game.setFaceUp', 'game.setScale', 'game.setRow', 'game.setInput', 'game.roll', 'game.toFront', 'game.toBack', 'game.spawn', 'game.delete'] },
-  { title: 'Locks and hiding', names: ['game.lock', 'game.unlock', 'game.lockOrder', 'game.hide', 'game.lockGroup', 'game.hideGroup', 'game.hideFrom'] },
+  { title: 'Groups, locks and hiding', names: ['game.lock', 'game.unlock', 'game.lockOrder', 'game.hide', 'game.group', 'game.ungroup', 'game.lockGroup', 'game.hideGroup', 'game.hideFrom'] },
   { title: 'Stacks and hands', names: ['game.stack', 'game.stackOnto', 'game.unstack', 'game.extract', 'game.setStackFilter', 'game.shuffle', 'game.draw', 'game.give', 'game.play'] },
   { title: 'Grids', names: ['game.grids', 'game.gridPoint', 'game.gridPoints', 'game.nearestGridPoint', 'game.snapTo', 'game.piecesAt'] },
   { title: 'Pivots', names: ['game.pivots', 'game.pivot'] },
-  { title: 'Turns and seats', names: ['game.endTurn', 'game.setTurn', 'game.lockTurn', 'game.unlockTurn', 'game.setTurnOrder', 'game.addPlayer'] },
+  { title: 'Turns and seats', names: ['game.endTurn', 'game.setTurn', 'game.lockTurn', 'game.unlockTurn', 'game.setTurnOrder', 'game.addPlayer', 'game.setPlayer', 'game.movePlayer', 'game.removePlayer'] },
   { title: 'Messages and popups', names: ['game.announce', 'game.ping', 'game.popup', 'game.closePopup', 'game.popups', 'game.log'] },
   { title: 'Randomness, undo and data', names: ['game.random', 'game.beginNoUndo', 'game.endNoUndo', 'json.encode', 'json.decode', 'memory'] },
 ];
@@ -272,6 +272,11 @@ passes to the next seat (or \`player\`) once they take the screen at a shared sc
 \`onTurnEnd\`/\`onTurnStart\` run then. \`game.setTurn(player)\` moves it at once without the turn events.
 \`game.lockTurn(reason)\` stops players from ending the turn or giving it away until \`game.unlockTurn()\` (scripts still
 can). \`game.setTurnOrder(players)\` puts the listed seats first, in that order; the turn stays with the same player.
+
+Seats can change too. \`game.addPlayer(options)\` adds an empty seat, \`game.setPlayer(player, options)\` moves, turns or
+recolours one (and renames it while it's empty), \`game.movePlayer(from, to)\` moves a sitting player to an empty seat
+(or out of their seat, without \`to\`), and \`game.removePlayer(player)\` removes an empty seat. A seat table's \`taken\`
+says whether a player sits in it.
 
 ## Examples
 

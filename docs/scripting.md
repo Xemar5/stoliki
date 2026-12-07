@@ -161,7 +161,7 @@ One component, or nil.
 
 #### `game.players()`
 
-The seats in turn order: { id, name, color, seat, isTurn }.
+The seats in turn order: { id, name, color, seat, isTurn, x, y, rotation, taken } (taken: a player sits in it).
 
 #### `game.player(idOrNameOrSeat)`
 
@@ -237,7 +237,7 @@ Adds a piece and returns its id. options: { x, y, row, rotation, scale, faceUp, 
 
 Removes pieces.
 
-### Locks and hiding
+### Groups, locks and hiding
 
 #### `game.lock(pieces, locked?, players?)`
 
@@ -254,6 +254,14 @@ Keeps pieces in their places in the table order and their groups (or lets them g
 #### `game.hide(pieces, hidden?, players?)`
 
 Hides table pieces (with their stacks) from everyone (or with false from no one), with players as the exceptions: with hidden, seats that still see them (seats that join later don’t); with false, the only seats they’re hidden from.
+
+#### `game.group(pieces, options?)`
+
+Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).
+
+#### `game.ungroup(group)`
+
+Removes a Pieces-panel group (by name or id); its pieces and subgroups move up into its parent.
 
 #### `game.lockGroup(group, locked?, order?, players?)`
 
@@ -367,6 +375,18 @@ Rearranges the seats into a new turn order: the seats listed (a seat or a list o
 
 Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.
 
+#### `game.setPlayer(player, options)`
+
+Changes a seat and returns it. options: { name, color, x, y, rotation, handFaceUp, allowHandInsert, allowHandTake, tableHandHidden, tableHandUnlocked }; what is left out stays. A taken seat keeps its player’s name.
+
+#### `game.movePlayer(from, to?)`
+
+Moves the player sitting in a seat to an empty seat, as when players change seats themselves: seats keep their hands, colours and places, and the seat they move to takes their name. Without to, they leave their seat and watch. A player moves only between seats that are both game masters’ seats, or both not. onSeat doesn’t run for it. Returns the seat they sit in now, or nil.
+
+#### `game.removePlayer(player)`
+
+Removes an empty seat; the cards in its hand are laid out on the table where it was. A taken seat stays (game.movePlayer can empty it first).
+
 ### Messages and popups
 
 #### `game.announce(text, players?)`
@@ -465,6 +485,11 @@ passes to the next seat (or `player`) once they take the screen at a shared scre
 `onTurnEnd`/`onTurnStart` run then. `game.setTurn(player)` moves it at once without the turn events.
 `game.lockTurn(reason)` stops players from ending the turn or giving it away until `game.unlockTurn()` (scripts still
 can). `game.setTurnOrder(players)` puts the listed seats first, in that order; the turn stays with the same player.
+
+Seats can change too. `game.addPlayer(options)` adds an empty seat, `game.setPlayer(player, options)` moves, turns or
+recolours one (and renames it while it's empty), `game.movePlayer(from, to)` moves a sitting player to an empty seat
+(or out of their seat, without `to`), and `game.removePlayer(player)` removes an empty seat. A seat table's `taken`
+says whether a player sits in it.
 
 ## Examples
 

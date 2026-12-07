@@ -74,7 +74,7 @@ export const SCRIPT_API = [
   { name: 'game.stacks', args: '()', doc: 'Every stack on the table, including empty persistent ones.' },
   { name: 'game.components', args: '()', doc: 'Every component: { id, name, kind, variants, data, tags } (tags are its stack tags).' },
   { name: 'game.component', args: '(nameOrId)', doc: 'One component, or nil.' },
-  { name: 'game.players', args: '()', doc: 'The seats in turn order: { id, name, color, seat, isTurn }.' },
+  { name: 'game.players', args: '()', doc: 'The seats in turn order: { id, name, color, seat, isTurn, x, y, rotation, taken } (taken: a player sits in it).' },
   { name: 'game.player', args: '(idOrNameOrSeat)', doc: 'One seat, or nil.' },
   { name: 'game.currentPlayer', args: '()', doc: 'The seat whose turn it is, or nil.' },
   { name: 'game.actor', args: '()', doc: 'The seat whose action ran this script, or nil (updates, or a player watching).' },
@@ -90,6 +90,8 @@ export const SCRIPT_API = [
   { name: 'game.unlock', args: '(pieces)', doc: 'Unlocks pieces for everyone.' },
   { name: 'game.lockOrder', args: '(pieces, locked?, players?)', doc: 'Keeps pieces in their places in the table order and their groups (or lets them go with false), with players as for game.lock; they can still move on the table.' },
   { name: 'game.hide', args: '(pieces, hidden?, players?)', doc: 'Hides table pieces (with their stacks) from everyone (or with false from no one), with players as the exceptions: with hidden, seats that still see them (seats that join later don’t); with false, the only seats they’re hidden from.' },
+  { name: 'game.group', args: '(pieces, options?)', doc: 'Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).' },
+  { name: 'game.ungroup', args: '(group)', doc: 'Removes a Pieces-panel group (by name or id); its pieces and subgroups move up into its parent.' },
   { name: 'game.lockGroup', args: '(group, locked?, order?, players?)', doc: 'Locks a Pieces-panel group (by name or id), holding its pieces and subgroups in place, or unlocks it with false; with order true, it locks or unlocks the group’s place in the order instead. players are the exceptions, as for game.lock.' },
   { name: 'game.hideGroup', args: '(group, hidden?, players?)', doc: 'Hides a Pieces-panel group’s pieces (by name or id) from everyone, or with false from no one, with players as the exceptions, as for game.hide.' },
   { name: 'game.setRow', args: '(pieces, row)', doc: 'Shows variant, page or face number row (from 1).' },
@@ -124,6 +126,9 @@ export const SCRIPT_API = [
   { name: 'game.unlockTurn', args: '()', doc: 'Lets players end the turn again (see game.lockTurn).' },
   { name: 'game.setTurnOrder', args: '(players)', doc: 'Rearranges the seats into a new turn order: the seats listed (a seat or a list of seats) come first, in that order, and the others follow in the order they had. The turn stays with the same player; seat numbers follow the new order.' },
   { name: 'game.addPlayer', args: '(options?)', doc: 'Adds an empty seat after the others in turn order and returns it. options: { name, color, x, y, rotation }; left out, it is called "Player N" and takes the next free spot around the table. Players take it like any empty seat.' },
+  { name: 'game.setPlayer', args: '(player, options)', doc: 'Changes a seat and returns it. options: { name, color, x, y, rotation, handFaceUp, allowHandInsert, allowHandTake, tableHandHidden, tableHandUnlocked }; what is left out stays. A taken seat keeps its player’s name.' },
+  { name: 'game.removePlayer', args: '(player)', doc: 'Removes an empty seat; the cards in its hand are laid out on the table where it was. A taken seat stays (game.movePlayer can empty it first).' },
+  { name: 'game.movePlayer', args: '(from, to?)', doc: 'Moves the player sitting in a seat to an empty seat, as when players change seats themselves: seats keep their hands, colours and places, and the seat they move to takes their name. Without to, they leave their seat and watch. A player moves only between seats that are both game masters’ seats, or both not. onSeat doesn’t run for it. Returns the seat they sit in now, or nil.' },
   { name: 'game.announce', args: '(text, players?)', doc: 'Shows a message to everyone at the table, or only to these seats (a seat or a list of seats; an empty list reaches no one). The console lists it either way.' },
   { name: 'game.popup', args: '(popup, options?)', doc: 'Shows a popup component on screen and returns its id. options: { players, row, data = { field = "value" }, layout ("layout" or "fixed"), anchor ("center", "top", "top-left", ...), margin, fit ("none", "shrink" or "fill"), x, y, scale, blur, draggable, closable, dismiss ("each" or "all"), duration, closeOnAction }; settings left out come from the popup’s Behavior tab. players limits it to these seats; data fills its {{fields}}. Clicking one of its layers runs its script action with (popup, player, layer name).' },
   { name: 'game.closePopup', args: '(popup?, players?)', doc: 'Closes a popup (by id, or every open popup of a popup component), or all popups when nil: for everyone, or only for these seats.' },
@@ -671,7 +676,8 @@ function playerInfo(project: Project, id: string): PieceInfo | undefined {
   const index = project.players.findIndex(player => player.id === id);
   if (index < 0) return undefined;
   const player = project.players[index];
-  return { id: player.id, name: player.name, color: player.color, seat: index + 1, isTurn: project.settings.turns && project.settings.turn % project.players.length === index };
+  return { id: player.id, name: player.name, color: player.color, seat: index + 1, isTurn: project.settings.turns && project.settings.turn % project.players.length === index,
+    x: player.x, y: player.y, rotation: player.rotation, taken: !!player.owner };
 }
 function stackInfo(project: Project, id: string): PieceInfo | undefined {
   const record = project.stacks?.find(stack => stack.id === id);
@@ -954,6 +960,23 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       if (items.length) act({ type: 'hide', ids: items.map(i => i.id), hidden: arg(L, 2, 'hidden') !== false, players });
       return 0;
     },
+    group: L => {
+      const items = withStacks(pieces(arg(L, 1, 'pieces')));
+      if (!items.length) throw new ScriptError('game.group needs pieces.');
+      const options = arg(L, 2, 'options') ?? {};
+      if (typeof options !== 'object' || Array.isArray(options)) throw new ScriptError('game.group options should be a table.');
+      const name = options.name === undefined ? 'Group' : String(options.name).trim().slice(0, 100) || 'Group';
+      const parent = options.parent === undefined ? items[0].group ?? null : groupArg(options.parent).id;
+      let id = newId('group');
+      while (state.live.groups?.some(group => group.id === id)) id = newId('group');
+      act({ type: 'createGroup', id, name, parent, ids: items.map(item => item.id), groups: [] });
+      pushValue(L, id);
+      return 1;
+    },
+    ungroup: L => {
+      act({ type: 'ungroup', ids: [groupArg(arg(L, 1, 'group')).id] });
+      return 0;
+    },
     lockGroup: L => {
       const group = groupArg(arg(L, 1, 'group'));
       act({ type: 'lockGroups', ids: [group.id], locked: arg(L, 2, 'locked') !== false, ...arg(L, 3, 'order') === true ? { order: true } : {}, players: seats(arg(L, 4, 'players')) ?? [] });
@@ -1157,6 +1180,40 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       if (!parsed.success) throw new ScriptError(`game.addPlayer ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
       act({ type: 'player', player: parsed.data });
       pushValue(L, playerInfo(state.live, id));
+      return 1;
+    },
+    setPlayer: L => {
+      const seat = player(arg(L, 1, 'player'));
+      const options = arg(L, 2, 'options') ?? {};
+      if (typeof options !== 'object' || Array.isArray(options)) throw new ScriptError('game.setPlayer options should be a table.');
+      const known = ['name', 'color', 'x', 'y', 'rotation', 'handFaceUp', 'allowHandInsert', 'allowHandTake', 'tableHandHidden', 'tableHandUnlocked'];
+      const unknown = Object.keys(options).find(key => !known.includes(key));
+      if (unknown) throw new ScriptError(`game.setPlayer has no option ${unknown}.`);
+      if (options.name !== undefined && seat.owner && options.name !== seat.name) throw new ScriptError(`${seat.name}'s seat is taken: it keeps its player's name.`);
+      const parsed = playerSchema.safeParse({ ...seat, ...options });
+      if (!parsed.success) throw new ScriptError(`game.setPlayer ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+      act({ type: 'player', player: parsed.data });
+      pushValue(L, playerInfo(state.live, seat.id));
+      return 1;
+    },
+    removePlayer: L => {
+      const seat = player(arg(L, 1, 'player'));
+      if (seat.owner) throw new ScriptError(`${seat.name}'s seat is taken: move its player first (game.movePlayer).`);
+      act({ type: 'removePlayer', playerId: seat.id });
+      return 0;
+    },
+    movePlayer: L => {
+      const from = player(arg(L, 1, 'from'), 'from');
+      const toValue = arg(L, 2, 'to');
+      const to = toValue === undefined ? undefined : player(toValue, 'to');
+      if (!from.owner) throw new ScriptError(`Nobody sits in ${from.name}'s seat.`);
+      if (to?.id === from.id) { pushValue(L, playerInfo(state.live, from.id)); return 1; }
+      if (to?.owner) throw new ScriptError(`${to.name}'s seat is taken by another player.`);
+      if (to && !!to.gameMaster !== !!from.gameMaster) throw new ScriptError(`Only the host chooses game masters: ${from.name} can't move to ${to.name}'s seat.`);
+      // The player's identity leaves one seat and takes the other, with their name, as the take_seat reducer does.
+      act({ type: 'player', player: { ...from, owner: '' } });
+      if (to) act({ type: 'player', player: { ...to, owner: from.owner, name: from.name } });
+      pushValue(L, to ? playerInfo(state.live, to.id) : undefined);
       return 1;
     },
     announce: L => { say('announce', String(arg(L, 1, 'text') ?? ''), seats(arg(L, 2, 'players'))); state.changed = true; return 0; },
