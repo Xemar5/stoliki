@@ -15,7 +15,12 @@
 .grid-points.selected-grid { opacity: 1; }
 .grid-point-ring { r: calc(6px / var(--grid-zoom, var(--table-zoom, 1))); fill: none; stroke: currentColor; stroke-width: calc(1.5px / var(--grid-zoom, var(--table-zoom, 1))); }
 .grid-point-tick { x: calc(-1px / var(--grid-zoom, var(--table-zoom, 1))); y: calc(-15px / var(--grid-zoom, var(--table-zoom, 1))); width: calc(2px / var(--grid-zoom, var(--table-zoom, 1))); height: calc(15px / var(--grid-zoom, var(--table-zoom, 1))); fill: currentColor; }
-.grid-point-label { font: 600 calc(11px / var(--grid-zoom, var(--table-zoom, 1))) 'DM Sans', sans-serif; fill: currentColor; transform: translate(calc(9px / var(--grid-zoom, var(--table-zoom, 1))), calc(-8px / var(--grid-zoom, var(--table-zoom, 1)))); }
+/* A snap point's direction: an unpainted path whose start carries its grid's tick marker, drawn in units of this stroke
+   width (a screen pixel). */
+.grid-point-direction { fill: none; stroke: none; stroke-width: calc(1px / var(--grid-zoom, var(--table-zoom, 1))); }
+.grid-points marker rect { fill: currentColor; }
+/* Offset from its point by its dx/dy, in ems of this size (9px right and 8px up on screen). */
+.grid-point-label { font: 600 calc(11px / var(--grid-zoom, var(--table-zoom, 1))) 'DM Sans', sans-serif; fill: currentColor; }
 /* The edited points grid's handles sit above the pieces. */
 .grid-handles { z-index: 100000; }
 .grid-handle { pointer-events: all; cursor: grab; }

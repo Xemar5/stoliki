@@ -138,6 +138,25 @@ test('the selection grid starts with rotation and shows only the actions a piece
   await expect(page.locator('.page-status')).toContainText(/Face \d of 6/);
 });
 
+test('flip and entrance animations let go of what they animate once they end', async ({ page }) => {
+  await page.goto('/');
+  // An animation that holds its last frame keeps its element on a GPU layer of its own, and whatever is drawn over it.
+  const held = (selector: string) => page.locator(selector).evaluateAll(elements => elements.reduce((count, element) => count + element.getAnimations().length, 0));
+  await expect(page.locator('.library-item').first()).toBeVisible();
+  await expect.poll(() => held('.library-item')).toBe(0);
+  // Found by its id: flipped face up, it's no longer labelled by its back.
+  const id = await page.getByTestId('table-piece').and(page.getByLabel('Spirit cards', { exact: true })).first().getAttribute('data-piece-id');
+  const card = page.locator(`.table-viewport [data-piece-id="${id}"]`);
+  await card.click();
+  await page.locator('.action-grid').getByRole('button', { name: /^Flip/ }).click();
+  await expect(card.locator('.component-face.face-flipped')).toHaveCount(1);
+  await expect.poll(() => held('.table-viewport .component-face.face-flipped')).toBe(0);
+  await page.locator('.table-viewport .table-piece').filter({ has: page.locator('.stack-count') }).first().click();
+  await page.locator('.action-grid').getByRole('button', { name: /^Draw one/ }).click();
+  await expect(page.locator('.hand-card')).toHaveCount(1);
+  await expect.poll(() => held('.hand-card')).toBe(0);
+});
+
 test('a selected card\'s ring closes under the card, not around its shadow', async ({ page }) => {
   await page.goto('/');
   const card = page.locator('.table-viewport').getByRole('button', { name: 'Spirit cards', exact: true }).first();

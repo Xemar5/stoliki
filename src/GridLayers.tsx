@@ -77,7 +77,8 @@ export const GridLayers = memo(function GridLayers({ grids, area, zoom, editing,
       if (!grid.visible && !(editing && grid.id === selected)) return null;
       const color = gridColor(grid, index), state = `${grid.visible ? '' : ' hidden-grid'}${editing && grid.id === selected ? ' selected-grid' : ''}`;
       if (grid.shape === 'points') return <g key={grid.id} className={`grid-points${state}`} style={{ color }}>
-        {(grid.points ?? []).map(point => <PointMarker key={point.id} x={point.x} y={point.y} rotation={point.rotation ?? grid.rotation} label={point.label} />)}
+        <TickMarker id={`grid-tick-${index}`} />
+        {(grid.points ?? []).map(point => <PointMarker key={point.id} x={point.x} y={point.y} rotation={point.rotation ?? grid.rotation} label={point.label} tick={`grid-tick-${index}`} />)}
       </g>;
       // The grid being edited stays visible however small its cells are.
       const fade = editing && grid.id === selected ? Math.max(.4, gridFade(grid, zoom)) : gridFade(grid, zoom);
@@ -106,8 +107,9 @@ export const ComponentGrids = memo(function ComponentGrids({ grids, width, heigh
       const { bounds } = grid, color = gridColor(grid, index);
       const state = `${grid.visible ? '' : ' hidden-grid'}${editing && grid.id === selected ? ' selected-grid' : ''}`;
       if (grid.shape === 'points') return <g key={grid.id} className={`grid-points${state}`} style={{ color }}>
+        <TickMarker id={`${idPrefix}-tick-${index}`} />
         {(grid.points ?? []).filter(point => point.x >= bounds.x && point.x <= bounds.x + bounds.width && point.y >= bounds.y && point.y <= bounds.y + bounds.height)
-          .map(point => <PointMarker key={point.id} x={point.x} y={point.y} rotation={point.rotation ?? grid.rotation} label={point.label} />)}
+          .map(point => <PointMarker key={point.id} x={point.x} y={point.y} rotation={point.rotation ?? grid.rotation} label={point.label} tick={`${idPrefix}-tick-${index}`} />)}
       </g>;
       return <rect key={grid.id} className={`grid-fill grid-fill-${grid.shape}${state}`} style={{ color }} x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
         fill={`url(#${idPrefix}-${index})`} />;
@@ -134,12 +136,26 @@ function GridPattern({ grid, id, color }: { grid: Grid; id: string; color: strin
   </pattern>;
 }
 
-function PointMarker({ x, y, rotation, label }: { x: number; y: number; rotation?: number; label?: string }) {
-  return <g className="grid-point" transform={`translate(${x} ${y})`}>
-    <circle className="grid-point-ring" />
-    {rotation !== undefined && <rect className="grid-point-tick" transform={`rotate(${rotation})`} />}
-    {label && <text className="grid-point-label">{label}</text>}
+// Each marker is drawn where it is, without a transform: Chrome put every marker under a transform of its own on a GPU
+// layer of its own once anything under the grid had one, and a table with a few hundred snap points then took longer to
+// sort into layers than to draw on each zoom step. The direction tick is its grid's SVG marker (`tick`, see TickMarker)
+// at the start of a short path in the point's direction, and the label is offset in ems of its own size.
+function PointMarker({ x, y, rotation, label, tick }: { x: number; y: number; rotation?: number; label?: string; tick: string }) {
+  const turn = (rotation ?? 0) * Math.PI / 180;
+  return <g className="grid-point">
+    <circle className="grid-point-ring" cx={x} cy={y} />
+    {rotation !== undefined && <path className="grid-point-direction" d={`M${x} ${y}l${Math.sin(turn)} ${-Math.cos(turn)}`} markerStart={`url(#${tick})`} />}
+    {label && <text className="grid-point-label" x={x} y={y} dx="0.818em" dy="-0.727em">{label}</text>}
   </g>;
+}
+
+/**
+ * A points grid's direction tick: 2 by 15 screen pixels from the point, turned to its path's direction. Its units are
+ * the path's stroke width (a screen pixel, see .grid-point-direction), and it takes its grid's colour from where it's
+ * defined, inside the grid's group.
+ */
+function TickMarker({ id }: { id: string }) {
+  return <marker id={id} markerUnits="strokeWidth" orient="auto" overflow="visible"><rect x={0} y={-1} width={15} height={2} /></marker>;
 }
 
 /**

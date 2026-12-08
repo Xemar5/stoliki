@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { savedWorkspace } from './savedWorkspace';
 import { expectHeaderChecked, openHeaderMenu, closeHeaderMenu, toggleHeader } from './headerMenus';
+import type { Archive } from '../../src/domain';
+import { projectGrids } from '../../src/grids';
+import { starterTable } from '../fixtures';
 
 const project = async (page: Page) => (await savedWorkspace(page)).projects[0];
 const center = async (page: Page, selector: string) => {
@@ -163,4 +166,49 @@ test('Visibility → Grids hides the table grids and the ones pieces carry on th
   await toggleHeader(page, 'Grids');
   await expect(tableGrids).toBeVisible();
   await expect(pieceGrids.first()).toBeVisible();
+});
+
+test('snap point markers are drawn at their points, with their labels beside them, without a GPU layer each', async ({ page }) => {
+  // A points grid of 150 points far apart over the table, every third one turned and labelled.
+  const project = starterTable();
+  const points = Array.from({ length: 150 }, (_, i) => ({ id: `p${i}`, x: 100 + (i % 15) * 300, y: 80 + Math.floor(i / 15) * 300,
+    ...i % 3 === 0 ? { rotation: 90, label: `P${i}` } : {} }));
+  project.grids = [...projectGrids(project), { id: 'snap', name: 'Snap points', shape: 'points', visible: true, snap: true, size: 50, offsetX: 0, offsetY: 0, points }];
+  const archive: Archive = { format: 'tablecraft', version: 1, projects: [project] };
+  await page.addInitScript(({ archive, id }) => {
+    localStorage.setItem('tablecraft.workspace.v1', JSON.stringify(archive));
+    localStorage.setItem('tablecraft.last-project', id);
+  }, { archive, id: project.id });
+  await page.goto('/');
+  await expect(page.locator('.grid-layers .grid-point')).toHaveCount(150);
+  await expect(page.locator('.table-world')).toHaveAttribute('data-settled', '');
+
+  // Each ring is centred on its point; a label sits 9px right of it, above it.
+  const placed = await page.evaluate(points => {
+    const svg = document.querySelector<SVGSVGElement>('.grid-layers')!, ctm = svg.getScreenCTM()!;
+    return [...svg.querySelectorAll('.grid-point')].slice(0, 2).map((marker, i) => {
+      const ring = marker.querySelector('.grid-point-ring')!.getBoundingClientRect(), label = marker.querySelector('.grid-point-label')?.getBoundingClientRect();
+      const at = new DOMPoint(points[i].x, points[i].y).matrixTransform(ctm);
+      return { at: { x: at.x, y: at.y }, ring: { x: ring.x + ring.width / 2, y: ring.y + ring.height / 2 }, label: label && { left: label.left, bottom: label.bottom } };
+    });
+  }, points.slice(0, 2));
+  for (const { at, ring } of placed) { expect(ring.x).toBeCloseTo(at.x, 0); expect(ring.y).toBeCloseTo(at.y, 0); }
+  expect(placed[0].label!.left - placed[0].at.x).toBeGreaterThan(7);
+  expect(placed[0].label!.left - placed[0].at.x).toBeLessThan(11);
+  expect(placed[0].label!.bottom).toBeLessThan(placed[0].at.y);
+  expect(placed[1].label).toBeUndefined();
+
+  // With something under the grid on a GPU layer of its own (an animating piece, say), markers far apart that were drawn
+  // under a transform each got a layer each (84 layers here, against 18), and a few hundred slowed every zoom step.
+  await page.locator('.table-world').evaluate(world => {
+    const below = document.createElement('div');
+    Object.assign(below.style, { position: 'absolute', left: '0', top: '0', width: '2000px', height: '1100px', zIndex: '-5', willChange: 'transform' });
+    world.prepend(below);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const layers = new Promise<number>(resolve => cdp.on('LayerTree.layerTreeDidChange', event => { if (event.layers) resolve(event.layers.length); }));
+  await cdp.send('LayerTree.enable');
+  await page.mouse.move(5, 5);
+  await page.mouse.move(6, 6);
+  expect(await layers).toBeLessThan(30);
 });
