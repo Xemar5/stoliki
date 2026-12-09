@@ -3,7 +3,7 @@ import { starterTable } from '../fixtures';
 import { setHeader } from './headerMenus';
 import { savedWorkspace } from './savedWorkspace';
 
-type Saved = { id: string; x: number; y: number; parent?: string; combine?: true; empty?: { name: string; behavior?: Record<string, unknown> } };
+type Saved = { id: string; x: number; y: number; parent?: string; combine?: true; empty?: { name: string; behavior?: Record<string, unknown>; boxSelect?: true } };
 const saved = async (page: Page) => (await savedWorkspace(page)).projects[0] as { instances: Saved[] };
 const pieceAt = async (page: Page, id: string) => (await saved(page)).instances.find(item => item.id === id);
 const centre = async (target: Locator) => { const box = (await target.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
@@ -57,6 +57,36 @@ test('an empty piece wraps pieces, takes them along when dragged, has its own be
   await page.getByRole('button', { name: 'Unwrap selected pieces', exact: true }).click();
   await expect.poll(async () => await pieceAt(page, empty)).toBeUndefined();
   for (const id of ids) expect((await pieceAt(page, id))!.parent).toBeUndefined();
+});
+
+test('a box selection passes over an empty piece, catching what it holds, until it is set to pick it', async ({ page }) => {
+  const { empty, ids } = await wrapTwoTokens(page);
+  const toggle = page.locator('.selected-inspector .toggle-row', { hasText: 'Box selection picks it' });
+  await expect(toggle.locator('input')).not.toBeChecked();
+  // A box from just above and left of the two tokens to just below and right of them.
+  const boxOver = async () => {
+    const boxes = await Promise.all(ids.map(id => page.locator(`.table-piece[data-piece-id="${id}"]`).boundingBox()));
+    const left = Math.min(...boxes.map(b => b!.x)), top = Math.min(...boxes.map(b => b!.y));
+    const right = Math.max(...boxes.map(b => b!.x + b!.width)), bottom = Math.max(...boxes.map(b => b!.y + b!.height));
+    await page.locator('.table-viewport').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('.table-piece.selected')).toHaveCount(0);
+    await page.mouse.move(left - 12, top - 12);
+    await page.mouse.down();
+    await page.mouse.move(right + 6, bottom + 6, { steps: 6 });
+    await expect(page.locator('.selection-marquee')).toBeVisible();
+    await page.mouse.up();
+  };
+  await boxOver();
+  for (const id of ids) await expect(page.locator(`.table-piece[data-piece-id="${id}"]`)).toHaveClass(/selected/);
+  await expect(page.locator(`.table-piece[data-piece-id="${empty}"]`)).not.toHaveClass(/selected/);
+
+  // Switched on, the box picks the empty piece too.
+  await page.locator('#playground-pieces-panel').getByRole('button', { name: /^Empty piece Empty 1/ }).click();
+  await toggle.click();
+  await expect.poll(async () => (await pieceAt(page, empty))?.empty).toMatchObject({ boxSelect: true });
+  await boxOver();
+  await expect(page.locator(`.table-piece[data-piece-id="${empty}"]`)).toHaveClass(/selected/);
+  for (const id of ids) await expect(page.locator(`.table-piece[data-piece-id="${id}"]`)).toHaveClass(/selected/);
 });
 
 test('a combined piece is picked, outlined and dragged as one, and its parts stay reachable in the Pieces panel', async ({ page }) => {

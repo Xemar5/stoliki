@@ -446,8 +446,9 @@ const pieceFields = z.object({
   /**
    * An empty piece: a piece with nothing to show, named, that holds others. It takes its Behavior-tab settings from
    * one of its children (`reference`, or the topmost; the defaults while it has none), or has its own (`behavior`).
+   * A box selection passes over it unless `boxSelect` (what it holds is caught as usual); combined, it's caught as any piece.
    */
-  empty: z.object({ name: emptyName, behavior: emptyBehaviorSchema.optional(), reference: id.optional() }).optional(),
+  empty: z.object({ name: emptyName, behavior: emptyBehaviorSchema.optional(), reference: id.optional(), boxSelect: z.literal(true).optional() }).optional(),
   /** Everything it holds is one piece with it (its parts): their own settings don't count, and clicking one picks it. */
   combine: z.literal(true).optional(),
   /** What it holds stays where it is when it moves, turns, scales, flips or leaves the table (they follow it otherwise). */
@@ -646,7 +647,7 @@ export const commandSchema = z.discriminatedUnion('type', [
    * Sets whether pieces are one piece with what they hold (`combine`), and whether what they hold follows them when they
    * move, turn, scale, flip or leave the table (`follow`). Left out, a setting stays as it is.
    */
-  z.object({ type: z.literal('pieceFamily'), ids: z.array(id).min(1).max(2000), combine: z.boolean().optional(), follow: z.boolean().optional() }),
+  z.object({ type: z.literal('pieceFamily'), ids: z.array(id).min(1).max(2000), combine: z.boolean().optional(), follow: z.boolean().optional(), boxSelect: z.boolean().optional() }),
   /**
    * An empty piece's Behavior-tab settings: its own (`behavior`), or with `behavior` null those of one of its children,
    * `reference` (null: its topmost). Left out, a setting stays as it is.
@@ -1860,8 +1861,10 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     }
     case 'pieceFamily': {
       const items = [...new Set(command.ids)].map(get);
+      if (command.boxSelect !== undefined && items.some(item => !item.empty)) throw new Error('Only empty pieces can be left out of box selections.');
       items.forEach(editable);
       for (const item of items) {
+        if (command.boxSelect !== undefined) { if (command.boxSelect) item.empty!.boxSelect = true; else delete item.empty!.boxSelect; }
         if (command.combine !== undefined) { if (command.combine) item.combine = true; else delete item.combine; }
         if (command.follow !== undefined) { if (command.follow) delete item.follow; else item.follow = false; }
       }

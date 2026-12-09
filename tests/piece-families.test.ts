@@ -151,6 +151,16 @@ describe('empty pieces as components', () => {
     expect(combinedRootOf(family, get(combined, a))?.id).toBe('pair');
     expect(combinedRootOf(buildFamily(p.instances), get(p, a))).toBeUndefined();
   });
+
+  it('leave empty pieces out of box selections unless they ask to be caught', () => {
+    const { p, a } = paired();
+    expect(get(p, 'pair').empty!.boxSelect).toBeUndefined();
+    const caught = applyCommand(p, { type: 'pieceFamily', ids: ['pair'], boxSelect: true });
+    expect(get(caught, 'pair').empty).toMatchObject({ boxSelect: true });
+    expect(validateProject(caught)).toBeTruthy();
+    expect(get(applyCommand(caught, { type: 'pieceFamily', ids: ['pair'], boxSelect: false }), 'pair').empty!.boxSelect).toBeUndefined();
+    expect(() => applyCommand(p, { type: 'pieceFamily', ids: ['pair', a], boxSelect: true })).toThrow('Only empty pieces');
+  });
 });
 
 describe('older saves', () => {
