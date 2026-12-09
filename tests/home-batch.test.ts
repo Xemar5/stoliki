@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importSummary, moved, selectionToDelete, selectionZipName } from '../src/homeBatch';
+import { dropIndex, importSummary, moved, selectionToDelete, selectionZipName } from '../src/homeBatch';
 
 describe("Home's actions on several files or projects", () => {
   it('moves a file in the import order without changing the list it was given', () => {
@@ -12,6 +12,16 @@ describe("Home's actions on several files or projects", () => {
     expect(moved(files, 2, -3)).toEqual(['c', 'a', 'b', 'd']);
     expect(moved(files, 7, 0)).toEqual(files);
     expect(files).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('puts a dragged file after every other file whose middle it has passed', () => {
+    // The other rows' middles, top to bottom.
+    const middles = [20, 60, 100];
+    expect(dropIndex(middles, 5)).toBe(0);
+    expect(dropIndex(middles, 59)).toBe(1);
+    expect(dropIndex(middles, 61)).toBe(2);
+    expect(dropIndex(middles, 140)).toBe(3);
+    expect(dropIndex([], 50)).toBe(0);
   });
 
   it('sums up a several-file import, naming the files that failed', () => {

@@ -17,6 +17,12 @@ export function moved<T>(items: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/**
+ * Where a row being dragged up or down a list belongs: after every other row whose middle is above the dragged row's
+ * (`midpoints` are the other rows', top to bottom, without the dragged one).
+ */
+export const dropIndex = (midpoints: readonly number[], middle: number) => midpoints.filter(mid => mid < middle).length;
+
 /** The toast once several files have been imported: how many were, and which failed (their rows in the window say why). */
 export function importSummary(total: number, failed: readonly string[]) {
   if (!failed.length) return `Imported ${total} file${total === 1 ? '' : 's'}.`;

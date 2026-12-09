@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, ListChecks, LoaderCircle, Pencil, Play, Plus, RadioTower, Search, Trash2, TriangleAlert, Upload, Users, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Check, ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, ListChecks, LoaderCircle, Pencil, Play, Plus, RadioTower, Search, Trash2, TriangleAlert, Upload, Users, X } from 'lucide-react';
 import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
@@ -13,7 +13,7 @@ import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { RoomsWindow } from './RoomList';
 import { browserStorage, formatSize, projectStorageSize } from './storageUsage';
 import { useCompactLayout } from './compactLayout';
-import { moved, selectionToDelete, type ImportOutcome } from './homeBatch';
+import { dropIndex, moved, selectionToDelete, type ImportOutcome } from './homeBatch';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -76,16 +76,70 @@ function ImportQueue({ files, onImport, onClose }: {
   const [order, setOrder] = useState(() => files.map((_, index) => index));
   const [outcomes, setOutcomes] = useState<(ImportOutcome | undefined)[]>();
   const [running, setRunning] = useState(false);
+  const [note, setNote] = useState('');
   const list = useRef<HTMLOListElement>(null);
-  const move = (from: number, to: number, direction: 'up' | 'down') => {
-    const key = order[from];
-    setOrder(moved(order, from, to));
-    // Focus stays on the moved file, on the same arrow while it can still go that way.
-    requestAnimationFrame(() => {
-      const row = list.current?.querySelector(`[data-file="${key}"]`);
-      const arrow = (way: 'up' | 'down') => row?.querySelector<HTMLButtonElement>(`.home-import-${way}`);
-      [arrow(direction), arrow(direction === 'up' ? 'down' : 'up')].find(button => button && !button.disabled)?.focus();
-    });
+  const rowOf = (key: number) => list.current?.querySelector<HTMLElement>(`[data-file="${key}"]`);
+  // The file being dragged: where its row was taken (from the row's top) and where the pointer is now.
+  const drag = useRef<{ key: number; grab: number; y: number }>(undefined);
+  const [dragging, setDragging] = useState<number>();
+  const stopDrag = useRef<() => void>(undefined);
+  // A file moved with its grip's arrow keys keeps the focus once the list has its new order.
+  const refocus = useRef<number>(undefined);
+  // The dragged row follows the pointer, between the places it moves to as it passes the middle of the rows around it.
+  const follow = () => {
+    const taken = drag.current, row = taken && rowOf(taken.key);
+    if (!row) return;
+    row.style.transform = '';
+    row.style.transform = `translateY(${taken.y - taken.grab - row.getBoundingClientRect().top}px)`;
+  };
+  useLayoutEffect(() => {
+    follow();
+    if (refocus.current !== undefined) rowOf(refocus.current)?.querySelector<HTMLElement>('.home-import-grip')?.focus();
+    refocus.current = undefined;
+  }, [order]);
+  useEffect(() => () => stopDrag.current?.(), []);
+  const take = (event: ReactPointerEvent<HTMLLIElement>, key: number) => {
+    if (outcomes || event.button !== 0 || drag.current) return;
+    const target = event.target as Element, grip = target.closest('.home-import-grip');
+    // A finger drags by the grip, so the list still scrolls under it elsewhere; a mouse anywhere on the row but its ✕.
+    if (event.pointerType === 'touch' ? !grip : !grip && target.closest('button')) return;
+    event.preventDefault();
+    drag.current = { key, grab: event.clientY - event.currentTarget.getBoundingClientRect().top, y: event.clientY };
+    setDragging(key); setNote('');
+    const pointer = event.pointerId;
+    const move = (e: PointerEvent) => {
+      const taken = drag.current, box = list.current;
+      if (e.pointerId !== pointer || !taken || !box) return;
+      taken.y = e.clientY;
+      // Near the list's top or bottom it scrolls, when it has more files than it shows.
+      const edges = box.getBoundingClientRect();
+      if (e.clientY < edges.top + 24) box.scrollTop -= 12; else if (e.clientY > edges.bottom - 24) box.scrollTop += 12;
+      const rows = [...box.querySelectorAll<HTMLElement>('[data-file]')], self = rowOf(key)!;
+      const middle = e.clientY - taken.grab + self.offsetHeight / 2;
+      const to = dropIndex(rows.filter(row => row !== self).map(row => { const r = row.getBoundingClientRect(); return r.top + r.height / 2; }), middle);
+      setOrder(current => current.indexOf(key) === to ? current : moved(current, current.indexOf(key), to));
+      follow();
+    };
+    const stop = (e?: PointerEvent) => {
+      if (e && e.pointerId !== pointer) return;
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop);
+      const row = rowOf(key);
+      if (row) row.style.transform = '';
+      drag.current = undefined; stopDrag.current = undefined; setDragging(undefined);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
+    stopDrag.current = stop;
+  };
+  // Up and Down on a file's grip move it a place, and say where it is now.
+  const step = (event: ReactKeyboardEvent, index: number) => {
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (!by) return;
+    event.preventDefault();
+    const to = index + by;
+    if (to < 0 || to >= order.length) return;
+    refocus.current = order[index];
+    setOrder(moved(order, index, to));
+    setNote(`${files[order[index]].name} is now ${to + 1} of ${order.length}.`);
   };
   const start = async () => {
     setRunning(true); setOutcomes(order.map(() => undefined));
@@ -99,26 +153,25 @@ function ImportQueue({ files, onImport, onClose }: {
   const close = () => { if (!running) onClose(); };
   return <Modal title="Import projects" subtitle="One file at a time, from the top, each once the one before has finished. Each file’s projects go to the top of your projects, so the last file’s end up first." onClose={close}>
     <div className="home-import-queue">
-      {!outcomes && <p className="home-import-note">Your browser lists the files in its own order, which may not be the order you picked them in: move them into the order you want. If a file can’t be imported, the ones after it still are.</p>}
-      <ol ref={list} aria-label="Files to import, in order">{order.map((key, index) => {
+      {!outcomes && <p className="home-import-note">Your browser lists the files in its own order, which may not be the order you picked them in: drag them into the order you want. If a file can’t be imported, the ones after it still are.</p>}
+      <ol ref={list} className={dragging === undefined ? undefined : 'dragging'} aria-label="Files to import, in order">{order.map((key, index) => {
         const file = files[key], outcome = outcomes?.[index];
         const state = outcome?.state ?? (outcomes ? 'waiting' : 'ready');
-        return <li key={key} data-file={key} className={`home-import-file ${state}`}>
+        return <li key={key} data-file={key} className={`home-import-file ${state}${dragging === key ? ' dragging' : ''}`} onPointerDown={event => take(event, key)}>
+          {!outcomes && <button type="button" className="icon-button home-import-grip" aria-label={`Reorder ${file.name}`} title="Drag to change the order; Up/Down when focused"
+            onKeyDown={event => step(event, index)}><GripVertical size={15} /></button>}
           <span className="home-import-index" aria-hidden="true">{index + 1}</span>
           <span className="home-import-name"><strong>{file.name}</strong>
             <small>{outcome && outcome.state !== 'importing' ? outcome.message : state === 'importing' ? 'Importing…' : state === 'waiting' ? 'Waiting' : formatSize(file.size)}</small></span>
           {state === 'importing' && <LoaderCircle className="spin" size={16} aria-hidden="true" />}
           {state === 'done' && <Check size={16} aria-hidden="true" />}
           {state === 'failed' && <TriangleAlert size={16} aria-hidden="true" />}
-          {!outcomes && <span className="home-import-moves">
-            <button type="button" className="icon-button home-import-up" aria-label={`Move ${file.name} up`} title="Import it earlier" disabled={index === 0} onClick={() => move(index, index - 1, 'up')}><ArrowUp size={15} /></button>
-            <button type="button" className="icon-button home-import-down" aria-label={`Move ${file.name} down`} title="Import it later" disabled={index === order.length - 1} onClick={() => move(index, index + 1, 'down')}><ArrowDown size={15} /></button>
-            <button type="button" className="icon-button" aria-label={`Leave out ${file.name}`} title="Don't import it" disabled={order.length === 1} onClick={() => setOrder(order.filter(item => item !== key))}><X size={15} /></button>
-          </span>}
+          {!outcomes && <button type="button" className="icon-button home-import-leave" aria-label={`Leave out ${file.name}`} title="Don't import it" disabled={order.length === 1}
+            onClick={() => { setOrder(order.filter(item => item !== key)); setNote(''); }}><X size={15} /></button>}
         </li>;
       })}</ol>
       <p className="home-import-status" role="status">{running ? `Importing ${current + 1} of ${order.length}…`
-        : finished ? failures ? `${order.length - failures} of ${order.length} files imported. ${failures === 1 ? 'One' : failures} couldn’t be: ${failures === 1 ? 'its row says' : 'their rows say'} why.` : `All ${order.length} files imported.` : ''}</p>
+        : finished ? failures ? `${order.length - failures} of ${order.length} files imported. ${failures === 1 ? 'One' : failures} couldn’t be: ${failures === 1 ? 'its row says' : 'their rows say'} why.` : `All ${order.length} files imported.` : note}</p>
       <div className="modal-actions">{finished
         // It takes the focus from Import, which it replaces.
         ? <button type="button" className="button primary" autoFocus onClick={onClose}>Close</button>

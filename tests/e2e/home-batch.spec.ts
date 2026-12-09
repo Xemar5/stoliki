@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { starterTable } from '../fixtures';
 import { linkComponent } from '../../src/projectLinks';
 import { createPortableZip, readPortableZip } from '../../src/portable';
@@ -13,6 +13,7 @@ const named = (id: string, name: string): Project => ({ ...starterTable(), id, n
 const zipOf = (name: string, ...projects: Project[]) => ({ name, mimeType: 'application/zip', buffer: Buffer.from(createPortableZip({ format: 'tablecraft', version: 1, projects })) });
 const zipInput = (page: Page) => page.locator('input[accept=".zip,application/zip"]');
 const titles = (page: Page) => page.locator('.home-project h2');
+const middle = async (element: Locator) => { const box = (await element.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 const stored = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!) as Archive);
 /** Starts from a workspace of these projects (replacing the sample a new workspace gets). */
 async function workspaceOf(page: Page, projects: Project[]) {
@@ -38,20 +39,37 @@ test('several project ZIPs import one at a time in an order the player sets, and
   await expect(names).toHaveText(['game.stoliki.zip', 'extra.stoliki.zip', 'faction.stoliki.zip']);
   // Nothing is imported before the order is confirmed.
   await expect(titles(page)).toHaveText(['Wildwood']);
-  await expect(window.getByRole('button', { name: 'Move game.stoliki.zip up' })).toBeDisabled();
-  await window.getByRole('button', { name: 'Move faction.stoliki.zip up' }).click();
-  // Focus stays on the moved file's arrow, so the keyboard can keep moving it.
-  await expect(window.getByRole('button', { name: 'Move faction.stoliki.zip up' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  // The rows are dragged into order: no arrows to move them.
+  await expect(window.getByRole('button', { name: /^Move / })).toHaveCount(0);
+  const row = (name: string) => files.filter({ hasText: name });
+  // A mouse drags a row by any part of it but its ✕: the faction to the top, in steps as a hand would.
+  const from = await middle(row('faction.stoliki.zip').locator('strong'));
+  const top = await middle(files.first());
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, top.y - 20, { steps: 12 });
+  // While it's dragged the row is lifted and follows the pointer, and the others make room for it.
+  await expect(row('faction.stoliki.zip')).toHaveClass(/dragging/);
   await expect(names).toHaveText(['faction.stoliki.zip', 'game.stoliki.zip', 'extra.stoliki.zip']);
-  await expect(window.getByRole('button', { name: 'Move faction.stoliki.zip down' })).toBeFocused();
-  // Down keeps the focus on down, while the file can still go further.
-  await window.getByRole('button', { name: 'Move game.stoliki.zip down' }).click();
+  expect(Math.abs((await middle(row('faction.stoliki.zip').locator('strong'))).y - (top.y - 20))).toBeLessThan(2);
+  await page.mouse.up();
+  await expect(row('faction.stoliki.zip')).not.toHaveClass(/dragging/);
+  expect(await row('faction.stoliki.zip').evaluate(element => (element as HTMLElement).style.transform)).toBe('');
+  await expect(names).toHaveText(['faction.stoliki.zip', 'game.stoliki.zip', 'extra.stoliki.zip']);
+  await expect(files.locator('.home-import-index')).toHaveText(['1', '2', '3']);
+  // The keyboard moves a file with Up and Down on its grip, which keeps the focus and says where the file is now.
+  const grip = window.getByRole('button', { name: 'Reorder game.stoliki.zip' });
+  await grip.focus();
+  await page.keyboard.press('ArrowDown');
   await expect(names).toHaveText(['faction.stoliki.zip', 'extra.stoliki.zip', 'game.stoliki.zip']);
-  await expect(window.getByRole('button', { name: 'Move game.stoliki.zip up' })).toBeFocused();
-  await window.getByRole('button', { name: 'Move faction.stoliki.zip down' }).click();
-  await expect(window.getByRole('button', { name: 'Move faction.stoliki.zip down' })).toBeFocused();
-  await window.getByRole('button', { name: 'Move faction.stoliki.zip up' }).click();
+  await expect(grip).toBeFocused();
+  await expect(window.getByRole('status')).toHaveText('game.stoliki.zip is now 3 of 3.');
+  // Past the end it stays.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(names).toHaveText(['faction.stoliki.zip', 'game.stoliki.zip', 'extra.stoliki.zip']);
+  await expect(grip).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(names).toHaveText(['faction.stoliki.zip', 'extra.stoliki.zip', 'game.stoliki.zip']);
   await window.getByRole('button', { name: 'Import 3 files', exact: true }).click();
   await expect(window.getByRole('status')).toHaveText('All 3 files imported.');
@@ -190,10 +208,36 @@ test.describe('on a phone', () => {
 
     await zipInput(page).setInputFiles([zipOf('one.stoliki.zip', named('one', 'One')), zipOf('two.stoliki.zip', named('two', 'Two'))]);
     const window = page.getByRole('dialog', { name: 'Import projects' });
-    const moveDown = window.getByRole('button', { name: 'Move one.stoliki.zip down' });
-    const row = (await window.locator('li').first().boundingBox())!;
+    const files = window.getByRole('list', { name: 'Files to import, in order' }).locator('li');
+    const row = (await files.first().boundingBox())!;
     expect(row.x + row.width).toBeLessThanOrEqual(390);
-    await moveDown.tap();
+    // Real touch input (pointer events of type touch), through the DevTools protocol.
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 0 }] });
+    const slide = async (from: { x: number; y: number }, y: number) => {
+      await finger('touchStart', from.x, from.y);
+      for (let step = 1; step <= 8; step++) await finger('touchMove', from.x, from.y + (y - from.y) * step / 8);
+      return { x: from.x, y };
+    };
+    /** Lifts the finger once it rests where it is. Chromium's emulated touch flings on a quick lift, and the next tap
+     *  would only stop that fling. */
+    const lift = async (at: { x: number; y: number }) => {
+      await page.waitForTimeout(300);
+      await finger('touchMove', at.x, at.y);
+      await finger('touchEnd');
+    };
+    const below = (await middle(files.last())).y + 12;
+    // A finger on a file's name doesn't move it, so the list still scrolls under it...
+    await lift(await slide(await middle(files.first().locator('strong')), below));
+    await expect(files.locator('strong')).toHaveText(['one.stoliki.zip', 'two.stoliki.zip']);
+    // ...but on its grip it drags the file.
+    const dropped = await slide(await middle(window.getByRole('button', { name: 'Reorder one.stoliki.zip' })), below);
+    const one = files.filter({ hasText: 'one.stoliki.zip' });
+    await expect(one).toHaveClass(/dragging/);
+    await expect(files.locator('strong')).toHaveText(['two.stoliki.zip', 'one.stoliki.zip']);
+    await lift(dropped);
+    await expect(one).not.toHaveClass(/dragging/);
+    await expect(files.locator('strong')).toHaveText(['two.stoliki.zip', 'one.stoliki.zip']);
     await window.getByRole('button', { name: 'Import 2 files', exact: true }).tap();
     await expect(window.getByRole('status')).toHaveText('All 2 files imported.');
     await window.getByRole('button', { name: 'Close', exact: true }).tap();
