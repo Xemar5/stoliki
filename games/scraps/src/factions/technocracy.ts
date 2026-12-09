@@ -113,7 +113,7 @@ faction.rulebook = [
   },
   {
     title: 'Resources and tracks',
-    body: `RESOURCES\n${list(faction.resources.map(r => `${r.name}: ${r.rarity}`))}\n\nElectric Current is a C-shaped token. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n${list(faction.tracks.map(t => `${t.name}: ${t.where}`))}`,
+    body: `RESOURCES\n${list(faction.resources.map(r => `${r.name}: ${r.rarity}`))}\n\nElectric Current is a token with a round notch in its right side. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n${list(faction.tracks.map(t => `${t.name}: ${t.where}`))}`,
   },
   {
     title: 'Setup',

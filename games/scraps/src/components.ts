@@ -1,7 +1,7 @@
 // Component (template) builders. Every card type is one component whose CSV rows are the cards. Icons, art and
 // resource faces are designed once and nested, so changing them updates every card.
 import type { Component } from '../../../src/domain';
-import { ART, RESOURCE_ART, boltPts, currentPts, factionGlyph, rarityOutline, rarityShape, shade, tint } from './art';
+import { ART, NOTCH, RESOURCE_ART, boltPts, carvedOutlinePts, currentPts, factionGlyph, rarityOutline, rarityShape, shade, tint } from './art';
 import {
   GAME, RARITIES, keywordsOf, fullOf, joinedOf, type Action, type Board, type Faction, type Module, type Piece, type Rarity, type Resource,
 } from './content';
@@ -83,22 +83,14 @@ export function icons(): Component {
   return component(ID.icons, `${F.name} · Icons · Costs and gains`, 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(rows[0]), rows) });
 }
 
-/** Where the Electric Current token's outline and picture are centred: left of the middle, clear of its notch. */
-const CURRENT_CENTRE = 43;
-
 /** Each resource is its own artwork: a tinted rectangular token, the rarity outline in the resource colour and its picture. */
 export function resourceArt(r: Resource): Component {
   const L = new Layers('res'), d = L.draw();
   d.path(r.key === 'current' ? currentPts() : roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
-  if (r.key === 'current') {
-    // The C-shaped token: a smaller outline, moved left of the notch, so its corners stay on the disc.
-    d.path(rarityShape(r.rarity, CURRENT_CENTRE, 50, 34), 'transparent', { stroke: r.color, sw: 6, name: `${r.rarity} outline` });
-    const art = d.frame(CURRENT_CENTRE - 50, 0, 100, 100, { name: 'Picture' });
-    RESOURCE_ART[r.key](art, r.color, shade(r.color), tint(r.color));
-  } else {
-    rarityOutline(d, r.rarity, r.color, 6);
-    RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
-  }
+  // Electric Current's notch carves its outline too, so a marker sits in it.
+  if (r.key === 'current') d.path(carvedOutlinePts(rarityShape(r.rarity), 6, NOTCH), r.color, { name: `${r.rarity} outline` });
+  else rarityOutline(d, r.rarity, r.color, 6);
+  RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
   return component(ID.res(r.key), `${F.name} · Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
 }
 

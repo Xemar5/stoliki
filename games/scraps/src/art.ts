@@ -57,15 +57,69 @@ export function factionGlyph(key: string, d: Draw, x: number, y: number, s: numb
 }
 
 /**
- * The Electric Current token's outline on a 100 × 100 face: a disc with a round notch on its right, the size of a player
- * marker with some room, so about a third of a marker sits in it.
+ * The Electric Current token's notch on a 100 × 100 face: a round bite out of the middle of its right side, the size of a
+ * player marker with some room, so about a third of a marker sits in it.
  */
-export function currentPts(cx = 50, cy = 50, r = 46): Pt[] {
-  // The notch: a circle of radius n centred beyond the right edge, where the disc and the notch meet at ±meet degrees.
-  const n = r * 0.56, nx = cx + r * 1.18;
-  const meet = Math.acos((r * r + (nx - cx) ** 2 - n * n) / (2 * r * (nx - cx))) * 180 / Math.PI;
-  const inner = Math.acos(((nx - cx) ** 2 + n * n - r * r) / (2 * n * (nx - cx))) * 180 / Math.PI;
-  return [...arcPts(cx, cy, r, meet, 360 - meet, 16), ...arcPts(nx, cy, n, 180 + inner, 180 - inner, 8)];
+export const NOTCH = { x: 107, y: 50, r: 26 };
+type Circle = { x: number; y: number; r: number };
+
+/** The angle (degrees, 0 = right, clockwise) of a point seen from a circle's centre. */
+const angleOf = (c: Circle, p: { x: number; y: number }) => Math.atan2(p.y - c.y, p.x - c.x) * 180 / Math.PI;
+/** Points along the circle's shorter arc from a to b. */
+function shortArc(c: Circle, a: Pt, b: Pt, steps = 8): Pt[] {
+  const from = angleOf(c, a);
+  let to = angleOf(c, b);
+  while (to - from > 180) to -= 360;
+  while (from - to > 180) to += 360;
+  return arcPts(c.x, c.y, c.r, from, to, steps);
+}
+
+/**
+ * The Electric Current token's outline: the rectangular token every resource has, with the notch carved out of its right
+ * side (the notch only meets the straight part of that side).
+ */
+export function currentPts(x = 1.5, y = 1.5, size = 97, radius = 12): Pt[] {
+  const square = roundRectPts(x, y, size, size, radius), edge = x + size, c = NOTCH;
+  const dy = Math.sqrt(c.r * c.r - (c.x - edge) ** 2);
+  return [...square.slice(0, 3), ...shortArc(c, P(edge, c.y - dy), P(edge, c.y + dy), 12), ...square.slice(3)];
+}
+
+/**
+ * A polygon outline drawn `width` wide, as one filled shape with a circle carved out of it (the circle must cut the
+ * outline once, across its width). Outlines are filled rather than stroked so the cut follows the circle.
+ */
+export function carvedOutlinePts(points: Pt[], width: number, cut: Circle): Pt[] {
+  const cx = points.reduce((sum, p) => sum + p.x, 0) / points.length, cy = points.reduce((sum, p) => sum + p.y, 0) / points.length;
+  // Each side moves by half the width: a regular polygon's corners move by that over cos(half its corner turn).
+  const corner = Math.cos(Math.PI / points.length), grow = (by: number) => points.map(p => {
+    const d = Math.hypot(p.x - cx, p.y - cy);
+    return P(cx + (p.x - cx) * (d + by / corner) / d, cy + (p.y - cy) * (d + by / corner) / d);
+  });
+  const outer = outside(grow(width / 2), cut), inner = outside(grow(-width / 2), cut);
+  // Around the outer edge to where the circle starts, across the cut, back round the inner edge, and across again.
+  return [...outer, ...shortArc(cut, outer[outer.length - 1], inner[inner.length - 1]).slice(1, -1),
+    ...[...inner].reverse(), ...shortArc(cut, inner[0], outer[0]).slice(1, -1)];
+}
+/** A closed polygon's points outside a circle, from where it leaves the circle round to where it enters it. */
+function outside(points: Pt[], c: Circle): Pt[] {
+  const inside = (x: number, y: number) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r;
+  const run: { p: Pt; kind: 'corner' | 'in' | 'out' }[] = [];
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length], dx = q.x - p.x, dy = q.y - p.y;
+    if (!inside(p.x, p.y)) run.push({ p, kind: 'corner' });
+    // Where the side crosses the circle: |p + t(q - p) - c|² = r².
+    const a = dx * dx + dy * dy, b = 2 * (dx * (p.x - c.x) + dy * (p.y - c.y)), k = (p.x - c.x) ** 2 + (p.y - c.y) ** 2 - c.r * c.r;
+    const disc = b * b - 4 * a * k;
+    if (disc <= 0) return;
+    for (const t of [(-b - Math.sqrt(disc)) / (2 * a), (-b + Math.sqrt(disc)) / (2 * a)]) {
+      if (t <= 0 || t >= 1) continue;
+      const after = t + 1e-6;
+      run.push({ p: P(p.x + dx * t, p.y + dy * t), kind: inside(p.x + dx * after, p.y + dy * after) ? 'in' : 'out' });
+    }
+  });
+  const start = run.findIndex(item => item.kind === 'out');
+  if (start < 0 || run.filter(item => item.kind !== 'corner').length !== 2) throw new Error('The circle must cut the outline once.');
+  return [...run.slice(start), ...run.slice(0, start)].map(item => item.p);
 }
 
 /** Card illustrations on a 100 × 100 canvas. */

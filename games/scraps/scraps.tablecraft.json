@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-0a042529-33c",
+      "id": "project-4abe132a-7fb",
       "name": "Scraps",
       "description": "Scraps: a game built only from faction expansions. Each player plays one faction: Boilerwrights, Technocracy.",
       "components": [
@@ -89791,10 +89791,10 @@
               "parent": null,
               "name": "Token",
               "type": "shape",
-              "x": 4,
-              "y": 4.16,
-              "width": 86.52,
-              "height": 91.67,
+              "x": 1.5,
+              "y": 1.5,
+              "width": 97,
+              "height": 97,
               "text": "",
               "fill": "#fbf5de",
               "color": "#253d37",
@@ -89817,212 +89817,172 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 86.52,
-                  "y": 67.61,
+                  "x": 12,
+                  "y": 0,
+                  "inX": -6.63,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 85,
+                  "y": 0,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 6.63,
+                  "outY": 0
+                },
+                {
+                  "x": 97,
+                  "y": 12,
+                  "inX": 0,
+                  "inY": -6.63,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 97,
+                  "y": 23.93,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 77.24,
-                  "y": 79.6,
+                  "x": 92.15,
+                  "y": 26.19,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 64.57,
-                  "y": 87.92,
+                  "x": 87.86,
+                  "y": 29.4,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 49.88,
-                  "y": 91.67,
+                  "x": 84.32,
+                  "y": 33.42,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 34.77,
-                  "y": 90.44,
+                  "x": 81.68,
+                  "y": 38.07,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 20.88,
-                  "y": 84.37,
+                  "x": 80.05,
+                  "y": 43.17,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 9.72,
-                  "y": 74.12,
+                  "x": 79.5,
+                  "y": 48.5,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 2.5,
-                  "y": 60.79,
+                  "x": 80.05,
+                  "y": 53.83,
                   "inX": 0,
                   "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 81.68,
+                  "y": 58.93,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 84.32,
+                  "y": 63.58,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 87.86,
+                  "y": 67.6,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 92.15,
+                  "y": 70.81,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 97,
+                  "y": 73.07,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 97,
+                  "y": 85,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 6.63
+                },
+                {
+                  "x": 85,
+                  "y": 97,
+                  "inX": 6.63,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 12,
+                  "y": 97,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": -6.63,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 85,
+                  "inX": 0,
+                  "inY": 6.63,
                   "outX": 0,
                   "outY": 0
                 },
                 {
                   "x": 0,
-                  "y": 45.84,
+                  "y": 12,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 2.5,
-                  "y": 30.88,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 9.72,
-                  "y": 17.56,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 20.88,
-                  "y": 7.3,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 34.77,
-                  "y": 1.23,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 49.88,
-                  "y": 0,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 64.57,
-                  "y": 3.75,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 77.24,
-                  "y": 12.07,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 86.52,
-                  "y": 24.06,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 86.52,
-                  "y": 24.06,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 81.53,
-                  "y": 28.17,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 77.72,
-                  "y": 33.4,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 75.33,
-                  "y": 39.42,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 74.52,
-                  "y": 45.84,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 75.33,
-                  "y": 52.25,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 77.72,
-                  "y": 58.27,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 81.53,
-                  "y": 63.5,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 86.52,
-                  "y": 67.61,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
+                  "outY": -6.63
                 }
               ],
               "pathClosed": true,
@@ -90044,12 +90004,12 @@
               "parent": null,
               "name": "uncommon outline",
               "type": "shape",
-              "x": 12.38,
-              "y": 14.64,
-              "width": 61.25,
-              "height": 70.72,
+              "x": 7.37,
+              "y": 0.78,
+              "width": 85.26,
+              "height": 98.45,
               "text": "",
-              "fill": "transparent",
+              "fill": "#E3B714",
               "color": "#253d37",
               "fontSize": 20,
               "font": "DM Sans",
@@ -90070,7 +90030,47 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 30.62,
+                  "x": 85.26,
+                  "y": 70.89,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 85.26,
+                  "y": 73.84,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 42.63,
+                  "y": 98.45,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 73.84,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 24.61,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 42.63,
                   "y": 0,
                   "inX": 0,
                   "inY": 0,
@@ -90078,90 +90078,198 @@
                   "outY": 0
                 },
                 {
-                  "x": 61.25,
-                  "y": 17.68,
+                  "x": 85.26,
+                  "y": 24.61,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 61.25,
-                  "y": 53.04,
+                  "x": 85.26,
+                  "y": 27.56,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 30.62,
-                  "y": 70.72,
+                  "x": 84.42,
+                  "y": 28.14,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 0,
-                  "y": 53.04,
+                  "x": 83.6,
+                  "y": 28.75,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 0,
-                  "y": 17.68,
+                  "x": 82.81,
+                  "y": 29.4,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 82.04,
+                  "y": 30.08,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 81.3,
+                  "y": 30.78,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 80.59,
+                  "y": 31.52,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.91,
+                  "y": 32.28,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.26,
+                  "y": 33.07,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.26,
+                  "y": 28.08,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 42.63,
+                  "y": 6.93,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 6,
+                  "y": 28.08,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 6,
+                  "y": 70.37,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 42.63,
+                  "y": 91.52,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.26,
+                  "y": 70.37,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.26,
+                  "y": 65.38,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 79.91,
+                  "y": 66.17,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 80.59,
+                  "y": 66.93,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 81.3,
+                  "y": 67.67,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 82.04,
+                  "y": 68.37,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 82.81,
+                  "y": 69.05,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 83.6,
+                  "y": 69.7,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 84.42,
+                  "y": 70.31,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 }
               ],
-              "pathClosed": true,
-              "sides": 5,
-              "innerRadius": 0.5,
-              "stroke": "#E3B714",
-              "strokeWidth": 6,
-              "compoundOperation": "union",
-              "nestedFit": "stretch",
-              "dataSource": "inherit",
-              "dataRow": 0,
-              "dataField": "",
-              "visible": true,
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            {
-              "id": "res-3",
-              "parent": null,
-              "name": "Picture",
-              "type": "frame",
-              "x": -7,
-              "y": 0,
-              "width": 100,
-              "height": 100,
-              "text": "",
-              "fill": "transparent",
-              "color": "#253d37",
-              "fontSize": 20,
-              "font": "DM Sans",
-              "radius": 0,
-              "rotation": 0,
-              "layout": "absolute",
-              "gap": 8,
-              "padding": 0,
-              "align": "start",
-              "widthMode": "fixed",
-              "heightMode": "fixed",
-              "wrap": false,
-              "paddingTop": 0,
-              "paddingRight": 0,
-              "paddingBottom": 0,
-              "paddingLeft": 0,
-              "opacity": 1,
-              "shapeKind": "rectangle",
-              "points": [],
               "pathClosed": true,
               "sides": 5,
               "innerRadius": 0.5,
@@ -90177,8 +90285,8 @@
               "pivotY": 0
             },
             {
-              "id": "res-4",
-              "parent": "res-3",
+              "id": "res-3",
+              "parent": null,
               "name": "Path",
               "type": "shape",
               "x": 32.72,
@@ -90278,8 +90386,8 @@
               "pivotY": 0
             },
             {
-              "id": "res-5",
-              "parent": "res-3",
+              "id": "res-4",
+              "parent": null,
               "name": "Path",
               "type": "shape",
               "x": 37.6,
@@ -95844,7 +95952,7 @@
             }
           ],
           "back": [],
-          "csv": "page,title,body\n1,The Technocracy,\"Powers up actions with electricity and crafts unit upgrades.\n\nELECTRICITY turns Electric Current into powered-up actions, at an upkeep that grows as the grid does, and climbs the Power Grid. MECHANICS buys Metal Parts from the actions’ supplies and crafts unit upgrades on the Metalurgy track.\n\nLike every faction, the Technocracy belongs to no one: every player may use its actions.\n\nIN THIS FACTION\n• 37 actions (18 joined, 19 full)\n• 18 supporting actions\n• Electricity, Power Grid and Metalurgy boards\n• Power Supplies, Electricity Cost tokens and the Resupplier token\n• 20 upgrades\n• 16 workers and the Technocracy markers (an endless supply), for the player who plays the Technocracy\n• 4 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Circuit Board: common\n• Metal Part: uncommon\n• Electric Current: uncommon\n• Rare Resource: rare\n\nElectric Current is a C-shaped token. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n• Electricity Usage: Electricity board\n• Electricity Cost: Electricity board\n• Electricity Upkeep: Electricity board\n• Power Grid: Power Grid board\n• Metalurgy: Metalurgy board\"\n3,Setup,\"• Add the 37 actions to the action grid: Electricity actions on the left and Mechanics actions on the right, Innovation actions above Processing ones, and Production actions in a row below both.\n• Fill every socket with a random resource token of its rarity from any faction in play, one the card doesn’t already show.\n• Deal supporting actions to joined actions of other factions with a slot of the same rarity, and fill this faction’s 18 slots with other factions’ supporting actions. Played alone (to look the faction over), its own supporting actions fill its slots.\n• Put one Electricity Cost token on the Cost track for each player, from 1 up (0 has none).\n• Every player puts a marker of their faction on 0 of the Usage, Cost and Upkeep tracks, the Power Grid and Metalurgy. The Technocracy player takes the 16 workers.\n• The Set up button does all of this but placing the cards and boards.\"\n4,Electricity,\"USAGE runs 0–2. Moving beyond 2 lowers Usage by X (TBA) and raises your Cost by 1.\n\nCOST: players move their own markers on it, from 0. Moving beyond the number of Electricity Cost tokens lowers Cost by that number and raises your Upkeep by 1.\n\nUPKEEP: at the start of your turn, before powering up actions, pay a common resource for each point of Upkeep, or lower your Usage by X × the number of players (cascading to the other tracks).\n\nPOWER SUPPLY (free): discard it to pay up to 3 for Electricity Upkeep, or to gain 3 Electric Current.\n\nPOWER GRID: a track of unlocks and VP (TBA).\"\n5,Mechanics,\"Buy Metal Parts from the actions’ supplies and craft unit upgrades, which make units more efficient.\n\nRESUPPLY: put the Metal Parts each Resupply action shows on it. Taking such an action gains its supply too. The Resupplier token says who resupplies.\n\nMETALURGY: the track of progress in crafting unit upgrades, with rewards and VP (TBA). Moving on costs its current position’s cost.\n\nUPGRADES: for now there is one upgrade (20 copies), worth 2 VP at the end of the game. It can’t be attached to a unit yet.\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nSHARED\nEach player can visit this action if it doesn’t have their worker yet.\n\nREPEATABLE\nYou may repeat this action any number of times.\n\nRESUPPLY\nWhen resupplying, put the shown Metal Parts on this action. Its supply goes to whoever takes it.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity (from every faction in play), which stays on the card. A card never gets a resource it already shows, or one of its other sockets got, unless there aren’t enough of that rarity. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
+          "csv": "page,title,body\n1,The Technocracy,\"Powers up actions with electricity and crafts unit upgrades.\n\nELECTRICITY turns Electric Current into powered-up actions, at an upkeep that grows as the grid does, and climbs the Power Grid. MECHANICS buys Metal Parts from the actions’ supplies and crafts unit upgrades on the Metalurgy track.\n\nLike every faction, the Technocracy belongs to no one: every player may use its actions.\n\nIN THIS FACTION\n• 37 actions (18 joined, 19 full)\n• 18 supporting actions\n• Electricity, Power Grid and Metalurgy boards\n• Power Supplies, Electricity Cost tokens and the Resupplier token\n• 20 upgrades\n• 16 workers and the Technocracy markers (an endless supply), for the player who plays the Technocracy\n• 4 resources, reminder card, this rulebook\"\n2,Resources and tracks,\"RESOURCES\n• Circuit Board: common\n• Metal Part: uncommon\n• Electric Current: uncommon\n• Rare Resource: rare\n\nElectric Current is a token with a round notch in its right side. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n• Electricity Usage: Electricity board\n• Electricity Cost: Electricity board\n• Electricity Upkeep: Electricity board\n• Power Grid: Power Grid board\n• Metalurgy: Metalurgy board\"\n3,Setup,\"• Add the 37 actions to the action grid: Electricity actions on the left and Mechanics actions on the right, Innovation actions above Processing ones, and Production actions in a row below both.\n• Fill every socket with a random resource token of its rarity from any faction in play, one the card doesn’t already show.\n• Deal supporting actions to joined actions of other factions with a slot of the same rarity, and fill this faction’s 18 slots with other factions’ supporting actions. Played alone (to look the faction over), its own supporting actions fill its slots.\n• Put one Electricity Cost token on the Cost track for each player, from 1 up (0 has none).\n• Every player puts a marker of their faction on 0 of the Usage, Cost and Upkeep tracks, the Power Grid and Metalurgy. The Technocracy player takes the 16 workers.\n• The Set up button does all of this but placing the cards and boards.\"\n4,Electricity,\"USAGE runs 0–2. Moving beyond 2 lowers Usage by X (TBA) and raises your Cost by 1.\n\nCOST: players move their own markers on it, from 0. Moving beyond the number of Electricity Cost tokens lowers Cost by that number and raises your Upkeep by 1.\n\nUPKEEP: at the start of your turn, before powering up actions, pay a common resource for each point of Upkeep, or lower your Usage by X × the number of players (cascading to the other tracks).\n\nPOWER SUPPLY (free): discard it to pay up to 3 for Electricity Upkeep, or to gain 3 Electric Current.\n\nPOWER GRID: a track of unlocks and VP (TBA).\"\n5,Mechanics,\"Buy Metal Parts from the actions’ supplies and craft unit upgrades, which make units more efficient.\n\nRESUPPLY: put the Metal Parts each Resupply action shows on it. Taking such an action gains its supply too. The Resupplier token says who resupplies.\n\nMETALURGY: the track of progress in crafting unit upgrades, with rewards and VP (TBA). Moving on costs its current position’s cost.\n\nUPGRADES: for now there is one upgrade (20 copies), worth 2 VP at the end of the game. It can’t be attached to a unit yet.\"\n6,Keywords,\"OPEN\nAny number of workers can visit this action.\n\nSHARED\nEach player can visit this action if it doesn’t have their worker yet.\n\nREPEATABLE\nYou may repeat this action any number of times.\n\nRESUPPLY\nWhen resupplying, put the shown Metal Parts on this action. Its supply goes to whoever takes it.\n\nOVERTIME\nAfter this, work for another faction for 1 less worker. That action can’t have overtime.\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity (from every faction in play), which stays on the card. A card never gets a resource it already shows, or one of its other sockets got, unless there aren’t enough of that rarity. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.\"",
           "rows": [
             {
               "page": "1",
@@ -95854,7 +95962,7 @@
             {
               "page": "2",
               "title": "Resources and tracks",
-              "body": "RESOURCES\n• Circuit Board: common\n• Metal Part: uncommon\n• Electric Current: uncommon\n• Rare Resource: rare\n\nElectric Current is a C-shaped token. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n• Electricity Usage: Electricity board\n• Electricity Cost: Electricity board\n• Electricity Upkeep: Electricity board\n• Power Grid: Power Grid board\n• Metalurgy: Metalurgy board"
+              "body": "RESOURCES\n• Circuit Board: common\n• Metal Part: uncommon\n• Electric Current: uncommon\n• Rare Resource: rare\n\nElectric Current is a token with a round notch in its right side. Put one on an action to power it up, with your marker in its notch to show who powered it.\n\nTRACKS\nEvery player marks these with their faction’s markers, starting at 0:\n• Electricity Usage: Electricity board\n• Electricity Cost: Electricity board\n• Electricity Upkeep: Electricity board\n• Power Grid: Power Grid board\n• Metalurgy: Metalurgy board"
             },
             {
               "page": "3",
