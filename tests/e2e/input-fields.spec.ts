@@ -60,11 +60,16 @@ test('a live field applies as it’s typed, Escape puts the value back, and undo
   await field.click();
   const editor = field.locator('.field-editor');
   await expect(editor).toBeFocused();
+  // While it's typed into, its face is laid out at its own size, not at LAYOUT_SCALE times it scaled down, which would
+  // shrink the caret (a layout pixel wide) to nothing.
+  const layoutZoom = () => field.locator('.face-layers').evaluate(element => getComputedStyle(element).zoom);
+  await expect.poll(layoutZoom).toBe('1');
   // Table shortcuts (f flips, q and e turn, s searches) stay out of the way while typing.
   await page.keyboard.type('Fresque');
   await expect.poll(() => inputsOf(page, 'live-piece')).toEqual({ '': { text: 'Fresque' } });
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
+  await expect.poll(layoutZoom).toBe('20');
   await expect(field).toContainText('Type here…');
   await expect.poll(() => inputsOf(page, 'live-piece')).toBeUndefined();
 

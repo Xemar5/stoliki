@@ -257,8 +257,44 @@ export const ComponentView = memo(function ComponentView({ component: source, co
         return shot ? <img src={snapshotUrl(shot)} alt={c.name} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           : <div className="model-placeholder"><svg viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z" /><path d="m3 7 9 5 9-5M12 12v10" /></svg><span>3D model</span></div>;
       })()
-      : hidden && !nodes.length ? <div className="hidden-face" /> : nodes.filter(n => !n.parent).map(n => render(n))}</div>;
+      : hidden && !nodes.length ? <div className="hidden-face" />
+      : nestedPath.length ? nodes.filter(n => !n.parent).map(n => render(n))
+      : <FaceLayers component={c} components={components} back={face === 'back'} clipped={clipped} typing={!!editing}>
+        {nodes.filter(n => !n.parent).map(n => render(n))}</FaceLayers>}</div>;
 });
+
+/**
+ * How many layout pixels a face's layers get per component pixel (the CSS zoom of .face-layers, undone by its scale):
+ * where they're placed and how big they are is kept to a twentieth of a pixel.
+ */
+export const LAYOUT_SCALE = 20;
+
+/**
+ * A top-level face's layers, laid out at LAYOUT_SCALE times their size and scaled back down. Browsers round boxes, shapes
+ * and pictures to whole pixels of the space they're laid out in, which a face shown zoomed in turned into big steps
+ * (a layer at x 5.3 drew at 5, at 5.5 at 6). A nested component's foreignObject carries the zoom into its own layers.
+ *
+ * The wrapper clips to its own box (`contain: paint`), which is what keeps Chrome from giving faces GPU layers: without
+ * it, or with any clip margin, it layered most faces with nested components and shapes (Scraps went from 5 layers to
+ * 265). So a face that doesn't clip its content gets a wrapper as big as all it draws (`componentExtent`), and its
+ * layers are placed from the component's box inside it.
+ *
+ * While one of its input fields is typed into, the face is laid out at its own size: the caret is a layout pixel wide,
+ * which the scale would shrink to nothing. Printed faces are too (src/print.css).
+ */
+function FaceLayers({ component, components, back, clipped, typing, children }: {
+  component: Component; components: Component[]; back: boolean; clipped: boolean; typing: boolean; children: React.ReactNode;
+}) {
+  const reach = clipped ? undefined : componentExtent(back && !component.flippable ? { ...component, flippable: true } : component, components, back);
+  const grown = !!reach && (reach.left !== 0 || reach.top !== 0 || reach.right !== component.width || reach.bottom !== component.height);
+  // The scale is --layout-scale (zoom and transform in .face-layers), which printing sets back to 1. The wrapper's own
+  // lengths are zoomed too, so its offset is divided by it.
+  return <div className="face-layers" style={{
+    '--layout-scale': typing ? 1 : LAYOUT_SCALE,
+    left: grown ? `calc(${reach.left}px / var(--layout-scale))` : undefined, top: grown ? `calc(${reach.top}px / var(--layout-scale))` : undefined,
+    width: grown ? reach.right - reach.left : component.width, height: grown ? reach.bottom - reach.top : component.height,
+  } as CSSProperties}>{grown ? <div className="face-origin" style={{ left: -reach.left, top: -reach.top, width: component.width, height: component.height }}>{children}</div> : children}</div>;
+}
 
 /** Whether a colour is fully opaque (what it covers doesn't show through it at all). */
 export function opaqueColor(value: string): boolean {

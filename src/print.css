@@ -6,6 +6,9 @@
 /* Chrome's print output can skip `overflow: hidden` for transformed or SVG content (a rotated shape on a split
    board drew past its part), so each piece is also clipped by `clip-path` and paint containment. */
 .print-root[data-theme-fixed] .print-item { position: absolute; overflow: hidden; contain: paint; clip-path: inset(0); }
+/* Faces are laid out at their own size here, not at LAYOUT_SCALE times it (see FaceLayers in ComponentView.tsx): Chrome
+   splits pages by the layout box, which for the scaled-down wrapper is many times the piece, and printed extra pages. */
+.print-root[data-theme-fixed] .face-layers { --layout-scale: 1 !important; }
 /* Drawn just inside the edge, where the clip keeps it. */
 .print-root[data-theme-fixed] .print-item.cut-line::after { content: ''; position: absolute; inset: 0; z-index: 2; border: .2mm dashed #a3a3a3; pointer-events: none; }
 @media print {
