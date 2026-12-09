@@ -95,7 +95,6 @@ test('Combine and Separate are among the Selection tab’s actions and in the ri
   await actions.getByRole('button', { name: 'Combine', exact: true }).click();
   await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
   await expect(actions.getByRole('button', { name: 'Separate', exact: true })).toBeVisible();
-  await expect(page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).locator('input')).toBeChecked();
 
   // Right-clicking one of its parts opens its menu, which separates it.
   const menu = page.getByRole('toolbar', { name: /^Actions for / });
@@ -114,7 +113,7 @@ test('Combine and Separate are among the Selection tab’s actions and in the ri
 
 test('a combined piece is picked, outlined and dragged as one, and its parts stay reachable in the Pieces panel', async ({ page }) => {
   const { panel, empty, ids } = await wrapTwoTokens(page);
-  await page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).click();
+  await page.locator('.selected-inspector .action-grid').getByRole('button', { name: 'Combine', exact: true }).click();
   await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
   // Its row is tinted and folded; opened, it lists its parts, tinted too.
   const root = panel.locator('.playground-piece.combined-root');
@@ -182,7 +181,7 @@ test.describe('dragging under', () => {
 
 test('a combined piece goes into a hand as one piece showing its parts, and comes back with them round it', async ({ page }) => {
   const { empty, ids } = await wrapTwoTokens(page);
-  await page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).click();
+  await page.locator('.selected-inspector .action-grid').getByRole('button', { name: 'Combine', exact: true }).click();
   await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
   const before = await Promise.all([empty, ...ids].map(id => pieceAt(page, id)));
   await page.locator('.selected-inspector').getByRole('button', { name: /^Draw to hand/ }).click();
@@ -201,4 +200,29 @@ test('a combined piece goes into a hand as one piece showing its parts, and come
     expect(after[n]!.y - after[0]!.y).toBeCloseTo(before[n]!.y - before[0]!.y, 3);
   }
   await expect(page.locator(`.table-piece[data-piece-id="${empty}"] .face-part`)).toHaveCount(2);
+});
+
+test.describe('a card combined with a token past its edge', () => {
+  const project = starterTable();
+  const card = project.instances.find(item => !item.stack && project.components.find(c => c.id === item.componentId)?.kind === 'card')!;
+  const token = project.instances.find(item => project.components.find(c => c.id === item.componentId)?.kind === 'token')!;
+  Object.assign(token, { x: card.x + 150, y: card.y + 200, parent: card.id });
+  Object.assign(card, { combine: true });
+  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [
+    { name: 'tablecraft.workspace.v1', value: JSON.stringify({ format: 'tablecraft', version: 1, projects: [project] }) },
+    { name: 'tablecraft.last-project', value: project.id },
+    { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
+  ] }] } });
+
+  test('shows the token inside its Selection tab picture', async ({ page }) => {
+    await page.goto('/');
+    await page.locator(`.table-piece[data-piece-id="${card.id}"]`).click({ position: { x: 10, y: 10 } });
+    const picture = page.locator('.selected-inspector .component-thumbnail').first();
+    await expect(picture.locator('.face-part')).toHaveCount(1);
+    const box = (await picture.boundingBox())!, part = (await picture.locator('.face-part').boundingBox())!;
+    expect(part.x).toBeGreaterThanOrEqual(box.x - 1);
+    expect(part.y).toBeGreaterThanOrEqual(box.y - 1);
+    expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(part.y + part.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  });
 });

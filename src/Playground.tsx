@@ -1622,7 +1622,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     </>}
     {canPersist && <button title="Keep this stack on the table even with one piece or none; players can drop pieces into it" onClick={() => dispatch({ type: 'persistStack', ids: selected, stackId: uid('stack') })}><Pin size={17} /><span>Make a persistent stack</span></button>}
     {pieceStack && inPieceStack && !viewer && <button title="Let this stack go when it's down to one piece" onClick={() => dispatch({ type: 'unpersistStack', stackId: pieceStack.id })}><PinOff size={17} /><span>Make an ordinary stack</span></button>}
-    {/* Combine content (see src/pieceFamilies.ts), for the selected pieces that hold others or are empty pieces. */}
+    {/* Combine what they hold (see src/pieceFamilies.ts), for the selected pieces that hold others or are empty pieces. */}
     {unwrapIds.length > 0 && (() => {
       const combined = unwrapIds.every(id => family.byId.get(id)?.combine);
       return <button onClick={() => dispatch({ type: 'pieceFamily', ids: unwrapIds, combine: !combined })}

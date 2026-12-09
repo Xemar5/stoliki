@@ -10,7 +10,7 @@ import { applyBindings, applyComponentBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { clipsContent, componentExtent, strokeAlignOf } from './componentExtent';
 import { isPdf, pdfPagePicture } from './pdfPages';
-import { pieceTransform } from './pieceGeometry';
+import { pieceBounds, pieceTransform } from './pieceGeometry';
 
 type ViewProps = {
   component: Component; components?: Component[]; row?: number; back?: boolean; hidden?: boolean;
@@ -493,8 +493,12 @@ export const ComponentThumbnail = memo(function ComponentThumbnail({ component, 
   /** What it's combined with (see ViewProps.parts), unless it's hidden. */
   parts?: FacePart[];
 }) {
-  // A component that draws past its box shows all it draws: the thumbnail fits that (see src/componentExtent.ts).
-  const extent = componentExtent(component, components, back || hidden);
+  // A component that draws past its box shows all it draws: the thumbnail fits that (see src/componentExtent.ts), with
+  // what it's combined with, which draws past its box too (as the table's TablePiece fits it).
+  const extent = (hidden ? [] : parts ?? []).reduce((box, part) => {
+    const at = pieceBounds({ x: part.x, y: part.y, rotation: part.rotation, scale: part.scale }, part.component, componentExtent(part.component, components, part.back));
+    return { left: Math.min(box.left, at.left), top: Math.min(box.top, at.top), right: Math.max(box.right, at.right), bottom: Math.max(box.bottom, at.bottom) };
+  }, componentExtent(component, components, back || hidden));
   const extentWidth = extent.right - extent.left, extentHeight = extent.bottom - extent.top;
   const width = height !== undefined ? height * extentWidth / extentHeight : fixedWidth;
   const scale = width / extentWidth, shift = extent.left || extent.top ? `translate(${-extent.left * scale}px, ${-extent.top * scale}px) ` : '';

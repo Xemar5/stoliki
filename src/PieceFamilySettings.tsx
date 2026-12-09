@@ -6,8 +6,8 @@ import { normalizeTags } from './tags';
 import { Field, NumberField, Toggle } from './ui';
 
 /**
- * The Selection tab's settings for what pieces hold (see src/pieceFamilies.ts): whether each is one piece with what it
- * holds (Combine content, off by default) and whether what it holds follows it. For empty pieces, whether a box
+ * The Selection tab's settings for what pieces hold (see src/pieceFamilies.ts): whether what it holds follows it
+ * (Combine and Separate are among the selection's actions). For empty pieces, whether a box
  * selection catches them (off by default). For one empty piece, also its name and its Behavior-tab settings: copied
  * from one of the pieces it holds (the topmost, unless one is chosen; a blank component's while it holds none), or its own.
  */
@@ -17,14 +17,12 @@ export function PieceFamilySettings({ project: p, pieces, disabled, dispatch }: 
   if (!pieces.length) return null;
   const ids = pieces.map(item => item.id);
   const empty = pieces.length === 1 && pieces[0].empty ? pieces[0] : undefined;
-  const combined = pieces.every(item => item.combine), follows = pieces.every(item => item.follow !== false);
+  const follows = pieces.every(item => item.follow !== false);
   const empties = pieces.every(item => item.empty), boxed = pieces.every(item => item.empty?.boxSelect);
   return <div className="piece-family-settings">
     {empty && <EmptyName key={empty.id} item={empty} disabled={disabled} dispatch={dispatch} />}
     {empties && <Toggle label="Box selection picks it" description="A box drawn over the table picks the empty piece too, not only what it holds. A combined one is always picked"
       checked={boxed} disabled={disabled} onChange={boxSelect => void dispatch({ type: 'pieceFamily', ids, boxSelect })} />}
-    <Toggle label="Combine content" description="What it holds is one piece with it: clicking any of it picks it, and it goes into hands, stacks and bags as one piece"
-      checked={combined} disabled={disabled} onChange={combine => void dispatch({ type: 'pieceFamily', ids, combine })} />
     <Toggle label="Content follows it" description="What it holds moves, turns, flips and scales with it, and goes along out of sight into hands and stacks"
       checked={follows} disabled={disabled} onChange={follow => void dispatch({ type: 'pieceFamily', ids, follow })} />
     {empty && <EmptyBehaviorSettings project={p} item={empty} disabled={disabled} dispatch={dispatch} />}
