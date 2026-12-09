@@ -83,12 +83,22 @@ export function icons(): Component {
   return component(ID.icons, `${F.name} · Icons · Costs and gains`, 'artwork', 100, 100, { front: L.nodes, ...withRows(Object.keys(rows[0]), rows) });
 }
 
+/** Where the Electric Current token's outline and picture are centred: left of the middle, clear of its notch. */
+const CURRENT_CENTRE = 43;
+
 /** Each resource is its own artwork: a tinted rectangular token, the rarity outline in the resource colour and its picture. */
 export function resourceArt(r: Resource): Component {
   const L = new Layers('res'), d = L.draw();
   d.path(r.key === 'current' ? currentPts() : roundRectPts(1.5, 1.5, 97, 97, 12), tint(r.color), { name: 'Token', stroke: shade(r.color), sw: 2 });
-  rarityOutline(d, r.rarity, r.color, 6);
-  RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
+  if (r.key === 'current') {
+    // The C-shaped token: a smaller outline, moved left of the notch, so its corners stay on the disc.
+    d.path(rarityShape(r.rarity, CURRENT_CENTRE, 50, 34), 'transparent', { stroke: r.color, sw: 6, name: `${r.rarity} outline` });
+    const art = d.frame(CURRENT_CENTRE - 50, 0, 100, 100, { name: 'Picture' });
+    RESOURCE_ART[r.key](art, r.color, shade(r.color), tint(r.color));
+  } else {
+    rarityOutline(d, r.rarity, r.color, 6);
+    RESOURCE_ART[r.key](d, r.color, shade(r.color), tint(r.color));
+  }
   return component(ID.res(r.key), `${F.name} · Resource · ${r.name}`, 'artwork', 100, 100, { front: L.nodes });
 }
 
@@ -135,7 +145,7 @@ export function artLibrary(only?: Iterable<string>): Component[] {
   let L = new Layers('art1'), keys: string[] = [];
   const flush = () => {
     const n = chunks.length + 1;
-    chunks.push(component(ID.art(n), `${F.name} · Art · Illustrations ${n}`, 'artwork', 100, 100, { front: L.nodes, ...withRows(['art'], keys.map(art => ({ art }))) }));
+    chunks.push(component(ID.art(n), `${F.name} · Art · Illustrations ${n}`, 'artwork', 100, 100, { clipContent: true, front: L.nodes, ...withRows(['art'], keys.map(art => ({ art }))) }));
     L = new Layers(`art${n + 1}`); keys = [];
   };
   for (const key of Object.keys(ART).filter(item => !wanted || wanted.has(item))) {
@@ -284,7 +294,7 @@ export function joinedActions(): Component {
   const edge = d.frame(161, 0, 14, 250, { name: 'Support slot' });
   edge.rect(0, 0, 14, 250, SEAM, { name: 'Edge' });
   seam(edge, 14, 250, 'slot');
-  return component(ID.c('joined-actions'), `${F.name} · Joined actions`, 'card', 175, 250, {
+  return component(ID.c('joined-actions'), `${F.name} · Joined actions`, 'card', 175, 250, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(175, 250, 'Joined action'), ...withRows(actionColumns(), joinedOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['joined action'],
   });
@@ -310,7 +320,7 @@ export function fullActions(): Component {
     }
   } });
   actionFooter(d, 14, 234, 322);
-  return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, {
+  return component(ID.c('actions'), `${F.name} · Actions`, 'card', 350, 250, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(350, 250, 'Action'), ...withRows(actionColumns(), fullOf(F).map(actionRow)),
     flippable: true, hand: true, stackable: true, gridTags: ['action'],
   });
@@ -330,7 +340,7 @@ export function supports(): Component {
   body(d, 22, 86, 143, 144, 26, 12.5);
   footer(d, 22, 234, 143);
   const rows = F.supports.map(s => ({ name: s.name, art: s.art, rarity: s.rarity, ...Object.fromEntries(keywordColumns().map(k => [k, ''])), ...iconFields(s.pay, s.gain), effect: s.effect, reminder: s.reminder ?? '', copies: String(s.copies) }));
-  return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, {
+  return component(ID.c('supports'), `${F.name} · Supporting actions`, 'card', 175, 250, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(175, 250, 'Support', true), ...withRows(['name', 'art', 'rarity', ...keywordColumns(), ...PAY, ...GAIN, 'effect', 'reminder', 'copies'], rows),
     flippable: true, hand: true, stackable: true, shufflable: true, gridTags: ['supporting action'],
   });
@@ -360,7 +370,7 @@ export function units(): Component {
   d.text(16, 312, 218, 16, '', { name: 'Uses', size: 10, color: F.primary, letterSpacing: 2, bindings: { text: bound('{{uses}}', { name: 'repeat', args: ['◯', ' '] }, { name: 'prefix', args: ['USES  '] }), ...shownWhen('{{uses}}') } });
   footer(d, 16, 332, 218);
   const row = { name: 'New Unit', art: 'robot', type: 'Production', cost1: 'common:o', cost2: 'common', cost3: '', cost4: '', cost5: '', cost6: '', extra: '', effect: 'TBA. Add the faction’s units as rows in Data bindings (type: Production, Active or Consumable; uses: how many times a Consumable can be used).', uses: '', copies: '1' };
-  return component(ID.c('units'), `${F.name} · Units`, 'card', 250, 350, {
+  return component(ID.c('units'), `${F.name} · Units`, 'card', 250, 350, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(250, 350, 'Unit'), ...withRows(Object.keys(row), [row]), flippable: true, hand: true, stackable: true, shufflable: true,
   });
 }
@@ -374,7 +384,7 @@ export function buildings(): Component {
   d.text(16, 212, 218, 106, '{{effect}}', { name: 'Effect', size: 13, minFontSize: 7, autoFontSize: true, lineHeight: 1.3, verticalAlign: 'start' });
   footer(d, 16, 332, 218);
   const row = { name: 'New Building', art: 'factory', type: 'Trigger', effect: 'TBA. Add the faction’s buildings as rows in Data bindings (type: End-game scoring or Trigger). Buildings are won by completing an achievement first.' };
-  return component(ID.c('buildings'), `${F.name} · Buildings`, 'card', 250, 350, {
+  return component(ID.c('buildings'), `${F.name} · Buildings`, 'card', 250, 350, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(250, 350, 'Building'), ...withRows(Object.keys(row), [row]), flippable: true, hand: true, stackable: true,
   });
 }
@@ -393,7 +403,7 @@ export function achievements(): Component {
   d.text(196, 148, 48, 12, 'FIRST', { name: 'Slot label', size: 6, color: MUTED, align: 'center', letterSpacing: 1 });
   footer(d, 14, 156, 160);
   const row = { name: 'New Achievement', art: 'trophy', vp: '?', cost1: 'uncommon', cost2: 'common:A', cost3: 'common:A', cost4: '', cost5: '', cost6: '' };
-  return component(ID.c('achievements'), `${F.name} · Achievements`, 'card', 250, 175, {
+  return component(ID.c('achievements'), `${F.name} · Achievements`, 'card', 250, 175, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(250, 175, 'Achievement'), ...withRows(Object.keys(row), [row]), flippable: true, hand: true, stackable: true,
   });
 }
@@ -411,7 +421,7 @@ export function operators(): Component {
   d.rect(0, 200, 350, 50, rgba(F.primary, 0.1), { name: 'Activate band' });
   d.text(16, 200, 318, 50, 'ACTIVATE (once per round): buy a Unit as a free action.', { name: 'Activate', size: 10.5, color: F.primary, verticalAlign: 'center', fontWeight: 600 });
   const row = { name: 'New Operator', art: 'engineer', start1: 'steam', start2: 'oil', start3: '', start4: '', start5: '', effect: 'TBA. Add the faction’s operators as rows in Data bindings: starting resources and a minor effect.' };
-  return component(ID.c('operators'), `${F.name} · Operators`, 'board', 350, 250, {
+  return component(ID.c('operators'), `${F.name} · Operators`, 'board', 350, 250, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(350, 250, 'Operator'), ...withRows(Object.keys(row), [row]), flippable: true,
   });
 }
@@ -439,7 +449,7 @@ export function reminder(): Component {
   col.text(0, 0, 248, 20, '{{tracks}}', { name: 'Tracks', size: 8.6, lineHeight: 1.35, widthMode: 'fill', heightMode: 'hug' });
   section('Keywords');
   col.text(0, 0, 248, 20, '{{keywords}}', { name: 'Keywords', size: 10, lineHeight: 1.35, widthMode: 'fill', heightMode: 'fill', autoFontSize: true, minFontSize: 6, verticalAlign: 'start' });
-  return component(ID.c('reminder'), `${F.name} · Reminder card`, 'card', 280, 400, {
+  return component(ID.c('reminder'), `${F.name} · Reminder card`, 'card', 280, 400, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(280, 400, 'Reminder'), ...withRows(['tracks', 'keywords'], [F.reminder]), flippable: true, hand: true,
   });
 }
@@ -654,7 +664,7 @@ export function upgrades(): Component {
   vp.text(0, 0, 64, 22, '{{vp}} VP', { name: 'VP', size: 11, font: TITLE, color: F.primary, align: 'center', verticalAlign: 'center' });
   footer(d, 16, 332, 140);
   const rows = (F.upgrades ?? []).map(u => ({ name: u.name, art: u.art, effect: u.effect, vp: u.vp, copies: String(u.copies) }));
-  return component(ID.c('upgrades'), `${F.name} · Upgrades`, 'card', 250, 350, {
+  return component(ID.c('upgrades'), `${F.name} · Upgrades`, 'card', 250, 350, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(250, 350, 'Upgrade'), ...withRows(['name', 'art', 'effect', 'vp', 'copies'], rows), flippable: true, hand: true, stackable: true, shufflable: true,
   });
 }

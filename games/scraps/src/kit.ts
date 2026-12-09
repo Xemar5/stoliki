@@ -222,6 +222,8 @@ export function withRows(columns: string[], rows: Record<string, string>[]): Pic
 export function component(id: string, name: string, kind: Component['kind'], width: number, height: number, props: Partial<Component> = {}): Component {
   return {
     id, name, kind, width, height, color: 'transparent', front: [], back: [], csv: '', rows: [],
-    flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', ...props,
+    flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '',
+    // Draw strokes past the box, as new components do; components that crop on purpose pass clipContent: true.
+    clipContent: false, ...props,
   };
 }

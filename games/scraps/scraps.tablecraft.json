@@ -3,7 +3,7 @@
   "version": 1,
   "projects": [
     {
-      "id": "project-81fcf313-e42",
+      "id": "project-0a042529-33c",
       "name": "Scraps",
       "description": "Scraps: a game built only from faction expansions. Each player plays one faction: Boilerwrights, Technocracy.",
       "components": [
@@ -15995,6 +15995,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "source": {
             "componentId": "sc-boilerwrights-art-1",
             "projectName": "Scraps · Boilerwrights"
@@ -16512,6 +16513,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-resource-steam",
             "projectName": "Scraps · Boilerwrights"
@@ -16974,6 +16976,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-resource-oil",
             "projectName": "Scraps · Boilerwrights"
@@ -17359,6 +17362,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-resource-solar",
             "projectName": "Scraps · Boilerwrights"
@@ -17916,6 +17920,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-resource-compressed",
             "projectName": "Scraps · Boilerwrights"
@@ -18860,6 +18865,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-resource-nuclear",
             "projectName": "Scraps · Boilerwrights"
@@ -23296,6 +23302,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-boilerwrights-icons",
             "projectName": "Scraps · Boilerwrights"
@@ -23930,6 +23937,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -24428,6 +24436,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "book"
           ],
@@ -26489,6 +26498,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -32753,6 +32763,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "joined action"
           ],
@@ -38132,6 +38143,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "action"
           ],
@@ -44383,6 +44395,7 @@
           "stackable": true,
           "shufflable": true,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "supporting action"
           ],
@@ -44833,6 +44846,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -49544,6 +49558,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -61304,6 +61319,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -66275,6 +66291,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -71273,6 +71290,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -71533,6 +71551,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -71806,6 +71825,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -72154,6 +72174,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -72427,6 +72448,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -72706,6 +72728,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -72985,6 +73008,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -73264,6 +73288,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -73543,6 +73568,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -73784,6 +73810,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -74177,6 +74204,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -76680,6 +76708,7 @@
           "stackable": true,
           "shufflable": true,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -78225,6 +78254,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -80762,6 +80792,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -82505,6 +82536,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "board"
           ],
@@ -88477,6 +88509,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "source": {
             "componentId": "sc-technocracy-art-1",
             "projectName": "Scraps · Technocracy"
@@ -89299,6 +89332,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-technocracy-resource-circuit",
             "projectName": "Scraps · Technocracy"
@@ -89738,6 +89772,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-technocracy-resource-metal",
             "projectName": "Scraps · Technocracy"
@@ -90009,10 +90044,10 @@
               "parent": null,
               "name": "uncommon outline",
               "type": "shape",
-              "x": 10.37,
-              "y": 4.24,
-              "width": 79.26,
-              "height": 91.52,
+              "x": 12.38,
+              "y": 14.64,
+              "width": 61.25,
+              "height": 70.72,
               "text": "",
               "fill": "transparent",
               "color": "#253d37",
@@ -90035,7 +90070,7 @@
               "shapeKind": "path",
               "points": [
                 {
-                  "x": 39.63,
+                  "x": 30.62,
                   "y": 0,
                   "inX": 0,
                   "inY": 0,
@@ -90043,32 +90078,24 @@
                   "outY": 0
                 },
                 {
-                  "x": 79.26,
-                  "y": 22.88,
+                  "x": 61.25,
+                  "y": 17.68,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 79.26,
-                  "y": 68.64,
+                  "x": 61.25,
+                  "y": 53.04,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
                   "outY": 0
                 },
                 {
-                  "x": 39.63,
-                  "y": 91.52,
-                  "inX": 0,
-                  "inY": 0,
-                  "outX": 0,
-                  "outY": 0
-                },
-                {
-                  "x": 0,
-                  "y": 68.64,
+                  "x": 30.62,
+                  "y": 70.72,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
@@ -90076,7 +90103,15 @@
                 },
                 {
                   "x": 0,
-                  "y": 22.88,
+                  "y": 53.04,
+                  "inX": 0,
+                  "inY": 0,
+                  "outX": 0,
+                  "outY": 0
+                },
+                {
+                  "x": 0,
+                  "y": 17.68,
                   "inX": 0,
                   "inY": 0,
                   "outX": 0,
@@ -90100,6 +90135,50 @@
             {
               "id": "res-3",
               "parent": null,
+              "name": "Picture",
+              "type": "frame",
+              "x": -7,
+              "y": 0,
+              "width": 100,
+              "height": 100,
+              "text": "",
+              "fill": "transparent",
+              "color": "#253d37",
+              "fontSize": 20,
+              "font": "DM Sans",
+              "radius": 0,
+              "rotation": 0,
+              "layout": "absolute",
+              "gap": 8,
+              "padding": 0,
+              "align": "start",
+              "widthMode": "fixed",
+              "heightMode": "fixed",
+              "wrap": false,
+              "paddingTop": 0,
+              "paddingRight": 0,
+              "paddingBottom": 0,
+              "paddingLeft": 0,
+              "opacity": 1,
+              "shapeKind": "rectangle",
+              "points": [],
+              "pathClosed": true,
+              "sides": 5,
+              "innerRadius": 0.5,
+              "stroke": "transparent",
+              "strokeWidth": 0,
+              "compoundOperation": "union",
+              "nestedFit": "stretch",
+              "dataSource": "inherit",
+              "dataRow": 0,
+              "dataField": "",
+              "visible": true,
+              "pivotX": 0,
+              "pivotY": 0
+            },
+            {
+              "id": "res-4",
+              "parent": "res-3",
               "name": "Path",
               "type": "shape",
               "x": 32.72,
@@ -90199,8 +90278,8 @@
               "pivotY": 0
             },
             {
-              "id": "res-4",
-              "parent": null,
+              "id": "res-5",
+              "parent": "res-3",
               "name": "Path",
               "type": "shape",
               "x": 37.6,
@@ -90309,6 +90388,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-technocracy-resource-current",
             "projectName": "Scraps · Technocracy"
@@ -90893,6 +90973,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-technocracy-resource-rareresource",
             "projectName": "Scraps · Technocracy"
@@ -94712,6 +94793,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "source": {
             "componentId": "sc-technocracy-icons",
             "projectName": "Scraps · Technocracy"
@@ -95302,6 +95384,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -95800,6 +95883,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "book"
           ],
@@ -97682,6 +97766,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -104053,6 +104138,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "joined action"
           ],
@@ -109123,6 +109209,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "action"
           ],
@@ -115498,6 +115585,7 @@
           "stackable": true,
           "shufflable": true,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "supporting action"
           ],
@@ -115948,6 +116036,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -121747,6 +121836,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -126993,6 +127083,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -135143,6 +135234,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "board"
           ],
@@ -135744,6 +135836,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -136017,6 +136110,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -136302,6 +136396,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -136575,6 +136670,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -136854,6 +136950,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -137133,6 +137230,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -137412,6 +137510,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -137580,6 +137679,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -137853,6 +137953,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -138021,6 +138122,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -138294,6 +138396,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "supply"
           ],
@@ -138462,6 +138565,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "gridTags": [
             "token"
           ],
@@ -139977,6 +140081,7 @@
           "stackable": true,
           "shufflable": true,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -142430,6 +142535,7 @@
           "stackable": true,
           "shufflable": true,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -143931,6 +144037,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -146424,6 +146531,7 @@
           "stackable": true,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "card"
           ],
@@ -148167,6 +148275,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": true,
           "gridTags": [
             "board"
           ],
@@ -148830,6 +148939,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "action": "setup"
         },
         {
@@ -149117,6 +149227,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "action": "choosePlayers",
           "popup": {
             "anchor": "center",
@@ -149957,6 +150068,7 @@
           "stackable": false,
           "shufflable": false,
           "stackTag": "",
+          "clipContent": false,
           "action": "chooseFaction",
           "popup": {
             "anchor": "center",
