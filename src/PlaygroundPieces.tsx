@@ -1,8 +1,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, Eye, EyeOff, Folder, FolderOpen, Grid3x3, Hand, Layers, ListOrdered, LockKeyhole, MousePointerClick, TextCursorInput, Palette, Square, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Circle, Combine, EyeOff, Folder, FolderOpen, Grid3x3, Hand, Layers, ListOrdered, LockKeyhole, MousePointerClick, TextCursorInput, Palette, Square } from 'lucide-react';
 import type { Command, Component, Instance, Player, Project } from './domain';
-import { covers, scopeActive, scopeOf, type AccessKind } from './access';
-import { scopeSummary } from './AccessControls';
+import { covers } from './access';
 import { variantLabels } from './csv';
 import { projectGrids } from './grids';
 import { ancestorsOf, descendantsOf, familyOf } from './pieceFamilies';
@@ -39,14 +38,12 @@ type ItemRow = Exclude<PieceTreeRow, { kind: 'grids' }>;
  */
 // Memoized: it lists every piece, and the table renders far more often than they change. Each row is memoized too (see
 // PieceTreeItem), so a new selection re-renders only the rows it selects or leaves, even with a thousand rows.
-export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, onSelect, dispatch, readOnly = false, seat, gameMaster = false, masterOnly = never, onOpenGrids }: {
+export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, selected, onSelect, dispatch, readOnly = false, seat, gameMaster = false, onOpenGrids }: {
   project: Project; selected: string[];
   /** The seat looking: locks, order locks and hiding for it (its own or its parents') show and hold rows here. */
   seat?: string;
   /** Game master mode: rows hidden from the seat show (in red) instead of being left out. */
   gameMaster?: boolean;
-  /** Why only game master mode may switch empty pieces' lock, order lock or hiding at this table, if only it may. */
-  masterOnly?: (kind: AccessKind) => string | false;
   onSelect: (ids: string[]) => void;
   dispatch: (command: Command) => Promise<boolean>; readOnly?: boolean;
   /** Opens the grid tool (game master mode): the Table grids row does when clicked. */
@@ -87,10 +84,6 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   const components = useMemo(() => new Map(p.components.map(component => [component.id, component])), [p.components]);
   // Whether hiding covers anyone at all (a seat, or viewers and scripts), for the eye icon.
   const watchers = useMemo(() => [undefined, ...p.players.map(player => player.id)], [p.players]);
-  // Hiding an empty piece in the panel picks it, so (out of game master mode) it stays, faded, until something else is picked.
-  const hidePiece = (id: string, hidden: boolean) => void dispatch({ type: 'hide', ids: [id], hidden, players: [] }).then(ok => {
-    if (ok && hidden && !gameMaster && !chosen.has(id)) onSelect([id]);
-  });
   const isActive = (row: PieceTreeRow) => row.kind === 'piece' && row.ids.length > 0 && row.ids.every(id => chosen.has(id));
   // A new selection (on the table too) shows in the panel: pieces closed around it open, and the list scrolls to its
   // first row, or to the stack holding a picked piece. Once per selection, so closing a piece around it later stays.
@@ -185,7 +178,7 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
   // The rows get one handler object that stays the same between renders and calls the latest handlers.
   const events = useRef<RowEvents>(null!);
   events.current = {
-    select, over, drop, keyDown, hidePiece, dispatch, rename: setRenaming,
+    select, over, drop, keyDown, dispatch, rename: setRenaming,
     dragStart: (event, row) => { event.dataTransfer.setData(DRAG_TYPE, row.key); event.dataTransfer.effectAllowed = 'move'; setDragging(dragUnits(row)); },
     dragEnd: () => { setDragging(undefined); setDropTarget(undefined); },
     toggleChildren: id => toggle(setCollapsed, id), toggleStack: key => toggle(setExpandedStacks, key),
@@ -211,7 +204,7 @@ export const PlaygroundPieces = memo(function PlaygroundPieces({ project: p, sel
       }
       return <PieceTreeItem key={row.key} row={row} active={isActive(row)} target={target} renaming={renaming === row.item.id}
         pieces={p.instances} players={p.players} stacks={p.stacks} components={components} labels={labels} watchers={watchers}
-        seat={seat} gameMaster={gameMaster} readOnly={readOnly} masterOnly={masterOnly} events={events} />;
+        seat={seat} gameMaster={gameMaster} readOnly={readOnly} events={events} />;
     })}</Fragment>)}
     {!rows.length && <p className="empty-note">No pieces on the table yet.</p>}
   </div>;
@@ -234,8 +227,6 @@ export function rowRuns(rows: PieceTreeRow[]) {
   }
   return runs;
 }
-const never = () => false as const;
-
 /** What a row does, from the panel's latest render (see PlaygroundPieces). */
 type RowEvents = {
   select: (row: ItemRow, event: MouseEvent) => void;
@@ -247,14 +238,13 @@ type RowEvents = {
   toggleChildren: (id: string) => void;
   toggleStack: (key: string) => void;
   rename: (id: string | undefined) => void;
-  hidePiece: (id: string, hidden: boolean) => void;
   dispatch: (command: Command) => Promise<boolean>;
 };
 
 type RowProps = {
   row: ItemRow; active: boolean; target: DropMode | undefined; renaming: boolean;
   pieces: Instance[]; players: Player[]; stacks: Project['stacks']; components: Map<string, Component>; labels: Record<string, string[]>; watchers: (string | undefined)[];
-  seat: string | undefined; gameMaster: boolean; readOnly: boolean; masterOnly: (kind: AccessKind) => string | false; events: RefObject<RowEvents>;
+  seat: string | undefined; gameMaster: boolean; readOnly: boolean; events: RefObject<RowEvents>;
 };
 
 /** The same row, rebuilt: the tree is rebuilt whenever what it lists changes, but most of its rows stay as they were. */
@@ -267,7 +257,7 @@ const sameRowProps = (a: RowProps, b: RowProps) => (Object.keys(a) as (keyof Row
   .every(key => key === 'row' ? sameRow(a.row, b.row) : key === 'pieces' ? samePieces(a, b) : Object.is(a[key], b[key]));
 
 /** One piece (or stack) row of the Pieces panel. */
-const PieceTreeItem = memo(function PieceTreeItem({ row, active, target, renaming, pieces, players, stacks, components, labels, watchers, seat, gameMaster, readOnly, masterOnly, events }: RowProps) {
+const PieceTreeItem = memo(function PieceTreeItem({ row, active, target, renaming, pieces, players, stacks, components, labels, watchers, seat, gameMaster, readOnly, events }: RowProps) {
   const item = row.item;
   // The saved project: whether a row's order lock (or lock) covers this seat, by its own setting or a piece holding it.
   const orderLocked = covers(item, pieces, 'orderLock', seat);
@@ -308,7 +298,6 @@ const PieceTreeItem = memo(function PieceTreeItem({ row, active, target, renamin
     </button>
     : <span className="tree-disclosure-spacer" aria-hidden="true" />;
   if (empty) {
-    const scope = (kind: AccessKind) => scopeOf(item, kind);
     return <div {...rowProps}>
       {disclosure}
       {renaming ? <GroupNameEditor name={name} label="Empty piece name" onDone={next => {
@@ -320,36 +309,10 @@ const PieceTreeItem = memo(function PieceTreeItem({ row, active, target, renamin
         data-row-key={row.key} onKeyDown={event => { if (event.key === 'F2' && !readOnly) { event.preventDefault(); events.current.rename(item.id); } else events.current.keyDown(event, row); }}>
         {item.combine ? <Combine size={14} /> : row.expanded ? <FolderOpen size={14} /> : <Folder size={14} />}<span>{name}</span>
         <small className="playground-piece-count">{row.children}</small>
+        {hidden && <EyeOff size={11} className="playground-piece-lock playground-piece-hidden" aria-hidden="true" />}
+        {orderLocked && <ListOrdered size={11} className="playground-piece-lock" aria-hidden="true" />}
+        {pieceLocked && <LockKeyhole size={11} className="playground-piece-lock" aria-hidden="true" />}
       </button>}
-      {/* Combining makes what it holds one piece with it: they move, turn, flip and go into hands and stacks together. */}
-      <button className={`group-lock group-combine${item.combine ? ' is-locked' : ''}`} aria-pressed={!!item.combine} disabled={readOnly}
-        aria-label={`${item.combine ? 'Separate' : 'Combine'} ${name}`}
-        title={item.combine ? 'Separate: what it holds can be picked on its own again' : 'Combine: what it holds is one piece with it, in hands, stacks and bags too'}
-        onClick={() => void events.current.dispatch({ type: 'pieceFamily', ids: [item.id], combine: !item.combine })}>
-        <Combine size={13} />
-      </button>
-      {/* Hiding it hides everything it holds without changing each piece's own hiding. */}
-      <button className={`group-lock group-hide${scopeActive(scope('hide')) ? ' is-locked' : ''}${item.hidden ? '' : ' partly'}`} aria-pressed={!!item.hidden} disabled={readOnly}
-        aria-label={`${item.hidden ? 'Unhide' : 'Hide'} ${name}`} aria-disabled={!!masterOnly('hide') || undefined}
-        title={`${masterOnly('hide') || (item.hidden ? 'Unhide: show what it holds again (pieces hidden on their own stay hidden)' : 'Hide: hide everything it holds from everyone')} · Hidden from: ${scopeSummary(scope('hide'), players)}`}
-        onClick={() => events.current.hidePiece(item.id, !item.hidden)}>
-        {scopeActive(scope('hide')) ? <EyeOff size={13} /> : <Eye size={13} />}
-      </button>
-      {/* Its own lock holds everything it holds in place without changing each piece's lock. */}
-      {/* Each button switches its lock for everyone (choose seats in the Selection tab); one set for some seats only stays shown. */}
-      <button className={`group-lock${scopeActive(scope('lock')) ? ' is-locked' : ''}${item.locked ? '' : ' partly'}`} aria-pressed={!!item.locked} disabled={readOnly}
-        aria-label={`${item.locked ? 'Unlock' : 'Lock'} ${name}`} aria-disabled={!!masterOnly('lock') || undefined}
-        title={`${masterOnly('lock') || (item.locked ? 'Unlock: what it holds can move again (pieces locked on their own stay locked)' : 'Lock: hold it and everything it holds in place')} · Locked for: ${scopeSummary(scope('lock'), players)}`}
-        onClick={() => void events.current.dispatch({ type: 'move', ids: [item.id], patch: { locked: !item.locked, lockPlayers: [] } })}>
-        {scopeActive(scope('lock')) ? <LockKeyhole size={13} /> : <UnlockKeyhole size={13} />}
-      </button>
-      {/* Its order lock keeps it and what it holds in their places in this list (and the table order). */}
-      <button className={`group-lock group-order-lock${scopeActive(scope('orderLock')) ? ' is-locked' : ''}${item.orderLocked ? '' : ' partly'}`} aria-pressed={!!item.orderLocked} disabled={readOnly}
-        aria-label={`${item.orderLocked ? 'Unlock order of' : 'Lock order of'} ${name}`} aria-disabled={!!masterOnly('orderLock') || undefined}
-        title={`${masterOnly('orderLock') || (item.orderLocked ? 'Unlock order: it and what it holds can be reordered and moved into other pieces again' : 'Lock order: keep it and what it holds in their places in this list')} · Order locked for: ${scopeSummary(scope('orderLock'), players)}`}
-        onClick={() => void events.current.dispatch({ type: 'move', ids: [item.id], patch: { orderLocked: !item.orderLocked, orderLockPlayers: [] } })}>
-        <ListOrdered size={13} />
-      </button>
     </div>;
   }
   return <div {...rowProps}>

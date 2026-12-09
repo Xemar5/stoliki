@@ -25,23 +25,15 @@ test('an empty piece locks separately from what it holds, and selecting locked p
   const ids = (await saved(page)).instances.filter((i: { parent?: string }) => i.parent).map((i: { id: string }) => i.id) as string[];
   expect(ids).toHaveLength(2);
 
-  // Its Combine, Hide, Lock and Lock order buttons show only on hover or focus, and take no room while hidden.
-  await page.mouse.move(5, 5);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const locks = panel.locator('.piece-group .group-lock');
-  await expect(locks).toHaveCount(4);
-  for (const lock of await locks.all()) await expect(lock).toBeHidden();
-  const name = panel.locator('.piece-group .layer-row'), wide = (await name.boundingBox())!.width;
+  // Its row has no buttons of its own, even on hover: just the one folding it and its name.
   await groupRow.hover();
-  for (const lock of await locks.all()) await expect(lock).toBeVisible();
-  expect(wide - (await name.boundingBox())!.width).toBeGreaterThanOrEqual(48);
+  await expect(panel.locator('.piece-group').getByRole('button')).toHaveCount(2);
 
-  await panel.getByRole('button', { name: 'Lock Empty 1', exact: true }).click();
+  // Locked from the Selection tab (it's selected once wrapped), its row shows a lock.
+  const actions = page.locator('.selected-inspector .action-grid');
+  await actions.getByRole('button', { name: /^Lock(?! order)/ }).click();
   await expect(groupRow).toHaveAttribute('aria-label', /, locked$/);
-  // Once the pointer leaves, the order lock (still off) hides again, though the clicked lock button keeps focus.
-  await page.mouse.move(5, 5);
-  await expect(panel.getByRole('button', { name: 'Lock order of Empty 1', exact: true })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Unlock Empty 1', exact: true })).toBeVisible();
+  await expect(groupRow.locator('.playground-piece-lock')).toBeVisible();
   await expect.poll(async () => (await emptyPiece(page)).locked).toBe(true);
   // The pieces keep their own (unlocked) flags but can't be dragged.
   expect((await saved(page)).instances.filter((i: { id: string }) => ids.includes(i.id)).map((i: { locked: boolean }) => i.locked)).toEqual([false, false]);
@@ -62,7 +54,8 @@ test('an empty piece locks separately from what it holds, and selecting locked p
   expect((await saved(page)).instances.find((i: { id: string }) => i.id === ids[0])).toMatchObject({ x: start.x, y: start.y });
 
   // Unlocking the empty piece frees its pieces again.
-  await panel.getByRole('button', { name: 'Unlock Empty 1', exact: true }).click();
+  await groupRow.click();
+  await actions.getByRole('button', { name: /^Unlock(?! order)/ }).click();
   await expect(piece).not.toHaveClass(/locked/);
   await page.keyboard.press('Escape');
   const free = (await piece.boundingBox())!;

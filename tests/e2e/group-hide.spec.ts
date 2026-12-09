@@ -25,18 +25,17 @@ test('an empty piece hides from the Pieces panel and the table with what it hold
   await page.goto('/');
   // Drafts start in game master mode; this is standard play.
   await setHeader(page, 'Game master mode', false);
-  const { panel, groupRow, ids, groupName } = await groupTwoTokens(page);
+  const { panel, groupRow, ids } = await groupTwoTokens(page);
   const pieces = ids.map(id => page.locator(`.table-piece[data-piece-id="${id}"]`));
   const memberRows = panel.locator('.piece-group ~ .playground-piece:not(.piece-group)').filter({ has: page.locator(`[aria-label^="Amber token"]`) });
 
-  // Hiding it from its row picks it: it stays in the panel, faded, with what it holds, and its eye stays shown.
-  await groupRow.hover();
-  await panel.getByRole('button', { name: `Hide ${groupName}`, exact: true }).click();
+  // Hidden from the Selection tab while picked (as it is once wrapped), it stays in the panel, faded, with what it
+  // holds, and an eye on its row.
+  await page.locator('.selected-inspector .action-grid').getByRole('button', { name: /^Hide/ }).click();
   await expect.poll(async () => (await emptyPiece(page)).hidden).toBe(true);
   await expect(groupRow).toHaveClass(/hidden-kept/);
   await expect(groupRow.locator('.layer-row')).toHaveAttribute('aria-label', /, hidden/);
-  await page.mouse.move(5, 5);
-  await expect(panel.getByRole('button', { name: `Unhide ${groupName}`, exact: true })).toBeVisible();
+  await expect(groupRow.locator('.playground-piece-hidden')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Empty piece selected' })).toBeVisible();
   await expect(page.locator('.selected-inspector .action-grid').getByRole('button', { name: /^Unhide/ })).toBeVisible();
   for (const piece of pieces) await expect(piece).toHaveCount(0);
@@ -86,8 +85,8 @@ test('changing a piece’s lock or hiding while the piece holding it has it says
   // Drafts start in game master mode; this is standard play.
   await setHeader(page, 'Game master mode', false);
   const { panel, groupRow, groupName } = await groupTwoTokens(page);
-  await groupRow.hover();
-  await panel.getByRole('button', { name: `Lock ${groupName}`, exact: true }).click();
+  const actions = page.locator('.selected-inspector .action-grid');
+  await actions.getByRole('button', { name: /^Lock(?! order)/ }).click();
   await expect.poll(async () => (await emptyPiece(page)).locked).toBe(true);
   // Pick one of its pieces in the panel and switch its own lock with L: on, then off.
   const member = panel.locator('.playground-piece:not(.piece-group)').filter({ has: page.locator('[aria-label*=", locked"]') }).first();
@@ -101,9 +100,9 @@ test('changing a piece’s lock or hiding while the piece holding it has it says
   await page.keyboard.press('l');
   await expect(toast).toContainText(`but its parent “${groupName}” still locks it for everyone. Unlock that piece to free it.`);
   // Hiding it says the same about a hidden parent.
-  await groupRow.hover();
-  await panel.getByRole('button', { name: `Hide ${groupName}`, exact: true }).click();
+  await groupRow.locator('.layer-row').click();
+  await actions.getByRole('button', { name: /^Hide/ }).click();
   await member.locator('.layer-row').click();
-  await page.locator('.selected-inspector .action-grid').getByRole('button', { name: /^Hide/ }).click();
+  await actions.getByRole('button', { name: /^Hide/ }).click();
   await expect(toast).toContainText(`Its parent “${groupName}” already hides it from everyone.`);
 });

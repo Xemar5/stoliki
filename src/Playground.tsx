@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, ZoomIn, ChevronUp, Video, Crown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, SquareDashed, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Ban, BookOpen, BringToFront, ChevronLeft, ChevronRight, ChevronUp, CirclePlay, Combine, Copy, Crown, Dices, Ellipsis, Eye, EyeOff, FlipHorizontal2, Focus, Grid2X2, GripVertical, Hand, Layers, ListChecks, ListOrdered, LockKeyhole, Maximize, Maximize2, Minus, MousePointer2, Pin, PinOff, Plus, Radar, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, ShoppingBag, Shuffle, SquareDashed, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, Video, X, ZoomIn } from 'lucide-react';
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FacePart, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { DEFAULT_LABEL_STEPS, labelMode, labelReach, pieceLabelTexts, type LabelMode, type LabelSteps } from './pieceLabels';
@@ -1622,6 +1622,13 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     </>}
     {canPersist && <button title="Keep this stack on the table even with one piece or none; players can drop pieces into it" onClick={() => dispatch({ type: 'persistStack', ids: selected, stackId: uid('stack') })}><Pin size={17} /><span>Make a persistent stack</span></button>}
     {pieceStack && inPieceStack && !viewer && <button title="Let this stack go when it's down to one piece" onClick={() => dispatch({ type: 'unpersistStack', stackId: pieceStack.id })}><PinOff size={17} /><span>Make an ordinary stack</span></button>}
+    {/* Combine content (see src/pieceFamilies.ts), for the selected pieces that hold others or are empty pieces. */}
+    {unwrapIds.length > 0 && (() => {
+      const combined = unwrapIds.every(id => family.byId.get(id)?.combine);
+      return <button onClick={() => dispatch({ type: 'pieceFamily', ids: unwrapIds, combine: !combined })}
+        title={combined ? 'Separate: what it holds can be picked on its own again' : 'Combine: what it holds is one piece with it, in hands, stacks and bags too'}>
+        <Combine size={17} /><span>{combined ? 'Separate' : 'Combine'}</span></button>;
+    })()}
     <button onClick={() => clone()}><Copy size={17} /><span>Clone<kbd>Ctrl D</kbd></span></button>
     <button {...available(onTable, focusSelection)}><Focus size={17} /><span>Focus<kbd>Shift F</kbd></span></button>
     {fullscreenButton(piece)}
@@ -1853,7 +1860,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           aria-label="Add empty piece" disabled={viewer} onClick={wrapSelected}><SquareDashed size={14} /></button>
         <button className="icon-button" aria-label="Unwrap selected pieces" disabled={viewer || !unwrapIds.length} {...available(unwrapHeld, unwrapSelected, 'Take out what the selected pieces hold; empty pieces go (Shift+G while pointing at this panel)')}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
-      <PlaygroundPieces project={source} selected={selected} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
+      <PlaygroundPieces project={source} selected={selected} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden}
         onSelect={piecesSelect} onOpenGrids={gameMaster && !viewer ? piecesOpenGrids : undefined} />
       </>}
     </aside>

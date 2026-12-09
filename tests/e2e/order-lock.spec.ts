@@ -35,15 +35,14 @@ test('order locks keep pieces and what they hold in their places in the hierarch
   await page.getByRole('button', { name: /^Unlock order\s*Shift L$/ }).click();
   await expect(forward).not.toHaveAttribute('aria-disabled', 'true');
 
-  // An empty piece: its order lock (next to its lock) holds it and its pieces; Bring forward and Unwrap say why.
+  // An empty piece: its order lock (from the Selection tab) holds it and its pieces; Bring forward and Unwrap say why.
   await tokens.nth(0).click();
   await tokens.nth(1).click({ modifiers: ['Control'] });
   await panel.hover();
   await page.keyboard.press('g');
   const groupRow = panel.getByRole('button', { name: /^Empty piece Empty 1, holding 2 pieces/ });
   await expect(groupRow).toHaveCount(1);
-  await groupRow.hover();
-  await panel.getByRole('button', { name: 'Lock order of Empty 1', exact: true }).click();
+  await page.getByRole('button', { name: /^Lock order\s*Shift L$/ }).click();
   await expect(groupRow).toHaveAttribute('aria-label', /, order locked$/);
   await expect.poll(async () => await emptyPiece(page)).toMatchObject({ orderLocked: true });
   expect((await emptyPiece(page)).locked).toBeFalsy();

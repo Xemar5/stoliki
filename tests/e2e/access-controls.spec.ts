@@ -67,7 +67,7 @@ test('empty pieces take the same controls: an order lock for one seat keeps it i
   await expect.poll(async () => (await saved(page)).instances.find((item: { empty?: object }) => item.empty)).toMatchObject({ orderLockPlayers: ['player-2'] });
   // Not for Player 1, who's playing: it can still be unwrapped and moved up and down.
   await expect(page.locator('.selected-inspector').getByRole('button', { name: /^Unwrap/ })).not.toHaveAttribute('aria-disabled', 'true');
-  // Its order-lock button on the row stays shown, as it's set for some seats.
-  await page.mouse.move(5, 5);
-  await expect(panel.locator('.group-order-lock')).toBeVisible();
+  // Its row, as every row, marks only the locks that cover your seat: it stays free to drag for Player 1.
+  await expect(groupRow.locator('.playground-piece-lock')).toHaveCount(0);
+  await expect(groupRow).toHaveAttribute('draggable', 'true');
 });

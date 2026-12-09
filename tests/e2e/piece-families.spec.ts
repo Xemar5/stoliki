@@ -89,6 +89,29 @@ test('a box selection passes over an empty piece, catching what it holds, until 
   for (const id of ids) await expect(page.locator(`.table-piece[data-piece-id="${id}"]`)).toHaveClass(/selected/);
 });
 
+test('Combine and Separate are among the Selection tab’s actions and in the right-click menu of a piece holding others', async ({ page }) => {
+  const { empty, ids } = await wrapTwoTokens(page);
+  const actions = page.locator('.selected-inspector .action-grid');
+  await actions.getByRole('button', { name: 'Combine', exact: true }).click();
+  await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
+  await expect(actions.getByRole('button', { name: 'Separate', exact: true })).toBeVisible();
+  await expect(page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).locator('input')).toBeChecked();
+
+  // Right-clicking one of its parts opens its menu, which separates it.
+  const menu = page.getByRole('toolbar', { name: /^Actions for / });
+  await page.keyboard.press('Escape');
+  await page.locator(`.table-piece[data-piece-id="${empty}"] [data-part-id="${ids[0]}"]`).click({ button: 'right' });
+  await menu.getByRole('button', { name: 'Separate', exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBeUndefined();
+
+  // A piece holding nothing has neither.
+  await page.keyboard.press('Escape');
+  await page.locator(`.table-piece[data-piece-id="${ids[0]}"]`).click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('button', { name: /^(Combine|Separate)$/ })).toHaveCount(0);
+});
+
 test('a combined piece is picked, outlined and dragged as one, and its parts stay reachable in the Pieces panel', async ({ page }) => {
   const { panel, empty, ids } = await wrapTwoTokens(page);
   await page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).click();

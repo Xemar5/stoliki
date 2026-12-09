@@ -270,13 +270,6 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .stack-shadow.open-stack-shadow>.component-face{filter:brightness(0) invert(.91) sepia(.12) drop-shadow(0 0 .7px #8f927e)}
 .hand-selected{outline:none;filter:drop-shadow(2px 0 0 #6b8c4f) drop-shadow(-2px 0 0 #6b8c4f) drop-shadow(0 2px 0 #6b8c4f) drop-shadow(0 -2px 0 #6b8c4f)}
 :root[data-theme=dark] .stack-shadow.open-stack-shadow>.component-face{filter:brightness(0) invert(.24) drop-shadow(0 0 .7px #74786a)}
-/* The Pieces panel's group locks (PlaygroundPieces): shown on hover or keyboard focus, and always while the group is
-   locked. Hidden ones take no room, so the group's name and count use the whole row. Keyboard focus on the row shows
-   them, so Tab still reaches them; a click doesn't, so they hide as soon as the pointer leaves. */
-.group-lock{display:none;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;padding:0;color:#8a9b79;border-radius:4px}
-.layer-tree-row:hover .group-lock,.layer-tree-row:has(:focus-visible) .group-lock,.group-lock.is-locked{display:flex}
-.group-lock:hover:not(:disabled){background:#e8efdf}
-.group-lock.is-locked{color:#4f6b45}
 /* Stack and book labels (TablePiece): upright for the viewer at the piece's screen-bottom edge, a fixed screen size,
    and just the icon on pieces too small for the full label, at the zoom written on them (--drawn-zoom). */
 .piece-labels{position:absolute;z-index:3;display:flex;gap:6px;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%) rotate(var(--label-turn,0deg)) scale(calc(.72 / (var(--drawn-zoom,var(--table-zoom,1)) * var(--piece-scale,1))))}
@@ -357,14 +350,12 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .access-everyone.on { background: #e5eedb; border-color: #9fb889; color: #2f4f3a; }
 .access-lock .access-seat.hidden, .access-orderLock .access-seat.hidden { text-decoration: none; background: #f6efe2; border-color: #dcc59c; color: #6b5126; }
 .access-seats [aria-disabled="true"] { opacity: .55; cursor: default; }
-/* A group locked for some seats only keeps its lock button shown, fainter. */
-.group-lock.is-locked.partly { opacity: .6; }
 /* Pieces-panel rows hidden from your seat (PlaygroundPieces): in game master mode red, like its other overrides;
    otherwise they show only while selected, faded, as on the table. */
 .playground-piece.hidden-kept > .layer-row, .playground-piece.hidden-kept > .tree-disclosure { opacity: .5; }
 .playground-piece.gm-hidden { background: #fdf5f4; }
 .playground-piece.gm-hidden.active { background: #f4cdc6; }
-.playground-piece.gm-hidden > .layer-row, .playground-piece.gm-hidden .playground-piece-lock, .playground-piece.gm-hidden .group-lock,
+.playground-piece.gm-hidden > .layer-row, .playground-piece.gm-hidden .playground-piece-lock,
 .playground-piece.gm-hidden .playground-piece-count { color: #c0392b; }
 .playground-piece.gm-hidden .playground-piece-count { background: #fbecea; }
 /* Pieces in hands (game master mode only): tinted blue, with a hand icon, in the groups they return to. */
