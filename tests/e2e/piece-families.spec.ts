@@ -1,0 +1,151 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { starterTable } from '../fixtures';
+import { setHeader } from './headerMenus';
+import { savedWorkspace } from './savedWorkspace';
+
+type Saved = { id: string; x: number; y: number; parent?: string; combine?: true; empty?: { name: string; behavior?: Record<string, unknown> } };
+const saved = async (page: Page) => (await savedWorkspace(page)).projects[0] as { instances: Saved[] };
+const pieceAt = async (page: Page, id: string) => (await saved(page)).instances.find(item => item.id === id);
+const centre = async (target: Locator) => { const box = (await target.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+async function drag(page: Page, from: { x: number; y: number }, dx: number, dy: number) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 6 });
+  await page.mouse.up();
+}
+/** Picks the first two amber tokens in the Pieces panel and wraps them in an empty piece (G over the panel). */
+async function wrapTwoTokens(page: Page) {
+  await page.goto('/');
+  // Drafts start in game master mode; this is standard play.
+  await setHeader(page, 'Game master mode', false);
+  const panel = page.locator('#playground-pieces-panel');
+  const tokens = panel.getByRole('button', { name: /^Amber token/ });
+  await tokens.nth(0).click();
+  await tokens.nth(1).click({ modifiers: ['Control'] });
+  await panel.hover();
+  await page.keyboard.press('g');
+  await expect(panel.getByRole('button', { name: /^Empty piece Empty 1, holding 2 pieces/ })).toBeVisible();
+  const project = await saved(page), empty = project.instances.find(item => item.empty)!;
+  const ids = project.instances.filter(item => item.parent === empty.id).map(item => item.id);
+  expect(ids).toHaveLength(2);
+  return { panel, empty: empty.id, ids };
+}
+
+test('an empty piece wraps pieces, takes them along when dragged, has its own behaviour settings and unwraps', async ({ page }) => {
+  const { empty, ids } = await wrapTwoTokens(page);
+  const inspector = page.locator('.selected-inspector');
+  await expect(inspector.locator('h3')).toHaveText('Empty piece selected');
+  await expect(inspector.getByRole('textbox', { name: 'Empty piece name' })).toHaveValue('Empty 1');
+  // Selected, it shows a dashed box round what it holds; dragging it takes them along.
+  const box = page.locator(`.table-piece.empty-piece[data-piece-id="${empty}"]`);
+  await expect(box).toHaveClass(/selected/);
+  const before = await Promise.all(ids.map(id => pieceAt(page, id)));
+  await drag(page, await centre(box), 60, 30);
+  await expect.poll(async () => (await pieceAt(page, ids[0]))!.x).not.toBe(before[0]!.x);
+  const after = await Promise.all(ids.map(id => pieceAt(page, id)));
+  expect(after[1]!.x - before[1]!.x).toBeCloseTo(after[0]!.x - before[0]!.x, 3);
+  expect(after[1]!.y - before[1]!.y).toBeCloseTo(after[0]!.y - before[0]!.y, 3);
+
+  // It copies the topmost piece's Behavior settings, or keeps its own.
+  await expect(inspector.getByLabel('Copy settings from')).toBeVisible();
+  await inspector.getByLabel('Empty piece behavior').selectOption('own');
+  await expect.poll(async () => (await pieceAt(page, empty))!.empty!.behavior).toBeTruthy();
+  await inspector.locator('.toggle-row', { hasText: 'Can be put in hand' }).click();
+  await expect.poll(async () => (await pieceAt(page, empty))!.empty!.behavior!.hand).toBe(false);
+
+  // Unwrapping takes its pieces out, and it goes.
+  await page.getByRole('button', { name: 'Unwrap selected pieces', exact: true }).click();
+  await expect.poll(async () => await pieceAt(page, empty)).toBeUndefined();
+  for (const id of ids) expect((await pieceAt(page, id))!.parent).toBeUndefined();
+});
+
+test('a combined piece is picked, outlined and dragged as one, and its parts stay reachable in the Pieces panel', async ({ page }) => {
+  const { panel, empty, ids } = await wrapTwoTokens(page);
+  await page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).click();
+  await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
+  // Its row is tinted and folded; opened, it lists its parts, tinted too.
+  const root = panel.locator('.playground-piece.combined-root');
+  await expect(root).toHaveCount(1);
+  await expect(panel.locator('.playground-piece.combined-part')).toHaveCount(0);
+  await root.locator('.tree-disclosure').click();
+  await expect(panel.locator('.playground-piece.combined-part')).toHaveCount(2);
+
+  // On the table its parts are drawn as part of it: clicking one picks the combined piece, with one outline round all.
+  await page.keyboard.press('Escape');
+  const piece = page.locator(`.table-piece[data-piece-id="${empty}"]`), part = piece.locator(`[data-part-id="${ids[1]}"]`);
+  await expect(piece.locator('.face-part')).toHaveCount(2);
+  await part.click();
+  await expect(piece).toHaveClass(/selected/);
+  await expect(page.locator('.selected-inspector h3')).toHaveText('Empty piece selected');
+  const before = await Promise.all(ids.map(id => pieceAt(page, id)));
+  await drag(page, await centre(part), 50, 40);
+  await expect.poll(async () => (await pieceAt(page, ids[1]))!.x).not.toBe(before[1]!.x);
+  const after = await Promise.all(ids.map(id => pieceAt(page, id)));
+  expect(after[0]!.x - before[0]!.x).toBeCloseTo(after[1]!.x - before[1]!.x, 3);
+
+  // Picked in the panel, a part is a piece of its own again for as long as it's selected, and moves alone.
+  await panel.locator('.playground-piece.combined-part .layer-row').first().click();
+  const own = (await page.locator('.table-piece.selected').getAttribute('data-piece-id'))!;
+  expect(ids).toContain(own);
+  const other = ids.find(id => id !== own)!, otherBefore = (await pieceAt(page, other))!;
+  // (Up: the hand tray is just below the tokens.)
+  await drag(page, await centre(page.locator(`.table-piece[data-piece-id="${own}"]`)), 0, -60);
+  await expect.poll(async () => (await pieceAt(page, own))!.y).toBeLessThan(after[ids.indexOf(own)]!.y - 20);
+  expect((await pieceAt(page, other))!.x).toBe(otherBefore.x);
+});
+
+test.describe('dragging under', () => {
+  // A token lying on a face-up card (tokens come later in table order, so it's on top).
+  const project = starterTable();
+  const cards = project.instances.filter(item => !item.stack && project.components.find(c => c.id === item.componentId)?.kind === 'card');
+  const card = cards[0], token = project.instances.find(item => project.components.find(c => c.id === item.componentId)?.kind === 'token')!;
+  token.x = card.x; token.y = card.y;
+  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [
+    { name: 'tablecraft.workspace.v1', value: JSON.stringify({ format: 'tablecraft', version: 1, projects: [project] }) },
+    { name: 'tablecraft.last-project', value: project.id },
+    { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true, stackDragTakesTop: false }) },
+  ] }] } });
+
+  test('a selected piece drags from under another, and a click that doesn’t move picks the one on top', async ({ page }) => {
+    await page.goto('/');
+    await setHeader(page, 'Game master mode', false);
+    const cardPiece = page.locator(`.table-piece[data-piece-id="${card.id}"]`), tokenPiece = page.locator(`.table-piece[data-piece-id="${token.id}"]`);
+    // The card's top edge is clear of the token.
+    const cardBox = (await cardPiece.boundingBox())!;
+    await page.mouse.click(cardBox.x + cardBox.width / 2, cardBox.y + 8);
+    await expect(cardPiece).toHaveClass(/selected/);
+    // Pressing the token over it drags the card, which stays selected; the token stays put.
+    await drag(page, await centre(tokenPiece), 70, 20);
+    await expect.poll(async () => (await pieceAt(page, card.id))!.x).toBeGreaterThan(card.x + 30);
+    expect((await pieceAt(page, token.id))!.x).toBe(token.x);
+    await expect(cardPiece).toHaveClass(/selected/);
+    await expect(tokenPiece).not.toHaveClass(/selected/);
+    // A click on the token without moving picks it.
+    await page.mouse.click(...Object.values(await centre(tokenPiece)) as [number, number]);
+    await expect(tokenPiece).toHaveClass(/selected/);
+    await expect(cardPiece).not.toHaveClass(/selected/);
+  });
+});
+
+test('a combined piece goes into a hand as one piece showing its parts, and comes back with them round it', async ({ page }) => {
+  const { empty, ids } = await wrapTwoTokens(page);
+  await page.locator('.selected-inspector .toggle-row', { hasText: 'Combine content' }).click();
+  await expect.poll(async () => (await pieceAt(page, empty))!.combine).toBe(true);
+  const before = await Promise.all([empty, ...ids].map(id => pieceAt(page, id)));
+  await page.locator('.selected-inspector').getByRole('button', { name: /^Draw to hand/ }).click();
+  // In the hand it's one card, its parts drawn on it; they're off the table, carried by it.
+  const card = page.locator(`[data-hand-id="${empty}"]`);
+  await expect(card.locator('.face-part')).toHaveCount(2);
+  await expect(page.locator('.table-piece[data-piece-id]').filter({ has: page.locator(`[data-part-id="${ids[0]}"]`) })).toHaveCount(0);
+  for (const id of ids) expect(await pieceAt(page, id)).toBeUndefined();
+  // Played back onto the table, its parts are round it as they were.
+  const table = (await page.locator('.table-viewport').boundingBox())!;
+  await drag(page, await centre(card), table.x + table.width / 2 - (await centre(card)).x, table.y + table.height / 2 - (await centre(card)).y);
+  await expect.poll(async () => (await pieceAt(page, ids[0]))?.parent).toBe(empty);
+  const after = await Promise.all([empty, ...ids].map(id => pieceAt(page, id)));
+  for (const n of [1, 2]) {
+    expect(after[n]!.x - after[0]!.x).toBeCloseTo(before[n]!.x - before[0]!.x, 3);
+    expect(after[n]!.y - after[0]!.y).toBeCloseTo(before[n]!.y - before[0]!.y, 3);
+  }
+  await expect(page.locator(`.table-piece[data-piece-id="${empty}"] .face-part`)).toHaveCount(2);
+});

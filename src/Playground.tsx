@@ -1,11 +1,13 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ShoppingBag, ZoomIn, ChevronUp, Video, Crown, ArrowDown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUp, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, FolderPlus, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Folder, FolderOutput, BoxSelect, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
-import { ComponentThumbnail, ComponentView, hasOpenFace, type FieldEditing } from './ComponentView';
+import { ShoppingBag, ZoomIn, ChevronUp, Video, Crown, ArrowDownToLine, Ban, CirclePlay, ListOrdered, Radar, Pin, PinOff, ArrowUpFromLine, ArrowRightLeft, BookOpen, BringToFront, ChevronLeft, ChevronRight, Copy, Dices, Eye, EyeOff, FlipHorizontal2, Focus, SquareDashed, Grid2X2, GripVertical, Hand, Layers, LockKeyhole, Maximize, Minus, MousePointer2, Plus, RotateCcw, RotateCw, Search, SendToBack, Settings2, Shapes, Shuffle, Trash2, Undo2, Ungroup, UnlockKeyhole, Users, X, Ellipsis, ListChecks, Maximize2 } from 'lucide-react';
+import { ComponentThumbnail, ComponentView, hasOpenFace, type FacePart, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { DEFAULT_LABEL_STEPS, labelMode, labelReach, pieceLabelTexts, type LabelMode, type LabelSteps } from './pieceLabels';
-import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, groupOrderLocked, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
-import { createGroupCommand, groupMembers, nudgeCommand, pieceLayer, pieceTree, selectedGroups } from './pieceGroups';
+import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, componentOfPiece, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
+import { createEmptyCommand, pieceLayer } from './pieceGroups';
+import { ancestorsOf, combinedRootOf, descendantsOf, familyOf, followsOneOf, localPose, placePart } from './pieceFamilies';
+import { PieceFamilySettings } from './PieceFamilySettings';
 import { LIBRARY_DRAG_TYPE, readLibraryDrag } from './libraryDrag';
 import { ZoomPresets } from './ZoomPresets';
 import { ColorField, Field, HorizontalScroll, Modal, NumberField, Toggle } from './ui';
@@ -18,7 +20,7 @@ import { PiecePreview } from './PiecePreview';
 import { hoverPreviewSize, hoverPreviewWidth, previewOnLeft as placePreviewOnLeft } from './playgroundPreview';
 import { tooltipWhenFlipped } from './tooltips';
 import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids';
-import { pieceBounds, pieceCorners, pieceTransform } from './pieceGeometry';
+import { componentPivot, pieceBounds, pieceCorners, pieceTransform } from './pieceGeometry';
 import { componentExtent, extentOverflow } from './componentExtent';
 import { pieceVariant, type DesignVariant } from './designVariant';
 import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor, viewOnTable, type TableBox } from './GridLayers';
@@ -35,7 +37,6 @@ import { prepareScripts, scriptsMention } from './scripting';
 import { PingPins, type PingPin } from './PingPins';
 import { PieceTooltip } from './PieceTooltip';
 import { TOOLTIP_DELAY, tooltipData } from './tooltips';
-import { combinedMembers, withCombined } from './combinedGroups';
 import { MemoryBindings } from './memoryBindings';
 import { cursorSender, panFor, seatCamera, seatedCursors, viewCentre, type CursorLink, type RemoteCursor } from './cursors';
 import { groupHoldNotice } from './groupHold';
@@ -123,8 +124,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // (visual privacy only), unless Visibility shows them or you have them selected (so hiding a piece from yourself
   // doesn't take it away while you're still setting it up: it stays, faded, until you select something else).
   const seat = viewer ? undefined : actor || undefined;
-  // Picking any piece of a combined group picks all of it (see src/combinedGroups.ts).
-  const setSelected = useCallback((ids: string[]) => setSelectedIds(withCombined(source, ids)), [source, setSelectedIds]);
+  const setSelected = setSelectedIds;
   const showHidden = gameMaster;
   const p = useMemo(() => {
     const played = withGroupLocks(source, seat);
@@ -219,7 +219,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [preview, setPreview] = useState<Record<string, { x: number; y: number }>>({});
   const [dragPositions] = useState(() => createLive<Record<string, { x: number; y: number }>>({}));
   const [dragPointer] = useState(() => createLive({ x: 0, y: 0 }));
-  const previewDrag = (positions: Record<string, { x: number; y: number }>) => {
+  const previewDrag = (moved: Record<string, { x: number; y: number }>) => {
+    // What a dragged piece holds goes along (a combined piece draws its parts itself).
+    const positions = { ...moved }, movedIds = new Set(Object.keys(moved));
+    for (const [id, at] of Object.entries(moved)) {
+      const item = family.byId.get(id);
+      if (!item || item.holder || item.combine) continue;
+      for (const child of descendantsOf(family, id)) {
+        if (child.holder || child.id in moved || drawnInside(child) || !followsOneOf(family, child, movedIds)) continue;
+        positions[child.id] = { x: child.x + at.x - item.x, y: child.y + at.y - item.y };
+      }
+    }
     dragPositions.set(positions);
     setPreview(previous => sameKeys(previous, positions) ? previous : positions);
   };
@@ -267,7 +277,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Why a piece's or group's lock, order lock or hiding is game master mode's alone to change at this table, if it is.
   const masterOnly = useCallback((kind: AccessKind) => !gameMaster && !playersMay(p.settings, kind)
     && `At this table only game master mode can ${DOING[kind]} (Table settings).`, [gameMaster, p.settings]);
-  const selectSeat = (player: Player) => { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(player.id); setPanel('selection'); onShowInspector(); };
+  const selectSeat = (player: Player) => { setSelected([]); setSelectedSeatId(player.id); setPanel('selection'); onShowInspector(); };
   const [hovered, setHovered] = useState<string>();
   // Persistent stacks (domain.ts): the empty ones show as slots on the table that can be selected, moved and dropped into.
   const persistentStacks = p.stacks ?? [];
@@ -285,15 +295,6 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const [slotPreview, setSlotPreview] = useState<{ id: string; x: number; y: number }>();
   const slotDrag = useRef<{ id: string; pointer: number; x: number; y: number; startWorld: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   useEffect(() => { if (selected.length) setSelectedSlot(undefined); }, [selected]);
-  // Groups picked in the Pieces panel are selected as groups, not as their pieces. Selecting pieces anywhere else (the
-  // table, a hand) drops them; the panel keeps them when it changes both together.
-  const [pickedGroupIds, setPickedGroupIds] = useState<string[]>([]);
-  const keepPickedGroups = useRef(false);
-  useEffect(() => {
-    if (!keepPickedGroups.current && selected.length) setPickedGroupIds([]);
-    keepPickedGroups.current = false;
-  }, [selected]);
-  const pickedGroups = (p.groups ?? []).filter(group => pickedGroupIds.includes(group.id));
   const [previewItem, setPreviewItem] = useState<string>();
   const previewScale = previewPercent / 100;
   // The latest size, so a quick run of Ctrl+wheel steps each build on the last before the setting comes back.
@@ -427,7 +428,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const seatMoved = useRef(false);
   const pointer = useRef<{ x: number; y: number }>(null);
   const clipboard = useRef<Instance[]>([]);
-  // Grouping shortcuts (G / Shift+G) apply while the pointer is over the Pieces panel; elsewhere G stacks.
+  // Wrapping shortcuts (G / Shift+G) apply while the pointer is over the Pieces panel; elsewhere G stacks.
   const piecesHovered = useRef(false);
   useEffect(() => { if (!layersVisible) piecesHovered.current = false; }, [layersVisible]);
   const dispatch = useCallback((command: Command) => {
@@ -439,19 +440,19 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (command.type === 'draw' || command.type === 'drawMany' || command.type === 'drawSelection' || command.type === 'transferToHand') {
       return dispatchCommand({ ...command, faceUp: p.players.find(player => player.id === command.playerId)?.handFaceUp ?? true });
     }
-    // Changing a piece's or group's hiding, lock or order lock while a group around it has that setting too: warn that
-    // the group's still covers it.
+    // Changing a piece's hiding, lock or order lock while a piece holding it has that setting too: warn that the
+    // holder's still covers it.
     const held = groupHoldNotice(source, command);
     const result = dispatchCommand(command);
     return held ? result.then(ok => { if (ok) notify(held, 'warning'); return ok; }) : result;
   }, [dispatchCommand, p.players, source, viewer, host, notify, gameMaster]);
-  // The Pieces panel (memoized: it lists every piece and group) gets handlers that stay the same between renders and
-  // call the latest ones.
-  const piecesHandlers = useRef({ dispatch, select: (_ids: string[], _groups: string[]) => {}, openGrids: () => {} });
-  piecesHandlers.current = { dispatch, select: (ids, groups) => { keepPickedGroups.current = ids.join() !== selected.join(); setSelected(ids); setPickedGroupIds(groups); setSelectedSeatId(undefined); setPanel('selection'); },
+  // The Pieces panel (memoized: it lists every piece) gets handlers that stay the same between renders and call the
+  // latest ones.
+  const piecesHandlers = useRef({ dispatch, select: (_ids: string[]) => {}, openGrids: () => {} });
+  piecesHandlers.current = { dispatch, select: ids => { setSelected(ids); setSelectedSeatId(undefined); setPanel('selection'); },
     openGrids: () => { setTool('grid'); onShowInspector(); } };
   const piecesDispatch = useCallback((command: Command) => piecesHandlers.current.dispatch(command), []);
-  const piecesSelect = useCallback((ids: string[], groups: string[]) => piecesHandlers.current.select(ids, groups), []);
+  const piecesSelect = useCallback((ids: string[]) => piecesHandlers.current.select(ids), []);
   const piecesOpenGrids = useCallback(() => piecesHandlers.current.openGrids(), []);
   // A drag that started on a hand card: the card under the pointer, and how many pieces the drag carries (see `carry`).
   const [handDrag, setHandDrag] = useState<{ id: string; x: number; y: number; count?: number }>();
@@ -499,7 +500,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     /** Whether the scripts were told the pieces were picked up (onPickUp, once per drag). */
     pickedUp?: boolean;
     /** Whether it moved past its pointer's slop: before that the pieces stay put, so a finger's wobble is still a tap. */
-    moved?: boolean }>(null);
+    moved?: boolean;
+    /**
+     * The piece pressed when the selection under it is dragged instead (see startPiece): released without moving, it's
+     * picked then, as a plain click picks a piece.
+     */
+    select?: string }>(null);
   /** The piece a press began on, for the scripts' onClick when it's released without moving (locked pieces too). */
   const clickCandidate = useRef<{ id: string; pointer: number; x: number; y: number } | null>(null);
   const [pressed, setPressed] = useState<string>();
@@ -524,9 +530,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     }
   }, [p.instances]);
   const piece = p.instances.find(i => i.id === selected.at(-1));
-  const pieceSource = p.components.find(c => c.id === piece?.componentId);
-  // The selected piece's component as its bindings set it (see pieceComponent), like every piece's below (pieceComp).
-  const c = pieceSource && piece ? pieceComponent(p, piece, pieceSource) : pieceSource;
+  // The selected piece's component as its bindings set it (see pieceComponent), like every piece's below (pieceComp);
+  // an empty piece's stands for what it holds (see emptyPieceComponent).
+  const c = piece ? componentOfPiece(p, piece) : undefined;
   const currentPlayer = p.players.find(player => player.id === actor);
   const held = currentPlayer ? p.instances.filter(i => i.holder === actor).sort((a, b) => a.order - b.order) : [];
   // A card drawn off a selected stack leaves the selection, which keeps the rest of the stack (as Draw one does): a drag
@@ -560,7 +566,65 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   }, [p.instances, p.components]);
   const topPieces = table.top;
   // A piece's component as its bindings set it for that piece (see pieceComponent): what it can do, and how it looks.
-  const pieceComp = (item: Instance) => { const c = table.components.get(item.componentId); return c && pieceComponent(p, item, c); };
+  const pieceComp = (item: Instance) => componentOfPiece(p, item);
+  // Pieces and what they hold (see src/pieceFamilies.ts).
+  const family = familyOf(p.instances);
+  /**
+   * What a piece draws over its own face (see ComponentView's parts): a combined piece on the table its parts (those
+   * not selected on their own, which draw themselves), and a combined or empty piece in a hand or a stack what it
+   * carries. Everything else draws itself.
+   */
+  const instanceIndex = useMemo(() => new Map(p.instances.map((item, index) => [item.id, index])), [p.instances]);
+  /**
+   * What a piece holds, drawn over its face (see ComponentView's parts): on the table, its pieces there (but those in
+   * `skip`), in table order; in a hand or a stack, what it carries. Of a stack, its top piece; empty pieces draw nothing.
+   */
+  const compositeOf = (root: Instance, skip: readonly string[] = []): FacePart[] => {
+    const rootComp = componentOfPiece(p, root);
+    if (!rootComp) return [];
+    const pivot = componentPivot(rootComp), away = !!root.holder || !!root.stack;
+    const list = away ? (root.carried ?? []) as Instance[]
+      : descendantsOf(family, root.id).filter(item => !item.holder && !skip.includes(item.id)).sort((x, y) => (instanceIndex.get(x.id) ?? 0) - (instanceIndex.get(y.id) ?? 0));
+    const tops = new Map<string, Instance>();
+    for (const item of list) {
+      const known = item.stack && tops.get(item.stack);
+      if (item.stack && (!known || (item.stackReversed ? item.order < known.order : item.order > known.order))) tops.set(item.stack, item);
+    }
+    return list.filter(item => !item.empty && (!item.stack || tops.get(item.stack) === item)).flatMap(item => {
+      const comp = componentOfPiece(p, item);
+      if (!comp) return [];
+      // Carried pieces keep their place relative to it (see partOf): placed about the middle of nowhere, unturned.
+      const pose = away ? placePart({ x: 0, y: 0, rotation: 0, scale: 1, flipped: root.flipped }, item) : localPose(root, item);
+      return [{ piece: item.id, component: comp, row: item.row, back: visibleBack({ ...item, flipped: pose.flipped }), inputs: item.inputs,
+        x: pivot.x * rootComp.width + pose.x, y: pivot.y * rootComp.height + pose.y, rotation: pose.rotation, scale: pose.scale }];
+    });
+  };
+  const faceParts = useMemo(() => {
+    const parts = new Map<string, FacePart[]>();
+    for (const root of p.instances) {
+      if (!root.combine && !root.empty) continue;
+      const away = !!root.holder || !!root.stack;
+      if (!away && (!root.combine || combinedRootOf(family, root) !== root)) continue;
+      const list = compositeOf(root, selected);
+      if (list.length) parts.set(root.id, list);
+    }
+    return parts;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.instances, p.components, selected]);
+  /** Whether a table piece draws as part of a combined piece's face (see faceParts) instead of on its own. */
+  const drawnInside = (item: Instance) => {
+    if (item.holder || selected.includes(item.id)) return false;
+    const root = combinedRootOf(family, item);
+    return !!root && root !== item && !root.holder && !root.stack;
+  };
+  /**
+   * The pieces of a selection that act for it: those not inside another selected piece, which turn, flip and move with
+   * it (pieces in hands always act on their own).
+   */
+  const actingIds = (ids: readonly string[]) => {
+    const chosen = new Set(ids);
+    return ids.filter(id => { const item = family.byId.get(id); return !item || !!item.holder || !followsOneOf(family, item, chosen); });
+  };
   const selectedPieces = p.instances.filter(i => selected.includes(i.id));
   const plan = useMemo(() => viewer ? undefined : stackPlan(p, selected, actor || undefined), [p, selected, actor, viewer]);
   const wholeStack = items.length > 1 && selectedPieces.length === items.length && items.every(i => selected.includes(i.id));
@@ -573,7 +637,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   // Who each piece is hidden from (by its own setting or its groups'), for the labels hidden pieces get when shown: all
   // of them with Visibility → Hidden pieces, or the selected ones.
   const hiddenFor = useMemo(() => new Map(source.instances.filter(item => showHidden || selected.includes(item.id))
-    .map(item => [item.id, source.players.filter(player => covers(item, source.groups ?? [], 'hide', player.id)).map(player => player.id)])), [source, showHidden, selected]);
+    .map(item => [item.id, source.players.filter(player => covers(item, source.instances, 'hide', player.id)).map(player => player.id)])), [source, showHidden, selected]);
   const hiddenText = (ids: string[]) => {
     const names = ids.map(id => id === actor ? 'you' : p.players.find(player => player.id === id)?.name ?? 'a removed seat');
     return `Hidden from ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`;
@@ -607,7 +671,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const available = (reason: string | false | undefined, onClick: () => void, title?: string) => reason
     ? { 'aria-disabled': true as const, title: reason, onClick: () => notify(reason) }
     : { onClick, title };
-  const nameOf = (item?: Instance) => p.components.find(c => c.id === item?.componentId)?.name ?? 'This piece';
+  const nameOf = (item?: Instance) => item?.empty?.name ?? p.components.find(c => c.id === item?.componentId)?.name ?? 'This piece';
   /**
    * H and Hide: hide table pieces from everyone, or show them again (clearing the seats they were hidden from). Pieces
    * just hidden from you are selected, so they stay on your table, faded, until you select something else.
@@ -1009,10 +1073,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     fitsPersistentStack(record, moving.map(i => pieceComp(i)!));
   const targetAt = (x: number, y: number, excluded: string[]) => {
     const elements = elementsAt(x, y);
+    // Nor what holds the pieces dropped, or what they hold: a part dropped on its own combined piece just moves.
+    const related = new Set(excluded);
+    for (const id of excluded) {
+      const item = family.byId.get(id);
+      if (item) for (const other of [...ancestorsOf(family, item), ...descendantsOf(family, id)]) related.add(other.id);
+    }
     for (const element of elements) {
       const id = element.closest<HTMLElement>('[data-piece-id]')?.dataset.pieceId;
       const target = p.instances.find(i => i.id === id);
-      if (target && !excluded.includes(target.id) && !target.locked) return target;
+      if (target && !related.has(target.id) && !target.locked) return target;
     }
     return undefined;
   };
@@ -1143,33 +1213,30 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     const dx = destination ? destination.x - originals[0].x : 45, dy = destination ? destination.y - originals[0].y : 45;
     void dispatch({ type: 'duplicate', copies, dx, dy }).then(ok => { if (ok) setSelected(copies.map(i => i.id)); });
   };
-  const flip = () => { if (piece) dispatch({ type: 'transform', ids: selected, flip: true }); };
-  const fullGroups = useMemo(() => selectedGroups(p, selected), [p, selected]);
-  const canGroup = pickedGroupIds.length > 0 || selected.some(id => p.instances.some(i => i.id === id && !i.holder));
-  const groupSelected = () => {
-    const command = createGroupCommand(p, selected, undefined, pickedGroupIds);
-    if (!command) { notify('Select pieces on the table to group them.', true); return; }
-    // The new group is selected, as a group (Shift+G undoes it straight away).
-    void dispatch(command).then(ok => { if (ok) { setSelected([]); setPickedGroupIds([command.id]); } });
+  const flip = () => { if (piece) dispatch({ type: 'transform', ids: actingIds(selected), flip: true }); };
+  const canWrap = selected.some(id => p.instances.some(i => i.id === id && !i.holder));
+  /** Wraps the selected table pieces in a new empty piece (selected then), or adds one holding nothing in the middle of the view. */
+  const wrapSelected = () => {
+    const view = viewSize.current;
+    const command = createEmptyCommand(p, selected, canWrap || !view?.width ? undefined : viewCentre({ pan, zoom, camera }, view));
+    if (!command) { notify('Select pieces on the table to wrap them in an empty piece.', true); return; }
+    void dispatch(command).then(ok => { if (ok) setSelected([command.id]); });
   };
-  const ungroupIds = [...new Set([...fullGroups.map(group => group.id), ...pickedGroupIds])];
-  const ungroupSelected = () => {
-    if (!ungroupIds.length) { notify('Click a group in the Pieces panel to select it, then ungroup it.', true); return; }
-    // Their pieces stay selected, now without the groups around them.
-    const members = [...new Set([...selected, ...ungroupIds.flatMap(id => groupMembers(p, id))])];
-    void dispatch({ type: 'ungroup', ids: ungroupIds }).then(ok => { if (ok) { setPickedGroupIds([]); setSelected(members); } });
-  };
-  /** Moves a group past its neighbour in the Pieces panel (up is towards the front), or says why it can't. */
-  const groupMove = (id: string, direction: -1 | 1) => {
-    const rows = pieceTree(p, new Set(), new Set()), row = rows.find(item => item.kind === 'group' && item.group.id === id);
-    return row && nudgeCommand(p, rows, row, { ids: [], groups: [id] }, direction);
+  // The selected pieces that hold others, or are empty pieces.
+  const unwrapIds = selected.filter(id => { const item = family.byId.get(id); return !!item && !item.holder && (!!item.empty || family.children.has(id)); });
+  const unwrapSelected = () => {
+    if (!unwrapIds.length) { notify('Select an empty piece, or a piece holding others, to take out what it holds.', true); return; }
+    // What they held is selected then, with the selected pieces that stay.
+    const kept = selected.filter(id => !unwrapIds.includes(id) || !family.byId.get(id)?.empty);
+    const freed = unwrapIds.flatMap(id => (family.children.get(id) ?? []).map(child => child.id));
+    void dispatch({ type: 'unwrap', ids: unwrapIds }).then(ok => { if (ok) setSelected([...new Set([...kept, ...freed])]); });
   };
   const turnPages = (delta: number) => {
-    const ids = selectedPieces.filter(i => hasPages(table.components.get(i.componentId)!)).map(i => i.id);
+    const ids = selectedPieces.filter(i => { const c = pieceComp(i); return !!c && hasPages(c); }).map(i => i.id);
     if (ids.length) void dispatch({ type: 'cycleVariant', ids, delta });
   };
   // Rotation goes in steps of each piece's component rotation step (90° by default).
-  const rotate = (turns: number) => { if (piece) dispatch({ type: 'transform', ids: selected, turns }); };
+  const rotate = (turns: number) => { if (piece) dispatch({ type: 'transform', ids: actingIds(selected), turns }); };
   const stepOf = (item: Instance) => pieceComp(item)?.rotationStep ?? 90;
   // Q/E turn a book's pages, so with a book selected, Shift+Q/E rotate.
   const bookSelected = selectedPieces.some(i => p.components.find(c => c.id === i.componentId)?.kind === 'book');
@@ -1243,7 +1310,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         if (target) { e.preventDefault(); setFullscreen({ id: target.id, pointer: lastPointer.current }); setAltDown(false); }
         return;
       }
-      if (e.key === 'Escape') { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
+      if (e.key === 'Escape') { setSelected([]); setSelectedSeatId(undefined); }
       const hoveredPiece = p.instances.find(i => i.id === hovered && (!i.holder || i.holder === actor));
       // Shortcuts act on the selection when there is one, and on the piece (with its stack) under the pointer otherwise.
       const shortcutIds = piece ? selected : hoveredPiece ? stackMembers(p, hoveredPiece).map(i => i.id) : [];
@@ -1259,14 +1326,14 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       if (viewer) return;
       if (piecesHovered.current && !e.altKey && e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        if (e.shiftKey) ungroupSelected(); else groupSelected();
+        if (e.shiftKey) unwrapSelected(); else wrapSelected();
         return;
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f' && (draggedHandPiece || shortcutPiece)) {
         // A flipped stack can replace its top DOM node. Keep the active drag on the stable viewport.
         if (gesture.current && viewport.current && !gesture.current.pan) viewport.current.setPointerCapture(gesture.current.pointer);
         const ids = draggedHandPiece ? selected.includes(draggedHandPiece.id)
-          ? held.filter(i => selected.includes(i.id)).map(i => i.id) : [draggedHandPiece.id] : shortcutIds;
+          ? held.filter(i => selected.includes(i.id)).map(i => i.id) : [draggedHandPiece.id] : actingIds(shortcutIds);
         dispatch({ type: 'transform', ids, flip: true });
       }
       const seatTarget = !hoveredPiece ? p.players.find(player => player.id === hoveredSeat) ?? (!piece ? selectedSeat : undefined) : undefined;
@@ -1283,7 +1350,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           return e.shiftKey ? kind === 'dice' : kind === 'book';
         });
         if (paged.length) dispatch({ type: 'cycleVariant', ids: paged, delta });
-        else dispatch({ type: 'transform', ids: shortcutIds, turns: delta });
+        else dispatch({ type: 'transform', ids: actingIds(shortcutIds), turns: delta });
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'r' && shortcutPiece) { e.preventDefault(); shuffleOrRoll(shortcutIds); }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'g' && selected.length > 1) { e.preventDefault(); dispatch({ type: 'stack', ids: selected, stackId: uid('stack') }); }
@@ -1440,7 +1507,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (e.button !== 0) return;
     // Select several (touch screens have no Ctrl or Cmd key) makes a press add or take away, as Ctrl/Cmd-click does.
     const command = e.ctrlKey || e.metaKey || multiSelect;
-    const kind = table.components.get(item.componentId)?.kind, plain = !command && !e.shiftKey && !item.holder;
+    const kind = pieceComp(item)?.kind, plain = !command && !e.shiftKey && !item.holder;
     // A finger or pen held still on the piece opens its actions, as a right click does.
     const menuOnHold = () => { longPress.current?.(); longPress.current = watchLongPress(e, at => touchActions.current.holdPiece(item.id, at)); };
     // A button or input field nested in the piece's component acts on its own: pressing it (released on it) presses that
@@ -1454,6 +1521,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         control: { kind: nested.dataset.control === 'input' ? 'input' : 'button', key: nested.dataset.controlKey ?? '' } };
       menuOnHold();
       return;
+    }
+    // Pressing a piece over a selected one drags the selection (as long as the press doesn't change it, and isn't on a
+    // button or an input field); released without moving, it picks the piece pressed (see endGesture).
+    const beneath = plain && !viewer && kind !== 'button' && kind !== 'input' && selected.length > 0 && !selected.includes(item.id) ? selectedUnder(e.clientX, e.clientY) : undefined;
+    if (beneath) {
+      startPiece(e, beneath);
+      if (gesture.current?.pointer === e.pointerId) {
+        gesture.current.select = item.id;
+        clickCandidate.current = { id: item.id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
     }
     // A plain click (released without moving) is the scripts' onClick; button and input field pieces act themselves instead.
     clickCandidate.current = plain && kind !== 'button' && kind !== 'input' ? { id: item.id, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
@@ -1478,14 +1556,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     // On a stack, Shift swaps between taking its top piece and moving the whole stack (see the stackDragTakesTop setting).
     const takeTop = !viewer && !!item.stack && !command && e.shiftKey !== stackDragTakesTop;
     const extracting = takeTop && e.shiftKey;
-    const group = extracting ? [item.id] : withCombined(p, stackMembers(p, item).map(i => i.id));
+    const group = extracting ? [item.id] : stackMembers(p, item).map(i => i.id);
     const extending = !extracting && (command || (e.shiftKey && !item.stack));
     const ids = press ? [item.id] : extracting ? group : extending ? selected.includes(item.id) ? selected.filter(id => !group.includes(id)) : [...new Set([...selected, ...group])] : selected.includes(item.id) ? selected : group;
     if (!press) setSelected(ids);
     if (viewer || !ids.includes(item.id)) return;
     // Selecting a locked piece (or one in a locked group) leaves it where it is in the table order.
     if (item.locked) return;
-    const positions = Object.fromEntries(p.instances.filter(i => ids.includes(i.id) && !i.locked && !i.holder).map(i => [i.id, { x: i.x, y: i.y }]));
+    // Pieces inside other selected pieces go with them (see actingIds).
+    const acting = new Set(actingIds(ids));
+    const positions = Object.fromEntries(p.instances.filter(i => acting.has(i.id) && !i.locked && !i.holder).map(i => [i.id, { x: i.x, y: i.y }]));
     // Your hand's selected cards come along (not when taking a stack's top piece, which goes alone).
     const cards = press || takeTop ? [] : held.filter(i => ids.includes(i.id) && !i.locked).map(i => i.id);
     const active = { pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld: worldPoint(e.clientX, e.clientY), positions, cards, front: group,
@@ -1499,6 +1579,21 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         }
       });
     } else e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  /**
+   * The topmost selected table piece under a point that can be dragged (a combined piece's part counts as itself when
+   * selected on its own, as its combined piece otherwise).
+   */
+  const selectedUnder = (x: number, y: number) => {
+    for (const element of document.elementsFromPoint(x, y)) {
+      const keys = [element.closest<HTMLElement>('[data-part-id]')?.dataset.partId, element.closest<HTMLElement>('.table-piece[data-piece-id]')?.dataset.pieceId];
+      for (const key of keys) {
+        if (!key || !selected.includes(key)) continue;
+        const found = family.byId.get(key);
+        if (found && !found.holder && !found.locked) return found;
+      }
+    }
+    return undefined;
   };
   /** Z's fullscreen preview as a button, for screens without a keyboard (and pointers without hover). */
   const fullscreenButton = (piece: Instance) => <button title="See it as large as the window allows" onClick={() => { setFullscreen({ id: piece.id }); setAltDown(false); }}>
@@ -1571,7 +1666,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     if (!selected.includes(item.id)) {
       if (!item.holder && item.locked && !(gameMaster && command)) { setContextMenu(undefined); return; }
       ids = item.holder ? [item.id] : stackMembers(p, item).map(i => i.id);
-      setSelected(ids); setPickedGroupIds([]); setSelectedSeatId(undefined); setSelectedSlot(undefined);
+      setSelected(ids); setSelectedSeatId(undefined); setSelectedSlot(undefined);
     }
     setContextMenu({ ...at, ids });
   };
@@ -1685,7 +1780,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     emptyTap.current = null;
     if (blank && blank.pointer === e.pointerId && !movedPast(blank, at, e.pointerType)) {
       lastEmptyTap.current = { id: 'table', time: e.timeStamp, x: at.x, y: at.y };
-      if (!multiSelect) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
+      if (!multiSelect) { setSelected([]); setSelectedSeatId(undefined); }
     }
     // A double tap that didn't drag zooms in a step about where it tapped.
     const zooming = zoomDrag.current;
@@ -1719,6 +1814,17 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       else if (item) runAction(item, { x: e.clientX, y: e.clientY });
       return;
     }
+    if (g.select && !movedPast(g, at, e.pointerType)) {
+      // The selection under the piece pressed didn't move: the press picks that piece, as a plain click does.
+      gesture.current = null; setPreview({}); setDropHint(undefined); setCarried([]);
+      const picked = p.instances.find(i => i.id === g.select);
+      if (picked) {
+        const ids = stackMembers(p, picked).map(i => i.id);
+        setSelected(ids);
+        if (!picked.locked) void dispatch({ type: 'front', ids });
+      }
+      return;
+    }
     const bounds = viewport.current?.getBoundingClientRect();
     if (bounds && (e.clientX < bounds.left || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom)) {
       pointer.current = null; setHovered(undefined); setPreviewItem(undefined);
@@ -1739,10 +1845,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       {editedGrid?.shape === 'points' ? <PointsPanel grid={editedGrid} point={gridPoint} onSelectPoint={setGridPoint} group={pointGroup} onSelectGroup={setPointGroup}
         onChange={grid => dispatch({ type: 'grid', grid })} readOnly={viewer} /> : <>
       <div className="panel-heading"><span><Shapes size={15} /> Pieces</span><span className="panel-heading-actions">
-        <button className="icon-button" title="Group selected pieces (G while pointing at this panel)" aria-label="Group selected pieces" disabled={viewer || !canGroup} onClick={groupSelected}><FolderPlus size={14} /></button>
-        <button className="icon-button" title="Ungroup selected groups (Shift+G while pointing at this panel)" aria-label="Ungroup selected groups" disabled={viewer || !ungroupIds.length} onClick={ungroupSelected}><Ungroup size={14} /></button>
+        <button className="icon-button" title={canWrap ? 'Wrap the selected pieces in an empty piece: they move, turn and flip with it (G while pointing at this panel)' : 'Add an empty piece in the middle of the view: pieces dropped into it move, turn and flip with it'}
+          aria-label="Add empty piece" disabled={viewer} onClick={wrapSelected}><SquareDashed size={14} /></button>
+        <button className="icon-button" title="Take out what the selected pieces hold; empty pieces go (Shift+G while pointing at this panel)" aria-label="Unwrap selected pieces" disabled={viewer || !unwrapIds.length} onClick={unwrapSelected}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
-      <PlaygroundPieces project={source} selected={selected} groups={pickedGroupIds} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
+      <PlaygroundPieces project={source} selected={selected} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
         onSelect={piecesSelect} onOpenGrids={gameMaster && !viewer ? piecesOpenGrids : undefined} />
       </>}
     </aside>
@@ -1851,7 +1958,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             longPress.current?.();
           } else if (e.button === 0) {
             marqueeGesture.current = { x: e.clientX, y: e.clientY, ids: e.shiftKey ? selected : [] };
-            if (!e.shiftKey) { setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); }
+            if (!e.shiftKey) { setSelected([]); setSelectedSeatId(undefined); }
             e.currentTarget.setPointerCapture(e.pointerId);
           }
         }}
@@ -2033,7 +2140,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
                   }}
                   onPointerCancel={() => { tableHandGesture.current = null; endCarry(); }}
                   onClick={e => { e.stopPropagation(); if (player.id === actor) selectHeld(i.id, e); }}>
-                  <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} />
+                  <ComponentThumbnail component={comp} components={p.components} row={i.row} back={i.flipped} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={i.id} inputs={i.inputs} parts={faceParts.get(i.id)} />
                   {player.id === actor && selected.includes(i.id) && <HandOrderBadge plan={plan} id={i.id} zoom={drawnZoom} />}
                   {handDrop?.playerId === player.id && handDrop.index === remaining.length && remaining.at(-1)?.id === i.id && <span className="mini-insert-end" aria-label="Insert at end of table hand" />}
                 </div>;
@@ -2059,7 +2166,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               onPointerDown={e => {
                 if (e.button !== 0 || tool === 'pan') return;
                 e.stopPropagation();
-                setSelected([]); setPickedGroupIds([]); setSelectedSeatId(undefined); setSelectedSlot(record.id); setPanel('selection');
+                setSelected([]); setSelectedSeatId(undefined); setSelectedSlot(record.id); setPanel('selection');
                 if (viewer) return;
                 slotDrag.current = { id: record.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, startWorld: worldPoint(e.clientX, e.clientY), origin: { x: record.x, y: record.y } };
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -2088,6 +2195,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             </button>;
           })}
           {topPieces.map(item => {
+            if (drawnInside(item)) return null;
             const comp = pieceComp(item)!;
             const count = item.stack ? table.stacks.get(item.stack)!.length : 1;
             const isSelected = selected.includes(item.id);
@@ -2105,7 +2213,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               page: shown.component.kind === 'book' ? { row: item.row, pages: Math.max(1, shown.component.rows.length) } : undefined });
             const labelled = texts.length > 0;
             const mode = labelled ? labelMode(Math.min(shown.component.width, shown.component.height) * (labelsVisible ? drawnZoom : settledZoom) * shown.scale, texts, labelSteps) : 'full';
-            return <TablePiece key={item.id} item={item} component={comp} components={p.components} count={count} bag={bag}
+            return <TablePiece key={item.id} item={item} component={comp} components={p.components} count={count} bag={bag} parts={faceParts.get(item.id)}
               zIndex={pieceLayer(comp.kind === 'board', item.underGrids)} selected={isSelected} dragging={!!preview[item.id]}
               dropTarget={dropHint?.id === item.id && !altDown} rollingRow={rolling[item.id]} shuffling={!!item.stack && shuffling.has(item.stack)} hovered={isHovered}
               persistent={persistent} pressed={pressed === item.id} editing={editingField?.piece === item.id ? fieldEditing : undefined}
@@ -2196,7 +2304,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               const next = clampPreviewScale(previewPercentNow.current * (e.deltaY > 0 ? .9 : 1.1));
               previewPercentNow.current = next; onPreviewScale?.(next);
             }
-          }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} {...bag ? {} : { piece: item.id, inputs: item.inputs }} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
+          }}><ComponentThumbnail component={comp} components={p.components} row={bag ? 0 : item.row} back={bag ? false : visibleBack(item)} width={fitted(comp).art} {...bag ? {} : { piece: item.id, inputs: item.inputs, parts: faceParts.get(item.id) }} /><strong>{comp.name}{bag && <span className="preview-stack-count" aria-label={bag.infinite ? 'Bag that never runs out' : `Bag holding ${count}`}><ShoppingBag size={11} /> {bag.infinite ? '∞' : count}</span>}{count > 1 && !bag && <span className="preview-stack-count" aria-label={`Stack of ${count}`}><Layers size={11} /> {count}</span>}{comp.kind === 'book' && <span className="preview-stack-count" aria-label={`Page ${item.row + 1} of ${Math.max(1, comp.rows.length)}`}><BookOpen size={11} /> {item.row + 1} / {Math.max(1, comp.rows.length)}</span>}</strong>
             <table className="preview-shortcuts" aria-label="Piece shortcuts"><tbody>
               <tr><th scope="row">Flip</th><td><kbd>F</kbd></td></tr>
               <tr><th scope="row">Rotate −{comp.rotationStep ?? 90}° / +{comp.rotationStep ?? 90}°</th><td><kbd>{comp.kind === 'book' ? 'Shift Q / E' : 'Q / E'}</kbd></td></tr>
@@ -2281,7 +2389,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
               [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
               dispatch({ type: 'reorderHand', ids, playerId: actor });
             }}>
-            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} piece={item.id} inputs={item.inputs} /><span>Drag to play</span>
+            <ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} height={handCardHeight} piece={item.id} inputs={item.inputs} parts={faceParts.get(item.id)} /><span>Drag to play</span>
             {selected.includes(item.id) && <HandOrderBadge plan={plan} id={item.id} />}</button></div>;
         }) : <div className="empty-hand"><Copy size={20} /><span>Drag pieces here to take them into your hand.</span></div>}
         {insertion !== undefined && insertion === held.filter(i => !carried.includes(i.id)).length && <div className="hand-insert-end" aria-label="Insert at end of hand" />}
@@ -2290,7 +2398,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       {handDrag && !handTarget && (() => {
         const item = p.instances.find(i => i.id === handDrag.id);
         const comp = p.components.find(c => c.id === item?.componentId);
-        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} />
+        return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} parts={faceParts.get(item.id)} />
           {(handDrag.count ?? 1) > 1 && <span className="hand-drag-count">{handDrag.count}</span>}</div> : null;
       })()}
       <footer className="table-status"><span>{p.instances.length} pieces on the table</span><span>{snappingGrids ? `Snapping to ${snappingGrids === 1 ? grids.find(grid => grid.snap)!.name : `${snappingGrids} grids`}` : 'Free movement'}<span className="status-divider">/</span>{p.players.length} players<span className="status-divider">/</span>2D playground</span></footer>
@@ -2303,11 +2411,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         const player = p.players.find(player => player.id === handDrop.playerId);
         if (!item || !comp || !player) return null;
         return <div className="hand-drag-preview mini-drop-preview" aria-hidden="true" style={{ left: cssPx(handDrop.x), top: cssPx(handDrop.y), transform: `translate(-50%, -50%) rotate(${camera + player.rotation}deg) scale(${zoom})` }}>
-          <ComponentThumbnail component={comp} components={p.components} row={item.row} back={visibleBack(item)} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={item.id} inputs={item.inputs} />
+          <ComponentThumbnail component={comp} components={p.components} row={item.row} back={visibleBack(item)} hidden={player.id === actor ? !!player.tableHandHidden : comp.hideInHand} width={44} piece={item.id} inputs={item.inputs} parts={faceParts.get(item.id)} />
           {handDrop.ids.length > 1 && <span className="mini-drop-count">{handDrop.ids.length}</span>}
         </div>;
       })()}
-      <DragOverlays pieces={handTarget ? NO_PIECES : topPieces.filter(i => preview[i.id])} positions={dragPositions} pieceComp={pieceComp} components={p.components}
+      <DragOverlays pieces={handTarget ? NO_PIECES : topPieces.filter(i => preview[i.id])} positions={dragPositions} pieceComp={pieceComp} components={p.components} faceParts={faceParts}
         viewport={viewport} pan={pan} zoom={zoom} camera={camera} />
       {marquee && <div className="selection-marquee" style={{ left: cssPx(marquee.x), top: cssPx(marquee.y), width: cssPx(marquee.width), height: cssPx(marquee.height) }} />}
       {handDrop && !(handDrop.blocked && dropHint) && <div className={`stack-drop-hint hand-drop-hint${handDrop.blocked ? ' hand-drop-blocked-hint' : ''}`} role="status" style={{ left: Math.min(cssPx(handDrop.x) + 18, cssPx(window.innerWidth) - 285), top: Math.max(12, cssPx(handDrop.y) - 62) }}>
@@ -2372,8 +2480,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           onClose={() => setSelectedSeatId(undefined)}
           onRemove={() => setRemovingSeat(selectedSeat)}
           actions={<div className="seat-hand-actions" role="toolbar" aria-label={`${selectedSeat.name}'s hand actions`}>{handActions(selectedSeat)}</div>} /> :
-        piece && c ? <div className="inspector-section selected-inspector"><div className="section-title"><h3>{items.length > 1 ? 'Stack selected' : `${selected.length > 1 ? selected.length + ' pieces' : 'Component'} selected`}</h3><button className="icon-button" title="Deselect" onClick={() => setSelected([])}><X size={14} /></button></div>
-          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} back={visibleBack(piece)} width={52} piece={piece.id} inputs={piece.inputs} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : c.name}</strong><small>{items.length > 1 ? `${items.length} in stack` : c.kind}</small><button className="text-button" onClick={() => onEdit(c.id, pieceVariant(piece, c))}>Edit design <ChevronRight size={12} /></button></div></div>
+        piece && c ? <div className="inspector-section selected-inspector"><div className="section-title"><h3>{items.length > 1 ? 'Stack selected' : `${selected.length > 1 ? selected.length + ' pieces' : piece.empty ? 'Empty piece' : 'Component'} selected`}</h3><button className="icon-button" title="Deselect" onClick={() => setSelected([])}><X size={14} /></button></div>
+          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} back={visibleBack(piece)} width={52} piece={piece.id} inputs={piece.inputs}
+            parts={piece.empty || piece.combine ? compositeOf(piece) : undefined} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : piece.empty ? piece.empty.name : c.name}</strong>
+            <small>{items.length > 1 ? `${items.length} in stack` : piece.empty ? `empty piece, holds ${(family.children.get(piece.id)?.length ?? 0) + (piece.carried?.length ?? 0)}` : c.kind}</small>
+            {!piece.empty && <button className="text-button" onClick={() => onEdit(c.id, pieceVariant(piece, c))}>Edit design <ChevronRight size={12} /></button>}</div></div>
           {viewer ? <div className="viewer-inspect">
             <p className="viewer-note" role="note"><Eye size={14} /> You are watching. Inspect freely; take a seat in Players to move or change pieces.</p>
             <div className="stack-actions"><button className="button" {...available(onTable, focusSelection)}><Focus size={14} /> Focus</button>
@@ -2382,8 +2493,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           {hasPages(c) && <p className="page-status" role="status">{c.kind === 'book' ? 'Page' : 'Face'} {piece.row + 1} of {Math.max(1, c.rows.length)}</p>}
           {/* Rotation first, then what this piece or stack can do, then the general actions. Actions that don't apply are left out. */}
           <div className="action-grid">{actionButtons(piece, c)}</div>
-          {piece.locked && !ownLockCovers && <p className="help-text">Held in place by its locked group. Unlock the group in the Pieces panel to move it.</p>}
-          {piece.orderLocked && !ownOrderCovers && <p className="help-text">Kept in its place in the order by its group. Unlock the group’s order in the Pieces panel to reorder it.</p>}
+          {piece.locked && !ownLockCovers && <p className="help-text">Held in place by a locked piece holding it. Unlock that piece to move it.</p>}
+          {piece.orderLocked && !ownOrderCovers && <p className="help-text">Kept in its place in the order by a piece holding it. Unlock that piece’s order to reorder it.</p>}
           {p.players.length > 0 && <AccessControls name="piece" kinds={tablePieces.length ? ['hide', 'lock', 'orderLock'] : ['lock', 'orderLock']} players={p.players} seat={seat}
             scopes={pieceScopes} disabled={viewer ? 'Take a seat to change who it’s hidden from or locked for. Viewers can only look.' : masterOnly} onChange={setPieceScope} />}
           {selectionStack && <TagFilterEditor collapsible="stack-filter" label="Stack filter" filter={stackFilterOf(p, selectionStack)} suggestions={stackTags} disabled={viewer}
@@ -2397,24 +2508,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             <NumberField deferred label="Scale" value={piece.scale} mixed={selectedPieces.some(i => i.scale !== piece.scale)} min={MIN_PIECE_SCALE} max={5} step={.1}
               onChange={scale => dispatch({ type: 'move', ids: selectedPieces.map(i => i.id), patch: { scale } })} />
           </div>
+          {/* What the pieces hold (see src/pieceFamilies.ts): pieces in hands hold nothing of their own here. */}
+          <PieceFamilySettings project={p} pieces={selectedPieces.filter(i => !i.holder)} disabled={viewer} dispatch={dispatch} />
+          {unwrapIds.length > 0 && <div className="stack-actions"><button className="button" onClick={unwrapSelected}><Ungroup size={14} /> {unwrapIds.every(id => family.byId.get(id)?.empty) ? 'Unwrap' : 'Take out what it holds'}</button></div>}
           </>}
           {/* Ids for scripts and the CLI, out of the way until needed; open or closed, it stays so across selections. */}
           <details className="debug-info" open={debugOpen} onToggle={event => setDebugOpen(event.currentTarget.open)}>
             <summary>Scripting</summary>
             <PieceIds ids={selected} stack={selectionStack} notify={notify} />
           </details>
-        </div> : pickedGroups.length ? <GroupInspector groups={pickedGroups} project={p} viewer={viewer} available={available} masterOnly={masterOnly}
-          onClose={() => setPickedGroupIds([])}
-          onSelectPieces={() => { const ids = [...new Set(pickedGroups.flatMap(group => groupMembers(p, group.id)))]; setPickedGroupIds([]); setSelected(ids); }}
-          onRename={(id, name) => void dispatch({ type: 'renameGroup', id, name })}
-          onLock={locked => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked })}
-          onOrderLock={locked => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked, order: true })}
-          onHide={hidden => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked: hidden, hide: true })}
-          seat={seat} onScope={(kind, scope) => void dispatch({ type: 'lockGroups', ids: pickedGroups.map(group => group.id), locked: scope.all, players: scope.players,
-            ...kind === 'orderLock' ? { order: true } : kind === 'hide' ? { hide: true } : {} })}
-          move={groupMove} dispatch={dispatch}
-          onOut={group => void dispatch({ type: 'moveToGroup', parent: (p.groups ?? []).find(other => other.id === group.parent)?.parent ?? null, ids: [], groups: [group.id] })}
-          onUngroup={ungroupSelected} />
+        </div>
         : slotRecord ? <div className="inspector-section selected-inspector">
           <div className="section-title"><h3>Empty persistent stack</h3><button className="icon-button" aria-label="Clear selection" onClick={() => setSelectedSlot(undefined)}><X size={15} /></button></div>
           <p className="help-text">Drop pieces here to fill it. Drag it to move it.</p>
@@ -2573,6 +2676,8 @@ type PieceEvents = {
 };
 type TablePieceProps = {
   item: Instance; component: Component; components: Component[]; zIndex: number; count: number;
+  /** What it draws over its face as one piece with it (see faceParts). */
+  parts?: FacePart[];
   /** Being dragged: it stays where it was, unseen, while its DragOverlay follows the pointer. */
   dragging: boolean;
   selected: boolean; hovered: boolean; dropTarget: boolean; rollingRow?: number; shuffling?: boolean; pressed?: boolean;
@@ -2625,7 +2730,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d2a22' : '#ffffff';
 }
 
-const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, labelMode = 'full', badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnZoom, drawnArea }: TablePieceProps) {
+const TablePiece = memo(function TablePiece({ item, component: piece, components, zIndex, count, bag, parts, selected, hovered, dragging, dropTarget, rollingRow, shuffling, persistent, pressed, pingColor, pingHidden, hiddenLabel, hiddenFromYou, pieceZoom, labelAngle, labelMode = 'full', badgeIndex, badgeTotal, badgeError, events, editing, clipZoom, drawnZoom, drawnArea }: TablePieceProps) {
   const slot = badgeIndex >= 0 ? stackSlot(badgeIndex, badgeTotal) : undefined;
   // A bag shows itself (its art, turn and size), never the piece on top of what it holds.
   const comp = bag?.component ?? piece, rotation = bag ? bag.rotation : item.rotation, scale = bag ? bag.scale : item.scale;
@@ -2637,9 +2742,18 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   const { transform, transformOrigin } = pieceTransform(comp, rotation, scale);
   const open = hasOpenFace(comp);
   // What its face draws: its box, or more when its component doesn't clip its content (see src/componentExtent.ts).
-  const extent = componentExtent(comp, components, bag ? false : visibleBack(item)), overflow = extentOverflow(extent, comp);
-  // A shaped piece's shadow follows its drawn outline (a drop-shadow, see .shaped-piece in motion.css).
-  const shaped = open || comp.kind === 'artwork';
+  const extent = componentExtent(comp, components, bag ? false : visibleBack(item));
+  // A combined piece draws its parts too: its outlines, shadow and reach go round all of them (see faceParts).
+  const drawn = useMemo(() => (parts ?? []).reduce((box, part) => {
+    const at = pieceBounds({ x: part.x, y: part.y, rotation: part.rotation, scale: part.scale }, part.component, componentExtent(part.component, components, part.back));
+    return { left: Math.min(box.left, at.left), top: Math.min(box.top, at.top), right: Math.max(box.right, at.right), bottom: Math.max(box.bottom, at.bottom) };
+  }, extent), [parts, extent, components]);
+  const overflow = extentOverflow(drawn, comp);
+  // A shaped piece's shadow follows its drawn outline (a drop-shadow, see .shaped-piece in motion.css), and so does a
+  // combined piece's, round all its parts.
+  const shaped = open || comp.kind === 'artwork' || !!parts?.length;
+  // An empty piece drawing nothing shows a dashed box while it's selected (see .empty-piece in motion.css).
+  const emptyBox = !!item.empty && !parts?.length;
   // The selection, hover and stack-drop outlines trace the face's own shape (see ShapeRing).
   const ring = dropTarget ? { color: '#7d9b60', width: 4, offset: 9 } : selected ? { color: '#89a969', width: 2, offset: 4 }
     : hovered ? { color: '#b9cfa0', width: 2, offset: 4 } : undefined;
@@ -2677,19 +2791,19 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   useClipMargin(element, clipZoom, overflow + 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
     Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labelReach(labels, labelMode)) / Math.max(scale, .01));
   // Where its faces reach on the table: what its face draws, and the stack's edges under it (10 px, turned a little).
-  const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp, extent), reach = scale * (10 + side * .04);
+  const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp, drawn), reach = scale * (10 + side * .04);
   useFarFace(element, drawnArea, bounds.left - reach, bounds.top - reach, bounds.right + reach, bounds.bottom + reach);
   const gridsShown = !!comp.grids?.some(grid => grid.visible);
   useDrawnZoom(labelsElement, drawnZoom, shownLabels);
   useDrawnZoom(gridsElement, drawnZoom, gridsShown);
   useDrawnZoom(pingElement, drawnZoom, pinged);
-  return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
+  return <div ref={element} className={`table-piece ${shaped ? 'shaped-piece ' : ''}${emptyBox ? `empty-piece ${hovered ? 'hovered-empty ' : ''}` : ''}${parts?.length ? `combined-piece ${item.empty ? 'empty-root ' : ''}` : ''}${hiddenFromYou && hiddenLabel ? 'hidden-from-you ' : ''}${comp.kind === 'button' ? `button-piece${pressed ? ' pressed' : ''} ` : comp.kind === 'input' ? `input-piece${editing ? ' editing' : ''} ` : ''}${rollingRow !== undefined ? 'rolling' : ''} ${shuffling ? 'shuffling' : ''} ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''} ${dragging ? 'dragging drag-source' : ''} ${dropTarget ? 'stack-drop-target' : ''}`}
     data-testid="table-piece" data-piece-id={item.id}
     style={{ ...(pieceZoom !== undefined ? { '--piece-zoom': pieceZoom } : {}), '--piece-scale': scale, left: item.x, top: item.y, width: comp.width, height: comp.height, zIndex, transform, transformOrigin } as React.CSSProperties}
     onPointerDown={e => events.current.start(e, item)}
     onPointerEnter={e => events.current.enter(e, item.id)} onPointerLeave={e => events.current.leave(e)}
     onFocus={() => events.current.focus(item.id)} onBlur={() => events.current.blur()} tabIndex={0} role="button"
-    aria-label={bag ? `Bag ${comp.name}, ${bag.infinite ? 'never runs out' : `holds ${count}`}` : `${comp.name}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
+    aria-label={bag ? `Bag ${comp.name}, ${bag.infinite ? 'never runs out' : `holds ${count}`}` : `${item.empty ? `Empty piece ${item.empty.name}` : comp.name}${parts?.length ? `, combined with ${parts.length} piece${parts.length === 1 ? '' : 's'}` : ''}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey, e.ctrlKey || e.metaKey); } }}
     onDoubleClick={e => { if (events.current.draw(item, piece)) e.stopPropagation(); }} onContextMenu={e => events.current.menu(e, item)}>
     {(count > 1 || pages > 1) && !bag && (open
@@ -2697,11 +2811,11 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
       ? [2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={comp} components={components} row={item.row} back={visibleBack(item)} /></div>)
       : <><div className="stack-shadow stack-shadow-2" /><div className="stack-shadow stack-shadow-1" /></>)}
     {/* What the face draws past its box takes the pointer like the box does (the face itself never takes it). */}
-    {overflow > 0 && <div className="piece-reach" aria-hidden="true" style={{ left: extent.left, top: extent.top, width: extent.right - extent.left, height: extent.bottom - extent.top }} />}
-    {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} area={extent} />}
+    {extentOverflow(extent, comp) > 0 && <div className="piece-reach" aria-hidden="true" style={{ left: extent.left, top: extent.top, width: extent.right - extent.left, height: extent.bottom - extent.top }} />}
+    {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} area={drawn} />}
     <div className="piece-face" style={ring && pieceZoom !== undefined ? { filter: `url(#${ringId})` } : undefined}>
       {bag ? <ComponentView component={comp} components={components} row={0} back={false} />
-        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} editing={editing} controls />}
+        : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} editing={editing} controls parts={parts} />}
     </div>
     {/* The grids the component carries, over its face: they move, turn and scale with the piece. */}
     {gridsShown && <ComponentGrids ref={gridsElement} grids={comp.grids!} width={comp.width} height={comp.height} idPrefix={`piece-grid-${item.id.replace(/[^\w-]/g, '_')}`} />}
@@ -3007,8 +3121,9 @@ const useLive = <T,>(live: Live<T>) => useSyncExternalStore(live.subscribe, live
 const sameKeys = (a: object, b: object) => { const keys = Object.keys(a); return keys.length === Object.keys(b).length && keys.every(key => key in b); };
 
 /** The dragged table pieces, each drawn over the whole page where the drag has moved it (see TablePiece's `dragging`). */
-function DragOverlays({ pieces, positions, pieceComp, components, viewport, pan, zoom, camera }: {
+function DragOverlays({ pieces, positions, pieceComp, components, faceParts, viewport, pan, zoom, camera }: {
   pieces: Instance[]; positions: Live<Record<string, { x: number; y: number }>>; pieceComp: (item: Instance) => Component | undefined; components: Component[];
+  faceParts: Map<string, FacePart[]>;
   viewport: React.RefObject<HTMLDivElement | null>; pan: { x: number; y: number }; zoom: number; camera: number;
 }) {
   const moved = useLive(positions);
@@ -3023,7 +3138,7 @@ function DragOverlays({ pieces, positions, pieceComp, components, viewport, pan,
   return <>{pieces.map(item => {
     const comp = pieceComp(item)!;
     const anchor = screen(item), current = screen(moved[item.id] ?? item);
-    return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={components} left={anchor.x} top={anchor.y}
+    return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={components} parts={faceParts.get(item.id)} left={anchor.x} top={anchor.y}
       dx={current.x - anchor.x} dy={current.y - anchor.y} rotation={camera + item.rotation} scale={zoom * item.scale} />;
   })}</>;
 }
@@ -3037,9 +3152,9 @@ function DropHintBox({ pointer, bypassed }: { pointer: Live<{ x: number; y: numb
   </div>;
 }
 
-type DragOverlayProps = { item: Instance; component: Component; components: Component[]; left: number; top: number; dx: number; dy: number; rotation: number; scale: number };
+type DragOverlayProps = { item: Instance; component: Component; components: Component[]; parts?: FacePart[]; left: number; top: number; dx: number; dy: number; rotation: number; scale: number };
 /** The dragged piece drawn above the panels. It stays anchored at the piece's table position and moves on the compositor. */
-const DragOverlay = memo(function DragOverlay({ item, component, components, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
+const DragOverlay = memo(function DragOverlay({ item, component, components, parts, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
   const element = useRef<HTMLDivElement>(null);
   const { transform, transformOrigin } = pieceTransform(component, rotation, scale);
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
@@ -3055,7 +3170,7 @@ const DragOverlay = memo(function DragOverlay({ item, component, components, lef
     }
   }, [item.rotation]);
   return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform, transformOrigin }}>
-    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} />
+    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} parts={parts} />
   </div>;
 });
 
@@ -3103,77 +3218,4 @@ function pressedLayerIn(face: HTMLElement, nodes: Component['front'], at: { x: n
     }
     return [];
   } finally { face.classList.remove('hit-testing'); }
-}
-
-/** A combined group's pieces as reference choices, numbered where names repeat (in table order, bottom first). */
-function referenceOptions(p: Project, group: NonNullable<Project['groups']>[number]) {
-  const members = combinedMembers(p, group).sort((a, b) => p.instances.indexOf(a) - p.instances.indexOf(b));
-  const name = (item: Instance) => p.components.find(component => component.id === item.componentId)?.name ?? 'Piece';
-  const seen = new Map<string, number>();
-  return members.map(item => {
-    const label = name(item), count = members.filter(other => name(other) === label).length, index = (seen.get(label) ?? 0) + 1;
-    seen.set(label, index);
-    return { id: item.id, label: count > 1 ? `${label} ${index}${item === members.at(-1) ? ' (top)' : ''}` : label };
-  });
-}
-
-function GroupInspector({ groups, project: p, viewer, seat, available, masterOnly, onClose, onSelectPieces, onRename, onLock, onOrderLock, onHide, onScope, move, dispatch, onOut, onUngroup }: {
-  groups: NonNullable<Project['groups']>; project: Project; viewer: boolean; seat?: string;
-  /** Sets who the groups are hidden from, locked for or order locked for. */
-  onScope: (kind: AccessKind, scope: Scope) => void;
-  available: (reason: string | false | undefined, onClick: () => void, title?: string) => object;
-  /** Why only game master mode may change a kind at this table, if only it may. */
-  masterOnly: (kind: AccessKind) => string | false;
-  onClose: () => void; onSelectPieces: () => void; onRename: (id: string, name: string) => void; onLock: (locked: boolean) => void; onOrderLock: (locked: boolean) => void;
-  /** Hides the groups' pieces from everyone, or shows them again. */
-  onHide: (hidden: boolean) => void;
-  move: (id: string, direction: -1 | 1) => Command | undefined; dispatch: (command: Command) => Promise<boolean>;
-  onOut: (group: NonNullable<Project['groups']>[number]) => void; onUngroup: () => void;
-}) {
-  const group = groups.length === 1 ? groups[0] : undefined;
-  const count = new Set(groups.flatMap(item => groupMembers(p, item.id))).size;
-  const parent = group && (p.groups ?? []).find(other => other.id === group.parent);
-  const locked = groups.every(item => item.locked), orderLocked = groups.every(item => item.orderLocked), hidden = groups.every(item => item.hidden);
-  const up = group && move(group.id, -1), down = group && move(group.id, 1);
-  const readOnly = viewer && 'Take a seat to change groups. Viewers can only look.';
-  // Its own order lock, or one of a group around it, keeps it where it is in the Pieces panel.
-  const kept = group && groupOrderLocked(p.groups ?? [], group.id, seat) && 'Its place in the order is locked. Unlock its order first.';
-  const first = groups[0];
-  const scopes: Record<AccessKind, Scope> = { hide: scopeOf(first, 'hide'), lock: scopeOf(first, 'lock'), orderLock: scopeOf(first, 'orderLock') };
-  return <div className="inspector-section selected-inspector group-inspector">
-    <div className="section-title"><h3>{group ? 'Group selected' : `${groups.length} groups selected`}</h3><button className="icon-button" aria-label="Clear selection" onClick={onClose}><X size={15} /></button></div>
-    <div className="selected-component"><span className="group-inspector-icon" aria-hidden="true"><Folder size={26} /></span><div>
-      <strong>{group ? group.name : groups.map(item => item.name).join(', ')}</strong>
-      <small>{count} {count === 1 ? 'piece' : 'pieces'}{parent ? ` · in ${parent.name}` : ''}{hidden ? ' · hidden' : ''}{locked ? ' · locked' : ''}{orderLocked ? ' · order locked' : ''}</small></div></div>
-    {group && <label className="field"><span>Group name</span><input key={group.id} aria-label="Selected group name" defaultValue={group.name} maxLength={100} disabled={viewer}
-      onBlur={event => { const name = event.target.value.trim(); if (name && name !== group.name) onRename(group.id, name); else event.target.value = group.name; }}
-      onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') event.currentTarget.blur(); else if (event.key === 'Escape') { event.currentTarget.value = group.name; event.currentTarget.blur(); } }} /></label>}
-    <div className="action-grid">
-      <button {...available(!count && 'This group has no pieces on the table.', onSelectPieces, 'Select every piece in the group (and its subgroups)')}><BoxSelect size={17} /><span>Select pieces</span></button>
-      {group && <>
-        <button {...available(readOnly || kept || (!up && 'It is already at the top of its group.'), () => { if (up) void dispatch(up); }, 'Move up in the Pieces panel, in front of the row above')}><ArrowUp size={17} /><span>Move up<kbd>Alt ↑</kbd></span></button>
-        <button {...available(readOnly || kept || (!down && 'It is already at the bottom of its group.'), () => { if (down) void dispatch(down); }, 'Move down in the Pieces panel, behind the row below')}><ArrowDown size={17} /><span>Move down<kbd>Alt ↓</kbd></span></button>
-        <button {...available(readOnly || kept || (!parent && 'It is not inside another group.'), () => onOut(group), parent ? `Move it out of ${parent.name}` : undefined)}><FolderOutput size={17} /><span>Out of group</span></button>
-      </>}
-      <button {...available(readOnly || masterOnly('lock'), () => onLock(!locked), locked ? 'Unlock: its pieces can move again (pieces locked on their own stay locked)' : 'Lock: hold all its pieces in place')}>{locked ? <UnlockKeyhole size={17} /> : <LockKeyhole size={17} />}<span>{locked ? 'Unlock' : 'Lock'}</span></button>
-      <button {...available(readOnly || masterOnly('orderLock'), () => onOrderLock(!orderLocked), orderLocked ? 'Unlock order: the group and its pieces can be reordered and regrouped again' : 'Lock order: keep the group, its subgroups and its pieces in their places in the Pieces panel')}><ListOrdered size={17} /><span>{orderLocked ? 'Unlock order' : 'Lock order'}</span></button>
-      <button {...available(readOnly || masterOnly('hide'), () => onHide(!hidden), hidden ? 'Unhide: show its pieces again (pieces hidden on their own stay hidden)' : 'Hide from everyone (choose seats below): hide all its pieces')}>{hidden ? <Eye size={17} /> : <EyeOff size={17} />}<span>{hidden ? 'Unhide' : 'Hide'}</span></button>
-      <button {...available(readOnly || kept, onUngroup, 'Remove the group; its pieces stay where they are')}><Ungroup size={17} /><span>Ungroup<kbd>Shift G</kbd></span></button>
-    </div>
-    {/* Combined, its pieces are one object around the reference (see src/combinedGroups.ts). */}
-    {group && <div className="combine-settings">
-      <Toggle label="Combine" description="Move, turn, flip and put it in a hand or a stack as one piece" checked={!!group.combined} disabled={!!readOnly || !!group.combined?.stowed?.length}
-        onChange={combined => void dispatch({ type: 'combineGroup', id: group.id, combined })} />
-      {group.combined && <>
-        <Field label="Reference piece"><select aria-label="Reference piece" value={group.combined.reference} disabled={!!readOnly}
-          onChange={event => void dispatch({ type: 'combineGroup', id: group.id, combined: true, reference: event.target.value })}>
-          {referenceOptions(p, group).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select></Field>
-        <p className="help-text">The reference’s place, turn, flip, hand and stack are the combined piece’s: the other pieces keep their places around it, and ride along when it goes into a hand or a stack.</p>
-      </>}
-    </div>}
-    {/* Hiding, locks and order locks of the group, for everyone or some seats; they cover its subgroups and pieces. */}
-    {p.players.length > 0 && <AccessControls name="group" kinds={['hide', 'lock', 'orderLock']} players={p.players} seat={seat} scopes={scopes}
-      disabled={readOnly || masterOnly} onChange={onScope} />}
-  </div>;
 }

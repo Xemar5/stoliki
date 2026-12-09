@@ -1,4 +1,4 @@
-import { makeInstance, makeNode, uid, type Component, type DesignNode, type Instance, type PieceGroup, type Project, type SheetLink } from './domain';
+import { makeInstance, makeNode, uid, upgradeGroups, type Component, type DesignNode, type Instance, type PieceGroup, type Project, type SheetLink } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { filterFromTags } from './tags';
 import { WILDWOOD_SPIRITS_URL } from './links';
@@ -580,7 +580,8 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     { id: 'table-grid', name: 'Table grid', shape: 'square', visible: true, snap: false, size: 25, offsetX: 0, offsetY: 0 },
   ];
   const tableTag = (item: Component) => item.kind === 'artwork' || item.kind === 'popup' || item.gridTags ? item : { ...item, gridTags: ['table'] };
-  return {
+  // The groups are set up as older saves had them, and become empty pieces holding their pieces (see upgradeGroups).
+  return upgradeGroups({
     // The spirit cards stand for Wildwood on Home (Edit project chooses a project's icon).
     id: uid('project'), name, description, icon: card.id,
     components: [card, token, board, die, art, walker, path, guide, button, rulesPress, grove, tally, milestone, stone, heart, rules, tips, pouch]
@@ -601,6 +602,5 @@ export function wildwoodProject(name = WILDWOOD.name, description = WILDWOOD.des
     converters: [{ id: 'wildwood-milestone', name: 'towardsMilestone', description: 'Amber gathered since the last milestone (every fifth): 0 to 4, for the Amber tally’s bar.',
       source: '-- value is memory.gathered, as text.\nlocal gathered = math.floor(tonumber(value) or 0)\nreturn gathered % 5\n' }],
     memory: { gathered: 0 },
-
-  };
+  });
 }

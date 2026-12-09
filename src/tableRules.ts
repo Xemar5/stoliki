@@ -3,20 +3,19 @@ import type { Command, Project } from './domain';
 
 /**
  * What only game master mode does at a table: change the table settings and the grids, reorder the players, and lock,
- * order lock or hide pieces and groups when the table settings keep that from players. The app asks for game master mode; a live room's
+ * order lock or hide pieces when the table settings keep that from players. The app asks for game master mode; a live room's
  * server, which can't see anyone's mode, lets only the host and seats the host marked as game masters do it.
  */
 
 /** The table setting that lets players switch each kind outside game master mode (they may when it's absent). */
 export const PLAYERS_MAY = { lock: 'playersLock', orderLock: 'playersOrderLock', hide: 'playersHide' } as const satisfies Record<AccessKind, keyof Project['settings']>;
 
-/** Whether players may switch this kind on pieces and groups outside game master mode at this table. */
+/** Whether players may switch this kind on pieces outside game master mode at this table. */
 export const playersMay = (settings: Project['settings'], kind: AccessKind) => settings[PLAYERS_MAY[kind]] !== false;
 
-/** The kinds a command switches on pieces or groups: lock, order lock or hiding. */
+/** The kinds a command switches on pieces: lock, order lock or hiding. */
 export function accessKindsOf(command: Command): AccessKind[] {
   if (command.type === 'hide' || command.type === 'hideFrom') return ['hide'];
-  if (command.type === 'lockGroups') return [command.hide ? 'hide' : command.order ? 'orderLock' : 'lock'];
   if (command.type !== 'move') return [];
   const patch = command.patch, kinds: AccessKind[] = [];
   if ('locked' in patch || 'lockPlayers' in patch) kinds.push('lock');

@@ -58,22 +58,23 @@ describe('hiding, locks and order locks', () => {
     expect([seen(fromTwo, 'player-1'), seen(fromTwo, 'player-2'), seen(joined(fromTwo), 'player-3')]).toEqual([false, true, false]);
   });
 
-  it('work the same for groups, cover the pieces in them, and forget seats that leave', () => {
+  it('work the same for empty pieces, cover the pieces they hold, and forget seats that leave', () => {
     let p = starterTable();
     const [first, second] = tokens(p);
-    p = run(p, { type: 'createGroup', id: 'pair', name: 'Pair', parent: null, ids: [first.id, second.id], groups: [] }, 'player-1');
-    p = run(p, { type: 'lockGroups', ids: ['pair'], locked: true, players: ['player-2'] }, 'player-1');
-    p = run(p, { type: 'lockGroups', ids: ['pair'], locked: false, hide: true, players: ['player-2'] }, 'player-1');
-    expect(p.groups![0]).toMatchObject({ locked: true, lockPlayers: ['player-2'], hidePlayers: ['player-2'] });
+    const pair = (q: Project) => q.instances.find(item => item.id === 'pair')!;
+    p = run(p, { type: 'createEmpty', id: 'pair', name: 'Pair', parent: null, ids: [first.id, second.id] }, 'player-1');
+    p = run(p, { type: 'move', ids: ['pair'], patch: { locked: true, lockPlayers: ['player-2'] } }, 'player-1');
+    p = run(p, { type: 'hide', ids: ['pair'], hidden: false, players: ['player-2'] }, 'player-1');
+    expect(pair(p)).toMatchObject({ locked: true, lockPlayers: ['player-2'], hidePlayers: ['player-2'] });
     expect(() => run(p, { type: 'transform', ids: [first.id], dx: 5, dy: 0 }, 'player-1')).toThrow(/[Uu]nlock/);
     expect(() => run(p, { type: 'transform', ids: [first.id], dx: 5, dy: 0 }, 'player-2')).not.toThrow();
     expect(withGroupLocks(p, 'player-2').instances.find(item => item.id === first.id)!.hidden).toBe(true);
     expect(withGroupLocks(p, 'player-1').instances.find(item => item.id === first.id)!.hidden).toBeUndefined();
-    // Player 2 leaves: the group's lists forget them, and older hiddenFrom lists become hidePlayers on the next change.
+    // Player 2 leaves: the empty piece's lists forget them, and older hiddenFrom lists become hidePlayers on the next change.
     const legacy: Project = { ...p, instances: p.instances.map(item => item.id === second.id ? { ...item, hiddenFrom: ['player-1'] } : item) };
     const left = run(legacy, { type: 'removePlayer', playerId: 'player-2' }, 'player-1');
-    expect(left.groups![0].lockPlayers).toBeUndefined();
-    expect(left.groups![0].hidePlayers).toBeUndefined();
+    expect(pair(left).lockPlayers).toBeUndefined();
+    expect(pair(left).hidePlayers).toBeUndefined();
     expect(left.instances.find(item => item.id === second.id)).toMatchObject({ hidePlayers: ['player-1'] });
     expect(left.instances.find(item => item.id === second.id)!.hiddenFrom).toBeUndefined();
   });

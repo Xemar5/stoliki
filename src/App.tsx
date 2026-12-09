@@ -825,7 +825,7 @@ export default function App() {
   }, [home, mode, modal, curtain, undoCount, redoCount, undo, redo, viewer]);
   const edit = (id: string, variant?: DesignVariant) => { setComponentId(id); setDesignStart(variant && { id, ...variant }); setMode('designer'); };
   /**
-   * Puts the table back as a save had it (the resetTable command): its pieces, stacks, groups, grids, memory and table
+   * Puts the table back as a save had it (the resetTable command): its pieces (with the groups of older saves), stacks, grids, memory and table
    * settings, keeping designs, scripts and seats. One undo step, like any action.
    */
   const resetTable = (snapshot: Snapshot, label: string) => {

@@ -25,25 +25,26 @@ describe('table rules', () => {
     const lock: Command = { type: 'move', ids: [id], patch: { locked: true, lockPlayers: [] } };
     const order: Command = { type: 'move', ids: [id], patch: { orderLocked: true, orderLockPlayers: [] } };
     const hide: Command = { type: 'hide', ids: [id], hidden: true, players: [] };
-    const hideGroup: Command = { type: 'lockGroups', ids: ['g'], locked: true, hide: true };
-    for (const command of [lock, order, hide, hideGroup]) expect(gameMasterOnly(starterTable(), command)).toBeUndefined();
+    // Empty pieces lock, order lock and hide with these same commands, and switching a setting off counts too.
+    const show: Command = { type: 'hide', ids: ['empty'], hidden: false, players: [] };
+    for (const command of [lock, order, hide, show]) expect(gameMasterOnly(starterTable(), command)).toBeUndefined();
 
     const noLocks = withSettings({ playersLock: false });
     expect(playersMay(noLocks.settings, 'lock')).toBe(false);
     expect(playersMay(noLocks.settings, 'hide')).toBe(true);
     expect(gameMasterOnly(noLocks, lock)).toBe('lock or unlock pieces');
-    expect(gameMasterOnly(noLocks, { type: 'lockGroups', ids: ['g'], locked: false })).toBe('lock or unlock pieces');
+    expect(gameMasterOnly(noLocks, { type: 'move', ids: ['empty'], patch: { locked: false, lockPlayers: [] } })).toBe('lock or unlock pieces');
     expect(gameMasterOnly(noLocks, order)).toBeUndefined();
     expect(gameMasterOnly(noLocks, hide)).toBeUndefined();
     // Moving a piece isn't locking it.
     expect(gameMasterOnly(noLocks, { type: 'move', ids: [id], patch: { x: 10, y: 20 } })).toBeUndefined();
 
     expect(gameMasterOnly(withSettings({ playersOrderLock: false }), order)).toBe('lock or unlock the order of pieces');
-    expect(gameMasterOnly(withSettings({ playersOrderLock: false }), { type: 'lockGroups', ids: ['g'], locked: true, order: true })).toBe('lock or unlock the order of pieces');
+    expect(gameMasterOnly(withSettings({ playersOrderLock: false }), { type: 'move', ids: ['empty'], patch: { orderLocked: false, orderLockPlayers: ['player-2'] } })).toBe('lock or unlock the order of pieces');
     const noHiding = withSettings({ playersHide: false });
     expect(gameMasterOnly(noHiding, hide)).toBe('hide or show pieces');
     expect(gameMasterOnly(noHiding, { type: 'hideFrom', ids: [id], players: [] })).toBe('hide or show pieces');
-    expect(gameMasterOnly(noHiding, hideGroup)).toBe('hide or show pieces');
+    expect(gameMasterOnly(noHiding, show)).toBe('hide or show pieces');
     expect(gameMasterOnly(noHiding, lock)).toBeUndefined();
   });
 

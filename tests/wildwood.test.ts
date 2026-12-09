@@ -74,8 +74,11 @@ describe('Wildwood sample', () => {
 
   it('keeps the guide and its controls in their place in the order', () => {
     const project = wildwoodProject();
-    expect(project.groups!.find(group => group.id === 'group-guide')).toMatchObject({ orderLocked: true });
-    const guide = project.instances.find(item => item.group === 'group-guide')!;
+    // The empty piece holding them keeps them there, rather than their own order locks.
+    const holder = project.instances.find(item => item.empty?.name === 'Guide and controls')!;
+    expect(holder).toMatchObject({ orderLocked: true });
+    const guide = project.instances.find(item => item.parent === holder.id)!;
+    expect(guide.orderLocked).toBeFalsy();
     expect(() => applyCommand(project, { type: 'zOrder', ids: [guide.id], move: 'back' }, 'player-1')).toThrow('order is locked');
   });
 
@@ -131,7 +134,7 @@ describe('Wildwood sample', () => {
     };
     const before = dropNear(project);
     // Unlocked and moved, the board takes its stones along.
-    const unlocked = { ...project, groups: project.groups!.map(group => ({ ...group, locked: false })) };
+    const unlocked = { ...project, instances: project.instances.map(item => item.empty ? { ...item, locked: false } : item) };
     const shifted = applyCommand(unlocked, { type: 'transform', ids: [board.id], dx: -300, dy: 80 }, 'player-1');
     const after = dropNear(shifted);
     expect(after.x).toBeCloseTo(before.x - 300); expect(after.y).toBeCloseTo(before.y + 80);

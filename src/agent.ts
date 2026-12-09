@@ -58,10 +58,13 @@ export const PROJECT_GUIDE = `A project has:
 - pieces (instances): components placed on the table. x and y are table pixels at the piece's pivot, the point it turns
   about and that lands on grid points: its centre unless its component sets pivotX/pivotY (fractions of its size). A table
   usually spans about 0-2000 by 0-1100. row picks the variant, flipped shows the back, stack and order make decks, holder
-  puts it in a hand.
+  puts it in a hand. Any piece can hold others (parent): they move, turn, flip and scale with it, and go along into
+  hands and stacks out of sight (carried), unless it has follow false. An empty piece (componentId "empty-piece", with
+  empty { name, behavior, reference }) shows nothing and only holds others; combine true makes a piece one piece with
+  everything it holds.
 - players: the seats. Seats players have taken are theirs: act as an empty seat or none. move_player moves a player to an
   empty seat, or out of their seat to watch.
-- groups (the Pieces panel), grids (snapping), settings (turn tracker, grids, scripting options).
+- grids (snapping), settings (turn tracker, grids, scripting options).
 - scripts: Lua 5.3 run by the game engine, with a game API and persistent memory (see get_script_reference).
 
 A good way to build:
@@ -169,8 +172,8 @@ function changes(before: Project, after: Project) {
   if (players.length) result.addedSeats = players;
   const scripts = added(before.scripts, after.scripts).map(script => script.name);
   if (scripts.length) result.addedScripts = scripts;
-  const groups = added(before.groups, after.groups).map(group => ({ id: group.id, name: group.name }));
-  if (groups.length) result.addedGroups = groups;
+  const empties = pieces.filter(item => item.empty).map(item => ({ id: item.id, name: item.empty!.name }));
+  if (empties.length) result.addedEmptyPieces = empties;
   const seq = before.scriptLog?.at(-1)?.seq ?? 0;
   const log = (after.scriptLog ?? []).filter(line => line.seq > seq).map(line => `${line.level === 'error' ? 'Error: ' : ''}${line.text}`);
   if (log.length) result.scriptLog = log.slice(-50);
@@ -178,7 +181,9 @@ function changes(before: Project, after: Project) {
 }
 
 const piece = (item: Instance) => ({ id: item.id, componentId: item.componentId, row: item.row, x: item.x, y: item.y, rotation: item.rotation, scale: item.scale,
-  flipped: item.flipped, stack: item.stack, order: item.order, holder: item.holder, locked: item.locked });
+  flipped: item.flipped, stack: item.stack, order: item.order, holder: item.holder, locked: item.locked,
+  ...item.parent ? { parent: item.parent } : {}, ...item.empty ? { empty: item.empty } : {}, ...item.combine ? { combine: true } : {}, ...item.follow === false ? { follow: false } : {},
+  ...item.carried?.length ? { carried: item.carried.length } : {} });
 function summary(project: Project) {
   const counts = new Map<string, number>();
   for (const item of project.instances) counts.set(item.componentId, (counts.get(item.componentId) ?? 0) + 1);
@@ -190,7 +195,7 @@ function summary(project: Project) {
       variants: Math.max(1, component.rows.length), pieces: counts.get(component.id) ?? 0 })),
     pieces: { onTable: project.instances.filter(item => !item.holder).length, inHands: project.instances.filter(item => item.holder).length,
       stacks: new Set(project.instances.flatMap(item => item.stack ? [item.stack] : [])).size },
-    groups: (project.groups ?? []).map(group => ({ id: group.id, name: group.name, parent: group.parent })),
+    emptyPieces: project.instances.filter(item => item.empty).map(item => ({ id: item.id, name: item.empty!.name, ...item.parent ? { parent: item.parent } : {} })),
     grids: (project.grids ?? []).length,
     scripts: (project.scripts ?? []).map(script => ({ id: script.id, name: script.name, lines: script.source.split('\n').length })),
     functions: scriptFunctions(project.scripts),

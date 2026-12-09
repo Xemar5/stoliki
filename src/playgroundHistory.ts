@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { gridSchema } from './grids';
-import { applyCommand, commandSchema, instanceSchema, memorySchema, persistentStackSchema, pieceGroupSchema, projectSchema, undoBaseOf, validateProject, type Command, type Project } from './domain';
+import { applyCommand, commandSchema, instanceSchema, memorySchema, persistentStackSchema, pieceGroupSchema, projectSchema, undoBaseOf, upgradeGroups, validateProject, type Command, type Project } from './domain';
 
 export const PLAYGROUND_HISTORY_LIMIT = 50;
 const seatPresentation = z.object({
@@ -9,7 +9,7 @@ const seatPresentation = z.object({
 const entrySchema = z.object({
   instances: z.array(instanceSchema),
   settings: projectSchema.shape.settings,
-  /** Pieces panel groups; omitted when the table had none. */
+  /** Older entries: Pieces-panel groups (empty pieces now, see upgradeGroups); omitted when the table had none. */
   groups: z.array(pieceGroupSchema).optional(),
   /** Script memory (null when empty). Entries recorded before scripting have none, and undo keeps memory as it is. */
   memory: memorySchema.nullable().optional(),
@@ -130,14 +130,14 @@ function restore(project: Project, entry: Entry): Project {
   }
   const turn = entry.turnSeat ? players.findIndex(player => player.id === entry.turnSeat) : -1;
   // Undo never touches designs, so keep the current component objects (validateProject still checks them).
-  // Entries without groups were recorded when the table had none.
-  return validateProject({ ...projectSchema.omit({ components: true }).parse({
+  // Entries with groups were recorded before groups became empty pieces (see upgradeGroups).
+  return validateProject(upgradeGroups({ ...projectSchema.omit({ components: true }).parse({
     ...project, instances: entry.instances, settings: turn >= 0 ? { ...entry.settings, turn } : entry.settings, groups: entry.groups?.length ? entry.groups : undefined,
     ...(entry.memory !== undefined ? { memory: entry.memory ?? undefined } : {}),
     ...(entry.grids !== undefined ? { grids: entry.grids ?? undefined } : {}),
     ...(entry.stacks !== undefined ? { stacks: entry.stacks ?? undefined } : {}),
     players,
-  }), components: project.components });
+  }), components: project.components }));
 }
 
 /** Merge only reversible tabletop state into the CURRENT project, then validate. */

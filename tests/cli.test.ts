@@ -85,48 +85,56 @@ describe('agent CLI', () => {
     expect(fail('apply', '--file', file, '--commands', batch)).toMatch(/nothing to undo/i);
   }, 30000);
 
-  it('creates, renames, nests, moves, lists and ungroups piece groups', () => {
+  it('creates, renames, nests, moves, combines, lists and ungroups empty pieces', () => {
     const file = join(dir, 'game.json');
     run('new', '--out', file, '--template', 'wildwood');
-    // Wildwood has groups of its own; these checks look only at the ones made here.
-    const instances: { id: string; stack: string | null; group?: string }[] = run('list', '--file', file, '--what', 'instances');
-    // The boards' groups keep their place in the order, so the loose pieces regrouped here come from elsewhere.
-    const deck = instances.find(i => i.stack === 'starter-deck')!, loose = instances.filter(i => !i.stack && i.group === 'group-spirits');
-    const ours = <T extends { id: string }>(groups: T[]) => groups.filter(group => ['deck', 'outer'].includes(group.id));
+    // Wildwood has empty pieces of its own; these checks look only at the ones made here.
+    const instances: { id: string; stack: string | null; parent?: string }[] = run('list', '--file', file, '--what', 'instances');
+    // The boards' empty pieces keep their place in the order, so the loose pieces moved here come from elsewhere.
+    const deck = instances.find(i => i.stack === 'starter-deck')!, loose = instances.filter(i => !i.stack && i.parent === 'group-spirits');
+    type Empty = { id: string; empty: { name: string }; parent?: string; combine?: true; pieces: string[] };
+    const ours = (groups: Empty[]) => groups.filter(group => ['deck', 'outer'].includes(group.id)).map(({ id, empty, parent }) => ({ id, name: empty.name, parent: parent ?? null }));
     const created = run('group', 'create', '--file', file, '--name', 'Deck', '--pieces', deck.id, '--id', 'deck');
     expect(ours(created.groups)).toEqual([{ id: 'deck', name: 'Deck', parent: null }]);
     run('group', 'create', '--file', file, '--pieces', `${loose[0].id}, ${loose[1].id}`, '--groups', 'deck', '--id', 'outer');
     run('group', 'rename', '--file', file, '--group', 'outer', '--name', 'Table');
-    const listed: { id: string; name: string; parent: string | null; pieces: string[] }[] = run('list', '--file', file, '--what', 'groups');
-    expect(ours(listed).map(({ id, name, parent }) => ({ id, name, parent }))).toEqual([{ id: 'deck', name: 'Deck', parent: 'outer' }, { id: 'outer', name: 'Table', parent: null }]);
+    const listed: Empty[] = run('list', '--file', file, '--what', 'groups');
+    // Listed in table order: each empty piece right under what it holds.
+    expect(ours(listed)).toEqual([{ id: 'outer', name: 'Table', parent: null }, { id: 'deck', name: 'Deck', parent: 'outer' }]);
     expect(listed.find(g => g.id === 'outer')!.pieces).toHaveLength(instances.filter(i => i.stack === deck.stack).length + 2);
+    const combined: Empty[] = run('group', 'combine', '--file', file, '--group', 'deck').groups;
+    expect(combined.find(g => g.id === 'deck')!.combine).toBe(true);
+    expect((run('group', 'uncombine', '--file', file, '--group', 'deck').groups as Empty[]).find(g => g.id === 'deck')!.combine).toBeUndefined();
     run('group', 'move', '--file', file, '--groups', 'deck', '--parent', 'root');
     run('group', 'ungroup', '--file', file, '--group', 'outer');
-    expect(ours(run('list', '--file', file, '--what', 'groups')).map(g => g.id)).toEqual(['deck']);
+    expect(ours(run('list', '--file', file, '--what', 'groups'))).toEqual([{ id: 'deck', name: 'Deck', parent: null }]);
+    // The pieces taken out of it stay on the table, at the top level.
+    const out = (run('list', '--file', file, '--what', 'instances') as { id: string; parent?: string }[]).filter(i => i.id === loose[0].id || i.id === loose[1].id);
+    expect(out.map(i => i.parent)).toEqual([undefined, undefined]);
     expect(fail('group', 'move', '--file', file, '--groups', 'deck', '--parent', 'missing')).toMatch(/no longer exists/i);
     expect(fail('group', 'rename', '--file', file, '--group', 'deck')).toMatch(/--name is required/);
     expect(fail('group', 'split', '--file', file)).toMatch(/Choose group create/);
     expect(run('validate', '--file', file).valid).toBe(true);
   }, 30000);
 
-  it('creates the ready-to-play games and locks or unlocks pieces, stacks and groups', () => {
+  it('creates the ready-to-play games and locks or unlocks pieces, stacks and empty pieces', () => {
     const file = join(dir, 'go.json');
     run('new', '--out', file, '--template', 'go');
-    type Row = { id: string; stack: string | null; locked: boolean; group?: string };
+    type Row = { id: string; stack: string | null; locked: boolean; parent?: string };
     const instances = () => run('list', '--file', file, '--what', 'instances') as Row[];
-    const groups: { id: string; name: string; pieces: string[] }[] = run('list', '--file', file, '--what', 'groups');
-    // The board sits in its own locked group; each player's stones and bowl in another.
-    expect(groups.map(group => group.name)).toEqual(['Board', 'Black stones', 'White stones']);
+    const groups: { id: string; empty: { name: string }; pieces: string[] }[] = run('list', '--file', file, '--what', 'groups');
+    // The board sits in its own locked empty piece; each player's stones and bowl in another.
+    expect(groups.map(group => group.empty.name)).toEqual(['Board', 'Black stones', 'White stones']);
     const black = groups[1];
-    // The group's bowl is already locked, so only its stones change; a piece brings its whole stack.
-    expect(run('lock', '--file', file, '--groups', black.id).locked).toHaveLength(181);
-    expect(instances().filter(item => item.group === black.id).every(item => item.locked)).toBe(true);
-    const stone = instances().find(item => item.group === black.id && item.stack)!;
+    // The bowl is already locked, so only the empty piece and its stones change; a piece brings its whole stack.
+    expect(run('lock', '--file', file, '--groups', black.id).locked).toHaveLength(182);
+    expect(instances().filter(item => item.id === black.id || item.parent === black.id).every(item => item.locked)).toBe(true);
+    const stone = instances().find(item => item.parent === black.id && item.stack)!;
     expect(run('unlock', '--file', file, '--pieces', stone.id).unlocked).toHaveLength(181);
     expect(run('unlock', '--file', file, '--pieces', stone.id).unlocked).toEqual([]);
     expect(fail('lock', '--file', file)).toMatch(/--pieces or --groups/);
     expect(fail('lock', '--file', file, '--groups', 'missing')).toMatch(/does not exist/);
-    // --order locks places in the order instead: a stone's whole stack, and with group lock the group itself.
+    // --order locks places in the order instead: a stone's whole stack, and with group lock the empty piece itself.
     expect(run('lock', '--file', file, '--pieces', stone.id, '--order')).toMatchObject({ order: true });
     expect((instances() as (Row & { orderLocked?: boolean })[]).filter(item => item.stack === stone.stack).every(item => item.orderLocked && !item.locked)).toBe(true);
     expect(run('group', 'lock', '--file', file, '--group', black.id, '--order').groups.find((group: { id: string }) => group.id === black.id)).toMatchObject({ orderLocked: true });

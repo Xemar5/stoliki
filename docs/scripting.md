@@ -241,7 +241,7 @@ Puts a bag component on the table and returns its stack id: an endless bag hands
 
 Removes pieces.
 
-### Groups, locks and hiding
+### Empty pieces, locks and hiding
 
 #### `game.lock(pieces, locked?, players?)`
 
@@ -253,7 +253,7 @@ Unlocks pieces for everyone.
 
 #### `game.lockOrder(pieces, locked?, players?)`
 
-Keeps pieces in their places in the table order and their groups (or lets them go with false), with players as for game.lock; they can still move on the table.
+Keeps pieces in their places in the table order and in the pieces holding them (or lets them go with false), with players as for game.lock; they can still move on the table.
 
 #### `game.hide(pieces, hidden?, players?)`
 
@@ -261,19 +261,27 @@ Hides table pieces (with their stacks) from everyone (or with false from no one)
 
 #### `game.group(pieces, options?)`
 
-Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent, groups }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group; groups are groups (by name or id) to move into it too, so pieces may be an empty list. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).
+Puts pieces (whole stacks with them, and what they hold) in a new empty piece and returns its id: a piece with nothing to show that they move, turn, flip and scale with. options: { name, parent, x, y }: name defaults to "Empty"; parent is the piece it goes in (an empty piece by name or id, or any piece), by default the first piece’s; x, y is where it goes (by default the middle of its pieces; needed when pieces is an empty list). Pieces whose place in the order is locked can’t move into it: unlock their order first (game.lockOrder).
 
-#### `game.ungroup(group)`
+#### `game.setParent(pieces, parent?)`
 
-Removes a Pieces-panel group (by name or id); its pieces and subgroups move up into its parent.
+Moves pieces (whole stacks with them, and what they hold) into another piece (an empty piece by name or id, or any piece on the table), or to the top level when parent is nil. They stay where they are, and from then on move, turn, flip and scale with it.
 
-#### `game.lockGroup(group, locked?, order?, players?)`
+#### `game.combine(piece, combined?)`
 
-Locks a Pieces-panel group (by name or id), holding its pieces and subgroups in place, or unlocks it with false; with order true, it locks or unlocks the group’s place in the order instead. players are the exceptions, as for game.lock.
+Makes a piece one piece with everything it holds (or separate again with false): clicking any of them picks it, and it goes into hands, stacks and bags as one piece.
 
-#### `game.hideGroup(group, hidden?, players?)`
+#### `game.ungroup(piece)`
 
-Hides a Pieces-panel group’s pieces (by name or id) from everyone, or with false from no one, with players as the exceptions, as for game.hide.
+Takes out what a piece holds (an empty piece by name or id, or any piece), up into its own parent; an empty piece is removed.
+
+#### `game.lockGroup(piece, locked?, order?, players?)`
+
+Locks a piece (an empty piece by name or id, or any piece), holding it and everything it holds in place, or unlocks it with false; with order true, it locks or unlocks its place in the order instead. players are the exceptions, as for game.lock.
+
+#### `game.hideGroup(piece, hidden?, players?)`
+
+Hides a piece and everything it holds (an empty piece by name or id, or any piece) from everyone, or with false from no one, with players as the exceptions, as for game.hide.
 
 #### `game.hideFrom(pieces, players)`
 

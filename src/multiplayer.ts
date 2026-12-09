@@ -1,5 +1,5 @@
 import { DbConnection } from './module_bindings';
-import { projectSchema, shareUnchanged, upgradeBagContents, validateProject, type Command, type Project } from './domain';
+import { projectSchema, shareUnchanged, upgradeBagContents, upgradeGroups, validateProject, type Command, type Project } from './domain';
 import type { CursorState, RemoteCursor } from './cursors';
 import { formerDatabaseNames } from './renamedDatabases';
 
@@ -105,7 +105,7 @@ export function connectRoom(options: ConnectionOptions,
         try {
           localStorage.setItem(key, token);
           const roomRow = () => [...conn.db.roomState.iter()].find(r => r.code === options.code);
-          const readTable = (state: string) => validateProject(upgradeBagContents(projectSchema.parse(JSON.parse(state))));
+          const readTable = (state: string) => validateProject(upgradeGroups(upgradeBagContents(projectSchema.parse(JSON.parse(state)))));
           const receive = () => {
             try {
               const row = roomRow();

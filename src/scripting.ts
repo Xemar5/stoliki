@@ -88,12 +88,14 @@ export const SCRIPT_API = [
   { name: 'game.setScale', args: '(pieces, scale)', doc: 'Sizes pieces (0.01 to 5).' },
   { name: 'game.lock', args: '(pieces, locked?, players?)', doc: 'Locks pieces in place for everyone (or with false for no one), and players are the exceptions: with locked, seats that may still move them (seats that join later are locked out); with false, the only seats they’re locked for. Scripts follow locks for everyone: unlock pieces to move them.' },
   { name: 'game.unlock', args: '(pieces)', doc: 'Unlocks pieces for everyone.' },
-  { name: 'game.lockOrder', args: '(pieces, locked?, players?)', doc: 'Keeps pieces in their places in the table order and their groups (or lets them go with false), with players as for game.lock; they can still move on the table.' },
+  { name: 'game.lockOrder', args: '(pieces, locked?, players?)', doc: 'Keeps pieces in their places in the table order and in the pieces holding them (or lets them go with false), with players as for game.lock; they can still move on the table.' },
   { name: 'game.hide', args: '(pieces, hidden?, players?)', doc: 'Hides table pieces (with their stacks) from everyone (or with false from no one), with players as the exceptions: with hidden, seats that still see them (seats that join later don’t); with false, the only seats they’re hidden from.' },
-  { name: 'game.group', args: '(pieces, options?)', doc: 'Puts pieces (whole stacks with them) in a new Pieces-panel group and returns its id. options: { name, parent, groups }: name defaults to "Group"; parent is the group it goes in (by name or id), by default the first piece’s group; groups are groups (by name or id) to move into it too, so pieces may be an empty list. Pieces or groups whose place in the order is locked can’t move into it: unlock their order first (game.lockGroup).' },
-  { name: 'game.ungroup', args: '(group)', doc: 'Removes a Pieces-panel group (by name or id); its pieces and subgroups move up into its parent.' },
-  { name: 'game.lockGroup', args: '(group, locked?, order?, players?)', doc: 'Locks a Pieces-panel group (by name or id), holding its pieces and subgroups in place, or unlocks it with false; with order true, it locks or unlocks the group’s place in the order instead. players are the exceptions, as for game.lock.' },
-  { name: 'game.hideGroup', args: '(group, hidden?, players?)', doc: 'Hides a Pieces-panel group’s pieces (by name or id) from everyone, or with false from no one, with players as the exceptions, as for game.hide.' },
+  { name: 'game.group', args: '(pieces, options?)', doc: 'Puts pieces (whole stacks with them, and what they hold) in a new empty piece and returns its id: a piece with nothing to show that they move, turn, flip and scale with. options: { name, parent, x, y }: name defaults to "Empty"; parent is the piece it goes in (an empty piece by name or id, or any piece), by default the first piece’s; x, y is where it goes (by default the middle of its pieces; needed when pieces is an empty list). Pieces whose place in the order is locked can’t move into it: unlock their order first (game.lockOrder).' },
+  { name: 'game.setParent', args: '(pieces, parent?)', doc: 'Moves pieces (whole stacks with them, and what they hold) into another piece (an empty piece by name or id, or any piece on the table), or to the top level when parent is nil. They stay where they are, and from then on move, turn, flip and scale with it.' },
+  { name: 'game.ungroup', args: '(piece)', doc: 'Takes out what a piece holds (an empty piece by name or id, or any piece), up into its own parent; an empty piece is removed.' },
+  { name: 'game.combine', args: '(piece, combined?)', doc: 'Makes a piece one piece with everything it holds (or separate again with false): clicking any of them picks it, and it goes into hands, stacks and bags as one piece.' },
+  { name: 'game.lockGroup', args: '(piece, locked?, order?, players?)', doc: 'Locks a piece (an empty piece by name or id, or any piece), holding it and everything it holds in place, or unlocks it with false; with order true, it locks or unlocks its place in the order instead. players are the exceptions, as for game.lock.' },
+  { name: 'game.hideGroup', args: '(piece, hidden?, players?)', doc: 'Hides a piece and everything it holds (an empty piece by name or id, or any piece) from everyone, or with false from no one, with players as the exceptions, as for game.hide.' },
   { name: 'game.setRow', args: '(pieces, row)', doc: 'Shows variant, page or face number row (from 1).' },
   { name: 'game.setInput', args: '(piece, text, field?)', doc: 'Sets the text of an input field piece (or of the field nested at path field), as if a player typed it; a field bound two way sets its source.' },
   { name: 'game.roll', args: '(dice)', doc: 'Rolls dice and returns them; piece.row is the face rolled.' },
@@ -607,9 +609,9 @@ function readMemory(L: LuaState): Memory | undefined {
 
 type PieceInfo = Record<string, MemoryValue | undefined>;
 function pieceInfo(project: Project, item: Instance): PieceInfo {
-  const component = project.components.find(c => c.id === item.componentId);
+  const component = item.empty ? undefined : project.components.find(c => c.id === item.componentId);
   return {
-    id: item.id, componentId: item.componentId, component: component?.name, kind: component?.kind,
+    id: item.id, componentId: item.componentId, component: item.empty ? item.empty.name : component?.name, kind: item.empty ? 'empty' : component?.kind,
     row: item.row + 1, data: component?.rows[item.row] ?? {},
     x: item.x, y: item.y, rotation: item.rotation, scale: item.scale,
     faceUp: !visibleBack(item), locked: item.locked, orderLocked: !!item.orderLocked, holder: item.holder ?? undefined, stack: item.stack ?? undefined,
@@ -617,7 +619,7 @@ function pieceInfo(project: Project, item: Instance): PieceInfo {
     // which keeps its hide setting for when it's back on the table).
     lock: accessInfo(item, 'lock'), orderLock: accessInfo(item, 'orderLock'), hide: accessInfo(item, 'hide'),
     hiddenFrom: item.holder ? [] : seatsCovered(scopeOf(item, 'hide'), project.players.map(player => player.id)),
-    group: item.group, snap: snapInfo(project, item),
+    parent: item.parent, combined: !!item.combine, snap: snapInfo(project, item),
     ...inputInfo(project, item, component),
   };
 }
@@ -796,12 +798,12 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
   };
   /** Seats from a seat or a list of them (ids, names, seat numbers or player tables); undefined (everyone) when absent. */
   const seats = (value: MemoryValue | undefined, name = 'players') => value === undefined ? undefined : [...new Set(asList(value).map(entry => player(entry, name).id))];
-  /** A Pieces-panel group by id or name. */
-  const groupArg = (value: MemoryValue | undefined) => {
-    const key = text(value, 'group'), groups = state.live.groups ?? [];
-    const group = groups.find(item => item.id === key) ?? groups.find(item => item.name === key);
-    if (!group) throw new ScriptError(`There is no group ${key}.`);
-    return group;
+  /** A piece by id (or a piece table), or an empty piece by name. */
+  const groupArg = (value: MemoryValue | undefined, name = 'piece') => {
+    const key = value && typeof value === 'object' && !Array.isArray(value) && typeof value.id === 'string' ? value.id : text(value, name);
+    const found = state.live.instances.find(item => item.id === key) ?? state.live.instances.find(item => item.empty?.name === key);
+    if (!found) throw new ScriptError(`There is no piece ${key}.`);
+    return found;
   };
   const component = (value: MemoryValue | undefined) => {
     const key = text(value, 'component');
@@ -963,18 +965,27 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       return 0;
     },
     group: L => {
-      const items = withStacks(pieces(arg(L, 1, 'pieces')));
       const options = arg(L, 2, 'options') ?? {};
       if (typeof options !== 'object' || Array.isArray(options)) throw new ScriptError('game.group options should be a table.');
-      const moving = options.groups === undefined ? [] : asList(options.groups).map(groupArg);
-      if (!items.length && !moving.length) throw new ScriptError('game.group needs pieces or groups.');
-      const name = options.name === undefined ? 'Group' : String(options.name).trim().slice(0, 100) || 'Group';
-      const parent = options.parent === undefined ? (items[0] ? items[0].group ?? null : moving[0].parent) : groupArg(options.parent).id;
-      let id = newId('group');
-      while (state.live.groups?.some(group => group.id === id)) id = newId('group');
-      act({ type: 'createGroup', id, name, parent, ids: items.map(item => item.id), groups: moving.map(group => group.id) });
+      const items = withStacks([...pieces(arg(L, 1, 'pieces')), ...options.groups === undefined ? [] : asList(options.groups).map(entry => groupArg(entry))]);
+      const name = options.name === undefined ? 'Empty' : String(options.name).trim().slice(0, 100) || 'Empty';
+      const parent = options.parent === undefined ? items[0]?.parent ?? null : groupArg(options.parent, 'parent').id;
+      const x = options.x === undefined ? undefined : number(options.x, 'x'), y = options.y === undefined ? undefined : number(options.y, 'y');
+      if (!items.length && (x === undefined || y === undefined)) throw new ScriptError('game.group needs pieces, or options.x and options.y for an empty piece holding nothing.');
+      let id = newId('empty');
+      while (state.live.instances.some(item => item.id === id)) id = newId('empty');
+      act({ type: 'createEmpty', id, name, parent, ids: items.map(item => item.id), ...x === undefined ? {} : { x }, ...y === undefined ? {} : { y } });
       pushValue(L, id);
       return 1;
+    },
+    setParent: L => {
+      const items = withStacks(pieces(arg(L, 1, 'pieces'))), target = arg(L, 2, 'parent');
+      if (items.length) act({ type: 'reparent', parent: target === undefined ? null : groupArg(target, 'parent').id, ids: items.map(item => item.id) });
+      return 0;
+    },
+    combine: L => {
+      act({ type: 'pieceFamily', ids: [groupArg(arg(L, 1, 'piece')).id], combine: arg(L, 2, 'combined') !== false });
+      return 0;
     },
     addBag: L => {
       const bag = component(arg(L, 1, 'bag'));
@@ -1013,17 +1024,17 @@ function openState(state: RunState, apply: Apply, actor: string | undefined, see
       return 0;
     },
     ungroup: L => {
-      act({ type: 'ungroup', ids: [groupArg(arg(L, 1, 'group')).id] });
+      act({ type: 'unwrap', ids: [groupArg(arg(L, 1, 'piece')).id] });
       return 0;
     },
     lockGroup: L => {
-      const group = groupArg(arg(L, 1, 'group'));
-      act({ type: 'lockGroups', ids: [group.id], locked: arg(L, 2, 'locked') !== false, ...arg(L, 3, 'order') === true ? { order: true } : {}, players: seats(arg(L, 4, 'players')) ?? [] });
+      const item = groupArg(arg(L, 1, 'piece')), locked = arg(L, 2, 'locked') !== false, players = seats(arg(L, 4, 'players')) ?? [];
+      act({ type: 'move', ids: [item.id], patch: arg(L, 3, 'order') === true ? { orderLocked: locked, orderLockPlayers: players } : { locked, lockPlayers: players } });
       return 0;
     },
     hideGroup: L => {
-      const group = groupArg(arg(L, 1, 'group'));
-      act({ type: 'lockGroups', ids: [group.id], locked: arg(L, 2, 'hidden') !== false, hide: true, players: seats(arg(L, 3, 'players')) ?? [] });
+      const item = groupArg(arg(L, 1, 'piece'));
+      act({ type: 'hide', ids: withStacks([item]).map(piece => piece.id), hidden: arg(L, 2, 'hidden') !== false, players: seats(arg(L, 3, 'players')) ?? [] });
       return 0;
     },
     setInput: L => {

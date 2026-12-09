@@ -4,7 +4,7 @@ import { savedWorkspace } from './savedWorkspace';
 
 // Wildwood: its face-down deck, and three face-up spirit cards on the table.
 const project = wildwoodProject();
-const kindOf = (id: string) => project.components.find(component => component.id === id)!.kind;
+const kindOf = (id: string) => project.components.find(component => component.id === id)?.kind;
 const deckTop = project.instances.filter(item => item.stack === 'starter-deck').sort((a, b) => b.order - a.order)[0];
 const looseCard = project.instances.find(item => kindOf(item.componentId) === 'card' && !item.stack && !item.hidden && !item.holder)!;
 test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [

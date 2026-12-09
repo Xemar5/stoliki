@@ -33,14 +33,15 @@ describe('pieces played from a hand', () => {
     expect(ids(lockedDeck).indexOf(card.id)).toBe(at);
   });
 
-  it('raise the group they return to, unless its order is locked', () => {
+  it('raise the empty piece they return to, unless its order is locked', () => {
     let p = starterTable();
     const [card, mate] = looseCards(p);
-    p = run(p, { type: 'createGroup', id: 'pair', name: 'Pair', parent: null, ids: [card.id, mate.id], groups: [] });
+    p = run(p, { type: 'createEmpty', id: 'pair', name: 'Pair', parent: null, ids: [card.id, mate.id] });
     const played = run(p, take(card.id), { type: 'release', id: card.id, x: 300, y: 300 });
-    expect(played.instances.find(item => item.id === card.id)!.group).toBe('pair');
-    expect(ids(played).slice(-2)).toEqual([mate.id, card.id]);
-    const locked = run(p, { type: 'lockGroups', ids: ['pair'], locked: true, order: true }, take(card.id), { type: 'release', id: card.id, x: 300, y: 300 });
+    expect(played.instances.find(item => item.id === card.id)!.parent).toBe('pair');
+    // The empty piece comes up too, right under what it holds.
+    expect(ids(played).slice(-3)).toEqual(['pair', mate.id, card.id]);
+    const locked = run(p, { type: 'move', ids: ['pair'], patch: { orderLocked: true } }, take(card.id), { type: 'release', id: card.id, x: 300, y: 300 });
     expect(ids(locked)).toEqual(ids(p));
   });
 });

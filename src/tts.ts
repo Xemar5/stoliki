@@ -17,14 +17,13 @@
  */
 import Papa from 'papaparse';
 import { visibleWhen } from './bindings';
-import { MAX_ASSET_BYTES, MAX_COMPONENTS, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { MAX_ASSET_BYTES, MAX_COMPONENTS, MAX_SIZE, MIN_PIECE_SCALE, makeNode, safeImage, uid, upgradeGroups, validateProject, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import type { ComponentGrid, Grid } from './grids';
 import { convertTtsScripts, type TtsScriptSource, type TtsZone } from './ttsScripts';
 import { pdfAsset, pdfBookComponent } from './pdfBook';
 import { bytesToBase64 } from './assets';
 import { objVertices, quaternionOf, ttsView, viewSize, type Quaternion } from './modelMath';
 import type { BundleModel } from './unityImport';
-import { partOf } from './combinedGroups';
 import { pastebinRaw } from './pastebin';
 
 export type TtsJson = Record<string, unknown>;
@@ -988,7 +987,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   };
   /**
    * Objects attached to a piece (TTS ChildObjects, their own attachments included) are placed where they are on the
-   * table and combined with it into one object (see src/combinedGroups.ts): they move, turn, flip and go into hands
+   * table and held by it, combined into one piece (see src/pieceFamilies.ts): they move, turn, flip and go into hands
    * and stacks with it, as attachments do in TTS.
    */
   const attach = (object: TtsJson, piece: Instance) => {
@@ -1001,15 +1000,13 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     };
     for (const child of objectsOf(object.ChildObjects)) visit(object, child);
     if (!children.length) return;
-    combine([piece, ...children], piece, `Attached: ${named(object)}`);
-    notes.add('approximated', 'objects', 'Attached objects', 'Objects attached to other objects are combined groups: they move, turn, flip and go into hands and stacks with the object they are attached to.', label(object), children.length);
+    combine([piece, ...children], piece);
+    notes.add('approximated', 'objects', 'Attached objects', 'Objects attached to other objects are held by them, combined into one piece: they move, turn, flip and go into hands and stacks with the object they are attached to.', label(object), children.length);
   };
-  /** Groups pieces into one combined group around `reference`. */
-  const combine = (members: Instance[], reference: Instance, name: string) => {
-    const group: PieceGroup = { id: `tts-combined-${groups.length + 1}`, name: name.slice(0, 100), parent: null,
-      combined: { reference: reference.id, parts: members.filter(item => item !== reference).map(item => partOf(reference, item)) } };
-    groups.push(group);
-    for (const item of members) item.group = group.id;
+  /** Makes `reference` hold the other pieces, combined into one piece with them (they leave their groups). */
+  const combine = (members: Instance[], reference: Instance) => {
+    reference.combine = true;
+    for (const item of members) if (item !== reference) { item.parent = reference.id; delete item.group; }
   };
 
   // A custom table is a board under everything else, locked in place and in the order.
@@ -1029,8 +1026,8 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     if (target) addPiece({ target, row: 0 }, { GUID: 'table' }, { x: toX(0), y: toY(0), rotation: 0, scale: 1, faceDown: false, locked: true, height: -1e9 }, { orderLocked: true });
   }
   for (const object of top) addObject(object, place(object));
-  // Objects joined to each other (fixed, hinge or spring joints) are combined groups too, around the object most of
-  // them are joined to; loose pieces only, outside other groups.
+  // Objects joined to each other (fixed, hinge or spring joints) are combined too, held by the object most of them are
+  // joined to; loose pieces only, outside groups.
   {
     const byGuid = new Map(top.flatMap(object => textOf(object.GUID) && pieceOf.has(object) ? [[textOf(object.GUID), object] as const] : []));
     const links = top.flatMap(object => Object.entries(object).flatMap(([key, value]) => {
@@ -1043,14 +1040,14 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     const sets = new Map<TtsJson, TtsJson[]>();
     for (const object of new Set(links.flatMap(link => [link.from, link.to]))) sets.set(find(object), [...sets.get(find(object)) ?? [], object]);
     for (const objects of sets.values()) {
-      const pieces = objects.map(object => pieceOf.get(object)!).filter(piece => !piece.group && !piece.stack && !piece.holder);
+      const pieces = objects.map(object => pieceOf.get(object)!).filter(piece => !piece.group && !piece.parent && !piece.combine && !piece.stack && !piece.holder);
       if (pieces.length < 2) continue;
       const joinedTo = (object: TtsJson) => links.filter(link => link.to === object).length;
       const main = [...objects].sort((a, b) => joinedTo(b) - joinedTo(a))[0];
       const reference = pieces.includes(pieceOf.get(main)!) ? pieceOf.get(main)! : pieces[0];
-      combine(pieces, reference, `Joined: ${named(main)}`);
+      combine(pieces, reference);
       const kinds = [...new Set(links.filter(link => objects.includes(link.from)).map(link => link.kind))];
-      notes.add(kinds.every(kind => kind === 'JointFixed') ? 'approximated' : 'unsupported', 'objects', 'Joints', 'Objects joined together are combined groups that move as one; hinges and springs are held rigid.', label(main), pieces.length);
+      notes.add(kinds.every(kind => kind === 'JointFixed') ? 'approximated' : 'unsupported', 'objects', 'Joints', 'Objects joined together are combined into one piece that moves as one; hinges and springs are held rigid.', label(main), pieces.length);
     }
   }
 
@@ -1196,7 +1193,8 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
   if (converted.quietUpdates) settings.updateInterval = 3600;
 
   const description = (options.description ?? [`Imported from Tabletop Simulator: ${summary.name}.`, textOf(save.Note).trim()].filter(Boolean).join('\n\n')).slice(0, 1000);
-  const project: Project = {
+  // Groups (named decks and bags) become empty pieces holding their pieces.
+  const project: Project = upgradeGroups({
     id: uid('project'), name: (options.name?.trim() || summary.name).slice(0, 100), description,
     components, instances: placed, players,
     ...(groups.length ? { groups: groups.filter(group => placed.some(piece => piece.group === group.id)) } : {}),
@@ -1205,7 +1203,7 @@ export function importTts(save: TtsJson, options: TtsImportOptions = {}): TtsImp
     ...(converted.memory ? { memory: converted.memory } : {}),
     grids,
     settings,
-  };
+  });
   // The save's cover (its thumbnail) stands for the project on Home; without one, a board or the cards.
   const cover = options.cover && components.length + 2 <= MAX_COMPONENTS ? coverComponents(options.cover) : undefined;
   if (cover) components.push(...cover);

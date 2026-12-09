@@ -1,4 +1,4 @@
-import { bind, makeNode, uid, upgradeBagContents, type Component, type DesignNode, type Project } from './domain';
+import { bind, makeNode, uid, upgradeBagContents, upgradeGroups, type Component, type DesignNode, type Project } from './domain';
 import { visibleWhen } from './bindings';
 import { amberToken, forestClearing, spiritCards, spiritDie, wildwoodProject } from './wildwood';
 
@@ -168,8 +168,9 @@ export function upgradeLegacyArtwork(components: Component[]): Component[] {
 
 export function upgradeLegacyArtworkProject(project: Project): Project {
   const components = upgradeLegacyArtwork(project.components);
-  // Older saves' bags may hold pieces that don't stack (see upgradeBagContents).
-  return upgradeBagContents(components === project.components ? project : { ...project, components });
+  // Older saves' bags may hold pieces that don't stack (see upgradeBagContents), and their Pieces-panel groups are
+  // empty pieces now (see upgradeGroups).
+  return upgradeGroups(upgradeBagContents(components === project.components ? project : { ...project, components }));
 }
 
 /** A template with the components it links, dependencies first (templates link none, so it is the template alone). */

@@ -23,35 +23,36 @@ describe('pieces under the table grids', () => {
     expect(keys(p).slice(-2)).toEqual([board.id, 'grids']);
     expect(pieceTree(p, new Set(), new Set()).some(row => row.kind === 'grids')).toBe(false);
 
-    let next = applyCommand(p, { type: 'gridLayer', ids: [board.id, deck[3].id], groups: [], under: true });
+    let next = applyCommand(p, { type: 'gridLayer', ids: [board.id, deck[3].id], under: true });
     expect(under(next, board.id)).toBe(true);
     expect(deck.every(card => under(next, card.id))).toBe(true);
     expect(keys(next).slice(-3)).toEqual(['grids', 'starter-deck', board.id]);
     expect(pieceTree(next, new Set(), new Set(), 1).find(row => row.kind === 'grids')).toMatchObject({ depth: 0, count: 1, ids: [] });
 
     // Placed next to a piece under the grids, a piece goes under them too, right above it.
-    next = applyCommand(next, { type: 'arrangePieces', parent: null, ids: [tokens[0].id], groups: [], target: deck.map(card => card.id), position: 'above' });
+    next = applyCommand(next, { type: 'arrangePieces', parent: null, ids: [tokens[0].id], target: deck.map(card => card.id), position: 'above' });
     expect(under(next, tokens[0].id)).toBe(true);
     expect(keys(next).slice(-4)).toEqual(['grids', tokens[0].id, 'starter-deck', board.id]);
 
     // Back over the grids: just above them, under every other piece.
-    next = applyCommand(next, { type: 'gridLayer', ids: [tokens[0].id], groups: [], under: false });
+    next = applyCommand(next, { type: 'gridLayer', ids: [tokens[0].id], under: false });
     expect(under(next, tokens[0].id)).toBeUndefined();
     const rows = pieceTree(next, new Set(), new Set(), 1), at = rows.findIndex(row => row.kind === 'grids');
     expect(rows[at - 1].key).toBe(tokens[0].id);
 
     // Alt+Down past the grids row puts it back under them; Alt+Up from just under it brings it over.
     const tokenRow = rows[at - 1], deckRow = rows[at + 1];
-    expect(nudgeCommand(next, rows, tokenRow, { ids: [tokens[0].id], groups: [] }, 1)).toEqual({ type: 'gridLayer', ids: [tokens[0].id], groups: [], under: true });
-    expect(nudgeCommand(next, rows, deckRow, { ids: deckRow.ids, groups: [] }, -1)).toEqual({ type: 'gridLayer', ids: deckRow.ids, groups: [], under: false });
+    expect(nudgeCommand(rows, tokenRow, [tokens[0].id], 1)).toEqual({ type: 'gridLayer', ids: [tokens[0].id], under: true });
+    expect(nudgeCommand(rows, deckRow, deckRow.ids, -1)).toEqual({ type: 'gridLayer', ids: deckRow.ids, under: false });
     expect(() => validateProject(next)).not.toThrow();
   });
 
-  it('take whole groups along and keep their grouping', () => {
+  it('take what a piece holds along, still held by it', () => {
     const p = starterTable(), tokens = pieces(p, 'token');
-    let next = applyCommand(p, { type: 'createGroup', id: 'g', name: 'Tokens', parent: null, ids: tokens.slice(0, 2).map(token => token.id), groups: [] });
-    next = applyCommand(next, { type: 'gridLayer', ids: [], groups: ['g'], under: true });
-    expect(tokens.slice(0, 2).map(token => [under(next, token.id), next.instances.find(item => item.id === token.id)!.group])).toEqual([[true, 'g'], [true, 'g']]);
+    let next = applyCommand(p, { type: 'createEmpty', id: 'g', name: 'Tokens', parent: null, ids: tokens.slice(0, 2).map(token => token.id) });
+    next = applyCommand(next, { type: 'gridLayer', ids: ['g'], under: true });
+    expect(under(next, 'g')).toBe(true);
+    expect(tokens.slice(0, 2).map(token => [under(next, token.id), next.instances.find(item => item.id === token.id)!.parent])).toEqual([[true, 'g'], [true, 'g']]);
     const rows = keys(next);
     expect(rows.indexOf('g')).toBeGreaterThan(rows.indexOf('grids'));
     expect(under(next, tokens[2].id)).toBeUndefined();
@@ -59,10 +60,10 @@ describe('pieces under the table grids', () => {
 
   it('are shared by a stack from its bottom piece, and kept in a hand for when it\'s back', () => {
     const p = starterTable(), cards = pieces(p, 'card');
-    let next = applyCommand(p, { type: 'gridLayer', ids: [cards[0].id], groups: [], under: true });
+    let next = applyCommand(p, { type: 'gridLayer', ids: [cards[0].id], under: true });
     next = applyCommand(next, { type: 'stack', ids: [cards[0].id, cards[1].id], stackId: 'pair' });
     expect([under(next, cards[0].id), under(next, cards[1].id)]).toEqual([true, true]);
-    const held = applyCommand(applyCommand(p, { type: 'gridLayer', ids: [cards[2].id], groups: [], under: true }), { type: 'transferToHand', ids: [cards[2].id], playerId: 'player-1' }, 'player-1');
+    const held = applyCommand(applyCommand(p, { type: 'gridLayer', ids: [cards[2].id], under: true }), { type: 'transferToHand', ids: [cards[2].id], playerId: 'player-1' }, 'player-1');
     expect(under(held, cards[2].id)).toBe(true);
     // Drawn from a stack, a card keeps the stack's layer too.
     const drawn = applyCommand(next, { type: 'draw', id: cards[1].id, playerId: 'player-1' }, 'player-1');
@@ -72,6 +73,6 @@ describe('pieces under the table grids', () => {
   it('respect order locks', () => {
     const p = starterTable(), [token] = pieces(p, 'token');
     const locked = applyCommand(p, { type: 'move', ids: [token.id], patch: { orderLocked: true } });
-    expect(() => applyCommand(locked, { type: 'gridLayer', ids: [token.id], groups: [], under: true })).toThrow('order is locked');
+    expect(() => applyCommand(locked, { type: 'gridLayer', ids: [token.id], under: true })).toThrow('order is locked');
   });
 });

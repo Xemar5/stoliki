@@ -8,6 +8,7 @@ import { unityModel } from '../src/unityModel';
 import { pawnBundle } from './unityFixture';
 import { analyzeTtsLua, convertTtsScripts, luaLiteral, moonSharpToLua } from '../src/ttsScripts';
 import { SCRIPT_HANDLERS, scriptsMention } from '../src/scripting';
+import { buildFamily, combinedRootOf } from '../src/pieceFamilies';
 
 const sample = () => parseTtsSave(readFileSync(new URL('./tts/sample-save.json', import.meta.url), 'utf8'));
 const imported = (save: TtsJson = sample()) => importTts(save, { now: 0 });
@@ -76,7 +77,10 @@ describe('Tabletop Simulator saves', () => {
     // TTS lists a deck from the top; the first card listed ends up on top, face down.
     expect(deck.sort((a, b) => a.order - b.order).map(item => item.id)).toEqual(['tts-c00003', 'tts-c00002', 'tts-c00001']);
     expect(deck.every(item => item.flipped && item.x === deck[0].x)).toBe(true);
-    expect(project.groups).toEqual([{ id: 'tts-group-1', name: 'Deck: Treasure', parent: null }, { id: 'tts-group-2', name: 'Bag: Coins', parent: null }]);
+    // Named decks and bags are empty pieces at the top level, holding their pieces.
+    const empties = project.instances.filter(item => item.empty).sort((a, b) => a.id.localeCompare(b.id));
+    expect(empties.map(item => [item.id, item.empty!.name, item.parent])).toEqual([['tts-group-1', 'Deck: Treasure', undefined], ['tts-group-2', 'Bag: Coins', undefined]]);
+    expect(deck.every(item => item.parent === 'tts-group-1')).toBe(true);
     const held = byId(project, 'tts-c00010');
     expect(held).toMatchObject({ holder: 'tts-seat-white', stack: null });
     const faceUp = byId(project, 'tts-c00011');
@@ -97,6 +101,7 @@ describe('Tabletop Simulator saves', () => {
     const bagged = project.instances.filter(item => item.stack === 'tts-g00001'), bagRecord = project.stacks!.find(record => record.id === 'tts-g00001')!;
     expect(bagged.map(item => [item.flipped, item.rotation, item.x, item.y])).toEqual([[false, 180, bagRecord.x, bagRecord.y], [false, 180, bagRecord.x, bagRecord.y]]);
     expect(bagged.map(item => item.scale)).toEqual([0.3, 0.3]);
+    expect(bagged.every(item => item.parent === 'tts-group-2')).toBe(true);
     const food = project.instances.filter(item => item.stack === 'tts-k00001');
     expect(food).toHaveLength(3);
     expect(food[0].scale).toBeCloseTo(0.3);
@@ -194,7 +199,8 @@ describe('Tabletop Simulator saves', () => {
     expect(report.notes.find(note => note.topic === 'Object buttons')!.examples[0]).toMatch(/^TTS objects 1 line \d+ \(createButton\)$/);
     // The red die and the dark knight take their colour, so neither is a coloured object the import couldn't follow.
     expect(report.notes.map(note => note.topic)).not.toContain('Coloured objects');
-    expect(report.imported).toEqual({ components: project.components.length, pieces: project.instances.length, seats: 2, scripts: 4 });
+    // The empty pieces named decks and bags become aren't objects from the save.
+    expect(report.imported).toEqual({ components: project.components.length, pieces: project.instances.filter(item => !item.empty).length, seats: 2, scripts: 4 });
     const markdown = reportMarkdown(report, project.name);
     expect(markdown).toContain('## Not supported (left out)');
     expect(markdown).toContain('**3D models**');
@@ -663,15 +669,17 @@ end`;
       token('w00001', -4, 2), token('w00002', -5, 2, { JointFixed: { ConnectedBodyGUID: 'w00001' } }));
     const { project, report } = importTts(save);
     const shield = byId(project, 'tts-s00001'), badge = byId(project, 'tts-s00002');
-    const attached = project.groups!.find(group => group.id === shield.group)!;
-    expect(attached).toMatchObject({ name: 'Attached: s00001', combined: { reference: shield.id, parts: [{ id: badge.id }] } });
-    expect(badge.group).toBe(attached.id);
+    // The shield holds the badge, combined into one piece with it.
+    const family = buildFamily(project.instances);
+    expect([shield.combine, shield.parent, badge.parent]).toEqual([true, undefined, shield.id]);
+    expect(combinedRootOf(family, badge)).toBe(shield);
     // Turned 180° in TTS, the shield's own +x points the other way on the table: the badge sits on its left.
     expect(badge.x).toBeLessThan(shield.x);
     expect(badge.y).toBeCloseTo(shield.y, 3);
     const horse = byId(project, 'tts-w00001'), cart = byId(project, 'tts-w00002');
-    expect(project.groups!.find(group => group.id === horse.group)).toMatchObject({ name: 'Joined: w00001', combined: { reference: horse.id } });
-    expect(cart.group).toBe(horse.group);
+    // The cart is joined to the horse, so the horse holds it.
+    expect([horse.combine, horse.parent, cart.parent]).toEqual([true, undefined, horse.id]);
+    expect(combinedRootOf(family, cart)).toBe(horse);
     expect(report.notes.map(note => note.topic)).toEqual(expect.arrayContaining(['Attached objects', 'Joints']));
     // They move as one.
     const moved = applyCommand(project, { type: 'transform', ids: [shield.id], dx: 30, dy: 0 });

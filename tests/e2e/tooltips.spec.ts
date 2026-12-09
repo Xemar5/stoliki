@@ -102,7 +102,7 @@ test('a tooltip’s field bindings fit the Design panel, summaries and open edit
 test.describe('tooltips on flipped pieces', () => {
   // Wildwood with its die and a face-up card turned over.
   const flippedTable = wildwoodProject();
-  const kindOf = (id: string) => flippedTable.components.find(component => component.id === id)!.kind;
+  const kindOf = (id: string) => flippedTable.components.find(component => component.id === id)?.kind;
   const flippedCard = flippedTable.instances.find(item => kindOf(item.componentId) === 'card' && !item.stack && !item.flipped && !item.hidden && !item.holder)!;
   const flippedDie = flippedTable.instances.find(item => kindOf(item.componentId) === 'dice')!;
   flippedCard.flipped = true; flippedDie.flipped = true;

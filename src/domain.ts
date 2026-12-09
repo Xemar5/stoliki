@@ -5,14 +5,14 @@ import { componentGridSchema, gridSchema, placedGrids, placedPointPosition, proj
 import { commonTags, describeFilter, filterFromTags, matchesTags, normalizeTags, sameFilter, tagFilterSchema, tagSchema, type TagFilter } from './tags';
 import { withPivot } from './layerGeometry';
 import { componentPivot, pieceBounds, repivotedPiece } from './pieceGeometry';
-import { ACCESS_KINDS, appliesTo, applyScope, covers, groupById, groupCovers, scopeActive, scopeOf } from './access';
+import { ACCESS_KINDS, appliesTo, applyScope, covers, groupCovers, scopeActive, scopeOf } from './access';
 import { closePopups, POPUP_LIMIT, popupSchema, popupSettings, popupSettingsSchema, type Popup } from './popups';
 import { applyComponentBindings, bindingSourceValue, bindingValue, bindsToLayer, bindsToSource, componentBindingsSchema, layerBindingsSchema, sourceOf, withoutVisibilityRule, type Binding } from './bindings';
 import { flattenMemory, pieceMemoryFields } from './memoryFields';
 import { cleanInput, fieldAt, fieldBinding, inputProblem, INPUT_ACCEPT_KEYS, MAX_INPUT_LENGTH } from './inputFields';
 import { converterSchema, isBuiltInConverter } from './converters';
 import { tooltipSchema } from './tooltips';
-import { combinedMembers, defaultReference, partOf, routeCombined, syncCombined } from './combinedGroups';
+import { ancestorsOf, buildFamily, carryChildren, descendantsOf, emptiesFollowChildren, familyOf, followParents, followsOneOf, gatherFamilies, isInside, normalizeParents, partOf, type Family, type Pose } from './pieceFamilies';
 
 const id = z.string().min(1).max(100);
 /** A predefined part's key (see src/presets.ts). */
@@ -20,6 +20,7 @@ const presetKey = z.string().regex(/^[a-z][a-z0-9-]{0,59}$/);
 const num = z.number().finite();
 /** The smallest a piece can be scaled (imported pictures are often far larger than their pieces). */
 export const MIN_PIECE_SCALE = 0.01;
+export const MAX_PIECE_SCALE = 5;
 /** The largest a component or layer can be, in pixels a side: room for any picture at its pixel size. */
 export const MAX_SIZE = 100_000;
 /** How far a layer's pivot may sit, in layer sizes: 0 to 1 is inside its box, beyond that a point beside it to turn about. */
@@ -389,7 +390,22 @@ function bindingKeyAsset(text: string, data: Record<string, string>, catalog: Ma
   const match = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/.exec(text);
   return match && !(match[1] in data) ? assetByName(catalog.values(), kind, match[1]) : undefined;
 }
-export const instanceSchema = z.object({
+/**
+ * The Behavior-tab settings an empty piece can have of its own (see Instance.empty): the same as a component's, which
+ * it takes from one of its children unless it has its own.
+ */
+export const emptyBehaviorSchema = z.object({
+  flippable: z.boolean().optional(), hand: z.boolean().optional(), hideInHand: z.boolean().optional(),
+  stackable: z.boolean().optional(), stackTags: z.array(tagSchema).max(50).optional(), shufflable: z.boolean().optional(),
+  previewWhenLocked: z.boolean().optional(), rotationStep: z.number().int().min(1).max(180).optional(),
+  snapToGrid: z.boolean().optional(), gridTags: z.array(tagSchema).max(50).optional(),
+});
+export type EmptyBehavior = z.infer<typeof emptyBehaviorSchema>;
+/** The component id empty pieces have: no component has it (see emptyPieceComponent). */
+export const EMPTY_PIECE = 'empty-piece';
+
+const emptyName = z.string().trim().min(1).max(100);
+const pieceFields = z.object({
   id, componentId: id, row: z.number().int().min(0), x: num, y: num,
   rotation: num, scale: num.min(MIN_PIECE_SCALE).max(5), flipped: z.boolean(),
   holder: id.nullable(), stack: id.nullable(), order: num, locked: z.boolean(),
@@ -422,7 +438,21 @@ export const instanceSchema = z.object({
   hidePlayers: z.array(id).max(100).optional(),
   /** Older saves: the seats it was hidden from, read as `hidePlayers` (see scopeOf) and turned into it on the next change. */
   hiddenFrom: z.array(id).max(100).optional(),
-  /** The Pieces panel group this table piece belongs to. Stacks share one group; held pieces have none. */
+  /**
+   * The piece holding it (see src/pieceFamilies.ts): an empty piece or any other. A stack shares its bottom piece's;
+   * held pieces keep theirs for when they're played back.
+   */
+  parent: id.optional(),
+  /**
+   * An empty piece: a piece with nothing to show, named, that holds others. It takes its Behavior-tab settings from
+   * one of its children (`reference`, or the topmost; the defaults while it has none), or has its own (`behavior`).
+   */
+  empty: z.object({ name: emptyName, behavior: emptyBehaviorSchema.optional(), reference: id.optional() }).optional(),
+  /** Everything it holds is one piece with it (its parts): their own settings don't count, and clicking one picks it. */
+  combine: z.literal(true).optional(),
+  /** What it holds stays where it is when it moves, turns, scales, flips or leaves the table (they follow it otherwise). */
+  follow: z.literal(false).optional(),
+  /** Older saves: the Pieces-panel group it was in, which became an empty piece (see upgradeGroups). */
   group: id.optional(),
   /**
    * Drawn under the table's grids (it sits below the Table grids row in the Pieces panel), so their lines show over it.
@@ -437,7 +467,13 @@ export const instanceSchema = z.object({
    */
   stackSearchFlip: z.literal(false).optional(),
 });
-/** A locked group holds its pieces in place (with its subgroups), whatever each piece's own lock says. */
+export const instanceSchema = pieceFields.extend({
+  /**
+   * What it took along out of sight while it's in a hand or a stack: the pieces it held on the table (theirs too), each
+   * placed relative to it (see partOf in src/pieceFamilies.ts), back around it once it's on the table again.
+   */
+  carried: z.array(pieceFields).max(1000).optional(),
+});
 /**
  * A persistent stack stays on the table with one piece or none (an empty slot players can drop pieces into). Its pieces
  * still carry its id in `stack`; this record keeps where the stack is, the stack tag pieces must have to join (empty:
@@ -457,15 +493,14 @@ export const persistentStackSchema = z.object({
 });
 export type PersistentStack = z.infer<typeof persistentStackSchema>;
 /**
- * A Pieces-panel group. Its lock holds its pieces in place on the table, its order lock keeps it, its subgroups and its
- * pieces in their places in the hierarchy, and hiding it hides its pieces, each for everyone or some seats as on pieces
- * (see Instance.lockPlayers and src/access.ts).
+ * Older saves' Pieces-panel groups, which are empty pieces now (see upgradeGroups): a group's lock, order lock and hiding
+ * covered its pieces, as an empty piece's do.
  */
 export const pieceGroupSchema = z.object({ id, name: z.string().trim().min(1).max(100), parent: id.nullable(),
   locked: z.boolean().optional(), lockPlayers: z.array(id).max(100).optional(), orderLocked: z.boolean().optional(), orderLockPlayers: z.array(id).max(100).optional(),
   hidden: z.boolean().optional(), hidePlayers: z.array(id).max(100).optional(),
   /**
-   * Combined into one object (see src/combinedGroups.ts): `reference` is the piece whose settings are the object's,
+   * Combined into one object (upgraded to a combined empty piece): `reference` is the piece whose settings were the object's,
    * `parts` where each other piece sits around it, and `stowed` the parts riding along while it's in a hand or a stack.
    */
   combined: z.object({
@@ -532,7 +567,7 @@ export const projectSchema = z.object({
   components: z.array(componentSchema).max(MAX_COMPONENTS),
   instances: z.array(instanceSchema).max(10000),
   players: z.array(playerSchema),
-  /** Named, nestable groups of table pieces shown in the Pieces panel. */
+  /** Older saves: named, nestable groups of table pieces, which became empty pieces (see upgradeGroups). */
   groups: z.array(pieceGroupSchema).max(2000).optional(),
   /** Stacks that stay on the table when they're down to one piece or none. */
   stacks: z.array(persistentStackSchema).max(2000).optional(),
@@ -600,21 +635,23 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('roll'), ids: z.array(id).min(1), seed: z.number().int() }),
   /** Turns book pages (clamped) or steps dice to their next face (looped) by `delta` rows. */
   z.object({ type: z.literal('cycleVariant'), ids: z.array(id).min(1), delta: z.number().int().min(-10000).max(10000).refine(value => value !== 0, 'Choose a direction.') }),
-  /** Creates a group under `parent` holding the given table pieces (with their whole stacks) and existing groups. */
-  z.object({ type: z.literal('createGroup'), id, name: pieceGroupSchema.shape.name, parent: id.nullable().default(null),
-    ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]) }),
-  z.object({ type: z.literal('renameGroup'), id, name: pieceGroupSchema.shape.name }),
   /**
-   * Combines a group's pieces into one object around `reference` (by default its topmost piece), changes the reference
-   * of a combined group, or (`combined` false) makes its pieces separate again.
+   * Makes an empty piece named `name` under `parent` (null: the top level) holding the given table pieces (with their
+   * whole stacks and what they hold), at x, y: the middle of what it holds when left out (needed when it holds nothing).
    */
-  z.object({ type: z.literal('combineGroup'), id, combined: z.boolean(), reference: id.optional() }),
+  z.object({ type: z.literal('createEmpty'), id, name: emptyName, parent: id.nullable().default(null), ids: z.array(id).max(10000).default([]),
+    x: num.optional(), y: num.optional() }),
+  z.object({ type: z.literal('renameEmpty'), id, name: emptyName }),
   /**
-   * Locks or unlocks groups: their pieces' places on the table, with `order` their places in the hierarchy, or with `hide`
-   * whether their pieces show. `locked` is the switch for everyone and `players` the seat list (see src/access.ts).
+   * Sets whether pieces are one piece with what they hold (`combine`), and whether what they hold follows them when they
+   * move, turn, scale, flip or leave the table (`follow`). Left out, a setting stays as it is.
    */
-  z.object({ type: z.literal('lockGroups'), ids: z.array(id).min(1).max(2000), locked: z.boolean(), order: z.boolean().optional(), hide: z.boolean().optional(),
-    players: z.array(id).max(100).optional() }),
+  z.object({ type: z.literal('pieceFamily'), ids: z.array(id).min(1).max(2000), combine: z.boolean().optional(), follow: z.boolean().optional() }),
+  /**
+   * An empty piece's Behavior-tab settings: its own (`behavior`), or with `behavior` null those of one of its children,
+   * `reference` (null: its topmost). Left out, a setting stays as it is.
+   */
+  z.object({ type: z.literal('emptyBehavior'), id, behavior: emptyBehaviorSchema.nullable().optional(), reference: id.nullable().optional() }),
   /** Makes the stack of `ids` persistent, stacking the pieces first (as `stackId`) when they aren't one stack yet. */
   z.object({ type: z.literal('persistStack'), ids: z.array(id).min(1).max(10000), stackId: id }),
   /** Makes a persistent stack ordinary again (an empty one disappears; a single piece is no longer a stack). */
@@ -629,23 +666,27 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('dropIntoStack'), ids: z.array(id).min(1).max(10000), stackId: id }),
   /** Puts a bag (a bag component) on the table as an empty bag, `stackId` naming it. */
   z.object({ type: z.literal('addBag'), stackId: id, componentId: id, x: num, y: num }),
-  /** Removes groups, moving their pieces and subgroups up to each group's parent. */
-  z.object({ type: z.literal('ungroup'), ids: z.array(id).min(1).max(2000) }),
-  /** Moves table pieces (with their whole stacks) and groups into `parent`, or to the top level when it is null. */
-  z.object({ type: z.literal('moveToGroup'), parent: id.nullable(), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]) }),
   /**
-   * Moves pieces (with their stacks) and groups (with everything in them) into `parent`, and in render order as one
-   * block just above or below the pieces of `target` (a Pieces-panel row). Without target pieces on the table, only
-   * the grouping changes. They join the target's layer, under or over the table's grids.
+   * Takes out what pieces hold, up to each one's own parent, and removes the empty pieces among them (other pieces stay).
    */
-  z.object({ type: z.literal('arrangePieces'), parent: id.nullable(), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]),
+  z.object({ type: z.literal('unwrap'), ids: z.array(id).min(1).max(2000) }),
+  /**
+   * Moves table pieces (with their whole stacks and what they hold) into `parent`, or to the top level when it is null,
+   * where they stay on the table.
+   */
+  z.object({ type: z.literal('reparent'), parent: id.nullable(), ids: z.array(id).min(1).max(10000) }),
+  /**
+   * Moves pieces (with their stacks and what they hold) into `parent`, and in render order as one block just above or
+   * below the pieces of `target` (a Pieces-panel row). Without target pieces on the table, only the parent changes. They
+   * join the target's layer, under or over the table's grids.
+   */
+  z.object({ type: z.literal('arrangePieces'), parent: id.nullable(), ids: z.array(id).min(1).max(10000),
     target: z.array(id).max(10000), position: z.enum(['above', 'below']) }),
   /**
-   * Moves pieces (with their stacks) and groups (with everything in them) under the table's grids (`under`), on top of
-   * the pieces already there, or back over them, under the other pieces: where the Table grids row of the Pieces panel
-   * takes a drop. Their grouping stays.
+   * Moves pieces (with their stacks and what they hold) under the table's grids (`under`), on top of the pieces already
+   * there, or back over them, under the other pieces: where the Table grids row of the Pieces panel takes a drop.
    */
-  z.object({ type: z.literal('gridLayer'), ids: z.array(id).max(10000).default([]), groups: z.array(id).max(2000).default([]), under: z.boolean() }),
+  z.object({ type: z.literal('gridLayer'), ids: z.array(id).min(1).max(10000), under: z.boolean() }),
   /**
    * Plays held pieces onto the table at x, y (each a little further on). A drag can carry table pieces with them: those
    * among `ids` (whole stacks) move by dx, dy instead, in the same step.
@@ -717,8 +758,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   /** Pulses pieces for every player, or for `players` only. */
   z.object({ type: z.literal('ping'), ids: z.array(id).min(1).max(1000), players: z.array(id).max(100).optional() }),
   /**
-   * Puts the table back as a save had it (Actions → Reset table): its pieces (in hands too), persistent stacks, groups,
-   * grids, script memory and table settings, with the turn at the seat that had it. Designs, scripts and seats stay as
+   * Puts the table back as a save had it (Actions → Reset table): its pieces (in hands too, and empty pieces), persistent
+   * stacks, grids, script memory and table settings (older saves' groups become empty pieces), with the turn at the seat that had it. Designs, scripts and seats stay as
    * they are now. One undo step, like any action.
    */
   z.object({ type: z.literal('resetTable'), table: z.object({
@@ -897,21 +938,36 @@ export function validateProject(project: Project): Project {
   if (new Set(popups.map(popup => popup.id)).size !== popups.length) throw new Error('Duplicate popup identifiers.');
   if (popups.some(popup => componentIds.get(popup.componentId)?.kind !== 'popup')) throw new Error('An open popup shows a component that is not a popup.');
   if (!trusted) validateComponents(project.components);
-  for (const i of project.instances) {
-    if (!componentIds.has(i.componentId) || (i.holder && !playerIds.has(i.holder))) throw new Error('Broken component or player reference.');
+  // A piece shows a component that goes on the table; an empty piece shows none (see emptyPieceComponent). So do the
+  // pieces they carry.
+  const placeable = (i: Pick<Instance, 'componentId' | 'empty'>) => {
+    if (i.empty) {
+      if (i.componentId !== EMPTY_PIECE) throw new Error('An empty piece shows no component.');
+      return;
+    }
+    if (!componentIds.has(i.componentId)) throw new Error('Broken component or player reference.');
     if (isAsset(componentIds.get(i.componentId)!)) throw new Error('Textures and fonts cannot be placed on the playground.');
     if (componentIds.get(i.componentId)!.kind === 'popup') throw new Error('Popups are shown on screen by scripts (game.popup), not placed on the table.');
     if (componentIds.get(i.componentId)!.kind === 'bag') throw new Error('Bags go on the table as bags, not as pieces.');
+  };
+  for (const i of project.instances) {
+    if (i.holder && !playerIds.has(i.holder)) throw new Error('Broken component or player reference.');
+    placeable(i);
+    i.carried?.forEach(placeable);
     if (i.stack && i.holder) throw new Error('A held component cannot belong to a stack.');
   }
+  if (new Set(project.instances.flatMap(i => [i.id, ...i.carried?.map(part => part.id) ?? []])).size !== project.instances.reduce((count, i) => count + 1 + (i.carried?.length ?? 0), 0)) {
+    throw new Error('Duplicate identifiers in project.');
+  }
   const groups = new Map<string, Instance[]>();
+  let family: Family | undefined;
   for (const i of project.instances) if (i.stack) groups.set(i.stack, [...(groups.get(i.stack) ?? []), i]);
   const persistent = new Map((project.stacks ?? []).map(record => [record.id, record]));
   if (persistent.size !== (project.stacks ?? []).length) throw new Error('Duplicate persistent stack identifiers.');
   for (const record of persistent.values()) if (record.bag && componentIds.get(record.bag)?.kind !== 'bag') throw new Error('A bag on the table shows a component that is not a bag.');
   for (const [stack, group] of groups) {
     const record = persistent.get(stack);
-    if (group.some(i => !componentIds.get(i.componentId)!.stackable)) throw new Error('Incompatible components in stack.');
+    if (group.some(i => !(i.empty ? emptyPieceComponent(project, i, 0, family ??= buildFamily(project.instances)) : componentIds.get(i.componentId)!).stackable)) throw new Error('Incompatible components in stack.');
     if (record ? group.some(i => i.stackFilter) : group.some(i => !sameFilter(i.stackFilter, group[0].stackFilter))) throw new Error('Every piece in a stack must share its stack filter.');
     if (record ? group.some(i => i.stackSearchFlip !== undefined) : group.some(i => i.stackSearchFlip !== group[0].stackSearchFlip)) throw new Error('Every piece in a stack must share how searching it shows them.');
     if (group.some(i => !!i.stackReversed !== !!group[0].stackReversed)) throw new Error('Inconsistent stack orientation.');
@@ -919,7 +975,7 @@ export function validateProject(project: Project): Project {
   if (project.instances.some(i => !i.stack && i.stackReversed)) throw new Error('Only stacks can have a stack orientation.');
   if (project.instances.some(i => !i.stack && i.stackFilter)) throw new Error('Only stacks can have a stack filter.');
   if (project.instances.some(i => !i.stack && i.stackSearchFlip !== undefined)) throw new Error('Only stacks can say how searching them shows their pieces.');
-  validateGroups(project);
+  validateParents(project);
   validateScripting(project);
   validateGrids(project.grids);
   validatedComponents.add(project.components);
@@ -1052,7 +1108,7 @@ export function fitsPersistentStack(record: Pick<PersistentStack, 'tag' | 'filte
  * they can. Locks and hands are checked by the commands themselves.
  */
 export function stackJoinError(project: Pick<Project, 'instances' | 'components' | 'stacks' | 'memory' | 'converters'>, target: Instance, moving: Instance[]): string | undefined {
-  const comp = (item: Instance) => pieceComponent(project, item, project.components.find(c => c.id === item.componentId)!);
+  const comp = (item: Instance) => componentOfPiece(project as Project, item)!;
   const members = target.stack ? project.instances.filter(i => i.stack === target.stack) : [target];
   const bag = target.stack ? project.stacks?.find(record => record.id === target.stack && record.bag) : undefined;
   const blocked = [...members, ...moving].map(comp).find(c => !c.stackable);
@@ -1190,47 +1246,37 @@ function normalizeBags(source: Project, p: Project, command: Command) {
   }
 }
 
-function validateGroups(project: Project) {
-  const groups = new Map((project.groups ?? []).map(group => [group.id, group]));
-  if (groups.size !== (project.groups ?? []).length) throw new Error('Duplicate piece group identifiers.');
-  for (const group of groups.values()) {
-    let depth = 0;
-    for (let parent = group.parent; parent; parent = groups.get(parent)!.parent) {
-      if (!groups.has(parent)) throw new Error('A piece group references a missing parent group.');
-      if (parent === group.id || ++depth > 32) throw new Error('Piece groups cannot contain themselves or nest more than 32 levels deep.');
-    }
-  }
-  const stackGroups = new Map<string, string>();
+function validateParents(project: Project) {
+  if (project.groups?.length || project.instances.some(item => item.group !== undefined)) throw new Error('Older saves’ piece groups must be upgraded to empty pieces first (upgradeGroups).');
+  const byId = new Map(project.instances.map(item => [item.id, item]));
   for (const item of project.instances) {
-    if (item.group) {
-      if (!groups.has(item.group)) throw new Error('A piece references a missing group.');
+    let depth = 0;
+    for (let at = item.parent; at; at = byId.get(at)?.parent) {
+      if (!byId.has(at)) throw new Error('A piece references a missing parent.');
+      if (at === item.id || ++depth > 64) throw new Error('Pieces cannot hold themselves or nest more than 64 levels deep.');
     }
-    if (!item.stack) continue;
-    const seen = stackGroups.get(item.stack);
-    if (seen !== undefined && seen !== (item.group ?? '')) throw new Error('Every piece in a stack must share its group.');
-    stackGroups.set(item.stack, item.group ?? '');
   }
-}
-
-/** Group IDs that contain `id` (inclusive), from the group itself up to its top-level ancestor. */
-export function groupAncestors(groups: PieceGroup[], id: string | null | undefined): string[] {
-  const chain: string[] = [];
-  for (let current = id ? groupById(groups, id) : undefined; current && !chain.includes(current.id); current = current.parent ? groupById(groups, current.parent) : undefined) chain.push(current.id);
-  return chain;
+  const stackParents = new Map<string, string>();
+  for (const item of project.instances) {
+    if (!item.stack || item.holder) continue;
+    const seen = stackParents.get(item.stack);
+    if (seen !== undefined && seen !== (item.parent ?? '')) throw new Error('Every piece in a stack must share its parent.');
+    stackParents.set(item.stack, item.parent ?? '');
+  }
 }
 
 /**
  * The project as a seat plays it: each piece's `locked`, `orderLocked` and `hidden` say whether its own settings or
- * those of the groups around it cover that seat (with no seat, only settings for everyone do), and the seat lists are
- * left out. The saved project keeps the settings themselves. Returns `p` itself when there's nothing to resolve.
+ * those of the pieces holding it cover that seat (with no seat, only settings for everyone do; a combined piece's parts
+ * go by it), and the seat lists are left out. The saved project keeps the settings themselves. Returns `p` itself when
+ * there's nothing to resolve.
  */
 export function withGroupLocks(p: Project, seat?: string): Project {
-  const groups = p.groups ?? [];
-  const set = (holder: Instance | PieceGroup) => ACCESS_KINDS.some(kind => scopeActive(scopeOf(holder, kind)));
-  if (!groups.some(set) && !p.instances.some(set)) return p;
+  const set = (holder: Instance) => ACCESS_KINDS.some(kind => scopeActive(scopeOf(holder, kind)));
+  if (!p.instances.some(set)) return p;
   let changed = false;
   const instances = p.instances.map(item => {
-    const locked = covers(item, groups, 'lock', seat), orderLocked = covers(item, groups, 'orderLock', seat), hidden = covers(item, groups, 'hide', seat);
+    const locked = covers(item, p.instances, 'lock', seat), orderLocked = covers(item, p.instances, 'orderLock', seat), hidden = covers(item, p.instances, 'hide', seat);
     if (item.locked === locked && !!item.orderLocked === orderLocked && !!item.hidden === hidden && !item.lockPlayers && !item.orderLockPlayers && !item.hidePlayers && !item.hiddenFrom) return item;
     changed = true;
     const { lockPlayers: _lock, orderLockPlayers: _order, hidePlayers: _hide, hiddenFrom: _from, orderLocked: _ordered, hidden: _hidden, ...rest } = item;
@@ -1239,42 +1285,8 @@ export function withGroupLocks(p: Project, seat?: string): Project {
   return changed ? { ...p, instances } : p;
 }
 
-/** Whether a group keeps its place in the hierarchy for a seat: its own order lock, or that of a group around it. */
-export const groupOrderLocked = (groups: PieceGroup[], id: string | null | undefined, seat?: string) => groupCovers(groups, id, 'orderLock', seat);
-
 /** Rotations land on tenths of a degree, so steps such as 3 × 0.1 or 360 / 7 don't leave floating-point leftovers. */
 export const snapAngle = (degrees: number) => { const snapped = Math.round(degrees * 10) / 10; return snapped === 0 ? 0 : snapped; };
-
-/**
- * Keeps piece groups consistent after a tabletop change: stacks share their bottom piece's group, and empty groups
- * disappear. Held pieces keep their groups (so a group whose pieces are all in hands stays): played back onto the
- * table, a piece returns to its group.
- */
-function normalizeGroups(p: Project) {
-  const groups = p.groups ?? [];
-  // A table without groups has no `groups` field, so ungrouped projects keep their original shape.
-  if (!groups.length) { p.instances.forEach(item => { delete item.group; }); delete p.groups; return; }
-  const known = new Set(groups.map(group => group.id));
-  const bottoms = new Map<string, Instance>();
-  for (const item of p.instances) {
-    if (item.group && !known.has(item.group)) delete item.group;
-    if (item.stack && (!bottoms.has(item.stack) || item.order < bottoms.get(item.stack)!.order)) bottoms.set(item.stack, item);
-  }
-  for (const item of p.instances) if (item.stack) {
-    const group = bottoms.get(item.stack)!.group;
-    if (group) item.group = group; else delete item.group;
-  }
-  let remaining = groups;
-  for (let previous = -1; previous !== remaining.length;) {
-    previous = remaining.length;
-    // A combined group stays while its parts ride along with its reference in a hand or a stack.
-    const used = new Set([...p.instances.flatMap(item => item.group ? [item.group] : []), ...remaining.flatMap(group => group.parent ? [group.parent] : []),
-      ...remaining.flatMap(group => group.combined?.stowed?.length ? [group.id] : [])]);
-
-    remaining = remaining.filter(group => used.has(group.id));
-  }
-  if (remaining.length) p.groups = remaining; else delete p.groups;
-}
 
 /** Stacks take their bottom piece's layer, under or over the table's grids (see `underGrids`); held pieces keep theirs for when they're back. */
 function normalizeGridLayers(p: Project) {
@@ -1287,40 +1299,132 @@ function normalizeGridLayers(p: Project) {
   }
 }
 
-/**
- * Table order in which every group's pieces sit next to each other, the way the Pieces panel lists them: each group
-
- * (and each loose stack or piece) takes the place of its topmost piece, and so does every subgroup inside its parent.
- * Boards and held pieces keep their places first; they don't take part in table order.
- */
+/** Table order with every parent right under what it holds (see gatherFamilies), boards and held pieces first. */
 export function gatherGroups(p: Project): Instance[] {
-  const groups = p.groups ?? [];
-  if (!groups.length) return p.instances;
   const kinds = new Map(p.components.map(component => [component.id, component.kind]));
-  const position = new Map(p.instances.map((item, index) => [item, index]));
-  const rest: Instance[] = [], units = new Map<string, Instance[]>();
-  for (const item of p.instances) {
-    if (item.holder || kinds.get(item.componentId) === 'board') { rest.push(item); continue; }
-    const key = item.stack ?? item.id;
-    units.set(key, [...units.get(key) ?? [], item]);
+  return gatherFamilies(p, item => kinds.get(item.componentId) === 'board');
+}
+
+const componentLookups = new WeakMap<readonly Component[], Map<string, Component>>();
+/** The component with this id, looked up once per components array. */
+export function componentById(components: readonly Component[], key: string): Component | undefined {
+  let lookup = componentLookups.get(components);
+  if (!lookup) componentLookups.set(components, lookup = new Map(components.map(component => [component.id, component])));
+  return lookup.get(key);
+}
+
+type PieceContext = Pick<Project, 'components' | 'instances' | 'memory' | 'converters'>;
+/**
+ * A piece's component as the table's rules see it: its component with its bindings set for that piece (see
+ * pieceComponent), or for an empty piece the component it stands for (see emptyPieceComponent).
+ */
+export function componentOfPiece(project: PieceContext, item: Instance, depth = 0, family?: Family): Component | undefined {
+  if (item.empty) return depth > 32 ? undefined : emptyPieceComponent(project, item, depth, family);
+  const c = componentById(project.components, item.componentId);
+  return c && pieceComponent(project, item, c);
+}
+
+/** What an empty piece does until it has children (a blank component's Behavior tab). */
+const EMPTY_DEFAULTS = { flippable: true, hand: true, hideInHand: true, stackable: true, shufflable: true } satisfies EmptyBehavior;
+export const EMPTY_BEHAVIOR_KEYS = Object.keys(emptyBehaviorSchema.shape) as (keyof EmptyBehavior)[];
+const emptyComponents = new WeakMap<readonly Instance[], WeakMap<Instance, Component>>();
+/**
+ * The component an empty piece stands for: as big as what it holds (the box around it in its own frame, its pivot at
+ * the piece's X/Y), drawing nothing, with its own Behavior-tab settings or those of its reference child (or its
+ * topmost one; a blank component's while it has none). Kept per pieces array and piece, unless `family` (the pieces'
+ * lookups as they are now) is given: a command changes its pieces as it runs.
+ */
+export function emptyPieceComponent(project: PieceContext, item: Instance, depth = 0, given?: Family): Component {
+  let byItem = given ? undefined : emptyComponents.get(project.instances);
+  if (!byItem && !given) emptyComponents.set(project.instances, byItem = new WeakMap());
+  const known = byItem?.get(item);
+  if (known) return known;
+  const family = given ?? familyOf(project.instances);
+  const children = [...family.children.get(item.id) ?? []].reverse();
+  const carriedChildren = (item.carried ?? []).filter(part => part.parent === item.id).reverse() as Instance[];
+  let behavior: EmptyBehavior = EMPTY_DEFAULTS, stackTag = '';
+  if (item.empty?.behavior) behavior = { ...EMPTY_DEFAULTS, ...item.empty.behavior };
+  else {
+    const candidates = [...children.filter(child => !child.holder), ...carriedChildren, ...children.filter(child => child.holder)];
+    const reference = candidates.find(child => child.id === item.empty?.reference) ?? candidates[0];
+    const source = reference && componentOfPiece(project, reference, depth + 1, given);
+    if (source) {
+      behavior = Object.fromEntries(EMPTY_BEHAVIOR_KEYS.flatMap(key => source[key] === undefined ? [] : [[key, source[key]]])) as EmptyBehavior;
+      stackTag = source.stackTag;
+    }
   }
-  const known = new Set(groups.map(group => group.id));
-  const loose = new Map<string | null, Instance[][]>(), children = new Map<string | null, PieceGroup[]>();
-  for (const unit of units.values()) {
-    const group = unit[0].group && known.has(unit[0].group) ? unit[0].group : null;
-    loose.set(group, [...loose.get(group) ?? [], unit]);
+  // What it holds, in its own frame: its table descendants, or what it carries.
+  const parts = item.carried?.length ? item.carried.map(part => ({ piece: part as Instance, pose: part as Pose }))
+    : descendantsOf(family, item.id).filter(piece => !piece.holder).map(piece => ({ piece, pose: partOf(item, piece) }));
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const { piece, pose } of parts) {
+    if (piece.empty) continue;
+    const c = componentOfPiece(project, piece, depth + 1, given);
+    if (!c) continue;
+    const bounds = pieceBounds(pose, c);
+    left = Math.min(left, bounds.left); top = Math.min(top, bounds.top); right = Math.max(right, bounds.right); bottom = Math.max(bottom, bounds.bottom);
   }
-  for (const group of groups) children.set(group.parent, [...children.get(group.parent) ?? [], group]);
-  type Entry = { top: number; items: Instance[] };
-  const level = (parent: string | null, seen: Set<string>): Entry[] => [
-    ...(children.get(parent) ?? []).filter(group => !seen.has(group.id)).map(group => {
-      const inner = level(group.id, new Set([...seen, group.id]));
-      return { top: Math.max(-1, ...inner.map(entry => entry.top)), items: inner.flatMap(entry => entry.items) };
-    }),
-    ...(loose.get(parent) ?? []).map(unit => ({ top: Math.max(...unit.map(item => position.get(item)!)), items: unit })),
-  ].sort((a, b) => a.top - b.top);
-  const ordered = [...rest, ...level(null, new Set()).flatMap(entry => entry.items)];
-  return ordered.every((item, index) => item === p.instances[index]) ? p.instances : ordered;
+  if (!Number.isFinite(left)) { left = -30; top = -30; right = 30; bottom = 30; }
+  const width = Math.max(20, right - left), height = Math.max(20, bottom - top);
+  const c: Component = {
+    id: EMPTY_PIECE, name: item.empty?.name ?? 'Empty', kind: 'artwork', width, height, color: 'transparent', front: [], back: [], csv: '', rows: [],
+    flippable: true, hand: true, hideInHand: true, stackable: true, shufflable: true, stackTag, clipContent: false,
+    ...behavior, pivotX: -left / width, pivotY: -top / height,
+  };
+  byItem?.set(item, c);
+  return c;
+}
+
+/**
+ * Older saves' Pieces-panel groups as empty pieces (same ids, unless a piece already has one): each in the middle of its
+ * table pieces, with the group's name, locks and hiding, holding its pieces and subgroups. A combined group combines
+ * them and copies its reference's settings, and the pieces it carried along come back to the table.
+ */
+export function upgradeGroups<T extends Pick<Project, 'instances' | 'components'> & { groups?: PieceGroup[] }>(project: T): T {
+  const groups = project.groups ?? [];
+  if (!groups.length && !project.instances.some(item => item.group !== undefined)) return project;
+  const taken = new Set(project.instances.map(item => item.id));
+  const ids = new Map(groups.map(group => [group.id, taken.has(group.id) ? uid('empty') : group.id]));
+  const groupOf = new Map([...ids].map(([key, value]) => [value, key]));
+  const byGroup = new Map(groups.map(group => [group.id, group]));
+  const stowed = groups.flatMap(group => group.combined?.stowed ?? []).map(item => ({ ...item, holder: null, stack: null }));
+  const instances: Instance[] = [...project.instances, ...stowed].map(item => {
+    const { group, ...rest } = item;
+    return group && ids.has(group) && !rest.parent ? { ...rest, parent: ids.get(group)! } : rest;
+  });
+  const members = new Map<string, Instance[]>();
+  for (const item of instances) if (!item.holder) {
+    const seen = new Set<string>();
+    for (let at = item.parent ? groupOf.get(item.parent) : undefined; at && !seen.has(at); at = byGroup.get(at)?.parent ?? undefined) {
+      seen.add(at); members.set(at, [...members.get(at) ?? [], item]);
+    }
+  }
+  const middle = (values: number[]) => values.length ? Math.round((Math.min(...values) + Math.max(...values)) / 2 * 1000) / 1000 : 0;
+  const empties = new Map(groups.map(group => {
+    const inside = members.get(group.id) ?? [];
+    const empty: Instance = {
+      id: ids.get(group.id)!, componentId: EMPTY_PIECE, row: 0, x: middle(inside.map(item => item.x)), y: middle(inside.map(item => item.y)),
+      rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: !!group.locked,
+      ...group.lockPlayers ? { lockPlayers: group.lockPlayers } : {}, ...group.orderLocked ? { orderLocked: true } : {},
+      ...group.orderLockPlayers ? { orderLockPlayers: group.orderLockPlayers } : {}, ...group.hidden ? { hidden: true } : {},
+      ...group.hidePlayers ? { hidePlayers: group.hidePlayers } : {}, ...group.parent && ids.has(group.parent) ? { parent: ids.get(group.parent)! } : {},
+      empty: { name: group.name, ...group.combined ? { reference: group.combined.reference } : {} }, ...group.combined ? { combine: true as const } : {},
+    };
+    return [group.id, empty];
+  }));
+  // Each empty piece goes right under the first of its pieces in table order (with the empty pieces around it).
+  const ordered: Instance[] = [], placed = new Set<string>();
+  const placeEmpty = (key: string | undefined) => {
+    if (!key || placed.has(key) || !empties.has(key)) return;
+    placed.add(key);
+    placeEmpty(byGroup.get(key)?.parent ?? undefined);
+    ordered.push(empties.get(key)!);
+  };
+  for (const item of instances) { if (!item.holder) placeEmpty(item.parent ? groupOf.get(item.parent) : undefined); ordered.push(item); }
+  for (const key of empties.keys()) placeEmpty(key);
+  const { groups: _groups, ...rest } = project;
+  const kinds = new Map(project.components.map(component => [component.id, component.kind]));
+  return { ...rest, instances: gatherFamilies({ instances: ordered }, item => kinds.get(item.componentId) === 'board') } as unknown as T;
 }
 
 /** Whether two JSON values hold the same data: keys in any order, and a key set to undefined counts as absent. */
@@ -1402,8 +1506,7 @@ export { undoBaseOf } from './scripting';
 
 /** Applies one command to the table alone, without running scripts. Scripts' own actions go through here. */
 export function applyTableCommand(source: Project, raw: Command, actor?: string): Project {
-  // A combined object goes into hands and stacks as its reference (see src/combinedGroups.ts).
-  const command = routeCombined(source, commandSchema.parse(raw));
+  const command = commandSchema.parse(raw);
   // Only design commands change components. Other commands keep the source component objects, so memoized
   // faces skip re-rendering and callers can detect design changes by reference; validateProject still checks them.
   const p = designCommands.has(command.type) ? projectSchema.parse(source)
@@ -1416,24 +1519,25 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
   const editable = (i: Instance) => {
     if (i.holder && i.holder !== actor) throw new Error("Switch to this player's seat to edit their hand.");
   };
-  // A piece is held in place by its own lock or by a locked group around it.
-  // Locks cover the acting seat by the piece's own settings or a group's (see src/access.ts); actions without a seat
-  // (scripts) are held only by locks for everyone.
-  const lockedByGroup = (i: Instance) => groupCovers(p.groups ?? [], i.group, 'lock', actor);
+  // A piece is held in place by its own lock or by a locked piece holding it.
+  // Locks cover the acting seat by the piece's own settings or those of the pieces holding it (see src/access.ts);
+  // actions without a seat (scripts) are held only by locks for everyone.
+  const lockedByParent = (i: Instance) => !i.holder && !!i.parent && groupCovers(p.instances, i.parent, 'lock', actor);
   const ownLocked = (i: Instance) => appliesTo(scopeOf(i, 'lock'), actor);
-  const isLocked = (i: Instance) => covers(i, p.groups ?? [], 'lock', actor);
-  // A piece keeps its place in the hierarchy (table order and group) by its own order lock or an order-locked group.
-  const isOrderLocked = (i: Instance) => covers(i, p.groups ?? [], 'orderLock', actor);
+  const isLocked = (i: Instance) => covers(i, p.instances, 'lock', actor);
+  // A piece keeps its place in the hierarchy (table order and parent) by its own order lock or an order-locked parent.
+  const isOrderLocked = (i: Instance) => covers(i, p.instances, 'orderLock', actor);
   const ORDER_LOCKED = 'Its place in the order is locked. Unlock its order first.';
-  /** Refuses to move pieces or groups (with everything in them as one block) to another place in the hierarchy. */
-  const keepOrder = (pieces: Instance[], groups: PieceGroup[] = []) => {
-    if (pieces.some(isOrderLocked) || groups.some(group => groupOrderLocked(p.groups ?? [], group.id, actor))) throw new Error(ORDER_LOCKED);
+  /** Refuses to move pieces (with everything they hold as one block) to another place in the hierarchy. */
+  const keepOrder = (pieces: Instance[]) => {
+    if (pieces.some(isOrderLocked)) throw new Error(ORDER_LOCKED);
   };
-  // A piece's component as its bindings set it for that piece (see pieceComponent): the rules below use its settings.
+  // A piece's component as the rules see it (see componentOfPiece): the rules below use its settings. Pieces change as
+  // the command runs, so an empty piece's is worked out from the pieces as they are.
   const component = (i: Instance) => {
-    const c = p.components.find(c => c.id === i.componentId);
+    const c = componentOfPiece(p, i, 0, i.empty ? buildFamily(p.instances) : undefined);
     if (!c) throw new Error('Component no longer exists.');
-    return pieceComponent(p, i, c);
+    return c;
   };
   // Snaps each moved unit (a stack, or a loose piece) to the grids: the stack's bottom piece decides where it snaps.
   // Units that carry grids snap first, so pieces moved with them land on their grids where they end up; a unit never
@@ -1466,30 +1570,30 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       item.stackReversed = false;
     });
   };
-  // Grouping is organisational: it takes whole table stacks (locked pieces too) and never moves anything on the table.
-  const groupedPieces = (ids: string[]) => {
+  // Parenting is organisational: it takes whole table stacks (locked pieces too) and never moves anything on the table.
+  const familyPieces = (ids: string[]) => {
     const pieces = new Set<Instance>();
     for (const item of [...new Set(ids)].map(get)) {
-      if (item.holder) throw new Error('Only table pieces can be grouped.');
+      if (item.holder) throw new Error('Only table pieces can be moved into other pieces.');
       stackMembers(p, item).forEach(member => pieces.add(member));
     }
     return [...pieces];
   };
-  const existingGroups = (ids: string[]) => [...new Set(ids)].map(key => {
-    const group = p.groups?.find(item => item.id === key);
-    if (!group) throw new Error('Piece group no longer exists.');
-    return group;
-  });
-  const regroup = (pieces: Instance[], moving: PieceGroup[], parent: string | null) => {
-    const ancestors = groupAncestors(p.groups ?? [], parent);
-    if (moving.some(group => ancestors.includes(group.id))) throw new Error('A group cannot be moved into itself.');
-    pieces.forEach(item => { if (parent) item.group = parent; else delete item.group; });
-    moving.forEach(group => { group.parent = parent; });
+  // A parent for pieces: on the table, in no stack, and not one of them or inside one of them.
+  const parentFor = (key: string | null, pieces: Instance[]) => {
+    if (!key) return undefined;
+    const parent = get(key);
+    if (parent.holder || parent.stack) throw new Error('Pieces in a hand or a stack can’t hold others.');
+    const family = buildFamily(p.instances);
+    if (pieces.some(item => item === parent || isInside(family, parent, item.id))) throw new Error('A piece can’t be moved into itself.');
+    return parent;
   };
-  // Whether a piece moves with these pieces and groups (everything inside the groups, their subgroups' included).
-  const inBlock = (pieces: Instance[], moving: PieceGroup[]) => {
-    const chosen = new Set(pieces);
-    return (item: Instance) => chosen.has(item) || (!!item.group && moving.some(group => groupAncestors(p.groups ?? [], item.group).includes(group.id)));
+  const setParent = (pieces: Instance[], parent: Instance | undefined) => pieces.forEach(item => { if (parent) item.parent = parent.id; else delete item.parent; });
+  // Whether a piece moves with these pieces (everything they hold).
+  const inBlock = (pieces: Instance[]) => {
+    const family = buildFamily(p.instances), chosen = new Set(pieces);
+    pieces.forEach(item => descendantsOf(family, item.id).forEach(child => chosen.add(child)));
+    return (item: Instance) => chosen.has(item);
   };
   const setUnderGrids = (items: Instance[], under: boolean) => items.forEach(item => { if (under) item.underGrids = true; else delete item.underGrids; });
   // Table render order works on units: a stack or a single piece. Held pieces and boards (always drawn underneath)
@@ -1624,7 +1728,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     case 'spawn':
       for (const item of command.instances) {
         if (p.instances.some(i => i.id === item.id)) throw new Error('Instance identifier already exists.');
-        if (item.holder || item.stack) throw new Error('Spawn components onto the table first.');
+        if (item.holder || item.stack || item.carried) throw new Error('Spawn components onto the table first.');
         component(item);
         p.instances.push(item);
       }
@@ -1632,10 +1736,16 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     case 'paste':
       for (const item of command.instances) {
         if (p.instances.some(i => i.id === item.id)) throw new Error('Instance identifier already exists.');
-        if (item.holder || isLocked(item)) throw new Error('Pasted components must be unlocked and on the table.');
+        if (item.holder || item.carried || ownLocked(item)) throw new Error('Pasted components must be unlocked and on the table.');
         if (item.stack && source.instances.some(existing => existing.stack === item.stack)) throw new Error('Stack identifier already exists.');
-        component(item);
         p.instances.push(item);
+      }
+      // Pasted pieces keep their parents among themselves or on the table (stacks stay together: see normalizeParents).
+      for (const item of command.instances) {
+        const pasted = p.instances.find(i => i.id === item.id)!;
+        const parent = pasted.parent ? p.instances.find(i => i.id === pasted.parent) : undefined;
+        if (pasted.parent && (!parent || parent.holder || parent.stack)) delete pasted.parent;
+        component(pasted);
       }
       break;
     case 'duplicate': {
@@ -1656,7 +1766,15 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         } else if (copy.stack) throw new Error('Cannot add a copy to a stack.');
       });
       if (new Set(groups.values()).size !== groups.size || [...groups.values()].some(stack => p.instances.some(i => i.stack === stack))) throw new Error('Stack identifier already exists.');
-      command.copies.forEach((copy, index) => p.instances.push({ ...originals[index], id: copy.id, stack: copy.stack, holder: null, locked: false, x: originals[index].x + command.dx, y: originals[index].y + command.dy }));
+      if (originals.some(i => i.carried?.length)) throw new Error('Put it back on the table first.');
+      const copyOf = new Map(command.copies.map((copy, index) => [originals[index].id, copy.id]));
+      command.copies.forEach((copy, index) => {
+        const original = originals[index], copied: Instance = { ...original, id: copy.id, stack: copy.stack, holder: null, locked: false, x: original.x + command.dx, y: original.y + command.dy };
+        // Copies held by copied pieces are held by the copies; others stay beside their originals.
+        if (original.parent && copyOf.has(original.parent)) copied.parent = copyOf.get(original.parent);
+        if (original.empty) copied.empty = { ...original.empty, ...original.empty.reference && copyOf.has(original.empty.reference) ? { reference: copyOf.get(original.empty.reference) } : {} };
+        p.instances.push(copied);
+      });
       break;
     }
     case 'front': {
@@ -1711,18 +1829,58 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         item.row = c.kind === 'dice' ? ((item.row + command.delta) % count + count) % count : Math.max(0, Math.min(count - 1, item.row + command.delta));
       }
       break;
-    case 'createGroup': {
-      const groups = p.groups ??= [];
-      if (groups.some(group => group.id === command.id)) throw new Error('Group identifier already exists.');
-      if (command.parent && !groups.some(group => group.id === command.parent)) throw new Error('Parent group no longer exists.');
-      const pieces = groupedPieces(command.ids), moving = existingGroups(command.groups);
-      if (!pieces.length && !moving.length) throw new Error('Select pieces or groups to group.');
-      keepOrder(pieces, moving);
-      groups.push({ id: command.id, name: command.name, parent: command.parent });
-      regroup(pieces, moving, command.id);
+    case 'createEmpty': {
+      if (p.instances.some(item => item.id === command.id || item.carried?.some(part => part.id === command.id))) throw new Error('Instance identifier already exists.');
+      const pieces = familyPieces(command.ids), parent = parentFor(command.parent, pieces);
+      keepOrder(pieces);
+      // In the middle of what it holds, unless it says where.
+      let { x, y } = command;
+      if (x === undefined || y === undefined) {
+        if (!pieces.length) throw new Error('Choose where to put the empty piece.');
+        const boxes = pieces.map(item => pieceBounds(item, component(item)));
+        const round = (value: number) => Math.round(value * 1000) / 1000;
+        x ??= round((Math.min(...boxes.map(box => box.left)) + Math.max(...boxes.map(box => box.right))) / 2);
+        y ??= round((Math.min(...boxes.map(box => box.top)) + Math.max(...boxes.map(box => box.bottom))) / 2);
+      }
+      const empty: Instance = {
+        id: command.id, componentId: EMPTY_PIECE, row: 0, x, y, rotation: 0, scale: 1, flipped: false, holder: null, stack: null, order: 0, locked: false,
+        empty: { name: command.name }, ...parent ? { parent: parent.id } : {}, ...pieces.length && pieces.every(item => item.underGrids) ? { underGrids: true } : {},
+      };
+      // Right under the lowest of its pieces (they're gathered around it afterwards).
+      const lowest = pieces.length ? Math.min(...pieces.map(item => p.instances.indexOf(item))) : p.instances.length;
+      p.instances.splice(lowest, 0, empty);
+      setParent(pieces, empty);
       break;
     }
-    case 'renameGroup': existingGroups([command.id])[0].name = command.name; break;
+    case 'renameEmpty': {
+      const item = get(command.id);
+      if (!item.empty) throw new Error('Only empty pieces have names of their own.');
+      item.empty.name = command.name;
+      break;
+    }
+    case 'pieceFamily': {
+      const items = [...new Set(command.ids)].map(get);
+      items.forEach(editable);
+      for (const item of items) {
+        if (command.combine !== undefined) { if (command.combine) item.combine = true; else delete item.combine; }
+        if (command.follow !== undefined) { if (command.follow) delete item.follow; else item.follow = false; }
+      }
+      break;
+    }
+    case 'emptyBehavior': {
+      const item = get(command.id);
+      if (!item.empty) throw new Error('Only empty pieces have behavior settings of their own.');
+      editable(item);
+      if (command.behavior === null) delete item.empty.behavior;
+      else if (command.behavior) item.empty.behavior = command.behavior;
+      if (command.reference === null) delete item.empty.reference;
+      else if (command.reference) {
+        const held = [...p.instances, ...item.carried ?? []].some(child => child.id === command.reference && child.parent === item.id);
+        if (!held) throw new Error('Choose one of the pieces it holds.');
+        item.empty.reference = command.reference;
+      }
+      break;
+    }
     case 'persistStack': {
       const records = p.stacks ??= [];
       const items = [...new Set(command.ids)].map(get);
@@ -1825,49 +1983,35 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       (p.stacks ??= []).push({ id: command.stackId, tag: '', x: command.x, y: command.y, rotation: 0, scale: 1, bag: bag.id });
       break;
     }
-    case 'lockGroups': {
-      if (command.players?.some(player => !p.players.some(seat => seat.id === player))) throw new Error('That seat no longer exists.');
-      const kind = command.hide ? 'hide' : command.order ? 'orderLock' : 'lock';
-      for (const group of existingGroups(command.ids)) applyScope(group, kind, { all: command.locked, players: command.players ?? [] });
-      break;
-    }
-    case 'combineGroup': {
-      const [group] = existingGroups([command.id]);
-      if (group.combined?.stowed?.length) throw new Error('Put the combined piece back on the table first.');
-      if (!command.combined) { delete group.combined; break; }
-      const members = combinedMembers(p, group);
-      const reference = command.reference ? members.find(item => item.id === command.reference) : group.combined ? members[0] : defaultReference(p, group);
-      if (!reference) throw new Error(command.reference ? 'Choose one of the group’s pieces on the table as its reference.' : 'Put pieces on the table in the group first.');
-      if (members.length < 2) throw new Error('Combine a group of at least two pieces.');
-      members.forEach(editable);
-      group.combined = { reference: reference.id, parts: members.filter(item => item !== reference).map(item => partOf(reference, item)) };
-      break;
-    }
-    case 'ungroup':
-      if (existingGroups(command.ids).some(group => group.combined?.stowed?.length)) throw new Error('Put the combined piece back on the table first.');
-      keepOrder([], existingGroups(command.ids));
-      for (const group of existingGroups(command.ids)) {
-        p.instances.forEach(item => { if (item.group === group.id) { if (group.parent) item.group = group.parent; else delete item.group; } });
-        p.groups!.forEach(child => { if (child.parent === group.id) child.parent = group.parent; });
-        p.groups = p.groups!.filter(item => item !== group);
+    case 'unwrap': {
+      const items = [...new Set(command.ids)].map(get);
+      if (items.some(item => item.carried?.length)) throw new Error('Put it back on the table first.');
+      const family = buildFamily(p.instances);
+      keepOrder(items.flatMap(item => [item, ...family.children.get(item.id) ?? []]));
+      items.forEach(editable);
+      // Outermost first, so what's taken out of nested pieces goes all the way up.
+      const removed = new Set<Instance>();
+      for (const item of items.sort((a, b) => ancestorsOf(family, a).length - ancestorsOf(family, b).length)) {
+        // Pieces taken out of an outer one already point past it.
+        const up = item.parent;
+        for (const child of p.instances) if (child.parent === item.id) { if (up) child.parent = up; else delete child.parent; }
+        if (item.empty) removed.add(item);
       }
+      p.instances = p.instances.filter(item => !removed.has(item));
       break;
-    case 'moveToGroup': {
-      const pieces = groupedPieces(command.ids), moving = existingGroups(command.groups);
-      if (!pieces.length && !moving.length) throw new Error('Select pieces or groups to move.');
-      if (command.parent && !(p.groups ?? []).some(group => group.id === command.parent)) throw new Error('Group no longer exists.');
-      keepOrder(pieces, moving);
-      regroup(pieces, moving, command.parent);
+    }
+    case 'reparent': {
+      const pieces = familyPieces(command.ids), parent = parentFor(command.parent, pieces);
+      keepOrder(pieces);
+      setParent(pieces, parent);
       break;
     }
     case 'arrangePieces': {
-      const pieces = groupedPieces(command.ids), moving = existingGroups(command.groups);
-      if (!pieces.length && !moving.length) throw new Error('Select pieces or groups to move.');
-      if (command.parent && !(p.groups ?? []).some(group => group.id === command.parent)) throw new Error('Group no longer exists.');
-      keepOrder(pieces, moving);
+      const pieces = familyPieces(command.ids), parent = parentFor(command.parent, pieces);
+      keepOrder(pieces);
       const target = new Set(command.target.map(key => get(key).id));
-      regroup(pieces, moving, command.parent);
-      const inMoving = inBlock(pieces, moving);
+      setParent(pieces, parent);
+      const inMoving = inBlock(pieces);
       // They join the layer of the pieces they're placed next to: under the table's grids, or over them.
       const beside = p.instances.filter(item => target.has(item.id) && !item.holder);
       if (beside.length) setUnderGrids(p.instances.filter(inMoving), command.position === 'above' ? beside.every(item => item.underGrids) : beside.some(item => item.underGrids));
@@ -1881,10 +2025,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     }
     case 'gridLayer': {
-      const pieces = groupedPieces(command.ids), moving = existingGroups(command.groups);
-      if (!pieces.length && !moving.length) throw new Error('Select pieces or groups to move.');
-      const moved = p.instances.filter(inBlock(pieces, moving));
-      keepOrder(moved, moving);
+      const pieces = familyPieces(command.ids);
+      const moved = p.instances.filter(inBlock(pieces));
+      keepOrder(moved);
       moved.forEach(editable);
       setUnderGrids(moved, command.under);
       // Next to the grids: on top of the pieces under them, or under the pieces over them (boards stay first).
@@ -1978,8 +2121,8 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         const lockKeys = new Set(['locked', 'lockPlayers', 'orderLocked', 'orderLockPlayers']);
         const locksOnly = Object.keys(command.patch).every(key => lockKeys.has(key));
         if (ownLocked(item) && command.patch.locked !== false && !locksOnly) throw new Error('Unlock this component first.');
-        // A piece in a locked group can only change its own locks.
-        if (lockedByGroup(item) && !locksOnly) throw new Error('Unlock its group first.');
+        // A piece held by a locked piece can only change its own locks.
+        if (lockedByParent(item) && !locksOnly) throw new Error('Unlock the piece holding it first.');
         if (command.patch.flipped !== undefined && !component(item).flippable) throw new Error('This component is not flippable.');
         if ([...command.patch.lockPlayers ?? [], ...command.patch.orderLockPlayers ?? []].some(player => !p.players.some(seat => seat.id === player))) throw new Error('That seat no longer exists.');
         Object.assign(item, command.patch);
@@ -2009,10 +2152,14 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
         const item = get(key);
         if (item.stack && stackMembers(p, item).some(member => component(member).flippable) && stackMembers(p, item).every(member => selectedIds.has(member.id))) flippedStacks.add(item.stack);
       }
+      // What a piece also being transformed holds goes along with it (see followParents), not on its own as well; given
+      // its own destination, it goes there.
+      const family = positions ? undefined : buildFamily(p.instances);
       for (const key of new Set(command.ids)) {
         const item = get(key);
         editable(item);
-        if (isLocked(item)) throw new Error('Unlock this component first.');
+        if (family && !item.holder && followsOneOf(family, item, selectedIds)) continue;
+        if (isLocked(item)) throw new Error(lockedByParent(item) && !ownLocked(item) ? 'Unlock the piece holding it first.' : 'Unlock this component first.');
         item.x = positions?.get(key)?.x ?? item.x + (command.dx ?? 0);
         item.y = positions?.get(key)?.y ?? item.y + (command.dy ?? 0);
         item.rotation = snapAngle((item.rotation + (command.rotation ?? 0) + (command.turns ?? 0) * (component(item).rotationStep ?? 90)) % 360);
@@ -2024,10 +2171,18 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       if (command.snap) snapUnits([...selectedIds].map(get));
       break;
     }
-    case 'delete':
-      for (const key of command.ids) editable(get(key));
-      p.instances = p.instances.filter(i => !command.ids.includes(i.id));
+    case 'delete': {
+      // What a piece holds on the table goes with it (held pieces stay in their hands).
+      const family = buildFamily(p.instances), gone = new Set<Instance>();
+      for (const key of command.ids) {
+        const item = get(key);
+        editable(item);
+        gone.add(item);
+        descendantsOf(family, item.id).forEach(child => { if (!child.holder) gone.add(child); });
+      }
+      p.instances = p.instances.filter(i => !gone.has(i));
       break;
+    }
     case 'stack': {
       const items = command.ids.map(get);
       // Cards from your hand can be stacked with pieces on the table: the stack is where its first table piece is.
@@ -2409,13 +2564,14 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       break;
     }
     case 'resetTable': {
-      const { table } = command;
+      // An older save's groups come back as empty pieces.
+      const table = upgradeGroups({ ...command.table, components: p.components });
       const known = new Set(p.components.map(component => component.id)), seats = new Set(p.players.map(seat => seat.id));
-      if (table.instances.some(item => !known.has(item.componentId))) throw new Error('The saved table has pieces of components that are no longer in the project.');
+      if (table.instances.some(item => [item, ...item.carried ?? []].some(piece => !piece.empty && !known.has(piece.componentId)))) throw new Error('The saved table has pieces of components that are no longer in the project.');
       if (table.instances.some(item => item.holder && !seats.has(item.holder))) throw new Error('The saved table has pieces in the hand of a seat that is no longer at the table.');
       p.instances = table.instances;
       if (table.stacks?.length) p.stacks = table.stacks; else delete p.stacks;
-      if (table.groups?.length) p.groups = table.groups; else delete p.groups;
+      delete p.groups;
       if (table.grids) p.grids = table.grids; else delete p.grids;
       if (table.memory && Object.keys(table.memory).length) p.memory = table.memory; else delete p.memory;
       const turn = table.turnSeat ? p.players.findIndex(seat => seat.id === table.turnSeat) : -1;
@@ -2455,22 +2611,24 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       applyScope(item, kind, { all: scope.all, players: known(scope.players) }, kind === 'lock');
     }
   }
-  for (const group of p.groups ?? []) for (const kind of ACCESS_KINDS) {
-    const scope = scopeOf(group, kind);
-    applyScope(group, kind, { all: scope.all, players: known(scope.players) });
+  // Pieces held by others follow them, and go along out of sight into hands and stacks (see src/pieceFamilies.ts).
+  if (p.instances.some(item => item.parent || item.carried) || source.instances.some(item => item.parent || item.carried)) {
+    const lookup = buildFamily(p.instances);
+    const rules = {
+      flippable: (item: Instance) => componentOfPiece(p, item, 0, lookup)?.flippable !== false,
+      clampScale: (scale: number) => Math.min(MAX_PIECE_SCALE, Math.max(MIN_PIECE_SCALE, scale)),
+    };
+    emptiesFollowChildren(source, p);
+    followParents(source, p, rules);
+    normalizeParents(p);
+    carryChildren(source, p, rules);
+    normalizeParents(p);
   }
-  // Combined groups keep their pieces together, whichever moved (before held pieces leave their groups).
-  syncCombined(source, p, item => {
-    const c = p.components.find(c => c.id === item.componentId);
-    return !!c && pieceComponent(p, item, c).flippable;
-  });
-  normalizeGroups(p);
   normalizeGridLayers(p);
   syncPersistentStacks(p);
-  // Commands that change table order or grouping keep each group's pieces together (see gatherGroups), so raising a
-  // grouped piece raises its whole group and the Pieces panel always lists pieces in table order.
-  if (['front', 'zOrder', 'arrangePieces', 'gridLayer', 'createGroup', 'moveToGroup', 'ungroup', 'duplicate', 'paste', 'spawn',
-    'release', 'releaseMany', 'dropFromHand', 'dropManyFromHand', 'playVisibleHand', 'dropIntoStack', 'dropStack', 'stack'].includes(command.type)) p.instances = gatherGroups(p);
+  // Every parent sits right under what it holds (see gatherGroups), so raising a piece raises its whole family and the
+  // Pieces panel always lists pieces in table order.
+  p.instances = gatherGroups(p);
   if (p.popups && ['component', 'removeComponent', 'removePlayer'].includes(command.type)) keepOpenPopups(p);
   return validateProject(p);
 }

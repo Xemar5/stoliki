@@ -65,7 +65,7 @@ test('the selection ring keeps its on-screen size at any table zoom, with no cor
 test('pieces move to the back or front and step past overlapping pieces with Ctrl/Cmd+[ and ] or the inspector', async ({ page }) => {
   await page.goto('/');
   const project = await saved(page);
-  const kind = (componentId: string) => project.components.find(c => c.id === componentId)!.kind;
+  const kind = (componentId: string) => project.components.find(c => c.id === componentId)?.kind;
   const [a, b] = project.instances.filter(i => !i.holder && !i.stack && kind(i.componentId) === 'token').slice(0, 2);
   // Put the second token over the right part of the first, so the first's left edge stays clickable.
   await page.evaluate(([id, x, y]) => {
@@ -77,7 +77,7 @@ test('pieces move to the back or front and step past overlapping pieces with Ctr
   // Bottom-to-top table units, as the table draws them (stacks once, boards always underneath).
   const units = async () => {
     const current = await saved(page);
-    return [...new Set(current.instances.filter(i => !i.holder && current.components.find(c => c.id === i.componentId)!.kind !== 'board').map(i => i.stack ?? i.id))];
+    return [...new Set(current.instances.filter(i => !i.holder && !i.empty && current.components.find(c => c.id === i.componentId)?.kind !== 'board').map(i => i.stack ?? i.id))];
   };
   const order = async () => (await units()).filter(key => key === a.id || key === b.id);
   const first = page.locator(`[data-piece-id="${a.id}"]`);

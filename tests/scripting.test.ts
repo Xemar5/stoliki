@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyCommand, setMemory, type Command, type Project } from '../src/domain';
+import { EMPTY_PIECE, applyCommand, setMemory, type Command, type Project } from '../src/domain';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, redoPlayground, undoPlayground } from '../src/playgroundHistory';
 import { checkScriptSyntax, prepareScripts, scriptFunctions } from '../src/scripting';
 import { starterTable } from './fixtures';
@@ -194,24 +194,37 @@ describe('table scripts', () => {
     expect(errors(applyCommand(p, call('wrong'), p.players[0].id))[0]).toMatch(/game.addPlayer options should be a table/);
   });
 
-  it('group pieces in the Pieces panel and ungroup them', () => {
+  it('put pieces in an empty piece or any other, combine them, and take them out again', () => {
     const base = starterTable(), [a, b] = base.instances.filter(item => !item.holder && !item.stack);
     const p = withScript(`function make() memory.id = game.group({ "${a.id}", "${b.id}" }, { name = "Pair" }) end
       function nested() local outer = game.group({ "${a.id}" }, { name = "Outer" }); memory.inner = game.group({ "${b.id}" }, { parent = outer }) end
-      function undo() game.ungroup("Pair") end`, base);
+      function undo() game.ungroup("Pair") end
+      function read() local pair = game.piece(memory.id); memory.kind = pair.kind; memory.component = pair.component; memory.parent = game.piece("${a.id}").parent end
+      function adopt() game.setParent({ "${b.id}" }, "${a.id}"); game.combine("${a.id}"); memory.parent = game.piece("${b.id}").parent; memory.combined = game.piece("${a.id}").combined end
+      function release() game.combine("${a.id}", false); game.setParent({ "${b.id}" }) end`, base);
     const made = applyCommand(p, call('make'));
     expect(errors(made)).toEqual([]);
-    const group = made.groups!.find(item => item.id === made.memory!.id)!;
-    expect(group).toMatchObject({ name: 'Pair', parent: null });
-    expect(made.instances.filter(item => item.group === group.id).map(item => item.id).sort()).toEqual([a.id, b.id].sort());
+    const empty = made.instances.find(item => item.id === made.memory!.id)!;
+    expect(empty).toMatchObject({ componentId: EMPTY_PIECE, empty: { name: 'Pair' } });
+    expect(empty.parent).toBeUndefined();
+    expect(made.instances.filter(item => item.parent === empty.id).map(item => item.id).sort()).toEqual([a.id, b.id].sort());
+    // Scripts read an empty piece's name as its component, and what holds a piece as its parent.
+    expect(applyCommand(made, call('read')).memory).toMatchObject({ kind: 'empty', component: 'Pair', parent: empty.id });
     const nested = applyCommand(p, call('nested'));
-    expect(nested.groups!.find(item => item.id === nested.memory!.inner)).toMatchObject({ name: 'Group', parent: nested.groups!.find(item => item.name === 'Outer')!.id });
+    expect(nested.instances.find(item => item.id === nested.memory!.inner)).toMatchObject({ empty: { name: 'Empty' }, parent: nested.instances.find(item => item.empty?.name === 'Outer')!.id });
     const undone = applyCommand(made, call('undo'));
-    expect(undone.groups ?? []).toEqual([]);
-    expect(undone.instances.find(item => item.id === a.id)!.group).toBeUndefined();
+    expect(undone.instances.filter(item => item.empty)).toEqual([]);
+    expect(undone.instances.find(item => item.id === a.id)!.parent).toBeUndefined();
+    // Any piece can hold others, and be one piece with them.
+    const adopted = applyCommand(p, call('adopt'));
+    expect(errors(adopted)).toEqual([]);
+    expect(adopted.memory).toMatchObject({ parent: a.id, combined: true });
+    const released = applyCommand(adopted, call('release'));
+    expect(released.instances.find(item => item.id === a.id)!.combine).toBeUndefined();
+    expect(released.instances.find(item => item.id === b.id)!.parent).toBeUndefined();
   });
 
-  it('nest groups, add bags and add snap points to a points grid', () => {
+  it('nest empty pieces, add bags and add snap points to a points grid', () => {
     const base = starterTable(), [a, b] = base.instances.filter(item => !item.holder && !item.stack);
     const card = base.components.find(c => c.stackable && c.kind !== 'bag')!;
     const bag = { ...card, id: 'bag-coins', name: 'Coins', kind: 'bag' as const, bag: { infinite: { componentId: card.id, row: 0 } } };
@@ -219,6 +232,7 @@ describe('table scripts', () => {
     const p = withScript(`function build()
         local inner = game.group({ "${a.id}" }, { name = "Inner" })
         memory.outer = game.group({}, { name = "Outer", groups = { inner } })
+        memory.spot = game.group({}, { name = "Spot", x = 5, y = 6 })
         memory.bag = game.addBag("Coins", { x = 300, y = 400 })
         game.addGridPoints("Cells", { { id = "a-1", x = 10, y = 20, group = "row" }, { id = "old", x = 5, y = 6 } }, { { id = "row", name = "Row" } })
       end
@@ -227,11 +241,13 @@ describe('table scripts', () => {
     const built = applyCommand(p, call('build'));
     expect(errors(built)).toEqual([]);
     const outer = built.memory!.outer as string;
-    expect(built.groups!.find(group => group.name === 'Inner')!.parent).toBe(outer);
+    expect(built.instances.find(item => item.empty?.name === 'Inner')!.parent).toBe(outer);
+    // An empty piece holding nothing goes where it's told.
+    expect(built.instances.find(item => item.id === built.memory!.spot)).toMatchObject({ x: 5, y: 6, empty: { name: 'Spot' } });
     expect(built.stacks!.find(stack => stack.id === built.memory!.bag)).toMatchObject({ x: 300, y: 400, bag: 'bag-coins' });
     expect(built.grids!.find(item => item.id === 'cells')).toMatchObject({ points: [{ id: 'old', x: 5, y: 6 }, { id: 'a-1', x: 10, y: 20, group: 'row' }], pointGroups: [{ id: 'row', name: 'Row', parent: null }] });
-    expect(b.group).toBeUndefined();
-    expect(errors(applyCommand(p, call('empty')))[0]).toMatch(/needs pieces or groups/);
+    expect(built.instances.find(item => item.id === b.id)!.parent).toBeUndefined();
+    expect(errors(applyCommand(p, call('empty')))[0]).toMatch(/needs pieces, or options.x and options.y/);
     expect(errors(applyCommand(p, call('notBag')))[0]).toMatch(/is not a bag component/);
   });
 

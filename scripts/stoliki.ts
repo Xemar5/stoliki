@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { applyCommand, archiveSchema, commandSchema, componentSchema, makeInstance, memoryAt, memoryValueSchema, projectSchema, uid, validateProject, withUniqueAssetNames, type Archive, type Command, type MemoryPath, type Project } from '../src/domain';
 import { scriptFunctions } from '../src/scripting';
 import { gridSchema, projectGrids, type Grid } from '../src/grids';
-import { groupMembers, nextGroupName } from '../src/pieceGroups';
+import { nextEmptyName } from '../src/pieceGroups';
+import { buildFamily, descendantsOf } from '../src/pieceFamilies';
 import { exportComponentBundle, remapComponentBundle } from '../src/storage';
 import { createPortableZip, readPortableZip } from '../src/portable';
 import { blankProject, starterProject, templateBundle } from '../src/templates';
@@ -26,11 +27,12 @@ Usage: npm --silent run cli -- <command> [options]
   schema --what project|archive|component|command
   apply --file FILE --commands JSON_FILE [--actor PLAYER_ID]
   spawn --file FILE --component ID [--count N] [--row N] [--x N] [--y N] [--actor PLAYER_ID]
-  group create --file FILE [--name NAME] [--pieces IDS] [--groups IDS] [--parent GROUP_ID] [--id GROUP_ID]
-  group rename --file FILE --group GROUP_ID --name NAME
-  group ungroup --file FILE --group GROUP_IDS
-  group move --file FILE [--pieces IDS] [--groups IDS] --parent GROUP_ID|root
-  group lock|unlock --file FILE --group GROUP_IDS [--order | --hide] [--only SEATS | --except SEATS]
+  group create --file FILE [--name NAME] [--pieces IDS] [--groups IDS] [--parent PIECE_ID] [--id PIECE_ID] [--x N --y N]
+  group rename --file FILE --group PIECE_ID --name NAME
+  group ungroup --file FILE --group PIECE_IDS
+  group move --file FILE [--pieces IDS] [--groups IDS] --parent PIECE_ID|root
+  group combine|uncombine --file FILE --group PIECE_IDS
+  group lock|unlock --file FILE --group PIECE_IDS [--order | --hide] [--only SEATS | --except SEATS]
   lock|unlock --file FILE [--pieces IDS] [--groups IDS] [--order | --hide] [--only SEATS | --except SEATS] [--actor PLAYER_ID]
   grid [list] --file FILE [--show on|off] [--snap on|off] [--size N] [--offset-x N] [--offset-y N]
   grid add --file FILE --shape square|hex|points [grid options]
@@ -52,10 +54,14 @@ Usage: npm --silent run cli -- <command> [options]
 Live options: --uri URL (default http://127.0.0.1:3000), --database NAME
   (default stoliki-studio), --name NAME, --color COLOR, --timeout MS.
 Project and component files are ZIP saves containing project.json and assets.
-Groups organise table pieces in the Pieces panel; IDS are comma-separated, pieces
-bring their whole stack, and empty groups are removed. group lock/unlock lock the
-groups themselves: their pieces (and subgroups) stay put while each piece keeps its
-own lock. lock/unlock act on pieces (with their whole stacks) and every piece in the given groups; locked pieces stay
+Any table piece can hold others (its children: they move, turn and flip with it, and its
+hiding and locks cover them). group create adds an empty piece (an invisible pivot, in the
+middle of the pieces it wraps, or at --x/--y) holding the given pieces and empty pieces; IDS
+are comma-separated and pieces bring their whole stack. group move puts pieces into any
+piece (or root), group ungroup takes out what pieces hold (empty pieces go), and group
+combine makes what a piece holds one piece with it (clicked, held and stacked as one).
+group lock/unlock lock the pieces themselves, which covers what they hold, while each piece
+keeps its own lock. lock/unlock act on pieces (with their whole stacks) and every piece in the given groups; locked pieces stay
 put and can be dragged and box-selected over. --order locks places in the order instead, and --hide hides pieces from
 seats (lock) or shows them again (unlock). lock covers everyone (seats that join later too), or with --except SEATS
 everyone but those seats, or with --only SEATS just those; unlock clears it for everyone. grid prints the table's grid layers (the first one
@@ -65,7 +71,7 @@ between cells), --size-y N (square cell height), --offset-x/--offset-y N, --orie
 pointy|flat (hex), --rotation DEG (pieces snapped to it turn to it; "none" clears it), --radius
 N (points grids' snap distance), --tags A,B (it takes pieces with any of these grid tags;
 "none" takes every piece). grid point adds a snap point to a points grid. The wildwood, chess, checkers, go
-and tidewater templates are ready-to-play games with grouped, partly locked pieces. Book pages and dice faces
+and tidewater templates are ready-to-play games with pieces in empty pieces, partly locked. Book pages and dice faces
 step with {"type":"cycleVariant","ids":[...],"delta":1} in apply.
 Scripts are Lua 5.3, run in order by the shared command engine (onLoad runs when they
 change). script set adds a script or replaces the one with that name. call runs a global
@@ -233,26 +239,32 @@ async function main(args: string[]) {
       }
       changed = true; result = { commandsApplied: batch.length, project };
     } else if (cmd === 'group') {
-      if (!['create', 'rename', 'ungroup', 'move', 'lock', 'unlock'].includes(sub)) throw new Error('Choose group create, rename, ungroup, move, lock or unlock.');
+      if (!['create', 'rename', 'ungroup', 'move', 'combine', 'uncombine', 'lock', 'unlock'].includes(sub)) throw new Error('Choose group create, rename, ungroup, move, combine, uncombine, lock or unlock.');
       const list = (name: string) => typeof o[name] === 'string' ? option(o, name).split(',').map(value => value.trim()).filter(Boolean) : [];
+      const at = o.x !== undefined || o.y !== undefined ? { x: Number(option(o, 'x')), y: Number(option(o, 'y')) } : undefined;
+      if (at && (!Number.isFinite(at.x) || !Number.isFinite(at.y))) throw new Error('Give --x and --y as numbers.');
       const command: Command = sub === 'create'
-        ? { type: 'createGroup', id: typeof o.id === 'string' ? option(o, 'id') : uid('group'), name: typeof o.name === 'string' ? option(o, 'name') : nextGroupName(project),
-          parent: typeof o.parent === 'string' ? option(o, 'parent') : null, ids: list('pieces'), groups: list('groups') }
-        : sub === 'rename' ? { type: 'renameGroup', id: option(o, 'group'), name: option(o, 'name') }
-        : sub === 'ungroup' ? { type: 'ungroup', ids: list('group') }
+        ? { type: 'createEmpty', id: typeof o.id === 'string' ? option(o, 'id') : uid('empty'), name: typeof o.name === 'string' ? option(o, 'name') : nextEmptyName(project),
+          parent: typeof o.parent === 'string' ? option(o, 'parent') : null, ids: [...list('pieces'), ...list('groups')], ...at ?? {} }
+        : sub === 'rename' ? { type: 'renameEmpty', id: option(o, 'group'), name: option(o, 'name') }
+        : sub === 'ungroup' ? { type: 'unwrap', ids: list('group') }
+        : sub === 'combine' || sub === 'uncombine' ? { type: 'pieceFamily', ids: list('group'), combine: sub === 'combine' }
         : sub === 'lock' || sub === 'unlock' ? (() => {
-          const scope = sub === 'lock' ? lockScope(o, project) : { all: false, players: [] };
-          return { type: 'lockGroups' as const, ids: list('group'), locked: scope.all, players: scope.players, ...o.order ? { order: true } : o.hide ? { hide: true } : {} };
+          if (o.order && o.hide) throw new Error('Choose --order or --hide, not both.');
+          const scope = sub === 'lock' ? lockScope(o, project) : { all: false, players: [] }, ids = list('group');
+          return o.hide ? { type: 'hide' as const, ids, hidden: scope.all, players: scope.players }
+            : { type: 'move' as const, ids, patch: o.order ? { orderLocked: scope.all, orderLockPlayers: scope.players } : { locked: scope.all, lockPlayers: scope.players } };
         })()
-        : { type: 'moveToGroup', parent: option(o, 'parent') === 'root' ? null : option(o, 'parent'), ids: list('pieces'), groups: list('groups') };
+        : { type: 'reparent', parent: option(o, 'parent') === 'root' ? null : option(o, 'parent'), ids: [...list('pieces'), ...list('groups')] };
       ({ project } = applyPlaygroundCommand(project, emptyPlaygroundHistory(), command));
-      changed = true; result = { command, groups: project.groups ?? [] };
+      changed = true; result = { command, groups: emptyPieces(project) };
     } else if (cmd === 'lock' || cmd === 'unlock') {
       const list = (name: string) => typeof o[name] === 'string' ? option(o, name).split(',').map(value => value.trim()).filter(Boolean) : [];
       const pieces = list('pieces'), groups = list('groups');
       if (!pieces.length && !groups.length) throw new Error('Choose --pieces or --groups.');
-      for (const group of groups) if (!(project.groups ?? []).some(item => item.id === group)) throw new Error(`Group ${group} does not exist.`);
-      const chosen = new Set([...pieces, ...groups.flatMap(group => groupMembers(project, group))]);
+      for (const group of groups) if (!project.instances.some(item => item.id === group)) throw new Error(`Group ${group} does not exist.`);
+      const family = buildFamily(project.instances);
+      const chosen = new Set([...pieces, ...groups.flatMap(group => [group, ...descendantsOf(family, group).filter(item => !item.holder).map(item => item.id)])]);
       for (const id of pieces) if (!project.instances.some(item => item.id === id)) throw new Error(`Piece ${id} does not exist.`);
       const stacks = new Set(project.instances.filter(item => chosen.has(item.id) && item.stack).map(item => item.stack));
       const lock = cmd === 'lock', kind = o.order ? 'orderLock' : o.hide ? 'hide' : 'lock';
@@ -352,7 +364,7 @@ async function main(args: string[]) {
     } else if (cmd === 'list') {
       const what = option(o, 'what', 'components');
       if (!['components', 'instances', 'players', 'groups'].includes(what)) throw new Error('Unknown list type.');
-      result = what === 'groups' ? (project.groups ?? []).map(group => ({ ...group, pieces: groupMembers(project, group.id) }))
+      result = what === 'groups' ? emptyPieces(project)
         : project[what as 'components' | 'instances' | 'players'];
     } else if (cmd === 'inspect') {
       result = o.component ? project.components.find(c => c.id === o.component) : project;
@@ -382,3 +394,10 @@ main(process.argv.slice(2)).catch(error => {
   console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
   process.exitCode = 1;
 });
+
+/** The table's empty pieces (what the Pieces panel used to call groups), with the pieces they hold. */
+function emptyPieces(project: Project) {
+  const family = buildFamily(project.instances);
+  return project.instances.filter(item => item.empty).map(item => ({ ...item,
+    pieces: descendantsOf(family, item.id).filter(child => !child.empty).map(child => child.id) }));
+}

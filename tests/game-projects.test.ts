@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scopeOf, seatsCovered } from '../src/access';
+import { covers, scopeOf, seatsCovered } from '../src/access';
 import { applyCommand, projectSchema, validateProject, withGroupLocks, type Instance, type Project } from '../src/domain';
 import { GAME_PROJECTS, gameProject } from '../src/gameProjects';
 import { hasOpenFace } from '../src/ComponentView';
@@ -8,13 +8,14 @@ import { snapToGrid } from '../src/playgroundPreview';
 import { snapOf, snapTarget } from '../src/grids';
 import { checkScriptSyntax, scriptFunctions } from '../src/scripting';
 import { TIDEWATER_SCRIPT, TIDEWATER_SEATS } from '../src/tidewaterScript';
-import { groupMembers } from '../src/pieceGroups';
+import { buildFamily, descendantsOf } from '../src/pieceFamilies';
 import { applyPlaygroundCommand, emptyPlaygroundHistory, undoPlayground } from '../src/playgroundHistory';
 
 const profile = { name: 'Tester', color: '#b7cc91' };
 const build = (id: Parameters<typeof gameProject>[0]) => validateProject(projectSchema.parse(gameProject(id, 'Game', 'About the game', profile)));
 const componentNamed = (project: Project, name: string) => project.components.find(component => component.name === name)!;
 const piecesOf = (project: Project, name: string) => project.instances.filter(instance => instance.componentId === componentNamed(project, name).id);
+const emptyNamed = (project: Project, name: string) => project.instances.find(instance => instance.empty?.name === name)!;
 const count = (project: Project, name: string, row?: number) => project.instances.filter(instance =>
   project.components.find(component => component.id === instance.componentId)?.name === name && (row === undefined || instance.row === row)).length;
 
@@ -24,32 +25,30 @@ describe('game projects', () => {
       const project = build(id);
       expect(project.name).toBe('Game');
       expect(project.players[0]).toMatchObject({ name: 'Tester', color: '#b7cc91' });
-      // The board is placed and locked (by its group), so pieces can be box-selected over it.
+      // The board is placed and locked (by the empty piece holding it), so pieces can be box-selected over it.
       expect(withGroupLocks(project).instances[0].locked).toBe(true);
     }
   });
 
-  it('files every piece in a named group and locks the parts that never move', () => {
+  it('files every piece in a named empty piece and locks the parts that never move', () => {
+    /** The pieces a named empty piece holds, those of the empty pieces in it too. */
     const named = (project: Project, name: string) => {
-      const group = (project.groups ?? []).find(item => item.name === name);
-      expect(group, name).toBeDefined();
-      return groupMembers(project, group!.id).map(id => project.instances.find(item => item.id === id)!);
+      const empty = emptyNamed(project, name);
+      expect(empty, name).toBeDefined();
+      return descendantsOf(buildFamily(project.instances), empty.id).filter(item => !item.empty);
     };
     const kind = (project: Project, id: string) => project.components.find(component => component.id === id)!.kind;
-    const lockedGroups = (project: Project) => (project.groups ?? []).filter(group => group.locked).map(group => group.name);
-    const heldByGroup = (project: Project, items: Instance[]) => {
-      const playing = withGroupLocks(project);
-      return items.every(item => !item.locked && playing.instances.find(other => other.id === item.id)!.locked);
-    };
+    const lockedEmpties = (project: Project) => project.instances.filter(item => item.empty && item.locked).map(item => item.empty!.name);
+    const heldByParent = (project: Project, items: Instance[]) => items.every(item => !item.locked && covers(item, project.instances, 'lock'));
     for (const { id } of GAME_PROJECTS) {
       const project = build(id);
-      expect(project.instances.every(item => item.group)).toBe(true);
-      // Boards are held in place by their group's lock rather than their own, so unlocking the group frees them.
-      expect(heldByGroup(project, project.instances.filter(item => kind(project, item.componentId) === 'board'))).toBe(true);
+      expect(project.instances.every(item => item.empty || project.instances.find(other => other.id === item.parent)?.empty)).toBe(true);
+      // Boards are held in place by the lock of the empty piece holding them rather than their own, so unlocking it frees them.
+      expect(heldByParent(project, project.instances.filter(item => !item.empty && kind(project, item.componentId) === 'board'))).toBe(true);
     }
     for (const id of ['chess', 'checkers', 'go'] as const) {
       const project = build(id);
-      expect(lockedGroups(project)).toEqual(['Board']);
+      expect(lockedEmpties(project)).toEqual(['Board']);
       expect(named(project, 'Board')).toHaveLength(1);
     }
     const chess = build('chess');
@@ -58,7 +57,7 @@ describe('game projects', () => {
     const checkers = build('checkers');
     expect([named(checkers, 'Light checkers').length, named(checkers, 'Dark checkers').length]).toEqual([12, 12]);
     const wildwood = build('wildwood');
-    expect(lockedGroups(wildwood)).toEqual(['Clearing', 'Wanderer’s path']);
+    expect(lockedEmpties(wildwood)).toEqual(['Clearing', 'Wanderer’s path']);
     // (The spirit cards include one hidden from everyone, which game master mode shows.)
     expect([named(wildwood, 'Spirit cards').length, named(wildwood, 'Amber and die').length, named(wildwood, 'Wanderers').length]).toEqual([16, 15, 2]);
     const go = build('go');
@@ -67,12 +66,11 @@ describe('game projects', () => {
     expect(black.filter(item => !item.locked)).toHaveLength(181);
 
     const tidewater = build('tidewater');
-    expect(lockedGroups(tidewater)).toEqual(['Open sea', 'Island tiles', 'Tide markers', 'Harbors']);
-    for (const name of ['Open sea', 'Island tiles', 'Tide markers', 'Harbors']) expect(heldByGroup(tidewater, named(tidewater, name)), name).toBe(true);
+    expect(lockedEmpties(tidewater)).toEqual(['Open sea', 'Island tiles', 'Tide markers', 'Harbors']);
+    for (const name of ['Open sea', 'Island tiles', 'Tide markers', 'Harbors']) expect(heldByParent(tidewater, named(tidewater, name)), name).toBe(true);
     expect([named(tidewater, 'Island tiles').length, named(tidewater, 'Tide markers').length, named(tidewater, 'Harbors').length]).toEqual([19, 18, 9]);
-    // The squall moves during play; the unlocked island group holds it beside its locked subgroups.
-    const playing = withGroupLocks(tidewater);
-    expect(named(tidewater, 'Island').filter(item => !playing.instances.find(other => other.id === item.id)!.locked)
+    // The squall moves during play; the unlocked Island holds it beside the locked empty pieces in it.
+    expect(named(tidewater, 'Island').filter(item => !covers(item, tidewater.instances, 'lock'))
       .map(item => tidewater.components.find(component => component.id === item.componentId)!.name)).toEqual(['Squall']);
     // The locked island parts players read during play still show their hover preview.
     expect(tidewater.components.filter(component => component.previewWhenLocked).map(component => component.name)).toEqual(['Island tile', 'Tide marker', 'Harbor', 'Award', 'Building costs', 'Scoreboard']);
@@ -113,31 +111,31 @@ describe('game projects', () => {
     // cards fanned above their table hands (up to about 95 px towards the table) stay clear of the pieces in front of them.
     expect(TIDEWATER_SEATS.map(seat => [seat.color, seat.x, seat.y, seat.rotation])).toEqual([['crimson', 980, 1060, 0], ['azure', 220, 550, 90], ['ivory', 980, 40, 180], ['amber', 1740, 550, -90]]);
     for (const seat of [TIDEWATER_SEATS[0], TIDEWATER_SEATS[2]]) {
-      const group = (game.groups ?? []).find(item => item.name === `${seat.name} pieces`)!;
-      const pieces = game.instances.filter(item => item.group === group.id);
+      const pieces = game.instances.filter(item => item.parent === emptyNamed(game, `${seat.name} pieces`).id);
       // Huts, lighthouses, boardwalks and the costs card reach at most 44 px from their centres towards the seat.
       expect(Math.min(...pieces.map(item => Math.abs(item.y - seat.y))) - 44).toBeGreaterThan(115);
     }
   });
 
-  it('holds the laid-out island in place until its group is unlocked', () => {
+  it('holds the laid-out island in place until the empty piece holding it is unlocked', () => {
     const game = build('tidewater');
-    const tile = piecesOf(game, 'Island tile')[0], tiles = (game.groups ?? []).find(group => group.name === 'Island tiles')!;
+    const tile = piecesOf(game, 'Island tile')[0], tiles = emptyNamed(game, 'Island tiles');
+    expect(tile.parent).toBe(tiles.id);
     const move = (project: Project) => applyCommand(project, { type: 'move', ids: [tile.id], patch: { x: tile.x + 40 } });
-    expect(() => move(game)).toThrow('Unlock its group first.');
-    const moved = move(applyCommand(game, { type: 'lockGroups', ids: [tiles.id], locked: false }));
+    expect(() => move(game)).toThrow('Unlock the piece holding it first.');
+    const moved = move(applyCommand(game, { type: 'move', ids: [tiles.id], patch: { locked: false } }));
     expect(moved.instances.find(item => item.id === tile.id)!.x).toBe(tile.x + 40);
   });
 
   it('keeps boards, the island and reference pieces in their place in the order, under the pieces played on them', () => {
-    const orderGroups = (project: Project) => (project.groups ?? []).filter(group => group.orderLocked).map(group => group.name);
+    const orderEmpties = (project: Project) => project.instances.filter(item => item.empty && item.orderLocked).map(item => item.empty!.name);
     const orderPieces = (project: Project) =>
-      [...new Set(project.instances.filter(item => item.orderLocked).map(item => project.components.find(c => c.id === item.componentId)!.name))];
-    for (const id of ['chess', 'checkers', 'go'] as const) expect(orderGroups(build(id)), id).toEqual(['Board']);
+      [...new Set(project.instances.filter(item => !item.empty && item.orderLocked).map(item => project.components.find(c => c.id === item.componentId)!.name))];
+    for (const id of ['chess', 'checkers', 'go'] as const) expect(orderEmpties(build(id)), id).toEqual(['Board']);
     expect(orderPieces(build('go'))).toEqual(['Stone bowl']);
-    expect(orderGroups(build('wildwood'))).toEqual(['Clearing', 'Wanderer’s path', 'Guide and controls']);
+    expect(orderEmpties(build('wildwood'))).toEqual(['Clearing', 'Wanderer’s path', 'Guide and controls']);
     const game = build('tidewater');
-    expect(orderGroups(game)).toEqual(['Island', 'Controls']);
+    expect(orderEmpties(game)).toEqual(['Island', 'Controls']);
     expect(orderPieces(game)).toEqual(['Tidewater rules', 'Building costs']);
     // Picking up the squall (which raises the pieces picked up) leaves it under the huts and the table order as it was;
     // a hut still comes to the front.
@@ -439,8 +437,8 @@ describe('game projects', () => {
         const dunes = tiles.find(tile => terrainOf(p, tile) === 'dunes')!, squall = piecesOf(p, 'Squall')[0];
         expect([squall.x, squall.y]).toEqual([dunes.x, dunes.y + 23]);
         for (const a of tiles) for (const b of tiles) if (a !== b && red(p, a) && red(p, b)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(100);
-        // The tide markers' group is locked again.
-        expect(p.groups!.find(group => group.name === 'Tide markers')!.locked).toBe(true);
+        // The empty piece holding the tide markers is locked again.
+        expect(emptyNamed(p, 'Tide markers').locked).toBe(true);
         expect(p.memory).toMatchObject({ randomIsland: true, shuffled: true });
       }
       expect(islandOf(shuffled[0])).not.toEqual(islandOf(shuffled[1]));
@@ -482,9 +480,8 @@ describe('game projects', () => {
         [[ids[0]], undefined, { text: 'Your turn: place your first hut on a corner of the island.', buttons: 'none' }],
       ]);
       // Each colour's pieces are locked, and order-locked, for the other seats only (so the script can still move them).
-      const group = (project: Project, name: string) => project.groups!.find(item => item.name === name)!;
-      expect(group(p, 'Azure pieces')).toMatchObject({ lockPlayers: [ids[0], ids[2], ids[3]], orderLockPlayers: [ids[0], ids[2], ids[3]] });
-      expect(group(p, 'Azure pieces').locked).toBeUndefined();
+      const azure = emptyNamed(p, 'Azure pieces'), others = { all: false, players: [ids[0], ids[2], ids[3]] };
+      expect([scopeOf(azure, 'lock'), scopeOf(azure, 'orderLock')]).toEqual([others, others]);
       expect(() => placeFrom(p, 'Hut', 'crimson', hutSpots(p).first[0], ids[1])).toThrow();
       // The dice and the squall are locked for every seat while the setup rounds last.
       for (const name of ['Die', 'Squall']) expect(piecesOf(p, name).every(item => item.lockPlayers?.length === 4 && !item.locked), name).toBe(true);
@@ -574,14 +571,17 @@ describe('game projects', () => {
       let p = choose(choose(build('tidewater'), 'Three players'), 'Beginner island');
       expect(errors(p)).toEqual([]);
       expect(p.memory).toMatchObject({ playerCount: 3, colors: COLORS.slice(0, 3), inPlay: { crimson: true, azure: true, ivory: true, amber: false } });
-      const amber = p.groups!.find(group => group.name === 'Amber pieces')!;
-      expect(amber.hidden).toBe(true);
+      // The empty piece holding its pieces hides them.
+      const amberHidden = (project: Project) => [...new Set(project.instances.filter(item => item.parent === emptyNamed(project, 'Amber pieces').id)
+        .map(item => covers(item, project.instances, 'hide')))];
+      expect(emptyNamed(p, 'Amber pieces').hidden).toBe(true);
+      expect(amberHidden(p)).toEqual([true]);
       // Four players again shows it; three hides it once more.
-      expect(choose(p, 'Four players').groups!.find(group => group.name === 'Amber pieces')!.hidden).toBeUndefined();
+      expect(amberHidden(choose(p, 'Four players'))).toEqual([false]);
       p = choose(p, 'Start placing');
       expect(p.players.map(seat => seat.rotation)).toEqual([0, 90, 180]);
       expect(p.memory!.order).toEqual([...p.players, ...[...p.players].reverse()].map(seat => seat.id));
-      expect(p.groups!.find(group => group.name === 'Amber pieces')).toMatchObject({ hidden: true, locked: true });
+      expect(emptyNamed(p, 'Amber pieces')).toMatchObject({ hidden: true, locked: true });
       const spots = hutSpots(p);
       const ids = p.players.map(seat => seat.id);
       for (const index of [0, 1]) p = placePair(p, index, spots.first[index]);

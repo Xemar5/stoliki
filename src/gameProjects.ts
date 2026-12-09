@@ -1,4 +1,4 @@
-import { componentTags, makeInstance, makeNode, nextSeatPlacement, uid, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
+import { componentTags, makeInstance, makeNode, nextSeatPlacement, uid, upgradeGroups, type Component, type DesignNode, type Instance, type PersistentStack, type PieceGroup, type Player, type Project } from './domain';
 import { visibleWhen } from './bindings';
 import { hexCorners, type Grid } from './grids';
 import { filterFromTags } from './tags';
@@ -94,8 +94,9 @@ const onlyTag = (tag: string) => ({ anyOf: [{ has: [tag], lacks: [] }] });
 function project(name: string, description: string, components: Component[], instances: Instance[], players: Player[], groups: PieceGroup[], hands = false,
   grid: Partial<Project['settings']> = {}): Project {
   const stacks = persistentStacks(instances, components);
-  return { id: uid('project'), name, description, components, instances, players, groups, ...stacks.length ? { stacks } : {},
-    settings: { grid: false, snap: false, gridSize: 25, hands, turns: true, turn: 0, ...grid } };
+  // The groups are set up as older saves had them, and become empty pieces holding their pieces (see upgradeGroups).
+  return upgradeGroups({ id: uid('project'), name, description, components, instances, players, groups, ...stacks.length ? { stacks } : {},
+    settings: { grid: false, snap: false, gridSize: 25, hands, turns: true, turn: 0, ...grid } });
 }
 
 /**

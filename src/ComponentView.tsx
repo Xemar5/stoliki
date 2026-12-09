@@ -10,6 +10,7 @@ import { applyBindings, applyComponentBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
 import { clipsContent, componentExtent, strokeAlignOf } from './componentExtent';
 import { isPdf, pdfPagePicture } from './pdfPages';
+import { pieceTransform } from './pieceGeometry';
 
 type ViewProps = {
   component: Component; components?: Component[]; row?: number; back?: boolean; hidden?: boolean;
@@ -29,7 +30,14 @@ type ViewProps = {
   editing?: FieldEditing;
   /** On the table: nested buttons and input fields take the pointer (and show its cursor) themselves. */
   controls?: boolean;
+  /** A combined piece's parts (or what an empty piece carries), drawn over its face as one piece with it. */
+  parts?: FacePart[];
 };
+/**
+ * A piece drawn as part of another one's face (see ViewProps.parts): its own component, face and inputs, its pivot at
+ * x, y in the face's box, turned and scaled about it as on the table.
+ */
+export type FacePart = { piece: string; component: Component; row: number; back: boolean; inputs?: Instance['inputs']; x: number; y: number; rotation: number; scale: number };
 /**
  * A field being typed into: its key, and what to do as its text changes (live fields apply each change), when it's
  * submitted and when it's cancelled (with the text it had when editing began). `from` is the source value it showed.
@@ -43,7 +51,7 @@ export type FieldEditing = {
 
 // Memoized: tables render hundreds of faces, and most re-renders (hover, selection, camera) leave their props unchanged.
 export const ComponentView = memo(function ComponentView({ component: source, components = [source], row = 0, back = false, hidden = false, onNode, onNodeDoubleClick, selectedNode, selectedNodes,
-  zoom = 1, inheritedData, nestedPath = [], piece, inputs, fieldPath = [], editing, controls }: ViewProps) {
+  zoom = 1, inheritedData, nestedPath = [], piece, inputs, fieldPath = [], editing, controls, parts }: ViewProps) {
   const selectedIds = selectedNodes ?? (selectedNode ? [selectedNode] : []);
   // Layers can also bind script memory ({{memory.score}}, and the piece's own as {{piece.value}}); a row's own fields
   // win over memory fields.
@@ -245,7 +253,7 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   };
   // A transparent face takes its shape from its layers, so it isn't rounded to its kind's usual shape.
   const open = hasOpenFace(c) && !(hidden && !nodes.length);
-  return <div key={face} className={`component-face component-${c.kind}${open ? ' open-face' : ''}${clipped ? '' : ' unclipped-face'}${reveal.changed ? ' face-flipped' : ''}`} style={{
+  const faceView = <div key={face} className={`component-face component-${c.kind}${open ? ' open-face' : ''}${clipped ? '' : ' unclipped-face'}${reveal.changed ? ' face-flipped' : ''}`} style={{
     width: c.width, height: c.height, background: hidden && !nodes.length ? '#365d46' : c.color,
     borderRadius: c.kind === 'artwork' || open ? 0 : c.kind === 'token' ? '50%' : c.kind === 'board' ? 16 : 12,
     boxShadow: c.kind === 'artwork' ? 'none' : undefined,
@@ -262,6 +270,15 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       : nestedPath.length ? nodes.filter(n => !n.parent).map(n => render(n))
       : <FaceLayers component={c} components={components} back={face === 'back'} clipped={clipped} typing={!!editing}>
         {nodes.filter(n => !n.parent).map(n => render(n))}</FaceLayers>}</div>;
+  if (!parts?.length) return faceView;
+  // The parts draw over the face, past its box (it clips only its own layers), each taking the pointer on its own box.
+  return <>{faceView}<div className="face-parts" style={{ width: c.width, height: c.height }}>{parts.map(part => {
+    const { transform, transformOrigin } = pieceTransform(part.component, part.rotation, part.scale);
+    return <div key={part.piece} className="face-part" data-part-id={part.piece}
+      style={{ left: part.x, top: part.y, width: part.component.width, height: part.component.height, transform, transformOrigin }}>
+      <ComponentView component={part.component} components={components} row={part.row} back={part.back} piece={part.piece} inputs={part.inputs} controls={controls} />
+    </div>;
+  })}</div></>;
 });
 
 /**
@@ -467,12 +484,14 @@ function textStyle(node: DesignNode): CSSProperties {
   };
 }
 
-export const ComponentThumbnail = memo(function ComponentThumbnail({ component, components = [component], row = 0, back = false, hidden = false, width: fixedWidth = 100, height, piece, inputs }: {
+export const ComponentThumbnail = memo(function ComponentThumbnail({ component, components = [component], row = 0, back = false, hidden = false, width: fixedWidth = 100, height, piece, inputs, parts }: {
   component: Component; components?: Component[]; row?: number; back?: boolean; hidden?: boolean; width?: number;
   /** Fit this height instead of the width, keeping the component's aspect ratio. */
   height?: number;
   /** For a table piece: its id (for {{piece.…}} bindings) and what was typed into its input fields, shown as on the table. */
   piece?: string; inputs?: Instance['inputs'];
+  /** What it's combined with (see ViewProps.parts), unless it's hidden. */
+  parts?: FacePart[];
 }) {
   // A component that draws past its box shows all it draws: the thumbnail fits that (see src/componentExtent.ts).
   const extent = componentExtent(component, components, back || hidden);
@@ -480,7 +499,7 @@ export const ComponentThumbnail = memo(function ComponentThumbnail({ component, 
   const width = height !== undefined ? height * extentWidth / extentHeight : fixedWidth;
   const scale = width / extentWidth, shift = extent.left || extent.top ? `translate(${-extent.left * scale}px, ${-extent.top * scale}px) ` : '';
   return <div className="component-thumbnail" style={{ width, height: extentHeight * scale }}>
-    <div style={{ transform: `${shift}scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} piece={piece} inputs={inputs} /></div>
+    <div style={{ transform: `${shift}scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} piece={piece} inputs={inputs} parts={hidden ? undefined : parts} /></div>
   </div>;
 });
 

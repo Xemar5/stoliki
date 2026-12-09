@@ -420,3 +420,26 @@ button[aria-disabled="true"] { opacity: .36; cursor: not-allowed; }
 .number-step { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; border-radius: 3px; color: currentColor; opacity: .55; cursor: default; touch-action: none; user-select: none; }
 .number-step:hover { opacity: 1; background: rgb(128 140 120 / .16); }
 html.number-scrubbing, html.number-scrubbing * { cursor: ns-resize !important; user-select: none !important; }
+
+/* A combined piece's parts, drawn over its face as one piece with it (see ComponentView's parts): its outline and its
+   shadow go round all of them. On the table each part takes the pointer on its own box, for the combined piece. */
+.face-parts { position: absolute; left: 0; top: 0; pointer-events: none; }
+.face-part { position: absolute; pointer-events: auto; }
+.component-thumbnail .face-part, .board-drag-preview .face-part { pointer-events: none; }
+/* An empty piece (Instance.empty) draws nothing: its box takes the pointer, with a dashed outline round it, only while
+   it's selected, so it never covers what's under it. */
+.table-piece.empty-piece { pointer-events: none; }
+.table-piece.empty-piece.selected { pointer-events: auto; outline: calc(1.5px / var(--piece-zoom, 1)) dashed #6f8f55; outline-offset: calc(3px / var(--piece-zoom, 1)); }
+.table-piece.empty-piece.hovered-empty { outline: calc(1px / var(--piece-zoom, 1)) dashed #9db886; }
+/* Pieces panel: a combined piece and its parts are tinted, like pieces in hands. */
+.playground-piece.combined-root { background: #f6f1fb; }
+.playground-piece.combined-part { background: #faf7fd; }
+.playground-piece.combined-root.active, .playground-piece.combined-part.active { background: #e4d8f2; }
+.playground-piece.combined-root > .layer-row, .playground-piece.combined-part > .layer-row { color: #6a4f8a; }
+:root[data-theme=dark] .playground-piece.combined-root { background: #2f2838; }
+:root[data-theme=dark] .playground-piece.combined-part { background: #2a2531; }
+:root[data-theme=dark] .playground-piece.combined-root > .layer-row, :root[data-theme=dark] .playground-piece.combined-part > .layer-row { color: #cdb8e6; }
+/* A combined piece's shadow is the drop-shadow round all its parts (shaped-piece), not its own face's box-shadow too. */
+.table-piece.combined-piece>.piece-face>.component-face{box-shadow:none}
+/* A combined empty piece draws only its parts, and only they take the pointer (not the gaps between them). */
+.table-piece.combined-piece.empty-root { pointer-events: none; }
