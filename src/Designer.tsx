@@ -4,6 +4,8 @@ import { Maximize, Crosshair, AlignCenter, AlignJustify, AlignLeft, AlignRight, 
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
 import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, isPlaceable, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
+import { startVariant, type DesignVariant } from './designVariant';
+import { clipsContent, isOpenPath, strokeAlignOf } from './componentExtent';
 import { TagListField } from './TagEditors';
 import { boundsReach, componentGridTags, DEFAULT_POINT_RADIUS, type ComponentGrid } from './grids';
 import { ComponentGrids, gridColor, opaqueColor } from './GridLayers';
@@ -83,6 +85,13 @@ const VERTICAL_ALIGNS = [{ value: 'start', label: 'Align top', icon: <AlignVerti
   { value: 'center', label: 'Align middle', icon: <AlignVerticalJustifyCenter size={15} /> }, { value: 'end', label: 'Align bottom', icon: <AlignVerticalJustifyEnd size={15} /> }] as const;
 const TEXT_CASES = [{ value: 'none', label: 'As typed', icon: <RemoveFormatting size={15} /> }, { value: 'uppercase', label: 'Uppercase', icon: <CaseUpper size={15} /> },
   { value: 'lowercase', label: 'Lowercase', icon: <CaseLower size={15} /> }, { value: 'capitalize', label: 'Capitalize words', icon: <CaseSensitive size={15} /> }] as const;
+/** A stroke band (solid) beside the outline (dashed): inside it, centred on it or outside it. */
+const strokeAlignIcon = (inset: number) => <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+  <rect x={4 + inset} y={4 + inset} width={8 - inset * 2} height={8 - inset * 2} rx={1.5} stroke="currentColor" strokeWidth="2.5" opacity=".55" />
+  <rect x="4" y="4" width="8" height="8" rx="1.5" stroke="currentColor" strokeWidth=".9" strokeDasharray="1.6 1.2" />
+</svg>;
+const STROKE_ALIGNS = [{ value: 'inside', label: 'Stroke inside', icon: strokeAlignIcon(1.25) }, { value: 'center', label: 'Stroke centered', icon: strokeAlignIcon(0) },
+  { value: 'outside', label: 'Stroke outside', icon: strokeAlignIcon(-1.25) }] as const;
 const BOOLEAN_OPERATIONS = [{ operation: 'union', label: 'Union' }, { operation: 'subtract', label: 'Subtract' },
   { operation: 'intersect', label: 'Intersect' }, { operation: 'exclude', label: 'Exclude' }] as const;
 
@@ -220,7 +229,7 @@ function transformBox(node: DesignNode, nodes: DesignNode[]) {
   return center && { ...center, angle: nodeAngle(node, nodes) + node.rotation * Math.PI / 180 };
 }
 
-export function Designer({ component: incoming, components, functions = [], onChange, onDelete, notify, tab, setTab, panels, layersVisible = true, inspectorVisible = true, flushRef, onEditConverters }: {
+export function Designer({ component: incoming, components, functions = [], onChange, onDelete, notify, tab, setTab, panels, layersVisible = true, inspectorVisible = true, flushRef, onEditConverters, start }: {
   component: Component; components: Component[];
   /** Global functions in the project's scripts, for the component's script action. */
   functions?: string[]; onChange: (c: Component, removedDataRow?: number) => Promise<boolean>; onDelete: () => void; notify: (message: string, error?: boolean) => void;
@@ -231,13 +240,15 @@ export function Designer({ component: incoming, components, functions = [], onCh
   flushRef?: { current: (() => void) | undefined };
   /** Opens the project's converters (Lua functions bindings can run their values through). */
   onEditConverters?: () => void;
+  /** The variant it opens on (a face and a data row), as Edit design passes the selected piece's; the front and first row when absent. */
+  start?: DesignVariant;
 }) {
   const [component, setComponent] = useState(incoming);
   const pending = useRef(0);
   const latestIncoming = useRef(incoming);
   latestIncoming.current = incoming;
   useEffect(() => { if (!pending.current) setComponent(incoming); }, [incoming]);
-  const [face, setFace] = useState<Face>('front');
+  const [face, setFace] = useState<Face>(() => startVariant(incoming, start).face);
   const [selected, setSelected] = useState<string[]>([]);
   const [selectedPoint, setSelectedPoint] = useState(-1);
   const [toolMenu, setToolMenu] = useState<'shape' | 'grid' | null>(null);
@@ -278,7 +289,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const [dataOpen, setDataOpen] = useState(false);
   const [dataView, setDataView] = useState<'sheet' | 'csv' | 'link'>('sheet');
   const [csv, setCsv] = useState(component.csv);
-  const [row, setRow] = useState(0);
+  const [row, setRow] = useState(() => startVariant(incoming, start).row);
   useEffect(() => { setRow(current => Math.min(current, Math.max(0, component.rows.length - 1))); }, [component.rows.length]);
   const [zoom, setZoom] = useState(1.45);
   // Drags and resizes snap to about one screen pixel, so they stay smooth when zoomed in.
@@ -1576,6 +1587,9 @@ export function Designer({ component: incoming, components, functions = [], onCh
               <option value="card">Card</option><option value="token">Token</option><option value="board">Board</option><option value="dice">Dice</option><option value="book">Book</option><option value="artwork">Artwork</option><option value="button">Button</option><option value="input">Input field</option><option value="popup">Popup</option><option value="bag">Bag</option>
             </select></Field>
             <p className="help-text">Changing type preserves artwork, dimensions, data and behavior settings.</p>
+            {/* Absent means on (components made before the setting keep their look); new components are made with it off. */}
+            <Toggle label="Clip content to bounds" description="Cut off strokes and layers that reach past the component's edges. Off, pieces show them whole and are selected and framed by everything they draw."
+              checked={clipsContent(component)} onChange={clip => update({ clipContent: clip ? undefined : false })} />
             {/* Popups never go on the table, and bags go on it as bags, so the table-piece settings don't apply to them. */}
             {component.kind !== 'popup' && component.kind !== 'bag' && <>
             {/* Each can be bound, so pieces work it out from their own data (a bound setting keeps its own value as the fallback). */}
@@ -1917,7 +1931,11 @@ export function Designer({ component: incoming, components, functions = [], onCh
             <div className="field-grid">
               {bindable('stroke', <ColorField label="Stroke color" value={node.stroke} onChange={stroke => updateNode({ stroke })} />)}
               {bindable('strokeWidth', <NumberField label="Stroke weight" value={node.strokeWidth} min={0} max={200} step={.5} onChange={strokeWidth => updateNode({ strokeWidth })} />)}
+              {/* Centred is how strokes always were, so it's kept as no setting at all. An open path has no inside. */}
+              {bindable('strokeAlign', <IconChoice label="Stroke alignment" value={strokeAlignOf(node)} options={STROKE_ALIGNS} disabled={isOpenPath(node)}
+                onChange={strokeAlign => updateNode({ strokeAlign: strokeAlign === 'center' ? undefined : strokeAlign })} />, 'wide')}
             </div>
+            {isOpenPath(node) && <p className="help-text">An open path has no inside or outside: its stroke is centred on it.</p>}
           </div>}
           {selected.length === 1 && node.type === 'text' && <div className="inspector-section design-section">
             <SectionTitle title="Effects" hint="The outline is drawn around each letter, outside its fill. A transparent color turns an effect off." />

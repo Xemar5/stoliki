@@ -31,13 +31,19 @@ export function tableToPiece(piece: Placed, component: Pivoted, x: number, y: nu
   return { x: pivot.x * component.width + (dx * cos + dy * sin) / scale, y: pivot.y * component.height + (-dx * sin + dy * cos) / scale };
 }
 
-/** The four corners of a piece on the table (top-left, top-right, bottom-right, bottom-left of its component). */
-export const pieceCorners = (piece: Placed, component: Pivoted): Point[] =>
-  [[0, 0], [component.width, 0], [component.width, component.height], [0, component.height]].map(([x, y]) => pieceToTable(piece, component, x, y));
+/** A box in a component's own coordinates: what its face draws (see src/componentExtent.ts), which may reach past its size. */
+type Drawn = { left: number; top: number; right: number; bottom: number };
 
-/** The upright box a piece covers on the table. */
-export function pieceBounds(piece: Placed, component: Pivoted) {
-  const corners = pieceCorners(piece, component), xs = corners.map(corner => corner.x), ys = corners.map(corner => corner.y);
+/**
+ * The four corners of a piece on the table (top-left, top-right, bottom-right, bottom-left of its component), or of
+ * `drawn`, a box in the component's coordinates such as what its face draws.
+ */
+export const pieceCorners = (piece: Placed, component: Pivoted, drawn: Drawn = { left: 0, top: 0, right: component.width, bottom: component.height }): Point[] =>
+  [[drawn.left, drawn.top], [drawn.right, drawn.top], [drawn.right, drawn.bottom], [drawn.left, drawn.bottom]].map(([x, y]) => pieceToTable(piece, component, x, y));
+
+/** The upright box a piece covers on the table (or `drawn` does, a box in the component's coordinates). */
+export function pieceBounds(piece: Placed, component: Pivoted, drawn?: Drawn) {
+  const corners = pieceCorners(piece, component, drawn), xs = corners.map(corner => corner.x), ys = corners.map(corner => corner.y);
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
 }
 

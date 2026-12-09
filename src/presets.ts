@@ -23,12 +23,14 @@ export const TABLE_BUTTONS_SCRIPT = { preset: 'table-buttons', name: 'Table butt
 const SCRIPT_HEADER = '-- Table buttons: the functions of the predefined buttons (Add component → Predefined).\n'
   + '-- A button runs its function when pressed, with (piece, player, layer name, layer path): the layer is where it was pressed.\n';
 
-const fixed = { flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', csv: '', rows: [] as Component['rows'], back: [] as DesignNode[] };
+// New components, so they don't clip their content to their bounds (see Component.clipContent).
+const fixed = { flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false, stackTag: '', csv: '', rows: [] as Component['rows'], back: [] as DesignNode[], clipContent: false };
 
 /** The rounded plate the predefined buttons sit on: one artwork they all nest, so restyling it restyles them all. */
 function buttonPlate(): Component {
   return { ...fixed, id: uid('component'), name: 'Button plate', kind: 'artwork', preset: 'button-plate', width: 170, height: 56, color: 'transparent', front: [
-    makeNode('shape', { name: 'Plate', x: 0, y: 0, width: 170, height: 56, fill: '#365d46', stroke: '#24413a', strokeWidth: 2, radius: 14 }),
+    // Its edge is an inside stroke, so the plate stays within its box.
+    makeNode('shape', { name: 'Plate', x: 0, y: 0, width: 170, height: 56, fill: '#365d46', stroke: '#24413a', strokeWidth: 2, strokeAlign: 'inside', radius: 14 }),
     makeNode('shape', { name: 'Shine', x: 8, y: 5, width: 154, height: 16, fill: '#ffffff', opacity: .12, radius: 8 }),
   ] };
 }

@@ -100,6 +100,8 @@ export const BINDABLE_PROPERTIES: readonly BindableProperty[] = [
   { key: 'opacity', label: 'Opacity', kind: 'number', section: 'Fill', min: 0, max: 1 },
   { key: 'stroke', label: 'Stroke color', kind: 'color', section: 'Stroke', types: ['shape', 'compound'] },
   { key: 'strokeWidth', label: 'Stroke weight', kind: 'number', section: 'Stroke', types: ['shape', 'compound'], min: 0, max: 200 },
+  { key: 'strokeAlign', label: 'Stroke alignment', kind: 'enum', section: 'Stroke', types: ['shape', 'compound'], options: ['center', 'inside', 'outside'],
+    aliases: { centre: 'center', centered: 'center', centred: 'center', middle: 'center', inner: 'inside', in: 'inside', outer: 'outside', out: 'outside' } },
   { key: 'textStroke', label: 'Outline color', kind: 'color', section: 'Effects', types: ['text'] },
   { key: 'textStrokeWidth', label: 'Outline width', kind: 'number', section: 'Effects', types: ['text'], min: 0, max: 50 },
   { key: 'textShadow', label: 'Shadow color', kind: 'color', section: 'Effects', types: ['text'] },

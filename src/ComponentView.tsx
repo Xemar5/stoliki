@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { pivotOf } from './layerGeometry';
 import { fontStack } from './fonts';
@@ -8,6 +8,7 @@ import { cleanInput, fieldText, fieldTextNode, inputProblem, type InputSettings 
 import { ProjectConverters, pieceMemoryFields, useMemoryFields } from './memoryBindings';
 import { applyBindings, applyComponentBindings } from './bindings';
 import { pathBounds, pathForCompound, pathForShape } from './vectorGeometry';
+import { clipsContent, componentExtent, strokeAlignOf } from './componentExtent';
 import { isPdf, pdfPagePicture } from './pdfPages';
 
 type ViewProps = {
@@ -55,6 +56,10 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   // The component's own bound settings (its background, flippable, input field settings…) as this face's data sets them.
   const c = applyComponentBindings(source, data, converters);
   const face = hidden || (back && c.flippable) ? 'back' : 'front';
+  // Whether the face clips what its layers draw to its box (Behavior → Clip content to bounds; see src/componentExtent.ts).
+  const clipped = clipsContent(c);
+  // Inside and outside strokes clip or mask a doubled stroke by the shape: ids unique to this face, however many show it.
+  const faceId = useId().replace(/[^\w-]/g, '_');
   const [reveal, setReveal] = useState({ face, changed: false });
   if (reveal.face !== face) setReveal({ face, changed: true });
   const nodes = hidden ? c.back : back && c.flippable ? c.back : c.front;
@@ -63,6 +68,12 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   const byName = new Map(components.map(item => [item.name.trim().toLowerCase(), item]));
   const linkedOf = (node: DesignNode, layer: DesignNode) => !node.componentId ? undefined
     : catalog.get(node.componentId) ?? byName.get(node.componentId.trim().toLowerCase()) ?? (layer.componentId ? catalog.get(layer.componentId) : undefined);
+  // A nested component layer crops what its component draws to its box, unless that component doesn't clip its own
+  // content (then it draws past the layer as it would on the table); cover always crops what it scales up.
+  const linkedOverflow = (node: DesignNode, layer: DesignNode): 'hidden' | 'visible' => {
+    const linked = linkedOf(node, layer);
+    return linked && !clipsContent(linked) && node.nestedFit !== 'cover' ? 'visible' : 'hidden';
+  };
   const compoundEditing = new Set<string>();
   const nodeMap = new Map(nodes.map(node => [node.id, node]));
   selectedIds.forEach(id => {
@@ -125,7 +136,10 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       textAlign: node.align === 'start' ? 'left' : node.align === 'end' ? 'right' : node.align === 'justify' ? 'justify' : 'center',
       // A spread shadow (unlike an outline) keeps sub-pixel widths, so the selection stays 2px on screen at any zoom.
       boxShadow: selectedIds.includes(node.id) ? `0 0 0 ${2 / zoom}px #c5e497` : undefined,
-      overflow: node.type === 'component' ? 'hidden' : node.type === 'frame' || (node.type === 'shape' && node.shapeKind === 'path') ? 'visible' : undefined,
+      overflow: node.type === 'component' ? linkedOverflow(node, layer) : node.type === 'frame' || (node.type === 'shape' && node.shapeKind === 'path') ? 'visible'
+        // A shape or boolean group draws its whole stroke, except that a face that clips its content keeps the look
+        // centred strokes always had there: cropped to the layer's box (an outside stroke would vanish, so it never is).
+        : (node.type === 'shape' || node.type === 'compound') && (!clipped || strokeAlignOf(node) === 'outside') ? 'visible' : undefined,
       // Image layers measure themselves so the picture can be fitted and placed in container units.
       containerType: node.type === 'image' && widthMode !== 'hug' && heightMode !== 'hug' ? 'size' : undefined,
     };
@@ -152,11 +166,17 @@ export const ComponentView = memo(function ComponentView({ component: source, co
         nested = dataError ? <div className="nested-component-error" role="alert">{dataError}</div> :
           <svg className="nested-component-content" viewBox={`0 0 ${linked.width} ${linked.height}`}
             preserveAspectRatio={node.nestedFit === 'contain' ? 'xMidYMid meet' : node.nestedFit === 'cover' ? 'xMidYMid slice' : 'none'}
-            style={{ display: 'block', width: '100%', height: '100%', overflow: 'hidden' }}>
-            <foreignObject width={linked.width} height={linked.height}>
-              <ComponentView component={linked} components={components} row={nestedRow} back={false} inheritedData={inherited}
-                nestedPath={[...nestedPath, c.id]} piece={piece} inputs={inputs} fieldPath={[...fieldPath, node.id]} editing={editing} controls={controls} />
-            </foreignObject>
+            style={{ display: 'block', width: '100%', height: '100%', overflow: style.overflow }}>
+            {/* A linked component that doesn't clip draws past its box: its foreignObject covers all it draws. */}
+            {(() => {
+              const reach = style.overflow === 'visible' ? componentExtent(linked, components) : undefined;
+              return <foreignObject x={reach?.left ?? 0} y={reach?.top ?? 0} width={reach ? reach.right - reach.left : linked.width} height={reach ? reach.bottom - reach.top : linked.height}>
+                <div style={reach ? { paddingLeft: -reach.left, paddingTop: -reach.top } : undefined}>
+                  <ComponentView component={linked} components={components} row={nestedRow} back={false} inheritedData={inherited}
+                    nestedPath={[...nestedPath, c.id]} piece={piece} inputs={inputs} fieldPath={[...fieldPath, node.id]} editing={editing} controls={controls} />
+                </div>
+              </foreignObject>;
+            })()}
           </svg>;
       }
     }
@@ -171,13 +191,33 @@ export const ComponentView = memo(function ComponentView({ component: source, co
     if (node.type === 'shape' || node.type === 'compound') {
       const path = node.type === 'shape' ? pathForShape(node) : pathForCompound(nodes.filter(item => item.visible !== false), node);
       const openPath = node.type === 'shape' && node.shapeKind === 'path' && !node.pathClosed;
-      shape = <svg className="vector-shape" style={vectorStyle} viewBox={vectorBox} preserveAspectRatio="none" aria-hidden="true">
-        <path d={path} fill={sourceOutline || openPath ? 'none' : node.fill}
-          fillRule={node.type === 'compound' ? 'evenodd' : undefined}
-          stroke={sourceOutline ? '#365d46' : node.stroke === 'transparent' ? openPath ? node.fill : undefined : node.stroke}
-          strokeWidth={sourceOutline ? Math.max(1.2, node.strokeWidth) : openPath ? Math.max(1, node.strokeWidth) : node.strokeWidth} strokeLinejoin="round" strokeLinecap="round"
-          strokeDasharray={sourceOutline ? '4 3' : undefined} />
-      </svg>;
+      const fill = sourceOutline || openPath ? 'none' : node.fill, fillRule = node.type === 'compound' ? 'evenodd' as const : undefined;
+      const stroke = sourceOutline ? '#365d46' : node.stroke === 'transparent' ? openPath ? node.fill : undefined : node.stroke;
+      const strokeWidth = sourceOutline ? Math.max(1.2, node.strokeWidth) : openPath ? Math.max(1, node.strokeWidth) : node.strokeWidth;
+      const align = sourceOutline ? 'center' : strokeAlignOf(node);
+      if (!stroke || !(strokeWidth > 0) || align === 'center') {
+        shape = <svg className="vector-shape" style={vectorStyle} viewBox={vectorBox} preserveAspectRatio="none" aria-hidden="true">
+          <path d={path} fill={fill} fillRule={fillRule} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" strokeLinecap="round"
+            strokeDasharray={sourceOutline ? '4 3' : undefined} />
+        </svg>;
+      } else {
+        // An inside or outside stroke is a centred one twice as wide with the half on the other side cut away: clipped
+        // to the shape (inside), or masked out of it (outside). Both stay vector, so they're sharp at any zoom, and paint
+        // as part of the face (no layer of their own). An outside stroke under an opaque fill needs no mask: the fill
+        // covers its inner half, and leaves no seam between them.
+        const id = `${faceId}-${node.id.replace(/[^\w-]/g, '_')}`, wide = strokeWidth * 2;
+        const under = align === 'outside' && opaqueColor(node.fill);
+        const reach = wide + 1, area = { x: left - reach, y: top - reach, width: vectorWidth + reach * 2, height: vectorHeight + reach * 2 };
+        const line = <path d={path} fill="none" stroke={stroke} strokeWidth={wide} strokeLinejoin="round" strokeLinecap="round"
+          clipPath={align === 'inside' ? `url(#${id})` : undefined} mask={align === 'outside' && !under ? `url(#${id})` : undefined} />;
+        shape = <svg className="vector-shape" style={vectorStyle} viewBox={vectorBox} preserveAspectRatio="none" aria-hidden="true">
+          {align === 'inside' ? <clipPath id={id}><path d={path} clipRule={fillRule} /></clipPath>
+            : !under && <mask id={id} maskUnits="userSpaceOnUse" {...area}><rect {...area} fill="#fff" /><path d={path} fill="#000" fillRule={fillRule} /></mask>}
+          {under && line}
+          <path d={path} fill={fill} fillRule={fillRule} />
+          {!under && line}
+        </svg>;
+      }
     }
     // A nested button or input field acts on its own on the table (see Playground's startPiece).
     const linkedKind = controls && node.type === 'component' ? linkedOf(node, layer)?.kind : undefined;
@@ -204,7 +244,7 @@ export const ComponentView = memo(function ComponentView({ component: source, co
   };
   // A transparent face takes its shape from its layers, so it isn't rounded to its kind's usual shape.
   const open = hasOpenFace(c) && !(hidden && !nodes.length);
-  return <div key={face} className={`component-face component-${c.kind}${open ? ' open-face' : ''}${reveal.changed ? ' face-flipped' : ''}`} style={{
+  return <div key={face} className={`component-face component-${c.kind}${open ? ' open-face' : ''}${clipped ? '' : ' unclipped-face'}${reveal.changed ? ' face-flipped' : ''}`} style={{
     width: c.width, height: c.height, background: hidden && !nodes.length ? '#365d46' : c.color,
     borderRadius: c.kind === 'artwork' || open ? 0 : c.kind === 'token' ? '50%' : c.kind === 'board' ? 16 : 12,
     boxShadow: c.kind === 'artwork' ? 'none' : undefined,
@@ -219,6 +259,18 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       })()
       : hidden && !nodes.length ? <div className="hidden-face" /> : nodes.filter(n => !n.parent).map(n => render(n))}</div>;
 });
+
+/** Whether a colour is fully opaque (what it covers doesn't show through it at all). */
+export function opaqueColor(value: string): boolean {
+  const color = value.trim().toLowerCase();
+  if (!color || color === 'transparent' || color === 'none' || color === 'currentcolor') return false;
+  const hex = /^#(?:[0-9a-f]{3}([0-9a-f])?|[0-9a-f]{6}([0-9a-f]{2})?)$/.exec(color);
+  if (hex) return hex[1] === undefined && hex[2] === undefined || /^f+$/.test(hex[1] ?? hex[2]);
+  const functional = /^(?:rgba?|hsla?)\((.*)\)$/.exec(color);
+  if (!functional) return /^[a-z]+$/.test(color);
+  const parts = functional[1].split(/[\s,/]+/).filter(Boolean);
+  return parts.length < 4 || (parts[3].endsWith('%') ? parseFloat(parts[3]) >= 100 : parseFloat(parts[3]) >= 1);
+}
 
 /** Whether a component's background is fully transparent, so its layers alone give it its shape. */
 export function hasOpenFace(component: Pick<Component, 'color'>): boolean {
@@ -385,10 +437,13 @@ export const ComponentThumbnail = memo(function ComponentThumbnail({ component, 
   /** For a table piece: its id (for {{piece.…}} bindings) and what was typed into its input fields, shown as on the table. */
   piece?: string; inputs?: Instance['inputs'];
 }) {
-  const width = height !== undefined ? height * component.width / component.height : fixedWidth;
-  const scale = width / component.width;
-  return <div className="component-thumbnail" style={{ width, height: component.height * scale }}>
-    <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} piece={piece} inputs={inputs} /></div>
+  // A component that draws past its box shows all it draws: the thumbnail fits that (see src/componentExtent.ts).
+  const extent = componentExtent(component, components, back || hidden);
+  const extentWidth = extent.right - extent.left, extentHeight = extent.bottom - extent.top;
+  const width = height !== undefined ? height * extentWidth / extentHeight : fixedWidth;
+  const scale = width / extentWidth, shift = extent.left || extent.top ? `translate(${-extent.left * scale}px, ${-extent.top * scale}px) ` : '';
+  return <div className="component-thumbnail" style={{ width, height: extentHeight * scale }}>
+    <div style={{ transform: `${shift}scale(${scale})`, transformOrigin: 'top left' }}><ComponentView component={component} components={components} row={row} back={back} hidden={hidden} piece={piece} inputs={inputs} /></div>
   </div>;
 });
 

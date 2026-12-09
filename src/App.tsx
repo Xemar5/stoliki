@@ -21,6 +21,7 @@ import { AssetFonts, AssetInspector } from './AssetInspector';
 import { ComponentThumbnail } from './ComponentView';
 import { Designer } from './Designer';
 import { Playground, tableViewCentre } from './Playground';
+import type { DesignVariant } from './designVariant';
 import { useCompactLayout, type Drawer } from './compactLayout';
 import { PanelSeparator, readPanelVisibility, savePanelVisibility, usePanelLayout } from './panelLayout';
 import type { LiveSession, RoomSettings, SaveRequest } from './multiplayer';
@@ -251,6 +252,8 @@ export default function App() {
   const [projectId, setProjectId] = useState(initialProject.id);
   const [mode, setMode] = useState<'playground' | 'designer'>('playground');
   const [componentId, setComponentId] = useState<string | undefined>(initialProject.components[0]?.id);
+  // The variant (face and data row) the designer opens a component on, set by Edit design for the selected piece's.
+  const [designStart, setDesignStart] = useState<{ id: string } & DesignVariant>();
   const [selected, setSelected] = useState<string[]>([]);
   // The panels start as they were left in this browser (see savePanelVisibility below).
   const [startPanels] = useState(readPanelVisibility);
@@ -410,6 +413,8 @@ export default function App() {
   const activeComponent = project.components.find(c => c.id === componentId) ?? project.components[0];
   // A drawer covers what it acts on, so moving elsewhere (the other view, another component or project, Home) closes it.
   useEffect(() => setDrawer(undefined), [mode, activeComponent?.id, project.id, home]);
+  // Another component opens on its default variant (the start is for the component Edit design opened).
+  useEffect(() => { if (designStart && designStart.id !== activeComponent?.id) setDesignStart(undefined); }, [designStart, activeComponent?.id]);
   // Google fonts used by text layers, resolving {{bindings}} per data row and skipping names of imported fonts, of
   // fonts that ship with the app and of the devices' own (src/fonts.ts).
   const fontFamilies = useMemo(() => {
@@ -818,7 +823,7 @@ export default function App() {
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [home, mode, modal, curtain, undoCount, redoCount, undo, redo, viewer]);
-  const edit = (id: string) => { setComponentId(id); setMode('designer'); };
+  const edit = (id: string, variant?: DesignVariant) => { setComponentId(id); setDesignStart(variant && { id, ...variant }); setMode('designer'); };
   /**
    * Puts the table back as a save had it (the resetTable command): its pieces, stacks, groups, grids, memory and table
    * settings, keeping designs, scripts and seats. One undo step, like any action.
@@ -1847,6 +1852,7 @@ export default function App() {
       {libraryVisible && !compact && <PanelSeparator label="Resize component library" controls="component-library-panel" value={panels.sizes.library} {...panels.limits.library} onResize={value => panels.resize('library', value)} />}
       <div className="workspace-content">{(!home || backstage) && (mode === 'playground' ? <Playground project={project} actor={actor} owner={session?.identity ?? 'local'} host={!!session?.host && session.host === session.identity} viewer={viewer} onWatch={session ? watch : undefined} onNewSeat={session ? newSeat : undefined} selected={selected} setSelected={setSelected} inspectorVisible={inspectorVisible} layersVisible={layersVisible} defaultSeat={{ name: settings.name.trim(), color: settings.color }} handVisible={handVisible} onShowInspector={() => setInspectorVisible(true)} onProjectSettings={() => setModal('project')} dispatch={dispatch} onSpawn={spawn} onEdit={edit} onSwitch={switchPlayer} onEndTurn={endTurn} notify={notify} panel={playgroundTab} setPanel={setPlaygroundTab} panels={panels} libraryVisible={libraryVisible} stackDragTakesTop={settings.stackDragTakesTop} previewScale={settings.previewScale} onPreviewScale={previewScale => updateSettings({ previewScale })} gameMaster={gameMaster} gridsVisible={gridsVisible} labelsVisible={pieceLabels} labelSteps={settings.labelSteps} redrawWhileZooming={settings.zoomRedraw} cursors={cursorLink} cursorNames={cursorNames} notice={undoToast} onDismissNotice={() => setUndoToast(undefined)} popupPreview={popupPreview} onClosePopupPreview={() => setPopupPreview(undefined)} /> :
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
+          start={designStart?.id === activeComponent.id ? designStart : undefined}
           available={!!linkedProject(archive.projects, activeComponent.source, project.id)?.components.some(c => c.id === activeComponent.source?.componentId)}
           onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
         activeComponent?.kind === 'model' ? <Suspense fallback={<div className="no-component"><p>Loading the 3D view…</p></div>}><ModelDesigner key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
@@ -1856,7 +1862,7 @@ export default function App() {
         activeComponent && isAsset(activeComponent) ? <AssetInspector key={activeComponent.id} component={activeComponent} components={project.components} notify={notify} onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} /> :
-        activeComponent ? <Designer key={activeComponent.id} flushRef={designerFlush} onEditConverters={() => setModal('converters')} component={activeComponent} components={project.components} functions={functions} tab={designerTab} setTab={setDesignerTab} panels={panels} layersVisible={layersVisible} inspectorVisible={designerInspectorVisible} onChange={editDesign} onDelete={async () => {
+        activeComponent ? <Designer key={activeComponent.id} start={designStart?.id === activeComponent.id ? designStart : undefined} flushRef={designerFlush} onEditConverters={() => setModal('converters')} component={activeComponent} components={project.components} functions={functions} tab={designerTab} setTab={setDesignerTab} panels={panels} layersVisible={layersVisible} inspectorVisible={designerInspectorVisible} onChange={editDesign} onDelete={async () => {
           if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }
         }} notify={notify} /> : <div className="no-component"><Palette size={40} /><h2>A blank page is a beautiful thing.</h2><button className="button primary" onClick={() => setModal('templates')}>Create your first component</button></div>)}</div>
       {/* The phone layout: tapping beside an open drawer closes it. */}

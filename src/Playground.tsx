@@ -19,6 +19,8 @@ import { hoverPreviewSize, hoverPreviewWidth, previewOnLeft as placePreviewOnLef
 import { tooltipWhenFlipped } from './tooltips';
 import { componentGridTags, projectGrids, snapTarget, type Grid } from './grids';
 import { pieceBounds, pieceCorners, pieceTransform } from './pieceGeometry';
+import { componentExtent, extentOverflow } from './componentExtent';
+import { pieceVariant, type DesignVariant } from './designVariant';
 import { ComponentGrids, gridArea, gridColor, GridLayers, GridPointHandles, opaqueColor, viewOnTable, type TableBox } from './GridLayers';
 import { GridEditor } from './GridEditor';
 import { PointsPanel } from './GridPoints';
@@ -45,7 +47,9 @@ import { useCoarsePointer, useCompactLayout } from './compactLayout';
 
 type Props = {
   project: Project; actor: string; owner: string; host?: boolean; selected: string[]; setSelected: (ids: string[]) => void;
-  dispatch: (command: Command) => Promise<boolean>; onEdit: (id: string) => void;
+  dispatch: (command: Command) => Promise<boolean>;
+  /** Opens a component in the designer, on the variant a piece shows (its face and data row) when one is given. */
+  onEdit: (id: string, variant?: DesignVariant) => void;
   onSpawn: (component: Component, rows: number[], point: { x: number; y: number }, stacked?: boolean) => void;
   onSwitch: (player: Player) => void; notify: (message: string, error?: boolean | 'warning') => void;
   /** Ends the turn, given the next player in turn order (a shared screen is passed to them first). */
@@ -879,7 +883,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     for (const item of targets) {
       const comp = p.components.find(c => c.id === item.componentId);
       if (!comp) continue;
-      for (const { x, y } of pieceCorners(item, comp)) { xs.push(x * cos - y * sin); ys.push(x * sin + y * cos); }
+      // By what the pieces draw, which reaches past their boxes when their components don't clip their content.
+      for (const { x, y } of pieceCorners(item, comp, componentExtent(comp, p.components, visibleBack(item)))) { xs.push(x * cos - y * sin); ys.push(x * sin + y * cos); }
     }
     if (!xs.length) return false;
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -1875,7 +1880,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const rect = boxRect(box.x, box.y, e);
             setMarquee(rect);
             if (rect.width > 3 || rect.height > 3) {
-              const ids = topPieces.filter(item => !item.locked && touches(viewport.current?.querySelector(`[data-piece-id="${CSS.escape(item.id)}"]`), rect))
+              // A piece is caught by what it draws (its .piece-reach when its face draws past its box).
+              const caught = (element: Element | null | undefined) => touches(element, rect) || touches(element?.querySelector(':scope > .piece-reach'), rect);
+              const ids = topPieces.filter(item => !item.locked && caught(viewport.current?.querySelector(`[data-piece-id="${CSS.escape(item.id)}"]`)))
                 .flatMap(item => stackMembers(p, item).map(i => i.id));
               // Cards in your own table hand join the box selection too.
               if (actor && p.settings.hands) ids.push(...held.filter(i => !i.locked && touches(viewport.current?.querySelector(`[data-seat-id="${CSS.escape(actor)}"] [data-mini-id="${CSS.escape(i.id)}"]`), rect)).map(i => i.id));
@@ -2366,7 +2373,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           onRemove={() => setRemovingSeat(selectedSeat)}
           actions={<div className="seat-hand-actions" role="toolbar" aria-label={`${selectedSeat.name}'s hand actions`}>{handActions(selectedSeat)}</div>} /> :
         piece && c ? <div className="inspector-section selected-inspector"><div className="section-title"><h3>{items.length > 1 ? 'Stack selected' : `${selected.length > 1 ? selected.length + ' pieces' : 'Component'} selected`}</h3><button className="icon-button" title="Deselect" onClick={() => setSelected([])}><X size={14} /></button></div>
-          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} width={52} piece={piece.id} inputs={piece.inputs} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : c.name}</strong><small>{items.length > 1 ? `${items.length} in stack` : c.kind}</small><button className="text-button" onClick={() => onEdit(c.id)}>Edit design <ChevronRight size={12} /></button></div></div>
+          <div className="selected-component"><ComponentThumbnail component={c} components={p.components} row={piece.row} back={visibleBack(piece)} width={52} piece={piece.id} inputs={piece.inputs} /><div><strong>{selected.length > 1 ? `${selected.length} pieces selected` : c.name}</strong><small>{items.length > 1 ? `${items.length} in stack` : c.kind}</small><button className="text-button" onClick={() => onEdit(c.id, pieceVariant(piece, c))}>Edit design <ChevronRight size={12} /></button></div></div>
           {viewer ? <div className="viewer-inspect">
             <p className="viewer-note" role="note"><Eye size={14} /> You are watching. Inspect freely; take a seat in Players to move or change pieces.</p>
             <div className="stack-actions"><button className="button" {...available(onTable, focusSelection)}><Focus size={14} /> Focus</button>
@@ -2629,6 +2636,8 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   // X/Y place the component's pivot, which the piece turns and scales about (see src/pieceGeometry.ts).
   const { transform, transformOrigin } = pieceTransform(comp, rotation, scale);
   const open = hasOpenFace(comp);
+  // What its face draws: its box, or more when its component doesn't clip its content (see src/componentExtent.ts).
+  const extent = componentExtent(comp, components, bag ? false : visibleBack(item)), overflow = extentOverflow(extent, comp);
   // A shaped piece's shadow follows its drawn outline (a drop-shadow, see .shaped-piece in motion.css).
   const shaped = open || comp.kind === 'artwork';
   // The selection, hover and stack-drop outlines trace the face's own shape (see ShapeRing).
@@ -2661,14 +2670,14 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
   }, [pinged]);
   const labels = pieceLabelTexts({ count, bag: !!bag, infinite: bag?.infinite, persistent, hidden: hiddenLabel, page: pages > 0 ? { row: item.row, pages } : undefined });
   const shownLabels = labels.length > 0 && labelMode !== 'none';
-  // What the piece draws outside its box, in its own pixels: shadows and the stack under it (and its rounded corners
-  // take 5 px off the margin there), and a ping, shuffle or roll growing it. Then, at a constant screen size, its
-  // outlines (16 px), a ping's glow, its order badge and its labels.
+  // What the piece draws outside its box, in its own pixels: what its face draws past it, shadows and the stack under
+  // it (and its rounded corners take 5 px off the margin there), and a ping, shuffle or roll growing it. Then, at a
+  // constant screen size, its outlines (16 px), a ping's glow, its order badge and its labels.
   const side = Math.max(comp.width, comp.height);
-  useClipMargin(element, clipZoom, 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
+  useClipMargin(element, clipZoom, overflow + 45 + side * Math.max(.04, pinged ? .25 : 0, shuffling ? .5 : 0, rollingRow !== undefined ? .6 : 0),
     Math.max(16, pinged ? 32 : 0, slot ? 56 + 8 * String(badgeIndex + 1).length : 0, labelReach(labels, labelMode)) / Math.max(scale, .01));
-  // Where its faces reach on the table: its box, and the stack's edges under it (10 px, turned a little).
-  const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp), reach = scale * (10 + side * .04);
+  // Where its faces reach on the table: what its face draws, and the stack's edges under it (10 px, turned a little).
+  const bounds = pieceBounds({ x: item.x, y: item.y, rotation, scale }, comp, extent), reach = scale * (10 + side * .04);
   useFarFace(element, drawnArea, bounds.left - reach, bounds.top - reach, bounds.right + reach, bounds.bottom + reach);
   const gridsShown = !!comp.grids?.some(grid => grid.visible);
   useDrawnZoom(labelsElement, drawnZoom, shownLabels);
@@ -2687,7 +2696,9 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
       // A shaped (transparent) face shows the pieces underneath as silhouettes of its own shape.
       ? [2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={comp} components={components} row={item.row} back={visibleBack(item)} /></div>)
       : <><div className="stack-shadow stack-shadow-2" /><div className="stack-shadow stack-shadow-1" /></>)}
-    {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} boxWidth={comp.width} boxHeight={comp.height} />}
+    {/* What the face draws past its box takes the pointer like the box does (the face itself never takes it). */}
+    {overflow > 0 && <div className="piece-reach" aria-hidden="true" style={{ left: extent.left, top: extent.top, width: extent.right - extent.left, height: extent.bottom - extent.top }} />}
+    {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} area={extent} />}
     <div className="piece-face" style={ring && pieceZoom !== undefined ? { filter: `url(#${ringId})` } : undefined}>
       {bag ? <ComponentView component={comp} components={components} row={0} back={false} />
         : <ComponentView component={comp} components={components} row={rollingRow ?? item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} editing={editing} controls />}
@@ -2956,12 +2967,14 @@ function orderBadgePlace(comp: Component, angle: number, zoom = 1): React.CSSPro
  * face's opaque pixels are grown by `offset` and by `offset + width`, and the band between them is filled with
  * `color`. Sizes are screen pixels; `scale` is the table zoom times the piece's scale.
  */
-function ShapeRing({ id, color, width, offset, scale, boxWidth, boxHeight }: {
-  id: string; color: string; width: number; offset: number; scale: number; boxWidth: number; boxHeight: number;
+function ShapeRing({ id, color, width, offset, scale, area }: {
+  id: string; color: string; width: number; offset: number; scale: number;
+  /** What the face draws, in its own pixels: its box, or more when its component doesn't clip its content. */
+  area: { left: number; top: number; right: number; bottom: number };
 }) {
   const outer = (offset + width) / scale, inner = offset / scale, margin = outer + 2 / scale;
   return <svg className="shape-ring-defs" width="0" height="0" aria-hidden="true" focusable="false">
-    <filter id={id} filterUnits="userSpaceOnUse" x={-margin} y={-margin} width={boxWidth + margin * 2} height={boxHeight + margin * 2} colorInterpolationFilters="sRGB">
+    <filter id={id} filterUnits="userSpaceOnUse" x={area.left - margin} y={area.top - margin} width={area.right - area.left + margin * 2} height={area.bottom - area.top + margin * 2} colorInterpolationFilters="sRGB">
       {/* Count faint pixels as part of the shape only from 40% opacity: the face's own shadow (its box-shadow, up to
           about 30% for a drop target's glow or a rolled die) mustn't count, or the ring traces it and is cut off by
           this filter's area, which only reaches the ring's width past the box. */}

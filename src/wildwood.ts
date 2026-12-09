@@ -30,7 +30,7 @@ const cardRows = [
 const guidePages = [
   { page: '1', title: 'Welcome to Wildwood', text: 'A small sample of what Stoliki can do. Every piece here is an ordinary component: click a name in the library to open it in the designer.\n\nTurn pages with Q and E. On a phone or tablet, tap to select, double-tap the deck to draw, pinch to zoom or double-tap the table and drag (twist to turn it), and long-press this guide for Next page. In the designer, long-press a layer to drag it to a new place.' },
   { page: '2', title: 'At the table', text: 'Double-click the spirit deck to draw, or hover it and press 1–9. Hover the deck or the die and press R to shuffle or roll. The amber pouch is a bag that never runs out: drag amber out of it and another piece takes its place.\n\nThe clearing is locked, so you can box-select over it. Hover it and press L to unlock it (Shift+L locks a piece’s order, H hides it). The Guide and controls group has its order locked, so it keeps its place in the Pieces panel.\n\nLocks, order locks and hiding can be for everyone or some seats (Selection tab): each wanderer is locked for everyone but its own player, seats that join later included. One spirit card is hidden from everyone: turn on Game master mode in the Actions menu to see it.' },
-  { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows, linked to a sheet on the web: Actions → Data sources shows them as a sheet to edit, and Refresh reads the sheet again, where a rule skips the cards marked DRAFT. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.' },
+  { page: '3', title: 'Designs', text: 'Spirit cards take their names, costs and art from CSV rows, linked to a sheet on the web: Actions → Data sources shows them as a sheet to edit, and Refresh reads the sheet again, where a rule skips the cards marked DRAFT. The botanical art is one linked artwork with three variants, fitted inside cards, tokens and the board.\n\nThe moon is a live boolean shape, each wanderer a union of two, and this page a vertical stack whose title hugs its text.\n\nStrokes sit centred on a shape’s outline, inside it or outside it (Stroke in the Design tab). The Grove name field’s frame is inside, so it stays within the field; each wanderer’s outline is outside and reaches past the token’s box, which shows because the Wanderer doesn’t clip its content (Behavior → Clip content to bounds, off for new components).' },
   { page: '4', title: 'Text and fonts', text: 'Card names, rules and these pages use Auto font size: the text shrinks to fit its box, so The elder oak of the deep wood fits on one line. The power number hugs its digits from a bottom-right pivot, so a 10 grows to the left; page numbers stay centred.\n\nTitles use Lora and the rest DM Sans, which come with Stoliki and show offline. The page number is in this device’s own serif font: the Font field lists the app’s fonts, the device’s and Google fonts.' },
   { page: '5', title: 'Grids', text: 'The table has a faint square grid (the Grids tool, under the select and pan tools, edits it). The stepping stones are a grid the Wanderer’s path board carries, so they travel with it: unlock and move the board, and they go along. It only takes wanderers, by their grid tag: drop one near a stone and it snaps on.\n\nOpen the path in the designer: its Stepping stones grid sits above its layers in the Layers panel. Select it to list its stones and see how close a wanderer must come to snap to each.' },
   { page: '6', title: 'Scripts and memory', text: 'Gather amber runs a Lua function from Actions → Scripting → Scripts. It draws from the amber supply, a stack that keeps its place even when empty, and counts in memory, which the Amber tally shows. When the supply runs out, the tally shows Supply empty: a layer whose Visible is bound to memory. With no seats, the amber lands at the button’s Drop pivot, a point in its design that game.pivot finds on the table. Every fifth amber, the Amber milestone popup shows on the gatherer’s screen only (game.popup with players), filled in with data; its buttons run a script action. Bringing a wanderer to the Heart of the wood puts its player first in turn order (game.setTurnOrder).' },
@@ -287,13 +287,14 @@ export function spiritDie(): Component {
 /** A walker: a head and a body joined by a live Union, one per seat colour. */
 function wanderer(): Component {
   const front = WANDERERS.flatMap(({ color, name, fill, edge }) => {
-    const figure = makeNode('compound', { name, x: 2, y: 1, width: 40, height: 52, fill, stroke: edge, strokeWidth: 1.5, compoundOperation: 'union', ...when('color', color) });
+    // Its outline is an outside stroke, which reaches past the token's box: the token doesn't clip its content, so it shows whole.
+    const figure = makeNode('compound', { name, x: 2, y: 1, width: 40, height: 52, fill, stroke: edge, strokeWidth: 2.5, strokeAlign: 'outside', compoundOperation: 'union', ...when('color', color) });
     return [figure,
       makeNode('shape', { name: 'Head', parent: figure.id, shapeKind: 'ellipse', x: 11, y: 0, width: 18, height: 18, fill }),
       makeNode('shape', { name: 'Body', parent: figure.id, shapeKind: 'path', x: 0, y: 14, width: 40, height: 38, fill,
         points: outline([[20, 0], [32, 6], [40, 38], [24, 38], [20, 26], [16, 38], [0, 38], [8, 6]]) })];
   });
-  return component('Wanderer', 'token', 44, 54, { gridTags: ['wanderer'], rows: WANDERERS.map(({ name, color }) => ({ name, color })), front, back: front.map(node => ({ ...node })) });
+  return component('Wanderer', 'token', 44, 54, { clipContent: false, gridTags: ['wanderer'], rows: WANDERERS.map(({ name, color }) => ({ name, color })), front, back: front.map(node => ({ ...node })) });
 }
 
 function wanderersPath(): Component {
@@ -377,11 +378,12 @@ function groveName(): Component {
     action: 'nameGrove',
     input: { placeholder: 'Name your grove…', accept: 'letters', characters: ' -', maxLength: 24, delayed: true },
     front: [
-      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, radius: 6 }),
+      // An inside stroke: the frame stays within the field's box.
+      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, strokeAlign: 'inside', radius: 6 }),
       makeNode('text', { name: 'Value', x: 12, y: 0, width: 196, height: 44, text: '', color: '#24413a', fontSize: 16, font: 'Lora', align: 'start', verticalAlign: 'center' }),
     ],
     // Printed double-sided, its back shows the empty box.
-    back: [makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, radius: 6 })],
+    back: [makeNode('shape', { name: 'Box', x: 0, y: 0, width: 220, height: 44, fill: '#fbf8ef', stroke: '#365d46', strokeWidth: 1.5, strokeAlign: 'inside', radius: 6 })],
   });
 }
 

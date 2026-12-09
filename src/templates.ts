@@ -12,9 +12,14 @@ export type TemplateKind = Exclude<Component['kind'], 'texture' | 'font' | 'mode
 /**
  * A new component of a kind, as **Add component** makes it: the card, token, board and dice templates are Wildwood's
  * own components (see src/wildwood.ts), with their botanical art drawn in (the same for every variant) rather than
- * linked, so adding one adds no other component.
+ * linked, so adding one adds no other component. New components don't clip their content to their bounds (components
+ * made before that setting do, see Component.clipContent).
  */
 export function template(kind: TemplateKind): Component {
+  return { ...templateLook(kind), clipContent: false };
+}
+
+function templateLook(kind: TemplateKind): Component {
   const base: Component = {
     id: uid('component'), name: 'Untitled component', kind: kind === 'blank' ? 'card' : kind,
     width: 220, height: 308, color: '#e9e5d7', front: [], back: [],
@@ -49,7 +54,8 @@ export function template(kind: TemplateKind): Component {
     Object.assign(base, { name: 'Input field', width: 240, height: 52, color: 'transparent', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false,
       input: { placeholder: 'Type here…' } });
     base.front = [
-      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 240, height: 52, fill: '#fbf8ef', stroke: '#9fb08c', strokeWidth: 1.5, radius: 10 }),
+      // An inside stroke keeps the field's frame within its box.
+      makeNode('shape', { name: 'Box', x: 0, y: 0, width: 240, height: 52, fill: '#fbf8ef', stroke: '#9fb08c', strokeWidth: 1.5, strokeAlign: 'inside', radius: 10 }),
       makeNode('text', { name: 'Value', x: 14, y: 0, width: 212, height: 52, text: '', color: '#24413a', fontSize: 18, font: 'DM Sans', align: 'start', verticalAlign: 'center' }),
     ];
   } else if (kind === 'popup') {
@@ -58,7 +64,7 @@ export function template(kind: TemplateKind): Component {
     Object.assign(base, { name: 'Popup', width: 360, height: 190, color: 'transparent', flippable: false, hand: false, hideInHand: false, stackable: false, shufflable: false,
       rows, csv: 'title,text\n' + rows.map(row => [row.title, `"${row.text}"`].join(',')).join('\n'), popup: { blur: true, draggable: true } });
     base.front = [
-      makeNode('shape', { name: 'Card', x: 0, y: 0, width: 360, height: 190, fill: '#fbf8ef', stroke: '#d8d0b4', strokeWidth: 1, radius: 14 }),
+      makeNode('shape', { name: 'Card', x: 0, y: 0, width: 360, height: 190, fill: '#fbf8ef', stroke: '#d8d0b4', strokeWidth: 1, strokeAlign: 'inside', radius: 14 }),
       makeNode('text', { name: 'Title', x: 28, y: 26, width: 304, height: 34, text: '{{title}}', fontSize: 22, font: 'Lora', color: '#24413a', align: 'start' }),
       makeNode('text', { name: 'Text', x: 28, y: 72, width: 304, height: 92, text: '{{text}}', fontSize: 14, color: '#4e5b4f', align: 'start' }),
     ];

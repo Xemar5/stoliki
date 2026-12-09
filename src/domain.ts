@@ -94,6 +94,11 @@ const nodeFields = z.object({
   sides: z.number().int().min(3).max(100).default(5),
   innerRadius: num.min(0.05).max(0.95).default(0.5),
   stroke: color.default('transparent'), strokeWidth: num.min(0).max(200).default(0),
+  /**
+   * Where a shape's stroke sits on its outline: centred on it (absent, as strokes always were), inside the shape or
+   * outside it. Open paths have no inside, so they always centre theirs (see src/componentExtent.ts strokeAlignOf).
+   */
+  strokeAlign: z.enum(['center', 'inside', 'outside']).optional(),
   compoundOperation: z.enum(['union', 'subtract', 'intersect', 'exclude']).default('union'),
   componentId: id.optional(),
   nestedFit: z.enum(['stretch', 'contain', 'cover']).default('stretch'),
@@ -186,6 +191,12 @@ export const componentSchema = z.object({
   stackTags: z.array(tagSchema).max(50).optional(),
   /** Show the corner preview when hovering its pieces even while they are locked (locked pieces have none otherwise). */
   previewWhenLocked: z.boolean().optional(),
+  /**
+   * Whether its faces clip what their layers draw to its box (Behavior → Clip content to bounds). Absent means they do,
+   * as every component did before the setting existed, so older projects keep their look; new components are made with
+   * `false`, which draws strokes and layers past the box and measures pieces by what they draw (src/componentExtent.ts).
+   */
+  clipContent: z.boolean().optional(),
   /** The popup its face-up pieces show next to the pointer while it rests on them (see src/tooltips.ts). */
   tooltip: tooltipSchema.optional(),
   /** Grid tags: each grid's filter decides by these whether the component's pieces snap to it (see src/grids.ts). */
@@ -1372,7 +1383,7 @@ export function visibleStackMembers(project: Project, instance: Instance): Insta
   const members = stackMembers(project, instance);
   return instance.stack && instance.stackReversed ? members.reverse() : members;
 }
-export function visibleBack(instance: Instance): boolean {
+export function visibleBack(instance: Pick<Instance, 'flipped' | 'stack' | 'stackReversed'>): boolean {
   return instance.flipped !== !!(instance.stack && instance.stackReversed);
 }
 
