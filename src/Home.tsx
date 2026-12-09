@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, Pencil, Play, Plus, RadioTower, Search, Trash2, Upload, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Dices, Download, FileArchive, FolderPlus, GripVertical, HardDrive, History as HistoryIcon, LayoutGrid, LayoutList, Link2, ListChecks, LoaderCircle, Pencil, Play, Plus, RadioTower, Search, Trash2, TriangleAlert, Upload, Users, X } from 'lucide-react';
 import { ComponentThumbnail } from './ComponentView';
 import { type Project } from './domain';
 import { GAME_PROJECTS, type GameProjectId } from './gameProjects';
@@ -13,6 +13,7 @@ import { ProjectSettings, type ProjectInfo } from './ProjectSettings';
 import { RoomsWindow } from './RoomList';
 import { browserStorage, formatSize, projectStorageSize } from './storageUsage';
 import { useCompactLayout } from './compactLayout';
+import { moved, selectionToDelete, type ImportOutcome } from './homeBatch';
 
 /** Where this browser remembers whether Home lists projects or shows them as a grid of tiles. */
 const HOME_VIEW_KEY = 'tablecraft.home-view';
@@ -52,13 +53,79 @@ function ImportButton({ onImport, onImportTts }: { onImport: () => void; onImpor
       items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
     }
   }}>
-    <button className="button home-import-main" onClick={onImport} title="Import Stoliki project ZIPs (.stoliki.zip)"><Upload size={16} /> Import projects</button>
+    <button className="button home-import-main" onClick={onImport} title="Import Stoliki project ZIPs (.stoliki.zip): pick several to import them in an order you choose"><Upload size={16} /> Import projects</button>
     <button className="button home-import-more" aria-label="More ways to import" title="More ways to import" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><ChevronDown size={14} /></button>
     {open && <div ref={menu} className="header-menu-list home-import-menu" role="menu" aria-label="Import projects from">
       <button type="button" role="menuitem" onClick={() => choose(onImport)}><span className="header-menu-icon" aria-hidden="true"><FileArchive size={15} /></span><span className="header-menu-label">Stoliki projects (.zip)…</span><span /></button>
       <button type="button" role="menuitem" onClick={() => choose(onImportTts)}><span className="header-menu-icon" aria-hidden="true"><Dices size={15} /></span><span className="header-menu-label">Tabletop Simulator saves and mods…</span><span /></button>
     </div>}
   </div>;
+}
+
+/**
+ * Several project ZIPs picked at once, imported one at a time from the top, each once the one before has finished (each
+ * file's projects go to the top of Home, so the order is theirs there too). Browsers hand picked files over in their file
+ * picker's order, not the order they were picked in, so the window shows that order to be changed before importing. A file
+ * that fails doesn't stop the ones after it: each row says how its file went, and the window stays open until closed.
+ */
+function ImportQueue({ files, onImport, onClose }: {
+  files: File[]; onClose: () => void;
+  onImport: (files: File[], report: (index: number, outcome: ImportOutcome) => void) => Promise<void>;
+}) {
+  // Indexes into `files`, in the order they'll be imported.
+  const [order, setOrder] = useState(() => files.map((_, index) => index));
+  const [outcomes, setOutcomes] = useState<(ImportOutcome | undefined)[]>();
+  const [running, setRunning] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
+  const move = (from: number, to: number, direction: 'up' | 'down') => {
+    const key = order[from];
+    setOrder(moved(order, from, to));
+    // Focus stays on the moved file, on the same arrow while it can still go that way.
+    requestAnimationFrame(() => {
+      const row = list.current?.querySelector(`[data-file="${key}"]`);
+      const arrow = (way: 'up' | 'down') => row?.querySelector<HTMLButtonElement>(`.home-import-${way}`);
+      [arrow(direction), arrow(direction === 'up' ? 'down' : 'up')].find(button => button && !button.disabled)?.focus();
+    });
+  };
+  const start = async () => {
+    setRunning(true); setOutcomes(order.map(() => undefined));
+    try { await onImport(order.map(index => files[index]), (index, outcome) => setOutcomes(current => current?.map((item, n) => n === index ? outcome : item))); }
+    finally { setRunning(false); }
+  };
+  const finished = !running && !!outcomes;
+  const failures = outcomes?.filter(outcome => outcome?.state === 'failed').length ?? 0;
+  const current = outcomes?.findIndex(outcome => outcome?.state === 'importing') ?? -1;
+  // It can't close while files are importing: the rest would still import, with nothing showing how they went.
+  const close = () => { if (!running) onClose(); };
+  return <Modal title="Import projects" subtitle="One file at a time, from the top, each once the one before has finished. Each file’s projects go to the top of your projects, so the last file’s end up first." onClose={close}>
+    <div className="home-import-queue">
+      {!outcomes && <p className="home-import-note">Your browser lists the files in its own order, which may not be the order you picked them in: move them into the order you want. If a file can’t be imported, the ones after it still are.</p>}
+      <ol ref={list} aria-label="Files to import, in order">{order.map((key, index) => {
+        const file = files[key], outcome = outcomes?.[index];
+        const state = outcome?.state ?? (outcomes ? 'waiting' : 'ready');
+        return <li key={key} data-file={key} className={`home-import-file ${state}`}>
+          <span className="home-import-index" aria-hidden="true">{index + 1}</span>
+          <span className="home-import-name"><strong>{file.name}</strong>
+            <small>{outcome && outcome.state !== 'importing' ? outcome.message : state === 'importing' ? 'Importing…' : state === 'waiting' ? 'Waiting' : formatSize(file.size)}</small></span>
+          {state === 'importing' && <LoaderCircle className="spin" size={16} aria-hidden="true" />}
+          {state === 'done' && <Check size={16} aria-hidden="true" />}
+          {state === 'failed' && <TriangleAlert size={16} aria-hidden="true" />}
+          {!outcomes && <span className="home-import-moves">
+            <button type="button" className="icon-button home-import-up" aria-label={`Move ${file.name} up`} title="Import it earlier" disabled={index === 0} onClick={() => move(index, index - 1, 'up')}><ArrowUp size={15} /></button>
+            <button type="button" className="icon-button home-import-down" aria-label={`Move ${file.name} down`} title="Import it later" disabled={index === order.length - 1} onClick={() => move(index, index + 1, 'down')}><ArrowDown size={15} /></button>
+            <button type="button" className="icon-button" aria-label={`Leave out ${file.name}`} title="Don't import it" disabled={order.length === 1} onClick={() => setOrder(order.filter(item => item !== key))}><X size={15} /></button>
+          </span>}
+        </li>;
+      })}</ol>
+      <p className="home-import-status" role="status">{running ? `Importing ${current + 1} of ${order.length}…`
+        : finished ? failures ? `${order.length - failures} of ${order.length} files imported. ${failures === 1 ? 'One' : failures} couldn’t be: ${failures === 1 ? 'its row says' : 'their rows say'} why.` : `All ${order.length} files imported.` : ''}</p>
+      <div className="modal-actions">{finished
+        // It takes the focus from Import, which it replaces.
+        ? <button type="button" className="button primary" autoFocus onClick={onClose}>Close</button>
+        : <><button type="button" className="button" disabled={running} onClick={close}>Cancel</button>
+          <button type="button" className="button primary" disabled={running} onClick={() => void start()}><Upload size={15} /> Import {order.length} file{order.length === 1 ? '' : 's'}</button></>}</div>
+    </div>
+  </Modal>;
 }
 
 /**
@@ -93,8 +160,9 @@ function StorageMeter({ projects, histories }: { projects: Project[]; histories:
  * project closes the loaded one. A search box narrows the projects, and they show as a list or a grid of tiles. Your
  * rooms opens a window of the live rooms this browser opened on the multiplayer server (`rooms`), to rejoin or close.
  * The loaded project's live room carries on while Home shows; closing the project (or loading another) leaves it.
+ * Select (in the toolbar) puts a check box on every project, to export or delete several together.
  */
-export function Home({ projects, open, live, progress, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, onImportTts, onExport, onExportAll, onJoin, rooms, onRejoin, onCloseRoom, notify }: {
+export function Home({ projects, open, live, progress, histories, onLoad, onContinue, onCloseProject, onHistory, onDelete, onReorder, onCreate, onUpdate, onStatus, onImport, importQueue, onImportFiles, onImportClosed, onImportTts, onExport, onExportSelected, onExportAll, onJoin, rooms, onRejoin, onCloseRoom, notify }: {
   projects: Project[]; open?: { id: string; context: string; dirty: boolean }; histories: Record<string, History>;
   /**
    * The open project's live room, which carries on while Home shows (closing the project leaves it): its code, the badge
@@ -105,12 +173,19 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
   onCloseRoom: () => Promise<void>;
   /** A project loading or closing: its card shows the progress, and no other project can load or close until it's done. */
   progress?: ProgressView;
-  onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void; onDelete: (id: string) => void;
+  onLoad: (id: string) => void; onContinue: () => void; onCloseProject: () => void; onHistory: (id: string) => void;
+  /** Deletes projects (one, or the selection's), never the open one. */
+  onDelete: (ids: string[]) => void;
   onReorder: (id: string, targetId: string, after: boolean) => void; onCreate: (name: string, description: string, game?: GameProjectId) => void;
   /** Saves the project settings of a project (loaded or not): its name, description and icon, and changed settings. */
   onUpdate: (id: string, info: ProjectInfo, settings: Partial<Project['settings']>) => void;
   onStatus: (id: string, status: History['status'], baseId?: string) => void;
   onImport: () => void; onImportTts: () => void; onExport: (project: Project) => void; onExportAll: () => void; onJoin: () => void;
+  /** Project ZIPs picked together, for the import window to order; `onImportFiles` imports them in turn, reporting each. */
+  importQueue?: File[]; onImportClosed: () => void;
+  onImportFiles: (files: File[], report: (index: number, outcome: ImportOutcome) => void) => Promise<void>;
+  /** Exports the selected projects as one ZIP. */
+  onExportSelected: (ids: string[]) => void;
   rooms: { uri: string; database: string }; onRejoin: (code: string) => void; notify: (message: string, error?: boolean) => void;
 }) {
   const [dragged, setDragged] = useState<string>();
@@ -143,6 +218,24 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
   // A phone shows the tiles: a list row has no room there for a project's details beside its name.
   const compact = useCompactLayout();
   const grid = compact || view === 'grid';
+  // Selecting: projects picked to export or delete together, in Home's order. A search doesn't drop them, and the
+  // confirmation names every one; deleted projects drop out by themselves.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const selectMode = selecting && projects.length > 0;
+  const chosen = projects.filter(project => selected.has(project.id));
+  const shown = [...shownLoaded ? [shownLoaded] : [], ...shownOthers];
+  const allShown = shown.length > 0 && shown.every(project => selected.has(project.id));
+  const someShown = shown.some(project => selected.has(project.id));
+  const pick = (ids: string[], on: boolean) => setSelected(current => {
+    const next = new Set(current);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmDelete(false); };
+  // The open project (loaded, loading or live) stays, as its own card offers no delete: it's closed first.
+  const { deleting: doomed, kept } = selectionToDelete(chosen, loaded ? loaded.id : undefined);
   const status = (id: string) => {
     const history = histories[id];
     const snapshots = history?.snapshots.length ?? 0, sessions = history?.sessions.length ?? 0;
@@ -158,8 +251,13 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
     </div>;
   const card = (project: Project, index: number) => {
     const isOpen = project === loaded;
+    const isSelected = selectMode && selected.has(project.id);
     return <article key={project.id}
-      className={`home-project${isOpen ? ' home-project-open' : ''}${drop?.id === project.id ? drop.after ? ' library-drop-after' : ' library-drop-before' : ''}`}
+      className={`home-project${isOpen ? ' home-project-open' : ''}${isSelected ? ' home-project-selected' : ''}${drop?.id === project.id ? drop.after ? ' library-drop-after' : ' library-drop-before' : ''}`}
+      // While selecting, a click anywhere on a card but its buttons and links picks it (a big target for a finger).
+      onClick={selectMode ? event => {
+        if (!(event.target instanceof Element && event.target.closest('button, a, input, label, details'))) pick([project.id], !selected.has(project.id));
+      } : undefined}
       onDragOver={event => {
         if (!dragged || dragged === project.id || isOpen) return;
         event.preventDefault();
@@ -174,6 +272,8 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
         setDragged(undefined); setDrop(undefined);
       }}>
       <div className="home-project-heading">
+        {selectMode && <label className="home-project-check" title={isSelected ? 'Selected: click to leave it out' : 'Select it to export or delete with others'}>
+          <input type="checkbox" aria-label={`Select project ${project.name}`} checked={isSelected} onChange={event => pick([project.id], event.target.checked)} /></label>}
         {grid && <ProjectPreview project={project} grid />}
         {/* The order is the whole list's, so it can't be changed while a search hides some projects. */}
         {!isOpen && !searching && <button className="icon-button home-project-grip" aria-label={`Reorder project ${project.name}`} title={grid ? 'Drag to reorder; arrow keys when focused' : 'Drag to reorder; Up/Down when focused'} draggable
@@ -219,8 +319,26 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
           onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery(''); } }} />
         {query && <button type="button" className="icon-button" aria-label="Clear search" title="Clear search" onClick={() => setQuery('')}><X size={14} /></button>}
       </label>
+      <button type="button" className={`button home-select-toggle${selectMode ? ' active' : ''}`} aria-pressed={selectMode}
+        title={selectMode ? 'Stop selecting' : 'Select several projects to export or delete together'} onClick={() => selectMode ? stopSelecting() : setSelecting(true)}><ListChecks size={16} /> Select</button>
       {!compact && <span className="library-views home-views" role="radiogroup" aria-label="Project view">{([['list', 'List view', LayoutList], ['grid', 'Grid view', LayoutGrid]] as const).map(([value, label, Icon]) =>
         <button key={value} type="button" role="radio" aria-checked={view === value} aria-label={label} title={label} className={view === value ? 'active' : ''} onClick={() => chooseView(value)}><Icon size={16} /></button>)}</span>}
+    </div>}
+    {/* Stays in sight while the list scrolls. */}
+    {selectMode && <div className="home-selection" role="toolbar" aria-label="Selected projects"
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); stopSelecting(); } }}>
+      <label className="home-selection-all" title={searching ? 'Select or clear the projects the search shows' : 'Select or clear every project'}>
+        <input type="checkbox" aria-label={searching ? 'Select all matching projects' : 'Select all projects'} checked={allShown} disabled={!shown.length}
+          ref={element => { if (element) element.indeterminate = someShown && !allShown; }} onChange={event => pick(shown.map(project => project.id), event.target.checked)} />
+        <span>{chosen.length} selected</span></label>
+      <span className="home-selection-actions">
+        <button type="button" className="button" disabled={!chosen.length} title="One ZIP with the selected projects, each with all its snapshots and sessions"
+          onClick={() => onExportSelected(chosen.map(project => project.id))}><Download size={15} /> Export selected</button>
+        <button type="button" className="button danger" disabled={!doomed.length || !!progress}
+          title={kept && !doomed.length ? `${kept.name} is open: close it to delete it` : 'Delete the selected projects from this browser (asks first)'}
+          onClick={() => setConfirmDelete(true)}><Trash2 size={15} /> Delete selected</button>
+        <button type="button" className="icon-button" aria-label="Stop selecting" title="Stop selecting (Esc)" onClick={stopSelecting}><X size={16} /></button>
+      </span>
     </div>}
     {shownLoaded && <section className="home-open" aria-label="Open project"><h2 className="home-section-title">Open project</h2><div className={listClass}>{card(shownLoaded, -1)}</div></section>}
     {shownLoaded && (shownOthers.length > 0 || !searching) && <h2 className="home-section-title">Other projects</h2>}
@@ -232,8 +350,19 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
     {roomsOpen && <RoomsWindow uri={rooms.uri} database={rooms.database} notify={notify} onClose={() => setRoomsOpen(false)} live={live?.code} onCloseLive={onCloseRoom}
       onRejoin={code => { setRoomsOpen(false); onRejoin(code); }} />}
     {deleting && <Modal title={`Delete ${deleting.name}?`} subtitle="This removes the project from this browser. Export it first to keep a backup. Other projects keep their last linked snapshots." onClose={() => setDeleting(undefined)}>
-      <div className="modal-actions"><button className="button" onClick={() => setDeleting(undefined)}>Cancel</button><button className="button danger" onClick={() => { onDelete(deleting.id); setDeleting(undefined); }}>Delete project</button></div>
+      <div className="modal-actions"><button className="button" onClick={() => setDeleting(undefined)}>Cancel</button><button className="button danger" onClick={() => { onDelete([deleting.id]); setDeleting(undefined); }}>Delete project</button></div>
     </Modal>}
+    {confirmDelete && selectMode && doomed.length > 0 && <Modal title={doomed.length === 1 ? `Delete ${doomed[0].name}?` : `Delete ${doomed.length} projects?`}
+      subtitle={`This removes ${doomed.length === 1 ? 'the project' : 'them'} from this browser. Export ${doomed.length === 1 ? 'it' : 'them'} first to keep a backup. Other projects keep their last linked snapshots.`} onClose={() => setConfirmDelete(false)}>
+      <div className="home-delete-many">
+        <ul aria-label="Projects to delete">{doomed.map(project => <li key={project.id}><Trash2 size={14} aria-hidden="true" /><span>{project.name}</span></li>)}</ul>
+        {kept && <p>{kept.name} is open, so it stays: close it to delete it.</p>}
+      </div>
+      <div className="modal-actions"><button className="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+        <button className="button danger" onClick={() => { onDelete(doomed.map(project => project.id)); setConfirmDelete(false); }}>
+          {doomed.length === 1 ? 'Delete project' : `Delete ${doomed.length} projects`}</button></div>
+    </Modal>}
+    {importQueue && <ImportQueue files={importQueue} onImport={onImportFiles} onClose={onImportClosed} />}
     {creating && <Modal title="New project" subtitle="Give your next game a place to grow." onClose={() => setCreating(false)}><form className="new-project-form" onSubmit={event => {
       event.preventDefault(); onCreate(name.trim(), description.trim(), start || undefined); setCreating(false);
     }}>

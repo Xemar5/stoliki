@@ -38,6 +38,7 @@ import { cleanLabelSteps, DEFAULT_LABEL_STEPS, LABEL_MODE_NAMES, LABEL_STEP, LAB
 import { applyUiScale, clampUiScale, uiScale, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './uiScale';
 import { tableSnapshot } from './tableSnapshot';
 import { Home } from './Home';
+import { importSummary, selectionZipName, type ImportOutcome } from './homeBatch';
 import { progressView, usePictureWait, type ProjectProgress } from './ProjectProgress';
 import { LinkedComponent } from './LinkedComponent';
 import { linkComponent, linkedProject, localComponentCopy, refreshProjectLinks } from './projectLinks';
@@ -212,6 +213,10 @@ export default function App() {
   const setArchive = useCallback((update: Archive | ((current: Archive) => Archive)) => {
     setWorkspace(current => ({ archive: typeof update === 'function' ? update(current.archive) : update, histories: {} }));
   }, []);
+  // The projects as the last change left them, for a handler that changes them more than once before React renders:
+  // importing several ZIPs one after another builds each on the one before (importZip sets it at once).
+  const archiveRef = useRef(archive);
+  useLayoutEffect(() => { archiveRef.current = archive; }, [archive]);
   const [storageError, setStorageError] = useState(initial.error);
   // Writes reach IndexedDB after the change, so a refused one (a full disk) is reported when it happens.
   useEffect(() => onAppStorageFailure(error => setStorageError(current => current
@@ -337,6 +342,8 @@ export default function App() {
   const [modal, setModal] = useState<'templates' | 'settings' | 'session' | 'help' | 'save' | 'load' | 'link' | 'seat' | 'print' | 'project' | 'converters'>();
   // Home's Tabletop Simulator import window.
   const [ttsImport, setTtsImport] = useState(false);
+  // Project ZIPs picked together on Home, in the browser's order until its import window sets theirs (see importFiles).
+  const [importQueue, setImportQueue] = useState<File[]>();
   // The script editor and memory windows float over the workspace and stay open while you play.
   const [scriptWindow, setScriptWindow] = useState(false);
   const [memoryWindow, setMemoryWindow] = useState(false);
@@ -995,46 +1002,69 @@ export default function App() {
     const kept = liveId && refreshed !== next && next.projects.find(p => p.id === liveId);
     return kept ? { ...refreshed, projects: refreshed.projects.map(p => p.id === liveId ? kept : p) } : refreshed;
   };
+  /** Imports a project or component ZIP: resolves to what it imported, or rejects with why it couldn't. */
+  const importZip = async (file: File) => {
+    if (file.size > 60 * 1024 * 1024) throw new Error('ZIP imports must be at most 60 MiB.');
+    const imported = readPortableZip(new Uint8Array(await file.arrayBuffer()));
+    if (imported.kind === 'archive') {
+      // Not the render's `archive`: the file imported just before this one may not have rendered yet.
+      const archive = archiveRef.current;
+      const incoming = imported.archive;
+      const ids = new Map(incoming.projects.map(p => [p.id, uid('project')]));
+      const projects = incoming.projects.map(p => ({ ...p, id: ids.get(p.id)!, components: p.components.map(c => c.source?.projectId && ids.has(c.source.projectId)
+        ? { ...c, source: { ...c.source, projectId: ids.get(c.source.projectId)! } } : c) }));
+      if (archive.projects.length + projects.length > 100) throw new Error('A workspace can contain at most 100 projects.');
+      if (!projects.length) throw new Error('The imported archive has no projects.');
+      // Imported projects go at the top of Home's list, in the archive's order. Their snapshots and sessions come along;
+      // a project without draft snapshots starts with one of itself. Each project rests at its latest draft (or base),
+      // like every project that isn't loaded.
+      const imports = projects.map((project, n) => {
+        const old = incoming.projects[n].id, saved = imported.histories[old];
+        let history = saved ? remapHistory(saved, ids, project.id) : emptyHistory();
+        if (!history.snapshots.length) history = addSnapshot(history, makeSnapshot(project, `${project.name} - initial state`));
+        const resting = restingSnapshot(history);
+        return { project: resting ? restoreSnapshot(resting, project) : project, history };
+      });
+      // Links are refreshed before anything is saved, so a link that can't be refreshed leaves no snapshots behind.
+      const next = relink({ ...archive, projects: [...imports.map(item => item.project), ...archive.projects] });
+      const written: string[] = [];
+      try { for (const { project, history } of imports) { saveHistory(project.id, history); written.push(project.id); } }
+      catch (error) { written.forEach(removeHistory); throw new Error(`The snapshots couldn't be saved in this browser: ${message(error)}`); }
+      historiesRef.current = { ...historiesRef.current, ...Object.fromEntries(imports.map(({ project, history }) => [project.id, history])) };
+      setHistories(historiesRef.current);
+      archiveRef.current = next;
+      setArchive(next);
+      setStorageError(null);
+      const snapshots = imports.reduce((sum, { history }) => sum + history.snapshots.length + history.sessions.reduce((total, session) => total + session.snapshots.length, 0), 0);
+      return `Imported ${projects.length} project${projects.length === 1 ? '' : 's'} with ${snapshots} snapshot${snapshots === 1 ? '' : 's'}.${home ? '' : ' Load them from Home.'}`;
+    }
+    if (home) throw new Error('Open a project before importing a component.');
+    const bundle = remapComponentBundle(imported.bundle);
+    const remapped = { ...bundle, components: withUniqueAssetNames(bundle.components, project.components) };
+    validateProject({ ...project, components: [...project.components, ...remapped.components] });
+    if (!await dispatch({ type: 'addComponents', components: remapped.components })) throw new Error('Components could not be imported.');
+    edit(remapped.rootId);
+    return `Imported ${remapped.components.length} linked component${remapped.components.length === 1 ? '' : 's'}.`;
+  };
   const importFile = async (file?: File) => {
     if (!file) return;
-    try {
-      if (file.size > 60 * 1024 * 1024) throw new Error('ZIP imports must be at most 60 MiB.');
-      const imported = readPortableZip(new Uint8Array(await file.arrayBuffer()));
-      if (imported.kind === 'archive') {
-        const incoming = imported.archive;
-        const ids = new Map(incoming.projects.map(p => [p.id, uid('project')]));
-        const projects = incoming.projects.map(p => ({ ...p, id: ids.get(p.id)!, components: p.components.map(c => c.source?.projectId && ids.has(c.source.projectId)
-          ? { ...c, source: { ...c.source, projectId: ids.get(c.source.projectId)! } } : c) }));
-        if (archive.projects.length + projects.length > 100) throw new Error('A workspace can contain at most 100 projects.');
-        if (!projects.length) throw new Error('The imported archive has no projects.');
-        // Imported projects go at the top of Home's list, in the archive's order. Their snapshots and sessions come along;
-        // a project without draft snapshots starts with one of itself. Each project rests at its latest draft (or base),
-        // like every project that isn't loaded.
-        const imports = projects.map((project, n) => {
-          const old = incoming.projects[n].id, saved = imported.histories[old];
-          let history = saved ? remapHistory(saved, ids, project.id) : emptyHistory();
-          if (!history.snapshots.length) history = addSnapshot(history, makeSnapshot(project, `${project.name} - initial state`));
-          const resting = restingSnapshot(history);
-          return { project: resting ? restoreSnapshot(resting, project) : project, history };
-        });
-        const written: string[] = [];
-        try { for (const { project, history } of imports) { saveHistory(project.id, history); written.push(project.id); } }
-        catch (error) { written.forEach(removeHistory); throw new Error(`The snapshots couldn't be saved in this browser: ${message(error)}`); }
-        historiesRef.current = { ...historiesRef.current, ...Object.fromEntries(imports.map(({ project, history }) => [project.id, history])) };
-        setHistories(historiesRef.current);
-        setArchive(relink({ ...archive, projects: [...imports.map(item => item.project), ...archive.projects] }));
-        setStorageError(null);
-        const snapshots = imports.reduce((sum, { history }) => sum + history.snapshots.length + history.sessions.reduce((total, session) => total + session.snapshots.length, 0), 0);
-        notify(`Imported ${projects.length} project${projects.length === 1 ? '' : 's'} with ${snapshots} snapshot${snapshots === 1 ? '' : 's'}.${home ? '' : ' Load them from Home.'}`);
-      } else {
-        if (home) throw new Error('Open a project before importing a component.');
-        const bundle = remapComponentBundle(imported.bundle);
-        const remapped = { ...bundle, components: withUniqueAssetNames(bundle.components, project.components) };
-        validateProject({ ...project, components: [...project.components, ...remapped.components] });
-        if (!await dispatch({ type: 'addComponents', components: remapped.components })) throw new Error('Components could not be imported.');
-        edit(remapped.rootId); notify(`Imported ${remapped.components.length} linked component${remapped.components.length === 1 ? '' : 's'}.`);
-      }
-    } catch (error) { notify(`Import failed: ${error instanceof Error ? error.message : String(error)}`, true); }
+    try { notify(await importZip(file)); } catch (error) { notify(`Import failed: ${message(error)}`, true); }
+  };
+  /**
+   * Imports project ZIPs (several picked on Home) one at a time, in the order given, each once the one before has
+   * finished; Home's import window shows how each went. A file that fails doesn't stop the ones after it, and the toast
+   * sums up.
+   */
+  const importFiles = async (files: readonly File[], report: (index: number, outcome: ImportOutcome) => void) => {
+    const failed: string[] = [];
+    for (const [index, file] of files.entries()) {
+      report(index, { state: 'importing' });
+      // Its row says so before the ZIP is read, which holds up the page.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      try { report(index, { state: 'done', message: await importZip(file) }); }
+      catch (error) { failed.push(file.name); report(index, { state: 'failed', message: `Import failed: ${message(error)}` }); }
+    }
+    notify(importSummary(files.length, failed), failed.length > 0);
   };
   /** Imports a PDF as a book (and the PDF itself as an asset the book shows), then opens the book in the designer. */
   const importPdf = async (file?: File) => {
@@ -1120,6 +1150,11 @@ export default function App() {
         notify(`Imported ${components.length} asset${components.length === 1 ? '' : 's'}.${left.length ? ` ${[...new Set(left)].join(' ')}` : ''}`);
       }
     } catch (error) { notify(`Asset import failed: ${error instanceof Error ? error.message : String(error)}`, true); }
+  };
+  /** Exports projects (Export all, or those selected on Home) as one ZIP, each with all its snapshots and sessions. */
+  const exportProjects = (projects: Project[], name: string) => {
+    try { downloadZip(name, createPortableZip({ ...archive, projects }, Object.fromEntries(projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
+    catch (error) { notify(`Export failed: ${message(error)}`, true); }
   };
   /** Exports a project with the chosen snapshots (by default all of them) and the sessions they belong to. */
   const exportProject = (project: Project, snapshotIds?: ReadonlySet<string>) => {
@@ -1733,25 +1768,27 @@ export default function App() {
         }) } }));
       }}
       onImport={() => fileInput.current?.click()} onExport={item => setExportFor(item.id)}
+      importQueue={importQueue} onImportFiles={importFiles} onImportClosed={() => setImportQueue(undefined)}
+      onExportSelected={ids => { const chosen = archive.projects.filter(p => ids.includes(p.id)); if (chosen.length) exportProjects(chosen, selectionZipName(chosen)); }}
       onImportTts={() => setTtsImport(true)}
       onJoin={() => leaveProject('join a table', () => { setConnectionError(''); setModal('session'); })}
       rooms={{ uri, database }} notify={notify}
       // Rejoining shows the join dialog, which says how connecting goes.
       onRejoin={code => { if (sessionRef.current?.code === code) { setHome(false); setModal(undefined); } else if (!connecting) leaveProject('join a table', () => { setConnectionError(''); setRoomCode(code); setModal('session'); void join(false, code); }); }}
-      onExportAll={() => {
-        try { downloadZip('stoliki-workspace.zip', createPortableZip(archive, Object.fromEntries(archive.projects.flatMap(p => histories[p.id] ? [[p.id, histories[p.id]]] : [])))); }
-        catch (error) { notify(`Export failed: ${message(error)}`, true); }
-      }}
-      onDelete={id => {
+      onExportAll={() => exportProjects(archive.projects, 'stoliki-workspace.zip')}
+      // One project's delete or the selection's; never the loaded one (Home doesn't offer it), so never a live room's.
+      onDelete={ids => {
         try {
-          if (openRef.current?.projectId === id) throw new Error('Close the project first.');
-          removeHistory(id);
-          historiesRef.current = Object.fromEntries(Object.entries(historiesRef.current).filter(([key]) => key !== id));
+          if (openRef.current && ids.includes(openRef.current.projectId)) throw new Error('Close the project first.');
+          const gone = new Set(ids);
+          ids.forEach(removeHistory);
+          historiesRef.current = Object.fromEntries(Object.entries(historiesRef.current).filter(([key]) => !gone.has(key)));
           setHistories(historiesRef.current);
           setWorkspace(current => {
-            const histories = { ...current.histories }; delete histories[id];
-            return { archive: { ...current.archive, projects: current.archive.projects.filter(p => p.id !== id) }, histories };
+            const histories = Object.fromEntries(Object.entries(current.histories).filter(([key]) => !gone.has(key)));
+            return { archive: { ...current.archive, projects: current.archive.projects.filter(p => !gone.has(p.id)) }, histories };
           });
+          if (ids.length > 1) notify(`Deleted ${ids.length} projects.`);
         } catch (error) { notify(`Unable to delete project: ${String(error)}`, true); }
       }}
       onReorder={(id, targetId, after) => setWorkspace(current => {
@@ -1835,7 +1872,11 @@ export default function App() {
           onClick={() => mode === 'playground' ? setInspectorVisible(!inspectorVisible) : setDesignerInspectorVisible(!designerInspectorVisible)}><PanelRight size={20} /><span>Inspector</span></button>
       </>}
     </nav>}
-    <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
+    {/* Home imports several project ZIPs at once, in an order its import window lets the player set; the library one component ZIP. */}
+    <input ref={fileInput} type="file" accept=".zip,application/zip" multiple={home} hidden onChange={e => {
+      const files = [...e.target.files ?? []]; e.target.value = '';
+      if (home && files.length > 1) setImportQueue(files); else void importFile(files[0]);
+    }} />
     <input ref={textureInput} type="file" accept={TEXTURE_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'texture'); e.target.value = ''; }} />
     <input ref={fontInput} type="file" accept={FONT_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'font'); e.target.value = ''; }} />
     <input ref={modelInput} type="file" accept={MODEL_ACCEPT} multiple hidden onChange={e => { void importAssets(e.target.files, 'model'); e.target.value = ''; }} />
