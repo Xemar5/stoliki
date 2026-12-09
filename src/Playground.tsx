@@ -1224,8 +1224,12 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   };
   // The selected pieces that hold others, or are empty pieces.
   const unwrapIds = selected.filter(id => { const item = family.byId.get(id); return !!item && !item.holder && (!!item.empty || family.children.has(id)); });
+  // Taking pieces out moves them in the hierarchy, which their own order lock or their holder's keeps.
+  const unwrapHeld = unwrapIds.some(id => family.byId.get(id)?.orderLocked || family.children.get(id)?.some(child => child.orderLocked))
+    && 'Its place in the order is locked. Unlock its order first.';
   const unwrapSelected = () => {
     if (!unwrapIds.length) { notify('Select an empty piece, or a piece holding others, to take out what it holds.', true); return; }
+    if (unwrapHeld) { notify(unwrapHeld, true); return; }
     // What they held is selected then, with the selected pieces that stay.
     const kept = selected.filter(id => !unwrapIds.includes(id) || !family.byId.get(id)?.empty);
     const freed = unwrapIds.flatMap(id => (family.children.get(id) ?? []).map(child => child.id));
@@ -1847,7 +1851,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       <div className="panel-heading"><span><Shapes size={15} /> Pieces</span><span className="panel-heading-actions">
         <button className="icon-button" title={canWrap ? 'Wrap the selected pieces in an empty piece: they move, turn and flip with it (G while pointing at this panel)' : 'Add an empty piece in the middle of the view: pieces dropped into it move, turn and flip with it'}
           aria-label="Add empty piece" disabled={viewer} onClick={wrapSelected}><SquareDashed size={14} /></button>
-        <button className="icon-button" title="Take out what the selected pieces hold; empty pieces go (Shift+G while pointing at this panel)" aria-label="Unwrap selected pieces" disabled={viewer || !unwrapIds.length} onClick={unwrapSelected}><Ungroup size={14} /></button>
+        <button className="icon-button" aria-label="Unwrap selected pieces" disabled={viewer || !unwrapIds.length} {...available(unwrapHeld, unwrapSelected, 'Take out what the selected pieces hold; empty pieces go (Shift+G while pointing at this panel)')}><Ungroup size={14} /></button>
         <span className="subtle">{topPieces.length}</span></span></div>
       <PlaygroundPieces project={source} selected={selected} dispatch={piecesDispatch} readOnly={viewer} seat={seat} gameMaster={showHidden} masterOnly={masterOnly}
         onSelect={piecesSelect} onOpenGrids={gameMaster && !viewer ? piecesOpenGrids : undefined} />
@@ -2401,7 +2405,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         return item && comp ? <div className="hand-drag-preview" style={{ left: cssPx(handDrag.x), top: cssPx(handDrag.y) }} aria-hidden="true"><ComponentThumbnail component={comp} components={p.components} row={item.row} back={item.flipped} hidden={!!item.holder && item.holder !== actor && comp.hideInHand} height={handCardHeight} piece={item.id} inputs={item.inputs} parts={faceParts.get(item.id)} />
           {(handDrag.count ?? 1) > 1 && <span className="hand-drag-count">{handDrag.count}</span>}</div> : null;
       })()}
-      <footer className="table-status"><span>{p.instances.length} pieces on the table</span><span>{snappingGrids ? `Snapping to ${snappingGrids === 1 ? grids.find(grid => grid.snap)!.name : `${snappingGrids} grids`}` : 'Free movement'}<span className="status-divider">/</span>{p.players.length} players<span className="status-divider">/</span>2D playground</span></footer>
+      <footer className="table-status"><span>{p.instances.filter(item => !item.empty).length} pieces on the table</span><span>{snappingGrids ? `Snapping to ${snappingGrids === 1 ? grids.find(grid => grid.snap)!.name : `${snappingGrids} grids`}` : 'Free movement'}<span className="status-divider">/</span>{p.players.length} players<span className="status-divider">/</span>2D playground</span></footer>
     </section>
     {createPortal(<>
       {handTarget && (() => {
@@ -2510,7 +2514,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
           </div>
           {/* What the pieces hold (see src/pieceFamilies.ts): pieces in hands hold nothing of their own here. */}
           <PieceFamilySettings project={p} pieces={selectedPieces.filter(i => !i.holder)} disabled={viewer} dispatch={dispatch} />
-          {unwrapIds.length > 0 && <div className="stack-actions"><button className="button" onClick={unwrapSelected}><Ungroup size={14} /> {unwrapIds.every(id => family.byId.get(id)?.empty) ? 'Unwrap' : 'Take out what it holds'}</button></div>}
+          {unwrapIds.length > 0 && <div className="stack-actions"><button className="button" {...available(unwrapHeld, unwrapSelected)}><Ungroup size={14} /> {unwrapIds.every(id => family.byId.get(id)?.empty) ? 'Unwrap' : 'Take out what it holds'}</button></div>}
           </>}
           {/* Ids for scripts and the CLI, out of the way until needed; open or closed, it stays so across selections. */}
           <details className="debug-info" open={debugOpen} onToggle={event => setDebugOpen(event.currentTarget.open)}>

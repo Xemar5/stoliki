@@ -6,7 +6,7 @@ import { Field, Modal } from './ui';
 import './snapshotManager.css';
 
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const pieces = (snapshot: Snapshot) => `${snapshot.project.instances?.length ?? 0} pieces · ${snapshot.project.players?.length ?? 0} players`;
+const pieces = (snapshot: Snapshot) => `${snapshot.project.instances?.filter(item => !item.empty).length ?? 0} pieces · ${snapshot.project.players?.length ?? 0} players`;
 export const snapshotName = (project: Pick<Project, 'name'>) => `${project.name} - ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 
 /** A name that turns into a text field to rename it (Enter or leaving the field saves, Escape cancels). */

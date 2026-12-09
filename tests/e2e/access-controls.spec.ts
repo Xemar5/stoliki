@@ -51,7 +51,7 @@ test('hiding, locks and order locks share one control: an Everyone switch and se
   expect((await instance(page, id)).locked).toBe(false);
 });
 
-test('groups take the same controls: an order lock for one seat keeps the group in place for them only', async ({ page }) => {
+test('empty pieces take the same controls: an order lock for one seat keeps it in place for them only', async ({ page }) => {
   await page.goto('/');
   const panel = page.locator('#playground-pieces-panel');
   const tokens = panel.getByRole('button', { name: 'Amber token', exact: true });
@@ -59,14 +59,14 @@ test('groups take the same controls: an order lock for one seat keeps the group 
   await tokens.nth(1).click({ modifiers: ['Control'] });
   await panel.hover();
   await page.keyboard.press('g');
-  const groupRow = panel.getByRole('button', { name: /^Group .*, 2 pieces/ });
-  await groupRow.click();
+  const groupRow = panel.getByRole('button', { name: /^Empty piece Empty 1, holding 2 pieces/ });
+  await expect(groupRow).toHaveAttribute('aria-pressed', 'true');
   await openBlock(page, 'Order locked for');
-  const order = page.locator('.group-inspector').getByRole('group', { name: 'Order locked for', exact: true });
+  const order = page.locator('.selected-inspector').getByRole('group', { name: 'Order locked for', exact: true });
   await order.getByRole('button', { name: 'Lock order for Player 2', exact: true }).click();
-  await expect.poll(async () => (await saved(page)).groups[0]).toMatchObject({ orderLockPlayers: ['player-2'] });
-  // Not for Player 1, who's playing: the group can still move up and down.
-  await expect(page.locator('.group-inspector').getByRole('button', { name: /^Ungroup/ })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect.poll(async () => (await saved(page)).instances.find((item: { empty?: object }) => item.empty)).toMatchObject({ orderLockPlayers: ['player-2'] });
+  // Not for Player 1, who's playing: it can still be unwrapped and moved up and down.
+  await expect(page.locator('.selected-inspector').getByRole('button', { name: /^Unwrap/ })).not.toHaveAttribute('aria-disabled', 'true');
   // Its order-lock button on the row stays shown, as it's set for some seats.
   await page.mouse.move(5, 5);
   await expect(panel.locator('.group-order-lock')).toBeVisible();

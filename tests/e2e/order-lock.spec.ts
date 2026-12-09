@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const saved = (page: Page) => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]);
+const emptyPiece = async (page: Page) => (await saved(page)).instances.find((i: { empty?: object }) => i.empty);
 // Bottom-to-top table order of the pieces (boards excluded, stacks once).
 const order = async (page: Page) => {
   const p = await saved(page);
-  return [...new Set(p.instances.filter((i: { holder: string | null; componentId: string }) => !i.holder && p.components.find((c: { id: string; kind: string }) => c.id === i.componentId).kind !== 'board')
+  return [...new Set(p.instances.filter((i: { holder: string | null; componentId: string; empty?: object }) => !i.holder && !i.empty && p.components.find((c: { id: string; kind: string }) => c.id === i.componentId).kind !== 'board')
     .map((i: { stack: string | null; id: string }) => i.stack ?? i.id))];
 };
 
-test('order locks keep pieces and groups in their places in the hierarchy, separately from the position lock', async ({ page }) => {
+test('order locks keep pieces and what they hold in their places in the hierarchy, separately from the position lock', async ({ page }) => {
   await page.goto('/');
   const panel = page.locator('#playground-pieces-panel');
   const tokens = panel.getByRole('button', { name: 'Amber token', exact: true });
@@ -34,26 +35,25 @@ test('order locks keep pieces and groups in their places in the hierarchy, separ
   await page.getByRole('button', { name: /^Unlock order\s*Shift L$/ }).click();
   await expect(forward).not.toHaveAttribute('aria-disabled', 'true');
 
-  // A group: its order lock (next to its lock) holds it and its pieces; Move up, Out of group and Ungroup say why.
+  // An empty piece: its order lock (next to its lock) holds it and its pieces; Bring forward and Unwrap say why.
   await tokens.nth(0).click();
   await tokens.nth(1).click({ modifiers: ['Control'] });
   await panel.hover();
   await page.keyboard.press('g');
-  const groupRow = panel.getByRole('button', { name: /^Group .*, 2 pieces/ });
+  const groupRow = panel.getByRole('button', { name: /^Empty piece Empty 1, holding 2 pieces/ });
   await expect(groupRow).toHaveCount(1);
   await groupRow.hover();
-  await panel.getByRole('button', { name: /^Lock order of group / }).click();
+  await panel.getByRole('button', { name: 'Lock order of Empty 1', exact: true }).click();
   await expect(groupRow).toHaveAttribute('aria-label', /, order locked$/);
-  await expect.poll(async () => (await saved(page)).groups[0]).toMatchObject({ orderLocked: true });
-  expect((await saved(page)).groups[0].locked).toBeUndefined();
+  await expect.poll(async () => await emptyPiece(page)).toMatchObject({ orderLocked: true });
+  expect((await emptyPiece(page)).locked).toBeFalsy();
   await expect(groupRow).not.toHaveAttribute('draggable', 'true');
   await groupRow.click();
-  for (const name of [/^Move up/, /^Ungroup/]) {
-    const button = page.locator('.group-inspector').getByRole('button', { name });
+  for (const button of [page.getByRole('button', { name: /^Bring forward/ }), page.locator('.selected-inspector').getByRole('button', { name: /^Unwrap/ })]) {
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).toHaveAttribute('title', /order is locked/);
   }
-  await page.locator('.group-inspector').getByRole('button', { name: 'Unlock order', exact: true }).click();
-  await expect.poll(async () => (await saved(page)).groups[0].orderLocked).toBeUndefined();
+  await page.getByRole('button', { name: /^Unlock order\s*Shift L$/ }).click();
+  await expect.poll(async () => (await emptyPiece(page)).orderLocked).toBeFalsy();
   await expect(groupRow).toHaveAttribute('draggable', 'true');
 });

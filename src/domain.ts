@@ -2009,8 +2009,9 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
     case 'arrangePieces': {
       const pieces = familyPieces(command.ids), parent = parentFor(command.parent, pieces);
       keepOrder(pieces);
-      const target = new Set(command.target.map(key => get(key).id));
       setParent(pieces, parent);
+      // Next to the target with what it holds: a piece holding others is drawn under them, so above it is above them.
+      const targetPieces = command.target.map(get), inTarget = inBlock(targetPieces), target = new Set(targetPieces.map(item => item.id));
       const inMoving = inBlock(pieces);
       // They join the layer of the pieces they're placed next to: under the table's grids, or over them.
       const beside = p.instances.filter(item => target.has(item.id) && !item.holder);
@@ -2018,7 +2019,7 @@ export function applyTableCommand(source: Project, raw: Command, actor?: string)
       const { rest, units } = tableUnits();
       const block = units.filter(members => members.some(inMoving)), others = units.filter(members => !block.includes(members));
       block.flat().forEach(editable);
-      const targets = others.flatMap((members, index) => members.some(item => target.has(item.id)) ? [index] : []);
+      const targets = others.flatMap((members, index) => members.some(inTarget) ? [index] : []);
       if (!block.length || !targets.length) break;
       const at = command.position === 'above' ? targets.at(-1)! + 1 : targets[0];
       p.instances = [...rest, ...[...others.slice(0, at), ...block, ...others.slice(at)].flat()];

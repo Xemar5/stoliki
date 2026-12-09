@@ -35,6 +35,13 @@ describe('empty pieces and pieces holding others', () => {
     next = applyCommand(next, { type: 'arrangePieces', parent: null, ids: ['amber'], target: [tokens[2]], position: 'below' });
     order = units(next); at = order.indexOf(tokens[2]);
     expect(order.slice(at - 3, at)).toEqual(amber);
+    // Above a piece holding others is above what it holds too, and below it is below it.
+    const above = applyCommand(next, { type: 'arrangePieces', parent: null, ids: [cards[1]], target: ['amber'], position: 'above' });
+    order = units(above);
+    expect(order.slice(order.indexOf('amber'), order.indexOf('amber') + 4)).toEqual([...amber, cards[1]]);
+    const below = applyCommand(next, { type: 'arrangePieces', parent: null, ids: [cards[1]], target: ['amber'], position: 'below' });
+    order = units(below);
+    expect(order.slice(order.indexOf(cards[1]), order.indexOf(cards[1]) + 4)).toEqual([cards[1], ...amber]);
     // Dropping a piece on a held piece moves it into the piece holding that one, right above it.
     next = applyCommand(next, { type: 'arrangePieces', parent: 'amber', ids: [cards[0]], target: [tokens[0]], position: 'above' });
     expect(piece(next, cards[0]).parent).toBe('amber');

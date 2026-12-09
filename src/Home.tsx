@@ -342,7 +342,7 @@ export function Home({ projects, open, live, progress, histories, onLoad, onCont
         {!grid && <ProjectPreview project={project} grid={false} />}
         <div className="home-project-text"><h2>{project.name}</h2>{project.description && <p className="home-project-description">{project.description}</p>}
           <p className="home-project-status">{status(project.id)}{isOpen && open!.context !== 'Draft' && <span className="history-badge loaded">{open!.context}</span>}{isOpen && live && <span className="history-badge live" title="Its room carries on while you're on Home: Continue goes back to it, Close leaves it"><span className="live-dot" />{live.label}</span>}{isOpen && open!.dirty && <span className="home-unsaved">Unsaved changes</span>}</p>
-          <p>{project.components.length} components · {project.instances.length} pieces · {project.players.length} players · {(() => {
+          <p>{project.components.length} components · {project.instances.filter(item => !item.empty).length} pieces · {project.players.length} players · {(() => {
             const size = projectStorageSize(project, histories[project.id]);
             return <span className="home-project-size" title={`Kept in this browser: ${formatSize(size.project)} for the project and ${formatSize(size.snapshots)} for its snapshots and sessions`}>{formatSize(size.total)}</span>;
           })()}</p></div>

@@ -52,57 +52,57 @@ test('the playground pieces panel lists table pieces and selects them with click
   await expect(page.locator('.table-piece.locked.selected')).toHaveCount(1);
 });
 
-test('dragging rows or Alt+Up/Down rearranges render order, moving a group as one block', async ({ page }) => {
+test('dragging rows or Alt+Up/Down rearranges render order, moving a piece with what it holds as one block', async ({ page }) => {
   await page.goto('/');
   const panel = page.locator('#playground-pieces-panel');
-  type Saved = { instances: { id: string; holder: string | null; stack: string | null; group?: string; componentId: string }[]; components: { id: string; kind: string }[] };
+  type Saved = { instances: { id: string; holder: string | null; stack: string | null; parent?: string; empty?: object; componentId: string }[]; components: { id: string; kind: string }[] };
   const saved = () => page.evaluate(() => JSON.parse(tablecraftStorage!.getItem('tablecraft.workspace.v1')!).projects[0]) as Promise<Saved>;
   // Bottom-to-top table units (stacks once; boards always render underneath).
   const units = async () => {
     const p = await saved();
-    return [...new Set(p.instances.filter(i => !i.holder && p.components.find(c => c.id === i.componentId)!.kind !== 'board').map(i => i.stack ?? i.id))];
+    return [...new Set(p.instances.filter(i => !i.holder && !i.empty && p.components.find(c => c.id === i.componentId)!.kind !== 'board').map(i => i.stack ?? i.id))];
   };
   const tokens = panel.getByRole('button', { name: 'Amber token', exact: true });
   await tokens.nth(0).click();
   await tokens.nth(1).click({ modifiers: ['Control'] });
   await panel.hover();
   await page.keyboard.press('g');
-  const group = panel.getByRole('button', { name: /^Group Group 1, 2 pieces/ });
+  const group = panel.getByRole('button', { name: /^Empty piece Empty 1, holding 2 pieces/ });
   await expect(group).toBeVisible();
-  const members = async () => (await saved()).instances.filter(i => i.group).map(i => i.id);
+  const members = async () => (await saved()).instances.filter(i => i.parent).map(i => i.id);
   const grouped = await members();
   const contiguous = async () => {
     const order = await units(), at = grouped.map(id => order.indexOf(id)).sort((a, b) => a - b);
     return at[1] - at[0];
   };
 
-  // Alt+Down moves the group below the next row at its level, as one block.
+  // Alt+Down moves the empty piece below the next row at its level, with what it holds, as one block.
   const labels = () => panel.locator('[role=treeitem][aria-level="1"] button.layer-row').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label')));
   const before = await labels();
-  const index = before.findIndex(label => label?.startsWith('Group Group 1'));
+  const index = before.findIndex(label => label?.startsWith('Empty piece Empty 1'));
   await group.focus();
   await page.keyboard.press('Alt+ArrowDown');
-  await expect.poll(async () => (await labels()).findIndex(label => label?.startsWith('Group Group 1'))).toBe(index + 1);
+  await expect.poll(async () => (await labels()).findIndex(label => label?.startsWith('Empty piece Empty 1'))).toBe(index + 1);
   await expect(group).toBeFocused();
   expect(await contiguous()).toBe(1);
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(labels).toEqual(before);
 
-  // Dropping the die on the top edge of the group row places it just above the whole group, outside it.
+  // Dropping the die on the top edge of the empty piece's row places it just above it and what it holds, outside it.
   const dieRow = panel.getByRole('button', { name: /^Spirit die/ });
   await dieRow.dragTo(group, { targetPosition: { x: 20, y: 2 } });
   await expect.poll(async () => {
     const order = await units(), p = await saved();
-    const dieId = p.instances.find(i => p.components.find(c => c.id === i.componentId)!.kind === 'dice')!.id;
+    const dieId = p.instances.find(i => p.components.find(c => c.id === i.componentId)?.kind === 'dice')!.id;
     return order.indexOf(dieId) - Math.max(...grouped.map(id => order.indexOf(id)));
   }).toBe(1);
-  // Dropping on the middle of a group still puts the row inside it.
+  // Dropping on the middle of its row puts the die inside it.
   await dieRow.dragTo(group);
-  await expect(panel.getByRole('button', { name: /^Group Group 1, 3 pieces/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^Empty piece Empty 1, holding 3 pieces/ })).toBeVisible();
 });
 
 test.describe('pieces in hands', () => {
-  // Wildwood, whose deck is in the Spirit cards group.
+  // Wildwood, whose deck is held by the Spirit cards empty piece.
   const wildwood = wildwoodProject();
   const deckTop = wildwood.instances.filter(item => item.stack === 'starter-deck').sort((a, b) => b.order - a.order)[0];
   test.use({ storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [
@@ -111,7 +111,7 @@ test.describe('pieces in hands', () => {
     { name: 'tablecraft.settings.v1', value: JSON.stringify({ name: 'Player 1', color: '#b7cc91', onboarded: true }) },
   ] }] } });
 
-test('a card drawn to a hand stays in its group, listed for game masters only, and goes back to it when played', async ({ page }) => {
+test('a card drawn to a hand keeps its parent, listed for game masters only, and goes back to it when played', async ({ page }) => {
   await page.goto('/');
   const panel = page.locator('#playground-pieces-panel');
   const inHand = panel.locator('.playground-piece.in-hand');
@@ -121,31 +121,31 @@ test('a card drawn to a hand stays in its group, listed for game masters only, a
   await expect(page.locator('.hand-card')).toHaveCount(1);
   const id = (await page.locator('.hand-card').first().getAttribute('data-hand-id'))!;
   await expect.poll(async () => (await savedWorkspace(page)).projects[0].instances.find(item => item.id === id))
-    .toMatchObject({ holder: 'player-1', group: 'group-spirits' });
-  // Game masters see it in its group, marked with a hand and its own background.
+    .toMatchObject({ holder: 'player-1', parent: 'group-spirits' });
+  // Game masters see it under its parent, marked with a hand and its own background.
   await expect(inHand).toHaveCount(1);
   await expect(inHand).toHaveAttribute('aria-level', '2');
   await expect(inHand.locator('button.layer-row')).toHaveAttribute('aria-label', /, in your hand$/);
   await expect(inHand.locator('.playground-piece-held')).toBeVisible();
   expect(await inHand.evaluate(row => getComputedStyle(row).backgroundColor)).not.toBe(await panel.locator('.playground-piece:not(.in-hand):not(.piece-group)').first().evaluate(row => getComputedStyle(row).backgroundColor));
-  // It's listed under the group's row (at the group's members' level).
+  // It's listed under its parent's row (at the level of what that holds).
   const labels = await panel.locator('[role=treeitem] button.layer-row').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label') ?? ''));
-  expect(labels.findIndex(label => label.endsWith(', in your hand'))).toBeGreaterThan(labels.findIndex(label => label.startsWith('Group Spirit cards')));
+  expect(labels.findIndex(label => label.endsWith(', in your hand'))).toBeGreaterThan(labels.findIndex(label => label.startsWith('Empty piece Spirit cards')));
   await page.screenshot({ path: test.info().outputPath('held-in-group.png'), clip: (await panel.boundingBox())! });
   // Out of game master mode, the hierarchy lists table pieces only.
   await setHeader(page, 'Game master mode', false);
   await expect(inHand).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Group Spirit cards/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^Empty piece Spirit cards/ })).toBeVisible();
   await setHeader(page, 'Game master mode', true);
   await expect(inHand).toHaveCount(1);
-  // Played back onto the table, it's in its group again.
+  // Played back onto the table, its parent holds it again.
   const from = (await page.locator('.hand-card').first().boundingBox())!, viewport = (await page.locator('.table-viewport').boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(viewport.x + viewport.width * .7, viewport.y + viewport.height * .6, { steps: 8 });
   await page.mouse.up();
   await expect.poll(async () => (await savedWorkspace(page)).projects[0].instances.find(item => item.id === id))
-    .toMatchObject({ holder: null, group: 'group-spirits' });
+    .toMatchObject({ holder: null, parent: 'group-spirits' });
   await expect(inHand).toHaveCount(0);
 });
 });
