@@ -107,6 +107,7 @@ test('card wheel rotation, preview controls and numeric dragging work', async ({
   await page.keyboard.down('Alt'); await expect(preview).toHaveCount(0); await page.keyboard.up('Alt');
   await piece.click();
   const input = page.getByLabel('Rotation', { exact: true });
+  await input.scrollIntoViewIfNeeded();
   const box = (await input.boundingBox())!;
   await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
   await page.mouse.down(); await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2 - 20, { steps: 5 }); await page.mouse.up();
@@ -289,7 +290,7 @@ test('designer supports hierarchy, front/back, CSV updates and component behavio
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await openDesigner(page);
-  await page.getByRole('button', { name: 'Create group', exact: true }).click();
+  await page.getByRole('button', { name: 'Add empty layer', exact: true }).click();
   await page.getByLabel('Layer name', { exact: true }).fill('Card footer');
   await page.getByLabel('Child layout').selectOption('row');
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
