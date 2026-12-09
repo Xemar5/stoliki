@@ -55,8 +55,8 @@ const shown = (node: DesignNode) => node.visible !== false || !!node.bindings?.v
 
 type Context = { nodes: DesignNode[]; catalog: Map<string, Component>; byName: Map<string, Component>; path: string[] };
 
-/** What a layer draws, in its own box's coordinates (0..width, 0..height before it turns); undefined when nothing. */
-function ownExtent(node: DesignNode, width: number, height: number, context: Context): Extent | undefined {
+/** What a layer itself draws, in its own box's coordinates (0..width, 0..height before it turns); undefined when nothing. */
+function layerExtent(node: DesignNode, width: number, height: number, context: Context): Extent | undefined {
   const box: Extent = { left: 0, top: 0, right: width, bottom: height };
   if (node.type === 'pivot') return undefined;
   if (node.type === 'shape') {
@@ -74,12 +74,20 @@ function ownExtent(node: DesignNode, width: number, height: number, context: Con
     return drawn && grown(drawn, strokeReach(node));
   }
   if (node.type === 'component') return union(box, nestedExtent(node, width, height, context));
-  // Frames draw their background and their children (they never clip them); text and image layers keep to their boxes.
-  if (node.type !== 'frame') return box;
-  let drawn: Extent = box;
+  // Frames draw their background; text and image layers keep to their boxes.
+  return box;
+}
+
+/**
+ * What a layer draws with the layers inside it, which every layer but a live compound (whose children are its sources)
+ * draws over itself and never clips.
+ */
+function ownExtent(node: DesignNode, width: number, height: number, context: Context): Extent | undefined {
+  let drawn = layerExtent(node, width, height, context);
+  if (node.type === 'compound') return drawn;
   for (const child of context.nodes) {
     if (child.parent !== node.id || !shown(child)) continue;
-    drawn = union(drawn, childExtent(child, node, width, height, context))!;
+    drawn = union(drawn, childExtent(child, node, width, height, context));
   }
   return drawn;
 }

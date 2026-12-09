@@ -43,7 +43,7 @@ describe('component design and bindings', () => {
     p.components[0].front = [frame, child];
     expect(() => validateProject(p)).toThrow('cycle');
     frame.parent = 'missing';
-    expect(() => validateProject(p)).toThrow('existing frame');
+    expect(() => validateProject(p)).toThrow('existing layer');
   });
   it('takes components and layers up to MAX_SIZE pixels a side, and pieces down to MIN_PIECE_SCALE', () => {
     const p = starterTable();

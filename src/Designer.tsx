@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize, Crosshair, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, FolderPlus, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload } from 'lucide-react';
+import { Maximize, Crosshair, AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, BringToFront, CaseLower, CaseSensitive, CaseUpper, Check, ChevronDown, ChevronRight, Crop, Database, Download, Eye, EyeOff, Frame, Grid2X2, ImagePlus, Italic, Layers, Link2, MousePointer2, MoveHorizontal, MoveVertical, PenTool, Redo2, RemoveFormatting, RotateCcw, RotateCw, SendToBack, Spline, Square, Strikethrough, Trash2, Type, Underline, Undo2, Ungroup, Upload, SquareDashed } from 'lucide-react';
 import Papa from 'papaparse';
 import { ComponentView, fittedImageSize, imagePlacement, useNaturalSize } from './ComponentView';
 import { MAX_FONT_SIZE, MAX_SIZE, PIVOT_LIMIT, componentTags, hasPages, isAsset, isPlaceable, makeNode, moveLayer, resolveImage, type Component, type DesignNode } from './domain';
@@ -57,7 +57,8 @@ function BooleanIcon({ operation }: { operation: BooleanOperation }) {
   </svg>;
 }
 type DragPosition = { x: number; y: number };
-type LayerDrag = { ids: string[]; pointer: number; clientX: number; clientY: number; positions: Record<string, DragPosition>; angles: Record<string, number> };
+/** A drag of the selected layers; `select` is the layer the press was on when it kept the selection (selected on a click). */
+type LayerDrag = { ids: string[]; pointer: number; clientX: number; clientY: number; positions: Record<string, DragPosition>; angles: Record<string, number>; select?: string };
 type HandleDrag = { id: string; kind: 'resize' | 'rotate' | 'pivot'; hx: number; hy: number; pointer: number; clientX: number; clientY: number;
   start: DesignNode; angle: number; centerX: number; centerY: number; pointerAngle: number };
 const RESIZE_HANDLES = [[-1, -1, 'top-left corner'], [0, -1, 'top edge'], [1, -1, 'top-right corner'], [1, 0, 'right edge'],
@@ -646,7 +647,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
   const penUp = (event: PointerEvent<HTMLDivElement>) => { if (pen?.drag?.pointer === event.pointerId) setPen({ ...pen, drag: undefined }); };
   const createGroup = () => {
     if (!selectedNodes.length) {
-      const empty = makeNode('frame', { name: 'Group', fill: 'transparent', width: 180, height: 120 });
+      const empty = makeNode('frame', { name: 'Empty', fill: 'transparent', width: 180, height: 120 });
       if (nodes.length >= 300) { notify('A face cannot contain more than 300 layers.', true); return; }
       update({ [face]: [...nodes, empty] }); setSelected([empty.id]); return;
     }
@@ -926,7 +927,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
     const ids: string[] = [];
     const walk = (parent: string | null) => nodes.filter(item => item.parent === parent).forEach(item => {
       ids.push(item.id);
-      if ((item.type === 'frame' || item.type === 'compound') && !collapsed.has(item.id)) walk(item.id);
+      if (!collapsed.has(item.id)) walk(item.id);
     });
     walk(null);
     return ids;
@@ -989,15 +990,16 @@ export function Designer({ component: incoming, components, functions = [], onCh
       notify(error instanceof Error ? error.message : 'Unable to move layer.', true);
     }
   };
-  const dropModeFor = (event: DragEvent<HTMLDivElement>, item: DesignNode): 'inside' | 'before' | 'after' => {
+  const dropModeFor = (event: DragEvent<HTMLDivElement>): 'inside' | 'before' | 'after' => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const relativeY = (event.clientY - bounds.top) / Math.max(1, bounds.height);
-    return (item.type === 'frame' || item.type === 'compound') && relativeY > .28 && relativeY < .72 ? 'inside' : relativeY < .5 ? 'before' : 'after';
+    // Any layer can hold others (a live compound only vector shapes, which moveLayer checks).
+    return relativeY > .28 && relativeY < .72 ? 'inside' : relativeY < .5 ? 'before' : 'after';
   };
   const layerDragOver = (event: DragEvent<HTMLDivElement>, item: DesignNode) => {
     if (gridDrag) return;
     event.preventDefault();
-    setDropTarget({ id: item.id, mode: dropModeFor(event, item) });
+    setDropTarget({ id: item.id, mode: dropModeFor(event) });
   };
   const saveCsv = async () => {
     let rows: Component['rows'];
@@ -1112,14 +1114,21 @@ export function Designer({ component: incoming, components, functions = [], onCh
       {open && componentBindingEditor(open, () => setListBinding(undefined))}
     </div>;
   };
-  const layers = (parent: string | null, depth = 0): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
-    const hasChildren = (item.type === 'frame' || item.type === 'compound') && nodes.some(child => child.parent === item.id);
+  // A hidden layer hides what's in it: rows under a hidden one show hidden too (their own setting stays as it is).
+  const layers = (parent: string | null, depth = 0, hiddenAbove?: DesignNode): ReactNode => nodes.filter(item => item.parent === parent).map(item => {
+    const hasChildren = nodes.some(child => child.parent === item.id);
     const dragClass = dropTarget?.id === item.id ? ` drop-${dropTarget.mode}` : '';
     return <div className={`layer-tree-item${dragClass}`} key={item.id}>
-      <div className="layer-tree-row" style={{ paddingLeft: 8 + depth * 14 }}
+      <div className={`layer-tree-row${hiddenAbove ? ' hidden-by-parent' : ''}`} style={{ paddingLeft: 8 + depth * 14 }}
+        title={hiddenAbove ? `Hidden with ${hiddenAbove.name}` : undefined}
         onDragOver={event => layerDragOver(event, item)}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(undefined); }}
-        onDrop={event => { event.preventDefault(); event.stopPropagation(); if (draggedLayer.length) dropLayers(draggedLayer, item.id, dropModeFor(event, item)); setDraggedLayer([]); setDropTarget(undefined); }}>
+        onDrop={event => { event.preventDefault(); event.stopPropagation(); if (draggedLayer.length) dropLayers(draggedLayer, item.id, dropModeFor(event)); setDraggedLayer([]); setDropTarget(undefined); }}>
+        {/* On the left, as in the Pieces panel; rows without children keep its place, so names line up. */}
+        {hasChildren ? <button className="tree-disclosure" aria-label={`${collapsed.has(item.id) ? 'Expand' : 'Collapse'} ${item.name}`}
+          onClick={() => setCollapsed(current => { const next = new Set(current); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })}>
+          {collapsed.has(item.id) ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+        </button> : <span className="tree-disclosure-spacer" aria-hidden="true" />}
         <button className={`layer-row ${selected.includes(item.id) ? 'active' : ''}`} draggable data-layer-id={item.id} aria-pressed={selected.includes(item.id)}
           onClick={event => selectFromTree(item.id, event)} onKeyDown={event => stepInTree(item.id, event)}
           onDragStart={event => {
@@ -1137,13 +1146,16 @@ export function Designer({ component: incoming, components, functions = [], onCh
           onClick={() => toggleLayerVisibility(item)}>
           {item.visible === false ? <EyeOff size={14} /> : <Eye size={14} />}
         </button>
-        {hasChildren && <button className="tree-disclosure" aria-label={`${collapsed.has(item.id) ? 'Expand' : 'Collapse'} ${item.name}`}
-          onClick={() => setCollapsed(current => { const next = new Set(current); next.has(item.id) ? next.delete(item.id) : next.add(item.id); return next; })}>
-          {hasChildren && (collapsed.has(item.id) ? <ChevronRight size={12} /> : <ChevronDown size={12} />)}
-        </button>}
       </div>
-      {(item.type === 'frame' || item.type === 'compound') && !collapsed.has(item.id) && layers(item.id, depth + 1)}
+      {hasChildren && !collapsed.has(item.id) && layers(item.id, depth + 1, hiddenAbove ?? (item.visible === false ? item : undefined))}
     </div>;
+  });
+  /** Whether a selected layer (or something it holds) is under the pointer, wherever other layers cover it. */
+  const selectionUnder = (clientX: number, clientY: number) => document.elementsFromPoint(clientX, clientY).some(element => {
+    for (let at = element.closest<HTMLElement>('[data-node-id]'); at && artboard.current?.contains(at); at = at.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null) {
+      if (selected.includes(at.dataset.nodeId ?? '')) return true;
+    }
+    return false;
   });
   const beginCanvasDrag = (id: string, event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || spacePressed.current) return;
@@ -1153,14 +1165,18 @@ export function Designer({ component: incoming, components, functions = [], onCh
       setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
       return;
     }
-    const activeIds = selected.includes(id) ? selected : [id];
-    setSelected(activeIds);
+    // Pressing a layer over (or inside) the selection keeps the selection for a drag, so a selected layer can be dragged
+    // where others cover it; released without moving, the press selects the layer it was on.
+    const under = !selected.includes(id) && selected.length > 0 && selectionUnder(event.clientX, event.clientY);
+    const activeIds = selected.includes(id) || under ? selected : [id];
     const moving = nodes.filter(item => activeIds.includes(item.id));
-    if (moving.some(item => item.parent && nodes.find(parent => parent.id === item.parent)?.layout !== 'absolute')) return;
-    if (!moving.some(item => usesPosition(item, nodes, 'x') || usesPosition(item, nodes, 'y'))) return;
+    const draggable = !moving.some(item => item.parent && nodes.find(parent => parent.id === item.parent)?.layout !== 'absolute')
+      && moving.some(item => usesPosition(item, nodes, 'x') || usesPosition(item, nodes, 'y'));
+    setSelected(under && draggable ? selected : selected.includes(id) ? selected : [id]);
+    if (!draggable) return;
     const positions = Object.fromEntries(moving.map(item => [item.id, { x: item.x, y: item.y }]));
     const angles = Object.fromEntries(moving.map(item => [item.id, nodeAngle(item, nodes)]));
-    dragging.current = { ids: activeIds, pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, positions, angles };
+    dragging.current = { ids: activeIds, pointer: event.pointerId, clientX: event.clientX, clientY: event.clientY, positions, angles, ...(under ? { select: id } : {}) };
     artboard.current?.setPointerCapture(event.pointerId);
   };
   const shownNodes = (pen ? [...nodes, pen.node] : nodes).map(item => ({
@@ -1361,7 +1377,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
           <div className="designer-tool-menu"><button aria-label="Add shape" title="Add shape" aria-expanded={toolMenu === 'shape'} onClick={event => toggleToolMenu('shape', event.currentTarget)}><Square size={18} /><ChevronDown className="tool-indicator" size={9} /></button>
             {toolMenu === 'shape' && createPortal(<div className="designer-popover designer-toolbar-popover" style={toolMenuPosition} role="menu">{(['rectangle', 'ellipse', 'polygon', 'star'] as const).map(kind => <button role="menuitem" key={kind} onClick={() => { addNode('shape', kind); setToolMenu(null); }}>{kind[0].toUpperCase() + kind.slice(1)}</button>)}</div>, document.body)}</div>
           <button title="Add image" aria-label="Add image" onClick={() => addNode('image')}><ImagePlus size={19} /></button>
-          <button title={selected.length ? 'Group selected layers' : 'Create empty group'} aria-label="Create group" onClick={createGroup}><FolderPlus size={17} /></button>
+          <button title={selected.length ? 'Wrap the selected layers in an empty layer (Ctrl/Cmd+G)' : 'Add an empty layer: layers dropped into it move and turn with it'} aria-label="Add empty layer" onClick={createGroup}><SquareDashed size={17} /></button>
           <button title="Add pivot: a named point scripts can find on the table (game.pivots), drawn only here" aria-label="Add pivot" onClick={() => addNode('pivot')}><Crosshair size={17} /></button>
           <button title="Add linked component: shows another component; choose which in the Design panel" aria-label="Add linked component" onClick={addLinkedComponent}><Link2 size={17} /></button>
           <div className="designer-tool-menu"><button aria-label="Add grid" title="Add grid: a square, hex or snap-point grid this component carries onto the table" aria-expanded={toolMenu === 'grid'}
@@ -1492,7 +1508,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
             if (drag && drag.pointer === event.pointerId && moved) {
               const positions = dragPreview ?? Object.fromEntries(drag.ids.map(id => [id, drag.positions[id]]));
               update({ [face]: nodes.map(item => positions[item.id] ? { ...item, ...positions[item.id] } : item) });
-            }
+            } else if (drag?.select && drag.pointer === event.pointerId) setSelected([drag.select]);
             dragging.current = null; setDragPreview(undefined);
           }}
           onPointerCancel={() => { dragging.current = null; pointDragging.current = null; setDragPreview(undefined); setPointPreview(undefined); }}>
@@ -1688,7 +1704,7 @@ export function Designer({ component: incoming, components, functions = [], onCh
                     title={node.bindings?.visible ? `Edit the binding of Visible (${bindingSummary(node.bindings.visible)})` : 'Bind Visible'}
                     onClick={() => toggleBinding('visible')}><Link2 size={13} /></button>
                 </span>}
-                {canUngroup && <button className="button compact-action" title="Ungroup selected groups (Ctrl/Cmd+G)" aria-label="Ungroup selected groups (Ctrl/Cmd+G)" onClick={ungroupSelection}><Ungroup size={14} /><span>Ungroup</span></button>}
+                {canUngroup && <button className="button compact-action" title="Unwrap: remove the selected empty layers and keep what's in them (Ctrl/Cmd+G)" aria-label="Unwrap selected empty layers (Ctrl/Cmd+G)" onClick={ungroupSelection}><Ungroup size={14} /><span>Unwrap</span></button>}
                 <button className="icon-button danger" title="Delete selected layers" aria-label="Delete selected layers" onClick={removeNode}><Trash2 size={14} /></button>
               </div>
             </div>

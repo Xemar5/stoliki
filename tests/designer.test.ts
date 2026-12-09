@@ -19,7 +19,16 @@ describe('designer layer hierarchy', () => {
     const frame = makeNode('frame');
     const child = makeNode('frame', { parent: frame.id });
     expect(() => moveLayer([frame, child], frame.id, child.id)).toThrow('descendants');
-    expect(() => moveLayer([frame, child], child.id, 'missing')).toThrow('existing frame');
+    expect(() => moveLayer([frame, child], child.id, 'missing')).toThrow('existing layer');
+  });
+
+  it('lets any layer hold others, and a live compound only vector shapes', () => {
+    const text = makeNode('text'), shape = makeNode('shape'), image = makeNode('image');
+    const moved = moveLayer([text, shape, image], image.id, text.id);
+    expect(moved.find(node => node.id === image.id)?.parent).toBe(text.id);
+    expect(moveLayer(moved, text.id, shape.id).find(node => node.id === text.id)?.parent).toBe(shape.id);
+    const compound = makeNode('compound');
+    expect(() => moveLayer([compound, text], text.id, compound.id)).toThrow('vector shapes');
   });
 
   it('defaults responsive sizing fields while accepting older saved nodes', () => {

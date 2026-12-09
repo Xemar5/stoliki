@@ -32,7 +32,7 @@ export function pasteSubtrees(nodes: DesignNode[], copied: DesignNode[]): { node
   if (nodes.length + copied.length > 300) throw new Error('A face cannot contain more than 300 layers.');
   const ids = new Map(copied.map(node => [node.id, uid('node')]));
   const roots = copied.filter(node => !node.parent || !ids.has(node.parent));
-  if (roots.some(node => node.parent && !nodes.some(parent => parent.id === node.parent && ['frame', 'compound'].includes(parent.type)))) {
+  if (roots.some(node => node.parent && !nodes.some(parent => parent.id === node.parent))) {
     throw new Error('The copied layers’ original parent no longer exists.');
   }
   const clones = copied.map(node => {
@@ -59,7 +59,7 @@ export function groupLayers(nodes: DesignNode[], ids: string[]): { nodes: Design
   const minX = Math.min(...roots.map(node => bounds(node).left)), minY = Math.min(...roots.map(node => bounds(node).top));
   const maxX = Math.max(...roots.map(node => bounds(node).right)), maxY = Math.max(...roots.map(node => bounds(node).bottom));
   if (maxX - minX > MAX_SIZE || maxY - minY > MAX_SIZE) throw new Error('The group would exceed the maximum frame size.');
-  const group = makeNode('frame', { name: 'Group', parent: roots[0].parent, x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY), fill: 'transparent' });
+  const group = makeNode('frame', { name: 'Empty', parent: roots[0].parent, x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY), fill: 'transparent' });
   const chosen = new Set(roots.map(node => node.id));
   const result = nodes.map(node => chosen.has(node.id) ? { ...node, parent: group.id, x: node.x - minX, y: node.y - minY } : node);
   result.splice(nodes.indexOf(roots[0]), 0, group);
@@ -113,6 +113,10 @@ export function combineLayers(
   if (roots.some(node => node.widthMode !== 'fixed' || node.heightMode !== 'fixed')) throw new Error('Boolean operations require fixed-size shapes.');
   if (roots.some(node => node.type === 'shape' && node.shapeKind === 'path' && !node.pathClosed)) {
     throw new Error('Close open paths before using them in a boolean operation.');
+  }
+  // A compound draws its sources as one outline, never what's inside them.
+  if (roots.some(root => root.type === 'shape' && nodes.some(child => child.parent === root.id))) {
+    throw new Error('Move the layers out of a shape before combining it.');
   }
   const minX = Math.min(...roots.map(node => bounds(node).left)), minY = Math.min(...roots.map(node => bounds(node).top));
   const maxX = Math.max(...roots.map(node => bounds(node).right)), maxY = Math.max(...roots.map(node => bounds(node).bottom));

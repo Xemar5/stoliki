@@ -136,7 +136,8 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       textAlign: node.align === 'start' ? 'left' : node.align === 'end' ? 'right' : node.align === 'justify' ? 'justify' : 'center',
       // A spread shadow (unlike an outline) keeps sub-pixel widths, so the selection stays 2px on screen at any zoom.
       boxShadow: selectedIds.includes(node.id) ? `0 0 0 ${2 / zoom}px #c5e497` : undefined,
-      overflow: node.type === 'component' ? linkedOverflow(node, layer) : node.type === 'frame' || (node.type === 'shape' && node.shapeKind === 'path') ? 'visible'
+      // A nested component's own svg crops it (see below): layers inside the layer draw past it as frames' children do.
+      overflow: node.type === 'component' ? nodes.some(child => child.parent === node.id) ? 'visible' : linkedOverflow(node, layer) : node.type === 'frame' || (node.type === 'shape' && node.shapeKind === 'path') ? 'visible'
         // A shape or boolean group draws its whole stroke, except that a face that clips its content keeps the look
         // centred strokes always had there: cropped to the layer's box (an outside stroke would vanish, so it never is).
         : (node.type === 'shape' || node.type === 'compound') && (!clipped || strokeAlignOf(node) === 'outside') ? 'visible' : undefined,
@@ -166,10 +167,10 @@ export const ComponentView = memo(function ComponentView({ component: source, co
         nested = dataError ? <div className="nested-component-error" role="alert">{dataError}</div> :
           <svg className="nested-component-content" viewBox={`0 0 ${linked.width} ${linked.height}`}
             preserveAspectRatio={node.nestedFit === 'contain' ? 'xMidYMid meet' : node.nestedFit === 'cover' ? 'xMidYMid slice' : 'none'}
-            style={{ display: 'block', width: '100%', height: '100%', overflow: style.overflow }}>
+            style={{ display: 'block', width: '100%', height: '100%', overflow: linkedOverflow(node, layer) }}>
             {/* A linked component that doesn't clip draws past its box: its foreignObject covers all it draws. */}
             {(() => {
-              const reach = style.overflow === 'visible' ? componentExtent(linked, components) : undefined;
+              const reach = linkedOverflow(node, layer) === 'visible' ? componentExtent(linked, components) : undefined;
               return <foreignObject x={reach?.left ?? 0} y={reach?.top ?? 0} width={reach ? reach.right - reach.left : linked.width} height={reach ? reach.bottom - reach.top : linked.height}>
                 <div style={reach ? { paddingLeft: -reach.left, paddingTop: -reach.top } : undefined}>
                   <ComponentView component={linked} components={components} row={nestedRow} back={false} inheritedData={inherited}

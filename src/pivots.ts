@@ -191,9 +191,10 @@ function facePivots(component: Component, back: boolean, data: Record<string, st
         const pivot = pivotOf(node), at = toFace({ x: pivot.x * item.width, y: pivot.y * item.height });
         const known = Number.isFinite(at.x) && Number.isFinite(at.y);
         found.push({ name: node.name, x: at.x, y: at.y, path: trail, ...(known ? {} : { unknown: HUGGED_TEXT }) });
-      } else if (node.type === 'frame') {
-        walk(node, item.width, item.height, toFace, [...trail, node.name]);
-      } else if (node.type === 'component' && node.componentId) {
+      }
+      // Any layer can hold others (a live compound's are its sources, which draw nothing).
+      if (node.type !== 'compound' && nodes.some(child => child.parent === node.id)) walk(node, item.width, item.height, toFace, [...trail, node.name]);
+      if (node.type === 'component' && node.componentId) {
         const linked = ctx.components.get(node.componentId);
         if (!linked || !hasPivots(linked, ctx.components)) continue;
         let rowData: Record<string, string> | undefined;

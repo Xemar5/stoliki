@@ -55,7 +55,7 @@ test('switching to the designer scrolls the library to the component being desig
 test('picking a layer on the canvas opens the frames around it and scrolls the Layers panel to it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
-  await page.getByRole('button', { name: 'Create group', exact: true }).click();
+  await page.getByRole('button', { name: 'Add empty layer', exact: true }).click();
   await page.getByLabel('Layer name', { exact: true }).fill('Closed group');
   await page.getByRole('button', { name: 'Add text', exact: true }).click();
   await page.getByLabel('Text / binding', { exact: true }).fill('Inner text');

@@ -850,7 +850,7 @@ function validateComponents(components: Component[]) {
           if (seen.has(parent)) throw new Error('Layer hierarchy contains a cycle.');
           seen.add(parent);
           const ancestor = nodes.get(parent);
-          if (!ancestor || !['frame', 'compound'].includes(ancestor.type)) throw new Error('Layer parent must be an existing frame or live compound.');
+          if (!ancestor) throw new Error('Layer parent must be an existing layer.');
           parent = ancestor.parent;
         }
       }
@@ -2603,11 +2603,11 @@ export function layerPath(nodes: DesignNode[], id: string): string[] {
   return path;
 }
 
-/** Reparent a layer and place it before a sibling, or last among its new siblings. */
+/** Reparent a layer (any layer can hold others; a live compound only vector shapes) and place it before a sibling, or last among its new siblings. */
 export function moveLayer(nodes: DesignNode[], id: string, parent: string | null, beforeId?: string): DesignNode[] {
   const source = nodes.find(node => node.id === id);
   if (!source) throw new Error('Layer to move does not exist.');
-  if (parent && !['frame', 'compound'].includes(nodes.find(node => node.id === parent)?.type ?? '')) throw new Error('Layer parent must be an existing frame or live compound.');
+  if (parent && !nodes.some(node => node.id === parent)) throw new Error('Layer parent must be an existing layer.');
   if (parent && nodes.find(node => node.id === parent)?.type === 'compound' && !['shape', 'compound'].includes(source.type)) {
     throw new Error('Live compounds can contain only vector shapes and other compounds.');
   }
