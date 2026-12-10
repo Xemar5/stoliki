@@ -162,8 +162,9 @@ input[type="number"]::-webkit-inner-spin-button { height: auto; min-height: 22px
 .table-piece.drag-source { opacity: 0; }
 /* Each piece clips what it draws to a margin around it that its shadows, outlines, labels and badges fit in (TablePiece
    sets it, see useClipMargin), so finding what's under the pointer, layout and paint skip its insides away from it.
-   Browsers that can't widen the clip don't clip at all. */
-@supports (overflow-clip-margin: 1px) { .table-piece { overflow: clip; } }
+   Browsers that can't widen the clip don't clip at all. Nor does a piece drawing past its box (its face, or the parts
+   it's combined with): Chrome finds what's under the pointer only inside the box itself, not the margin. */
+@supports (overflow-clip-margin: 1px) { .table-piece:not(.reaching-piece) { overflow: clip; } }
 /* What a face draws past its box (a component that doesn't clip its content) takes the pointer like the box (TablePiece). */
 .piece-reach { position: absolute; }
 .board-drag-preview { position: fixed; z-index: 1000; pointer-events: none; filter: drop-shadow(0 10px 12px #29433155); }

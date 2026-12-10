@@ -226,6 +226,19 @@ test.describe('a card combined with a token past its edge', () => {
     expect(part.y + part.height).toBeLessThanOrEqual(box.y + box.height + 1);
   });
 
+  test('is outlined while the pointer is over the token, and picked by clicking it', async ({ page }) => {
+    await page.goto('/');
+    const piece = page.locator(`.table-piece[data-piece-id="${card.id}"]`), part = piece.locator(`[data-part-id="${token.id}"]`);
+    const at = await centre(part), face = (await piece.boundingBox())!;
+    expect(at.y).toBeGreaterThan(face.y + face.height);
+    // What's under the pointer there is the token, drawn as part of the card (not the table past the card's box).
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-part-id]')?.getAttribute('data-part-id'), [at.x, at.y])).toBe(token.id);
+    await page.mouse.move(at.x, at.y);
+    await expect(piece.locator('.piece-face')).toHaveAttribute('style', /filter: url\("?#piece-ring-/);
+    await page.mouse.click(at.x, at.y);
+    await expect(piece).toHaveClass(/selected/);
+  });
+
   test('is picked by a box drawn over the token alone', async ({ page }) => {
     await page.goto('/');
     const piece = page.locator(`.table-piece[data-piece-id="${card.id}"]`);
