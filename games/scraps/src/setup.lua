@@ -17,9 +17,11 @@
 -- Setup finds its places on the pieces by their pivot layers (game.pivots):
 --   "Start"         space 0 of every track: every player's marker, one in each corner of the space
 --   "Cost token N"  the Electricity Cost track's spaces: an Electricity Cost token on 1…number of players
---   "Socket"        a socket on a card (in the layer named after the card's field showing it, such as "pay2"): a random
---                   resource token of its rarity, from every faction in play, that the card doesn't show and none of its
---                   other sockets got, unless there aren't enough of that rarity (then as evenly as it can)
+--   "Socket"        a socket on a card in play (actions and achievements; units and buildings fill theirs when bought
+--                   or built), in the layer named after the card's field showing it, such as "pay2": a random resource
+--                   token of its rarity and scope (any faction in play; ":in" the card's own; ":ex" the others in play),
+--                   that the card doesn't show and none of its other sockets got, unless there aren't enough (then as
+--                   evenly as it can)
 -- and deals a supporting action of the right rarity to every joined action whose slot is empty, from another faction:
 -- never its own, unless only one faction is on the table (a faction's project, to look it over).
 --
@@ -103,22 +105,42 @@ local function placeMarkers(players)
 end
 
 -- ---------------------------------------------------------------- sockets
--- Every resource of the factions in play, by rarity, and each resource token component's resources by row.
+-- Every resource of the factions in play, with the faction it's from, and the resource token components.
 local function resourcePool(players)
   local pool, byComponent, seen = {}, {}, {}
-  for _, rarity in ipairs(RARITIES) do pool[rarity] = {} end
   for _, player in ipairs(players) do
     local f = player.faction
     if not seen[f.key] then
       seen[f.key] = true
       for _, r in ipairs(f.resources) do
-        table.insert(pool[r.rarity], r)
+        table.insert(pool, { resource = r, faction = f.name })
         byComponent[r.component] = true
       end
     end
   end
   return pool, byComponent
 end
+-- A socket's code ("common:o", "uncommon:in:o:x2", …): its rarity and scope ("", "in" or "ex"); nil when it isn't one.
+local function socketOf(code)
+  local rarity, scope, random = nil, "", false
+  for part in code:gmatch("[^:]+") do
+    if not rarity then rarity = part
+    elseif part == "in" or part == "ex" then scope = part
+    elseif part == "o" then random = true end
+  end
+  if random then return rarity, scope end
+end
+-- The resources a socket may get: of its rarity, from the card's faction ("in"), the others ("ex") or any.
+local function candidates(pool, rarity, scope, faction)
+  local list = {}
+  for _, item in ipairs(pool) do
+    local own = item.faction == faction
+    if item.resource.rarity == rarity and (scope == "" or (scope == "in") == own) then table.insert(list, item.resource) end
+  end
+  return list
+end
+-- Units and buildings come into play when they're bought or built: their sockets are filled then, not at setup.
+local NOT_IN_PLAY = { ["Units"] = true, ["Buildings"] = true, ["Upgrades"] = true }
 
 -- A card with sockets and the resource tokens on them make one Pieces-panel group, named after the card, in the card's
 -- group. The action grids' places in the order are locked (a faction's project: its Action grid group; the combined
@@ -147,7 +169,7 @@ local function fillSockets(players)
   end
   local filled, socketed = 0, {}
   for _, card in ipairs(game.pieces({ kind = "card", holder = false })) do
-    if card.faceUp and not card.stack then
+    if card.faceUp and not card.stack and not NOT_IN_PLAY[card.component:match(" · (.+)$") or ""] then
       local sockets = {}
       for _, pivot in ipairs(game.pivots(card)) do
         if pivot.name == "Socket" then table.insert(sockets, pivot) end
@@ -156,14 +178,14 @@ local function fillSockets(players)
         local data = card.data or {}
         local onCard, added = {}, false
         -- How often each resource is on the card already: printed, or in a socket.
-        local uses, letters = {}, {}
+        local uses = {}
         for field, value in pairs(data) do
           if field:match("^pay%d") or field:match("^gain%d") then uses[value] = (uses[value] or 0) + 1 end
         end
         local open = {}
         for _, socket in ipairs(sockets) do
           local code = data[socket.path[#socket.path]] or ""
-          local rarity, letter = code:match("^(%a+):o(%a?)$")
+          local rarity, scope = socketOf(code)
           local there
           for _, token in ipairs(tokens) do
             if near(token, socket.x, socket.y, ON_SPOT) then there = token break end
@@ -172,20 +194,16 @@ local function fillSockets(players)
             table.insert(onCard, there.id)
             local key = there.data and there.data.key
             if key then uses[key] = (uses[key] or 0) + 1 end
-            if letter and letter ~= "" and key then letters[letter] = key end
-          elseif rarity and pool[rarity] then
-            table.insert(open, { socket = socket, rarity = rarity, letter = letter })
+          elseif rarity then
+            table.insert(open, { socket = socket, choices = candidates(pool, rarity, scope, factionOf(card)) })
           end
         end
         for _, item in ipairs(open) do
           local pick
-          if item.letter ~= "" and letters[item.letter] then
-            for _, r in ipairs(pool[item.rarity]) do if r.key == letters[item.letter] then pick = r end end
-          end
-          if not pick and #pool[item.rarity] > 0 then
+          if #item.choices > 0 then
             -- The resources the card has least of (none, while there are enough), one of them at random.
             local fewest, best = math.huge, {}
-            for _, r in ipairs(pool[item.rarity]) do
+            for _, r in ipairs(item.choices) do
               local n = uses[r.key] or 0
               if n < fewest then fewest, best = n, { r } elseif n == fewest then table.insert(best, r) end
             end
@@ -193,7 +211,6 @@ local function fillSockets(players)
           end
           if pick then
             uses[pick.key] = (uses[pick.key] or 0) + 1
-            if item.letter ~= "" then letters[item.letter] = pick.key end
             table.insert(onCard, game.spawn(pick.component, { x = item.socket.x, y = item.socket.y, row = pick.row, scale = TOKEN_SCALE * card.scale, locked = true }))
             filled = filled + 1
             added = true

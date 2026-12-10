@@ -1,7 +1,8 @@
 // The Boilerwrights (games/scraps/boilerwrights.md): resources burnt into energy or heat.
-import { count, fullOf, joinedOf, keywordPage, keywordReminder, list, type Action, type Faction, type Support } from '../content';
+import { costPage, count, fullOf, joinedOf, keywordPage, keywordReminder, list, type Action, type Faction, type Support } from '../content';
 
-const KEY = 'boilerwrights', FC = `common:${KEY}`;
+// FC: any of this faction's commons (an internal common).
+const KEY = 'boilerwrights', FC = 'common:in';
 /** The table's track lengths (Engine and Heat come from the design doc; the others are placeholders until their rewards are set). */
 export const ENGINE_MAX = 12, HEAT_MAX = 12, EFFICIENCY_MAX = 15, PLASMA_MAX = 10;
 
@@ -14,7 +15,7 @@ const actions: Action[] = [
   { name: 'Energy Compressor', art: 'compressor', module: 'harnessing', copies: 2, workers: 1, slot: 'common', pay: [FC, 'common', 'energy:2'], gain: ['compressed', 'compressed'],
     effect: '', reminder: 'Compressed Energy is worth 3 Energy.' },
   { name: 'Wires', art: 'wires', module: 'harnessing', copies: 4, workers: 1, keywords: ['overtime'], pay: ['common:o'], gain: ['energy:3'], effect: '' },
-  { name: 'Accumulator', art: 'accumulator', module: 'harnessing', copies: 3, workers: 1, slot: 'uncommon', pay: ['common', 'common', 'energy:2'], gain: ['efficiency:2'],
+  { name: 'Accumulator', art: 'accumulator', module: 'harnessing', copies: 3, workers: 1, slot: 'uncommon', pay: ['common:x2', 'energy:2'], gain: ['efficiency:2'],
     effect: '', reminder: 'You still gain Efficiency for the Energy you spend.' },
   { name: 'Refueling', art: 'refuel', module: 'harnessing', copies: 1, workers: 1, keywords: ['open'], pay: ['common'], gain: ['energy:2'], choice: true,
     effect: 'Mark Steam Capsule, Oil Tank or Solar Battery: until the end of the round, whenever you pay it, gain 1 Energy.' },
@@ -105,7 +106,7 @@ faction.rulebook = [
     title: 'Setup',
     body: list([
       `Add the ${count(actions)} actions to the action grid: Harnessing actions on the left and Incineration actions on the right, Innovation actions above Processing ones, and Production actions in a row below both, one copy of each on either side.`,
-      'Fill every socket (Wires, Turbine Hall) with a random common resource token from any faction in play, one the card doesn’t already show. It stays there for the whole game.',
+      'Fill every action’s socket (Wires, Turbine Hall) with a random resource token of its rarity, from the factions its icon allows, one the card doesn’t already show. It stays there for the whole game. Units and buildings fill theirs when bought or built.',
       `Shuffle the supporting actions by rarity and assign them to joined actions of other factions with a slot of the same rarity (1 joint on the edge: common, 2: uncommon, 4: rare). Fill this faction’s ${count(joinedOf(faction))} slots with other factions’ supporting actions. Played alone (to look the faction over), its own supporting actions fill its slots.`,
       'Place the Engine, Efficiency and Plasma boards and the two Incinerators.',
       'Every player puts a marker of their faction on 0 of the Engine, Efficiency and Plasma tracks and of each Incinerator’s Heat track. The Boilerwrights player takes the 16 workers.',
@@ -122,6 +123,7 @@ faction.rulebook = [
     body: `INCINERATE: fuel an Incinerator with a single resource. You may do it before paying the action’s cost. Burnt resources go on the Incinerator row of their rarity (common, uncommon, rare). How the rows must be spread evenly is TBA.\n\nBoth Incinerators are shared. Each player has a Heat token on each Incinerator’s Heat track (0–12).\n\nFLAMMABLE (Accelerant): put a Flammable marker on a resource type. Until the end of the round, you may incinerate any number of it as a free action during your turn.\n\nPlasma Torch and Plasma Coil move you up the Plasma board, towards its rewards and VP (TBA).`,
   },
   keywordPage(faction),
+  costPage(),
 ];
 faction.reminder = {
   keywords: keywordReminder(faction),

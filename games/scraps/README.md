@@ -111,11 +111,12 @@ A Set up button runs the `setup` function of the **Setup** script, for every fac
   player in their own corner of the space. The places are the boards' **Start** pivot layers, which the script reads
   with `game.pivots`. With the Technocracy, each player also puts an Electricity Cost token on that track's space for
   their number (the board's **Cost token N** pivots).
-- **Sockets**: every socket icon (`common:o`, `uncommon:oA`, …) on a face-up action gets a resource token of that
-  rarity, locked over the socket (the icons' **Socket** pivot). It's a resource of a faction in play that the card
-  doesn't print and hasn't already got; sockets with the same letter get the same resource. When a rarity runs out of
-  unique resources, they repeat as evenly as possible. The card and its tokens become one Pieces panel group, named
-  after the card, in the card's section.
+- **Sockets**: every socket icon (`common:o`, `uncommon:in:o`, …) on a face-up card in play (actions and
+  achievements; units and buildings fill theirs when bought or built) gets a resource token of that rarity, locked
+  over the socket (the icons' **Socket** pivot). It's a resource of a faction in play (`:in` the card's own faction;
+  `:ex` the others) that the card doesn't print and hasn't already got. When the choice runs out of unique resources,
+  they repeat as evenly as possible. The card and its tokens become one Pieces panel group, named after the card, in
+  the card's section.
 - **Supports**: every joined action whose slot is empty gets a supporting action of the same rarity, face up on the
   right half of its cell, at random, always from another faction. A faction set up alone pairs its own cards.
 
@@ -145,10 +146,14 @@ a support of the same rarity sit together. The keyword columns (`open` … `over
 Pay, gain and cost cells take one icon code each:
 
 - a resource key: `steam`, `oil`, `solar`, `compressed`, `nuclear`, `circuit`, `metal`, `current`, `rareresource`
-- `common`, `uncommon`, `rare`: any resource of that rarity
-- `common:o`: socket (filled with a random resource during setup)
-- `common:A` … `common:C`: lettered; `common:oA` … `common:oC`: lettered socket
-- `common:boilerwrights`, `common:technocracy`: any resource of that faction and rarity
+- `common`, `uncommon`, `rare` (`[common]`): a resource of that rarity from any faction (an empty outline)
+- `common:in` (`[internal common]`): from this faction, the card's own (its emblem, in an outline of its colour)
+- `common:ex` (`[external common]`): from any other faction (the emblem crossed out)
+- add `:o` (`<common>`, `<internal common>`, `<external common>`): random, a socket filled with a random resource token
+  of that rarity and scope when the card comes into play (actions at setup, units and buildings when bought or built)
+- add `:x2` … (`2x [common]`): that many of one resource, a ×2 badge. Separate icons are different resources:
+  `common, common` is two commons of different types, `common:x2` two of the same. Every rarity cost has ×2 and ×3;
+  higher counts are added where a faction's cards use them (`common:in:x6`)
 - `<track>:<n>`: a track amount, such as `energy:4` or `heat:2`
 - `or` (or `/`): drawn as a slash. The icon right before it is raised and every icon after it lowered: the two sides
   are alternatives. Put a single icon before the slash and the alternative group after it (`energy:4, or, heat:2, heat:2`).

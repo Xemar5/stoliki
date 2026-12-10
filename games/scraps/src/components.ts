@@ -17,6 +17,8 @@ let F: Faction = FACTIONS[0];
 export function useFaction(faction: Faction) { F = faction; }
 export const currentFaction = () => F;
 const trackColor = (key: string) => ALL_TRACKS.find(t => t.key === key)!.color;
+/** The stroke crossing out a faction's emblem: any faction but this one. */
+const NOT = '#D2352B';
 const SEAM = '#2B2F36', SEAM_MARK = '#D9DEE5', RULE = rgba(INK, 0.14);
 export const ID = {
   // A faction's icons, resource art and illustrations are its own, holding only what it uses.
@@ -25,17 +27,27 @@ export const ID = {
 };
 
 // ---------------------------------------------------------------- icon system
-type IconRow = { code: string; kind: string; rarity: string; socket: string; letter: string; faction: string; track: string; n: string };
+type IconRow = { code: string; kind: string; rarity: string; scope: string; socket: string; count: string; track: string; n: string };
 const icon = (code: string, kind: string, extra: Partial<IconRow> = {}): IconRow =>
-  ({ code, kind, rarity: '', socket: '', letter: '', faction: '', track: '', n: '', ...extra });
-const MARKS: [string, Partial<IconRow>][] = [
-  ['', {}], ['o', { socket: 'o' }], ...['A', 'B', 'C'].map(l => [l, { letter: l }] as [string, Partial<IconRow>]),
-  ...['A', 'B', 'C'].map(l => [`o${l}`, { socket: 'o', letter: l }] as [string, Partial<IconRow>]),
-];
+  ({ code, kind, rarity: '', scope: '', socket: '', count: '', track: '', n: '', ...extra });
+/**
+ * How many of one resource every rarity cost icon can ask for (its ×N badge); more only where the faction's cards ask
+ * (the icon lookup has a length limit).
+ */
+export const MAX_COUNT = 3;
+/** The code of a rarity cost (see src/content.ts): scope '' (any faction), 'in' or 'ex'; random; how many of one resource. */
+export const rarityCode = (rarity: string, scope = '', random = false, count = 1) =>
+  [rarity, scope, random ? 'o' : '', count > 1 ? `x${count}` : ''].filter(Boolean).join(':');
 /** The faction's icons. Row 0 is the "unknown code" icon, so a typo in a card's data shows a question mark. */
 export const iconRows = (): IconRow[] => [
   icon('?', 'unknown'),
-  ...RARITIES.flatMap(rarity => [...MARKS, [F.key, { faction: F.key }] as [string, Partial<IconRow>]].map(([mark, extra]) => icon(mark ? `${rarity}:${mark}` : rarity, 'rarity', { rarity, ...extra }))),
+  ...RARITIES.flatMap(rarity => ['', 'in', 'ex'].flatMap(scope => [false, true].flatMap(random => {
+    const used = [...F.actions, ...F.supports].flatMap(card => [...card.pay ?? [], ...card.gain ?? []])
+      .flatMap(code => code.startsWith(`${rarityCode(rarity, scope, random)}:x`) ? [Number(code.split(':x')[1])] : []);
+    const most = Math.max(MAX_COUNT, ...used);
+    return Array.from({ length: most }, (_, i) => i + 1).filter(n => n <= MAX_COUNT || used.includes(n))
+      .map(n => icon(rarityCode(rarity, scope, random, n), 'rarity', { rarity, scope, socket: random ? 'o' : '', count: n > 1 ? `×${n}` : '' }));
+  }))),
   ...F.resources.map(r => icon(r.key, 'resource', { rarity: r.rarity })),
   ...F.tracks.flatMap(t => Array.from({ length: t.max }, (_, i) => icon(`${t.key}:${i + 1}`, 'track', { track: t.key, n: String(i + 1) }))),
   icon('or', 'or'),
@@ -56,15 +68,31 @@ function trackGlyph(d: Draw, track: string, color: string) {
 export function icons(): Component {
   const L = new Layers('icon'), d = L.draw();
   d.ell(4, 4, 92, 92, WHITE, { name: 'Backing', visibilityField: '{{kind}}', visibilityValue: 'rarity' });
+  // The outline says the rarity: ink for any faction's resource (or another faction's), this faction's colour for its own.
   for (const r of RARITIES) {
-    rarityOutline(d, r, INK, 7, { visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:` });
-    rarityOutline(d, r, F.primary, 9, { name: `${r} (${F.name})`, visibilityField: '{{kind}}:{{rarity}}:{{faction}}', visibilityValue: `rarity:${r}:${F.key}` });
+    rarityOutline(d, r, INK, 7, { visibilityField: '{{kind}}:{{rarity}}:{{scope}}', visibilityValue: `rarity:${r}:` });
+    rarityOutline(d, r, INK, 7, { name: `${r} (other factions)`, visibilityField: '{{kind}}:{{rarity}}:{{scope}}', visibilityValue: `rarity:${r}:ex` });
+    rarityOutline(d, r, F.primary, 9, { name: `${r} (${F.name})`, visibilityField: '{{kind}}:{{rarity}}:{{scope}}', visibilityValue: `rarity:${r}:in` });
   }
-  const mark = d.frame(0, 0, 100, 100, { name: `${F.name} mark`, visibilityField: '{{faction}}', visibilityValue: F.key });
-  mark.ell(26, 26, 48, 48, F.primary); factionGlyph(F.key, mark, 33, 32, 34, F.secondary, F.primary);
-  d.ring(50, 50, 18, INK, 5, { name: 'Socket', visibilityField: '{{socket}}', visibilityValue: 'o' });
-  d.text(0, 0, 100, 100, '{{letter}}', { name: 'Letter', size: 44, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: '', bindings: shownWhen('{{letter}}') });
-  d.text(30, 30, 40, 40, '{{letter}}', { name: 'Socket letter', size: 22, font: TITLE, align: 'center', verticalAlign: 'center', visibilityField: '{{socket}}', visibilityValue: 'o', bindings: shownWhen('{{letter}}') });
+  // A random resource (filled when the card comes into play) is a socket: a circle, which this faction's emblem sits in
+  // when the resource comes from this faction or another one. Another faction's is the emblem crossed out.
+  d.ring(50, 50, 18, INK, 5, { name: 'Socket', visibilityField: '{{scope}}{{socket}}', visibilityValue: 'o' });
+  d.ring(50, 50, 30, INK, 5, { name: 'Socket (faction)', visibilityField: '{{scope}}:{{socket}}', visibilityValue: 'in:o' });
+  d.ring(50, 50, 30, INK, 5, { name: 'Socket (other factions)', visibilityField: '{{scope}}:{{socket}}', visibilityValue: 'ex:o' });
+  for (const [scope, random] of [['in', false], ['in', true], ['ex', false], ['ex', true]] as const) {
+    const r = random ? 19 : 25;
+    const mark = d.frame(0, 0, 100, 100, { name: `${scope === 'in' ? F.name : 'Other factions'}${random ? ' (socket)' : ''} mark`, visibilityField: '{{scope}}:{{socket}}', visibilityValue: `${scope}:${random ? 'o' : ''}` });
+    mark.ell(50 - r, 50 - r, r * 2, r * 2, F.primary); factionGlyph(F.key, mark, 50 - r * 0.7, 50 - r * 0.72, r * 1.4, F.secondary, F.primary);
+    if (scope === 'ex') {
+      const k = r * 0.78;
+      mark.line([P(50 - k, 50 + k), P(50 + k, 50 - k)], WHITE, 10, { name: 'Not (edge)' });
+      mark.line([P(50 - k, 50 + k), P(50 + k, 50 - k)], NOT, 6, { name: 'Not' });
+    }
+  }
+  // Several of one resource: a ×N badge (separate icons are different resources).
+  const many = d.frame(0, 0, 100, 100, { name: 'Count', bindings: shownWhen('{{count}}') });
+  many.path(roundRectPts(36, 52, 66, 50, 25), INK, { name: 'Badge', stroke: WHITE, sw: 4 });
+  many.text(36, 52, 66, 50, '{{count}}', { name: 'Amount', size: 42, font: TITLE, color: WHITE, align: 'center', verticalAlign: 'center' });
   for (const r of F.resources) d.nest(0, 0, 100, 100, ID.res(r.key), { name: r.name, visibilityField: '{{code}}', visibilityValue: r.key });
   for (const t of F.tracks.filter(item => item.max > 0)) {
     const chip = d.frame(0, 0, 100, 100, { name: t.name, visibilityField: '{{track}}', visibilityValue: t.key });
@@ -394,7 +422,7 @@ export function achievements(): Component {
   d.ring(220, 128, 17, rgba(F.primary, 0.5), 2, { name: 'Token slot' });
   d.text(196, 148, 48, 12, 'FIRST', { name: 'Slot label', size: 6, color: MUTED, align: 'center', letterSpacing: 1 });
   footer(d, 14, 156, 160);
-  const row = { name: 'New Achievement', art: 'trophy', vp: '?', cost1: 'uncommon', cost2: 'common:A', cost3: 'common:A', cost4: '', cost5: '', cost6: '' };
+  const row = { name: 'New Achievement', art: 'trophy', vp: '?', cost1: 'uncommon', cost2: 'common:x2', cost3: '', cost4: '', cost5: '', cost6: '' };
   return component(ID.c('achievements'), `${F.name} · Achievements`, 'card', 250, 175, { clipContent: true,
     color: PAPER, front: L.nodes, back: back(250, 175, 'Achievement'), ...withRows(Object.keys(row), [row]), flippable: true, hand: true, stackable: true,
   });

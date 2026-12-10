@@ -1,7 +1,8 @@
 // The Technocracy (games/scraps/technocracy.md): powering up actions with electricity, and unit upgrades. 
-import { count, fullOf, joinedOf, keywordPage, keywordReminder, list, type Action, type Faction, type Support } from '../content';
+import { costPage, count, fullOf, joinedOf, keywordPage, keywordReminder, list, type Action, type Faction, type Support } from '../content';
 
-const KEY = 'technocracy', FC = `common:${KEY}`;
+// FC: any of this faction's commons (an internal common).
+const KEY = 'technocracy', FC = 'common:in';
 /** E: Electricity Usage runs 0…E-1 (the design doc's E, for now 3). */
 export const E = 3;
 const COST_MAX = 4, UPKEEP_MAX = 6, GRID_MAX = 10, METALURGY_MAX = 10;
@@ -17,19 +18,19 @@ const actions: Action[] = [
   { name: 'Transmission Line', art: 'pylon', module: 'electricity', copies: 3, workers: 1, slot: 'uncommon', keywords: ['shared'], pay: ['common:o', 'or', 'common:o'], gain: ['grid:1'], effect: '',
     reminder: 'Paying the second resource also powers down 2 actions.' },
   { name: 'Power Switch', art: 'bolt', module: 'electricity', copies: 3, workers: 1, keywords: ['repeatable'], pay: ['current'], gain: ['usage:1'], effect: 'Power up an action.' },
-  { name: 'Load Shedding', art: 'battery', module: 'electricity', copies: 2, workers: 1, pay: [FC, FC, FC],
+  { name: 'Load Shedding', art: 'battery', module: 'electricity', copies: 2, workers: 1, pay: [`${FC}:x3`],
     effect: 'Power down 3 unoccupied actions to gain a Power Supply. You may repeat this effect any number of times.' },
   { name: 'Particle Accelerator', art: 'pylon', module: 'electricity', special: true, copies: 1, workers: 1, slot: 'rare', pay: ['uncommon', 'common', 'common'], gain: ['rareresource', 'rareresource'],
     effect: '', reminder: 'Also power down 5 unoccupied actions to pay for it.' },
   { name: 'Robotics Lab', art: 'robot', module: 'electricity', special: true, copies: 1, workers: 1, pay: ['uncommon'],
     effect: 'Purchase a Unit. Each point in Electricity Upkeep pays for a single common resource in its cost.' },
-  { name: 'Grid Expansion', art: 'pylon', module: 'electricity', special: true, copies: 2, workers: 1, keywords: ['overtime'], pay: ['uncommon', FC, FC, FC, FC, FC, FC], gain: ['grid:1'], effect: '' },
+  { name: 'Grid Expansion', art: 'pylon', module: 'electricity', special: true, copies: 2, workers: 1, keywords: ['overtime'], pay: ['uncommon', `${FC}:x6`], gain: ['grid:1'], effect: '' },
   // ---- Mechanics
   { name: 'Parts Depot', art: 'crate', module: 'mechanics', copies: 3, workers: 1, keywords: ['resupply'], pay: [FC, 'common'], gain: ['metal'], effect: 'Gain the supply.',
     reminder: 'Resupply: put 1 Metal Part here.' },
   { name: 'Scrap Auction', art: 'crate', module: 'mechanics', copies: 3, workers: 1, keywords: ['resupply'], pay: [FC, 'common', 'common'], effect: 'Gain the supply.',
     reminder: 'Resupply: put 2 Metal Parts here.' },
-  { name: 'Machine Shop', art: 'crate', module: 'mechanics', copies: 3, workers: 1, slot: 'common', keywords: ['resupply'], pay: [FC, FC, 'common', 'common'], gain: ['metal'], effect: 'Gain the supply.',
+  { name: 'Machine Shop', art: 'crate', module: 'mechanics', copies: 3, workers: 1, slot: 'common', keywords: ['resupply'], pay: [`${FC}:x2`, 'common', 'common'], gain: ['metal'], effect: 'Gain the supply.',
     reminder: 'Resupply: put 1 Metal Part here.' },
   { name: 'Workbench', art: 'wrench', module: 'mechanics', copies: 3, workers: 1, slot: 'uncommon', pay: ['common', 'common'], effect: 'Craft an upgrade.' },
   { name: 'Assembly Line', art: 'robot', module: 'mechanics', special: true, copies: 1, workers: 1,
@@ -38,7 +39,7 @@ const actions: Action[] = [
     effect: '' },
   { name: 'Metalurgy Lab', art: 'anvil', module: 'mechanics', special: true, copies: 1, workers: 1, keywords: ['open'], pay: ['uncommon', 'common'], gain: ['metalurgy:1'], effect: '',
     reminder: 'Also pay the current Metalurgy track cost.' },
-  { name: 'Quartermaster', art: 'crate', module: 'mechanics', special: true, copies: 1, workers: 1, pay: ['uncommon', 'uncommon'], effect: 'Gain the Resupplier token, then resupply.' },
+  { name: 'Quartermaster', art: 'crate', module: 'mechanics', special: true, copies: 1, workers: 1, pay: ['uncommon:x2'], effect: 'Gain the Resupplier token, then resupply.' },
 ];
 
 const supports: Support[] = [
@@ -119,7 +120,7 @@ faction.rulebook = [
     title: 'Setup',
     body: list([
       `Add the ${count(actions)} actions to the action grid: Electricity actions on the left and Mechanics actions on the right, Innovation actions above Processing ones, and Production actions in a row below both.`,
-      'Fill every socket with a random resource token of its rarity from any faction in play, one the card doesn’t already show.',
+      'Fill every action’s socket with a random resource token of its rarity, from the factions its icon allows, one the card doesn’t already show. Units and buildings fill theirs when bought or built.',
       `Deal supporting actions to joined actions of other factions with a slot of the same rarity, and fill this faction’s ${count(joinedOf(faction))} slots with other factions’ supporting actions. Played alone (to look the faction over), its own supporting actions fill its slots.`,
       'Put one Electricity Cost token on the Cost track for each player, from 1 up (0 has none).',
       'Every player puts a marker of their faction on 0 of the Usage, Cost and Upkeep tracks, the Power Grid and Metalurgy. The Technocracy player takes the 16 workers.',
@@ -135,6 +136,7 @@ faction.rulebook = [
     body: `Buy Metal Parts from the actions’ supplies and craft unit upgrades, which make units more efficient.\n\nRESUPPLY: put the Metal Parts each Resupply action shows on it. Taking such an action gains its supply too. The Resupplier token says who resupplies.\n\nMETALURGY: the track of progress in crafting unit upgrades, with rewards and VP (TBA). Moving on costs its current position’s cost.\n\nUPGRADES: for now there is one upgrade (20 copies), worth 2 VP at the end of the game. It can’t be attached to a unit yet.`,
   },
   keywordPage(faction),
+  costPage(),
 ];
 faction.reminder = {
   keywords: keywordReminder(faction),

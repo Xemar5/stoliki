@@ -3,11 +3,16 @@
 //
 // Icon codes (pay/gain columns), one per cell:
 //   a resource key ("steam", "circuit", …)              that exact resource
-//   "common", "uncommon", "rare"                        any resource of that rarity
-//   "common:o"                                          socket: filled with a random common at setup, stays for the game
-//   "common:A" … "common:C"                             lettered (same letter = same resource, different = different)
-//   "common:oA" … "common:oC"                           lettered socket
-//   "common:<faction>"                                  any resource of that rarity from that faction ([faction common])
+//   "<rarity>[:in|:ex][:o][:x<n>]"                      a resource of that rarity ("common", "uncommon", "rare"):
+//       (no scope)  [common]           from any faction
+//       ":in"       [internal common]  from this faction (the card's)
+//       ":ex"       [external common]  from any faction but this one
+//       ":o"        <common> …         random: a socket, filled with a random resource token of that rarity and scope
+//                                      when the card comes into play (actions at setup, units and buildings when
+//                                      bought or built); pay that exact resource
+//       ":x<n>"     2x [common] …      n of one resource (a ×n badge), n up to MAX_COUNT in src/components.ts
+//     Separate icons of a cost are different resources: "common", "common" is 1x [common], 1x [common], two commons
+//     of different types, while "common:x2" is 2x [common], two of the same.
 //   "<track>:<n>" ("energy:2", "grid:1", …)             track amounts
 //   "or" (or "/")                                       drawn as a slash: the icon right before it (raised) or the icons after it (lowered)
 
@@ -84,9 +89,24 @@ export const count = <T extends { copies: number }>(items: T[]) => items.reduce(
 export const joinedOf = (f: Faction) => f.actions.filter(a => a.slot);
 export const fullOf = (f: Faction) => f.actions.filter(a => !a.slot);
 export const keywordsOf = (f: Faction) => KEYWORDS.filter(k => f.actions.some(a => a.keywords?.includes(k.key)));
-/** The Keywords rulebook page: the faction's keywords, sockets and slashes. */
+/** The rulebook's text on costs: the rarity icons, their scopes, random sockets, counts and slashes. */
+export const COSTS = `A rarity outline (circle: common, hexagon: uncommon, sawblade: rare) asks for a resource of that rarity:
+• empty: from any faction
+• with this faction’s emblem (and outline in its colour): from this faction
+• with the emblem crossed out: from any other faction
+
+Separate icons are different resources: two common outlines are two commons of different types. A ×2 badge (×3, …) asks for that many of one resource.
+
+RANDOM (SOCKET)
+A circle inside the outline is a socket. When the card comes into play (actions at setup, units and buildings when bought or built), put a random resource token of that rarity there, from the factions the icon allows, one the card doesn’t already show or have. It stays for the game: pay that exact resource.
+
+SLASH ( / )
+The raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.`;
+/** The Costs rulebook page. */
+export const costPage = (): Page => ({ title: 'Costs', body: COSTS });
+/** The Keywords rulebook page: the faction's keywords. */
 export const keywordPage = (f: Faction): Page => ({
   title: 'Keywords',
-  body: `${keywordsOf(f).map(k => `${k.label.toUpperCase()}\n${k.text}`).join('\n\n')}\n\nSOCKET\nA rarity outline with a circle inside is filled at setup with a random resource of that rarity (from every faction in play), which stays on the card. A card never gets a resource it already shows, or one of its other sockets got, unless there aren’t enough of that rarity. Pay that exact resource.\n\nSLASH ( / )\nThe raised icon before a slash and the lowered icons after it are alternatives: pay (or gain) one side, not both.`,
+  body: `${keywordsOf(f).map(k => `${k.label.toUpperCase()}\n${k.text}`).join('\n\n')}`,
 });
 export const keywordReminder = (f: Faction) => keywordsOf(f).map(k => `${k.label.toUpperCase()}  ${k.text}`).join('\n');
