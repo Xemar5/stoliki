@@ -68,6 +68,22 @@ describe('pieces holding others', () => {
     close(after.x, -before.x); close(after.y, before.y);
   });
 
+  it('turn over every part of a combined piece flipped as one, but only the pieces that flip of a piece just holding them', () => {
+    const p = starterTable(), [card] = faceUpCards(p), [token] = tokens(p);
+    expect(componentOfPiece(p, token)?.flippable).toBe(false);
+    const holding = applyCommand(p, { type: 'reparent', parent: card.id, ids: [token.id] });
+    expect(get(applyCommand(holding, { type: 'transform', ids: [card.id], flip: true }), token.id).flipped).toBe(false);
+    const combined = applyCommand(holding, { type: 'pieceFamily', ids: [card.id], combine: true });
+    const flipped = applyCommand(combined, { type: 'transform', ids: [card.id], flip: true });
+    expect(get(flipped, token.id).flipped).toBe(true);
+    expect(get(applyCommand(flipped, { type: 'transform', ids: [card.id], flip: true }), token.id).flipped).toBe(false);
+    // Turned over in a hand, it lands with its parts turned over too.
+    const held = applyCommand(combined, { type: 'transferToHand', ids: [card.id], playerId: 'player-1' }, 'player-1');
+    const turned = applyCommand(held, { type: 'transform', ids: [card.id], flip: true }, 'player-1');
+    const played = applyCommand(turned, { type: 'releaseMany', ids: [card.id], x: 300, y: 300 }, 'player-1');
+    expect([get(played, card.id).flipped, get(played, token.id).flipped]).toEqual([true, true]);
+  });
+
   it('move a holder and its pieces once when both are transformed, and leave them when it is not followed', () => {
     const { p, a } = paired();
     const token = get(p, a);

@@ -7,6 +7,7 @@ import type { Instance, Project } from './domain';
  * mirrored across it and turned over when it flips. A parent going into a hand or a stack takes its children along out
  * of sight (`carried`, placed relative to it), and brings them back around itself once it's on the table again. A
  * piece set to `combine` is one piece with everything in it (its parts): see the table, the Pieces panel and access.
+ * Flipped, it turns all its parts over (those that don't flip on their own too), and draws them in reverse under it.
  */
 
 /** Where a piece is: its pivot, turn, scale and side. Parts and carried pieces hold one relative to their parent. */
@@ -139,10 +140,13 @@ export function emptiesFollowChildren(before: Project, p: Project) {
 
 type Rules = { flippable: (item: Instance) => boolean; clampScale: (scale: number) => number };
 
-/** Puts a piece where a pose says: a piece that doesn't flip keeps its side, and its scale stays in range. */
-function place(item: Instance, pose: Pose, rules: Rules) {
+/**
+ * Puts a piece where a pose says: a piece that doesn't flip keeps its side (unless it's a part of a combined piece,
+ * which turns over with it as one piece), and its scale stays in range.
+ */
+function place(item: Instance, pose: Pose, rules: Rules, part = false) {
   item.x = pose.x; item.y = pose.y; item.rotation = pose.rotation; item.scale = rules.clampScale(pose.scale);
-  if (rules.flippable(item)) item.flipped = pose.flipped;
+  if (part || rules.flippable(item)) item.flipped = pose.flipped;
 }
 
 /**
@@ -159,7 +163,9 @@ export function followParents(before: Project, p: Project, rules: Rules) {
     seen.add(item.id);
     const was = old.get(item.id), parent = item.parent ? family.byId.get(item.parent) : undefined;
     const change = parent && parent.follow !== false ? moved.get(parent.id) : undefined;
-    if (was && !was.holder && !item.holder && change && was.parent === item.parent && samePose(was, item)) place(item, placePart(change.to, partOf(change.from, was)), rules);
+    if (was && !was.holder && !item.holder && change && was.parent === item.parent && samePose(was, item)) {
+      place(item, placePart(change.to, partOf(change.from, was)), rules, ancestorsOf(family, item).some(at => at.combine));
+    }
     if (was && !was.holder && !item.holder && !samePose(was, item)) moved.set(item.id, { from: poseOf(was), to: poseOf(item) });
     for (const child of family.children.get(item.id) ?? []) visit(child, seen);
   };
@@ -184,7 +190,7 @@ export function carryChildren(before: Project, p: Project, rules: Rules) {
       if (item.holder || item.stack) continue;
       for (const part of item.carried) {
         const landed: Instance = { ...part, holder: null, stack: null };
-        place(landed, placePart(item, part), rules);
+        place(landed, placePart(item, part), rules, !!item.combine);
         next.push(landed);
       }
       delete item.carried;

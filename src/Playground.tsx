@@ -577,8 +577,9 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   /**
    * What a piece holds, drawn over its face (see ComponentView's parts): on the table, its pieces there (but those in
    * `skip`), in table order; in a hand or a stack, what it carries. Of a stack, its top piece; empty pieces draw nothing.
-   * `flipped` gives them as they'd be with the piece flipped over: mirrored across its pivot, the flippable ones turned
-   * over too (as flipping it on the table places them; see followParents).
+   * `flipped` gives them as they'd be with the piece flipped over: mirrored across its pivot and turned over (those that
+   * don't flip on their own only in a combined piece), as flipping it on the table places them (see followParents).
+   * A combined piece flipped over has its parts under it, in reverse: its table order stays as it is.
    */
   const compositeOf = (root: Instance, skip: readonly string[] = [], flipped = false): FacePart[] => {
     const rootComp = componentOfPiece(p, root);
@@ -591,15 +592,16 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       const known = item.stack && tops.get(item.stack);
       if (item.stack && (!known || (item.stackReversed ? item.order < known.order : item.order > known.order))) tops.set(item.stack, item);
     }
-    return list.filter(item => !item.empty && (!item.stack || tops.get(item.stack) === item)).flatMap(item => {
+    const parts = list.filter(item => !item.empty && (!item.stack || tops.get(item.stack) === item)).flatMap(item => {
       const comp = componentOfPiece(p, item);
       if (!comp) return [];
       // Carried pieces keep their place relative to it (see partOf): placed about the middle of nowhere, unturned.
       const placed = away ? placePart({ x: 0, y: 0, rotation: 0, scale: 1, flipped: root.flipped }, item) : localPose(root, item);
-      const pose = flipped ? { ...placed, x: -placed.x, rotation: -placed.rotation, flipped: comp.flippable ? !placed.flipped : placed.flipped } : placed;
+      const pose = flipped ? { ...placed, x: -placed.x, rotation: -placed.rotation, flipped: comp.flippable || root.combine ? !placed.flipped : placed.flipped } : placed;
       return [{ piece: item.id, component: comp, row: item.row, back: visibleBack({ ...item, flipped: pose.flipped }), inputs: item.inputs,
         x: pivot.x * rootComp.width + pose.x, y: pivot.y * rootComp.height + pose.y, rotation: pose.rotation, scale: pose.scale }];
     });
+    return root.combine && root.flipped !== flipped ? parts.reverse().map(part => ({ ...part, under: true })) : parts;
   };
   const faceParts = useMemo(() => {
     const parts = new Map<string, FacePart[]>();

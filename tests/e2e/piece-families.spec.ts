@@ -3,9 +3,11 @@ import { starterTable } from '../fixtures';
 import { setHeader } from './headerMenus';
 import { savedWorkspace } from './savedWorkspace';
 
-type Saved = { id: string; x: number; y: number; parent?: string; combine?: true; empty?: { name: string; behavior?: Record<string, unknown>; boxSelect?: true } };
+type Saved = { id: string; x: number; y: number; flipped?: boolean; parent?: string; combine?: true; empty?: { name: string; behavior?: Record<string, unknown>; boxSelect?: true } };
 const saved = async (page: Page) => (await savedWorkspace(page)).projects[0] as { instances: Saved[] };
 const pieceAt = async (page: Page, id: string) => (await saved(page)).instances.find(item => item.id === id);
+/** A piece's face and the layers of its parts, in drawing order (bottom first). */
+const layers = (target: Locator) => target.evaluate(element => [...element.children].map(child => child.classList.contains('face-parts') ? 'parts' : child.classList.contains('component-face') ? 'face' : child.className));
 const centre = async (target: Locator) => { const box = (await target.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 async function drag(page: Page, from: { x: number; y: number }, dx: number, dy: number) {
   await page.mouse.move(from.x, from.y);
@@ -256,6 +258,22 @@ test.describe('a card combined with a token past its edge', () => {
     await page.mouse.up();
     await expect(piece).toHaveClass(/selected/);
   });
+  test('flips over as one piece: the token turns over too, under the card, while its place in the order stays', async ({ page }) => {
+    await page.goto('/');
+    const piece = page.locator(`.table-piece[data-piece-id="${card.id}"]`), face = piece.locator('.piece-face');
+    await piece.click({ position: { x: 10, y: 10 } });
+    await expect.poll(() => layers(face)).toEqual(['face', 'parts']);
+    const order = async () => (await saved(page)).instances.map(item => item.id);
+    const before = await order();
+    await page.keyboard.press('f');
+    await expect.poll(() => layers(face)).toEqual(['parts', 'face']);
+    await expect.poll(async () => (await pieceAt(page, token.id))?.flipped).toBe(true);
+    expect(await order()).toEqual(before);
+    await page.keyboard.press('f');
+    await expect.poll(() => layers(face)).toEqual(['face', 'parts']);
+    await expect.poll(async () => (await pieceAt(page, token.id))?.flipped).toBe(false);
+  });
+
   test('shows whole in the fullscreen preview, and flips over as one piece', async ({ page }) => {
     await page.goto('/');
     await page.locator(`.table-piece[data-piece-id="${card.id}"]`).click({ position: { x: 10, y: 10 } });
@@ -274,8 +292,11 @@ test.describe('a card combined with a token past its edge', () => {
     const before = await offset();
     expect(before.x).toBeGreaterThan(0);
     expect(before.y).toBeGreaterThan(0);
+    expect(await layers(art.locator('.piece-preview-face'))).toEqual(['face', 'parts']);
     await page.keyboard.press('f');
     await expect(art).toHaveAttribute('data-back', 'true');
+    // Turned over, the token is under the card.
+    await expect.poll(() => layers(art.locator('.piece-preview-face'))).toEqual(['parts', 'face']);
     await expect.poll(async () => { const after = await offset(); return [Math.abs(after.x + before.x) <= 2, Math.abs(after.y - before.y) <= 2]; }).toEqual([true, true]);
   });
 });

@@ -35,9 +35,10 @@ type ViewProps = {
 };
 /**
  * A piece drawn as part of another one's face (see ViewProps.parts): its own component, face and inputs, its pivot at
- * x, y in the face's box, turned and scaled about it as on the table.
+ * x, y in the face's box, turned and scaled about it as on the table. `under` draws it under the face (a combined piece
+ * flipped over has its parts beneath it).
  */
-export type FacePart = { piece: string; component: Component; row: number; back: boolean; inputs?: Instance['inputs']; x: number; y: number; rotation: number; scale: number };
+export type FacePart = { piece: string; component: Component; row: number; back: boolean; inputs?: Instance['inputs']; x: number; y: number; rotation: number; scale: number; under?: boolean };
 /**
  * A field being typed into: its key, and what to do as its text changes (live fields apply each change), when it's
  * submitted and when it's cancelled (with the text it had when editing began). `from` is the source value it showed.
@@ -271,14 +272,16 @@ export const ComponentView = memo(function ComponentView({ component: source, co
       : <FaceLayers component={c} components={components} back={face === 'back'} clipped={clipped} typing={!!editing}>
         {nodes.filter(n => !n.parent).map(n => render(n))}</FaceLayers>}</div>;
   if (!parts?.length) return faceView;
-  // The parts draw over the face, past its box (it clips only its own layers), each taking the pointer on its own box.
-  return <>{faceView}<div className="face-parts" style={{ width: c.width, height: c.height }}>{parts.map(part => {
+  // The parts draw over the face (or under it), past its box (it clips only its own layers), each taking the pointer on
+  // its own box.
+  const layer = (shown: FacePart[]) => shown.length > 0 && <div className="face-parts" style={{ width: c.width, height: c.height }}>{shown.map(part => {
     const { transform, transformOrigin } = pieceTransform(part.component, part.rotation, part.scale);
     return <div key={part.piece} className="face-part" data-part-id={part.piece}
       style={{ left: part.x, top: part.y, width: part.component.width, height: part.component.height, transform, transformOrigin }}>
       <ComponentView component={part.component} components={components} row={part.row} back={part.back} piece={part.piece} inputs={part.inputs} controls={controls} />
     </div>;
-  })}</div></>;
+  })}</div>;
+  return <>{layer(parts.filter(part => part.under))}{faceView}{layer(parts.filter(part => !part.under))}</>;
 });
 
 /**
