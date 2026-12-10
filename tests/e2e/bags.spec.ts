@@ -81,3 +81,33 @@ test('an emptied bag stays on the table as the bag, and pieces dropped on it go 
   await expect.poll(async () => (await inBag(page, 'pouch-1')).length).toBe(1);
   await expect(page.getByRole('button', { name: 'Bag Pouch, holds 1', exact: true })).toBeVisible();
 });
+
+test('a bag or a stack looks as it does on the table while dragged, and a piece taken from a bag leaves the bag in place', async ({ page }) => {
+  await page.goto('/');
+  const overlay = page.locator('.board-drag-preview');
+  const midDrag = async (name: RegExp, shift: boolean, check: () => Promise<void>) => {
+    const box = (await page.locator('.table-viewport').getByRole('button', { name }).first().boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.down();
+    await page.mouse.move(from.x + 200, from.y + 30, { steps: 6 });
+    await check();
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+  };
+  // Taking a piece out (a plain drag): the piece follows the pointer, and the bag stays where it is.
+  await midDrag(/^Bag Pouch, holds 4/, false, async () => {
+    await expect(overlay.locator(':scope > .component-face')).toHaveClass(/component-token/);
+    await expect(page.getByRole('button', { name: 'Bag Pouch, holds 3', exact: true })).not.toHaveClass(/drag-source/);
+  });
+  // Moving the whole bag (Shift): the bag itself follows the pointer.
+  await midDrag(/^Bag Pouch, holds 3/, true, async () => {
+    await expect(overlay.locator(':scope > .component-face')).toHaveClass(/component-bag/);
+    await expect(overlay.locator('.component-token')).toHaveCount(0);
+  });
+  // Moving a whole stack: its top piece with the pieces under it.
+  await midDrag(/, stack of \d+$/, true, async () => {
+    await expect(overlay.locator(':scope > .stack-shadow')).toHaveCount(2);
+  });
+});

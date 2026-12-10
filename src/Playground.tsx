@@ -2431,6 +2431,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
         </div>;
       })()}
       <DragOverlays pieces={handTarget ? NO_PIECES : topPieces.filter(i => preview[i.id])} positions={dragPositions} pieceComp={pieceComp} components={p.components} faceParts={faceParts}
+        stackSize={item => item.stack ? table.stacks.get(item.stack)?.length ?? 1 : 1} bagLook={bagLook}
         viewport={viewport} pan={pan} zoom={zoom} camera={camera} />
       {marquee && <div className="selection-marquee" style={{ left: cssPx(marquee.x), top: cssPx(marquee.y), width: cssPx(marquee.width), height: cssPx(marquee.height) }} />}
       {handDrop && !(handDrop.blocked && dropHint) && <div className={`stack-drop-hint hand-drop-hint${handDrop.blocked ? ' hand-drop-blocked-hint' : ''}`} role="status" style={{ left: Math.min(cssPx(handDrop.x) + 18, cssPx(window.innerWidth) - 285), top: Math.max(12, cssPx(handDrop.y) - 62) }}>
@@ -2705,7 +2706,7 @@ type TablePieceProps = {
   /** In a persistent stack, which keeps its label (with a pin) even with one piece. */
   persistent?: boolean;
   /** The top piece of a bag: the bag shows instead (its art, turn and size), with how many it holds (∞ when infinite). */
-  bag?: { component: Component; rotation: number; scale: number; infinite: boolean };
+  bag?: BagLook;
   /** The table zoom times the piece's scale; only set for selected, hovered and drop-target pieces, whose order badge
    * and outline keep a constant screen size. */
   pieceZoom?: number;
@@ -2821,10 +2822,7 @@ const TablePiece = memo(function TablePiece({ item, component: piece, components
     aria-label={bag ? `Bag ${comp.name}, ${bag.infinite ? 'never runs out' : `holds ${count}`}` : `${item.empty ? `Empty piece ${item.empty.name}` : comp.name}${parts?.length ? `, combined with ${parts.length} piece${parts.length === 1 ? '' : 's'}` : ''}${count > 1 ? `, stack of ${count}` : ''}${pages ? `, page ${item.row + 1} of ${pages}` : ''}`}
     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); events.current.select(item, e.shiftKey, e.ctrlKey || e.metaKey); } }}
     onDoubleClick={e => { if (events.current.draw(item, piece)) e.stopPropagation(); }} onContextMenu={e => events.current.menu(e, item)}>
-    {(count > 1 || pages > 1) && !bag && (open
-      // A shaped (transparent) face shows the pieces underneath as silhouettes of its own shape.
-      ? [2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={comp} components={components} row={item.row} back={visibleBack(item)} /></div>)
-      : <><div className="stack-shadow stack-shadow-2" /><div className="stack-shadow stack-shadow-1" /></>)}
+    {(count > 1 || pages > 1) && !bag && <StackShadows item={item} component={comp} components={components} />}
     {/* What the face draws past its box takes the pointer like the box does (the face itself never takes it). */}
     {extentOverflow(extent, comp) > 0 && <div className="piece-reach" aria-hidden="true" style={{ left: extent.left, top: extent.top, width: extent.right - extent.left, height: extent.bottom - extent.top }} />}
     {ring && pieceZoom !== undefined && <ShapeRing id={ringId} {...ring} scale={pieceZoom} area={drawn} />}
@@ -3135,10 +3133,25 @@ function createLive<T>(value: T): Live<T> {
 const useLive = <T,>(live: Live<T>) => useSyncExternalStore(live.subscribe, live.get);
 const sameKeys = (a: object, b: object) => { const keys = Object.keys(a); return keys.length === Object.keys(b).length && keys.every(key => key in b); };
 
+/** A bag on the table: its own component, turn and size (not the piece on top of what it holds), and whether it runs out. */
+type BagLook = { component: Component; rotation: number; scale: number; infinite: boolean };
+
+/**
+ * The pieces under a stack's top one (or a book's other pages), drawn as two offset layers under its face: plain cards,
+ * or for a shaped (transparent) face, silhouettes of its own shape. TablePiece and the drag overlay both draw them.
+ */
+function StackShadows({ item, component, components }: { item: Instance; component: Component; components: Component[] }) {
+  return hasOpenFace(component)
+    ? <>{[2, 1].map(depth => <div key={depth} className={`stack-shadow stack-shadow-${depth} open-stack-shadow`}><ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} /></div>)}</>
+    : <><div className="stack-shadow stack-shadow-2" /><div className="stack-shadow stack-shadow-1" /></>;
+}
+
 /** The dragged table pieces, each drawn over the whole page where the drag has moved it (see TablePiece's `dragging`). */
-function DragOverlays({ pieces, positions, pieceComp, components, faceParts, viewport, pan, zoom, camera }: {
+function DragOverlays({ pieces, positions, pieceComp, components, faceParts, stackSize, bagLook, viewport, pan, zoom, camera }: {
   pieces: Instance[]; positions: Live<Record<string, { x: number; y: number }>>; pieceComp: (item: Instance) => Component | undefined; components: Component[];
   faceParts: Map<string, FacePart[]>;
+  /** How many pieces the stack a piece is on top of holds (1 for a piece on its own), and the bag it's in, if any. */
+  stackSize: (item: Instance) => number; bagLook: (stack: string | null | undefined) => BagLook | undefined;
   viewport: React.RefObject<HTMLDivElement | null>; pan: { x: number; y: number }; zoom: number; camera: number;
 }) {
   const moved = useLive(positions);
@@ -3151,10 +3164,11 @@ function DragOverlays({ pieces, positions, pieceComp, components, faceParts, vie
     y: cssPx(rect.top) + pan.y + zoom * (position.x * Math.sin(angle) + position.y * Math.cos(angle)),
   });
   return <>{pieces.map(item => {
-    const comp = pieceComp(item)!;
+    const comp = pieceComp(item)!, bag = bagLook(item.stack);
     const anchor = screen(item), current = screen(moved[item.id] ?? item);
-    return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={components} parts={faceParts.get(item.id)} left={anchor.x} top={anchor.y}
-      dx={current.x - anchor.x} dy={current.y - anchor.y} rotation={camera + item.rotation} scale={zoom * item.scale} />;
+    return <DragOverlay key={item.stack ?? item.id} item={item} component={comp} components={components} parts={faceParts.get(item.id)} count={stackSize(item)} bag={bag}
+      left={anchor.x} top={anchor.y} dx={current.x - anchor.x} dy={current.y - anchor.y}
+      rotation={camera + (bag ? bag.rotation : item.rotation)} scale={zoom * (bag ? bag.scale : item.scale)} />;
   })}</>;
 }
 
@@ -3167,10 +3181,17 @@ function DropHintBox({ pointer, bypassed }: { pointer: Live<{ x: number; y: numb
   </div>;
 }
 
-type DragOverlayProps = { item: Instance; component: Component; components: Component[]; parts?: FacePart[]; left: number; top: number; dx: number; dy: number; rotation: number; scale: number };
-/** The dragged piece drawn above the panels. It stays anchored at the piece's table position and moves on the compositor. */
-const DragOverlay = memo(function DragOverlay({ item, component, components, parts, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
+type DragOverlayProps = {
+  item: Instance; component: Component; components: Component[]; parts?: FacePart[]; count: number; bag?: BagLook;
+  left: number; top: number; dx: number; dy: number; rotation: number; scale: number;
+};
+/**
+ * The dragged piece drawn above the panels, as the table draws it (a stack with the pieces under its top one, a bag as
+ * itself). It stays anchored at the piece's table position and moves on the compositor.
+ */
+const DragOverlay = memo(function DragOverlay({ item, component: piece, components, parts, count, bag, left, top, dx, dy, rotation, scale }: DragOverlayProps) {
   const element = useRef<HTMLDivElement>(null);
+  const component = bag?.component ?? piece, pages = component.kind === 'book' ? component.rows.length : 0;
   const { transform, transformOrigin } = pieceTransform(component, rotation, scale);
   useCompositedTransform(element, `translate(${dx}px, ${dy}px) ${transform}`);
   // The overlay follows the pointer on the compositor, where a turn would jump: its face turns from the old angle instead
@@ -3185,7 +3206,10 @@ const DragOverlay = memo(function DragOverlay({ item, component, components, par
     }
   }, [item.rotation]);
   return <div ref={element} className="board-drag-preview" aria-hidden="true" style={{ left, top, width: component.width, height: component.height, transform, transformOrigin }}>
-    <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} parts={parts} />
+    {bag ? <ComponentView component={component} components={components} row={0} back={false} /> : <>
+      {(count > 1 || pages > 1) && <StackShadows item={item} component={component} components={components} />}
+      <ComponentView component={component} components={components} row={item.row} back={visibleBack(item)} piece={item.id} inputs={item.inputs} parts={parts} />
+    </>}
   </div>;
 });
 
