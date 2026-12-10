@@ -1658,7 +1658,8 @@ export default function App() {
           <div className="library-item-label">{reorderHandle(comp.id, comp.name, index, visible.map(c => c.id), (id, targetId, position) => libraryActions.current.dispatch({ type: 'reorderComponent', id, targetId, position }))}
             <button className="library-item-name" aria-label={`Edit ${comp.name}`} title="Click to edit in the designer" onClick={() => libraryActions.current.edit(comp.id)}>
               <strong>{comp.name}<PencilLine size={10} aria-hidden="true" /></strong><small>{`${comp.width} × ${comp.height} px`}{libraryView === 'list' && <> · {comp.kind}{hasVariants(comp) && ` · ${comp.rows.length} variants`}</>}</small>
-              <span className="library-name-hint" aria-hidden="true"><PencilLine size={9} /> Click to edit in the designer</span></button>
+              <span className="library-name-hint" aria-hidden="true"><PencilLine size={9} /> Click to edit in the designer</span>
+              {comp.source && <span className="library-link-note"><Link size={11} /> Read-only · {comp.source.projectName}</span>}</button>
             {/* The small grid has no names: a pencil in the tile's corner edits it instead. */}
             {libraryView === 'small' && <button className="icon-button library-edit" aria-label={`Edit ${comp.name}`} title={`Edit ${comp.name} in the designer`} onClick={() => libraryActions.current.edit(comp.id)}><PencilLine size={12} /></button>}
             {mode === 'playground' && hasVariants(comp) && <button className="icon-button library-variants-toggle" aria-expanded={openVariants.includes(comp.id)}
@@ -1666,7 +1667,6 @@ export default function App() {
               title={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.rows.length} variants`}
               onClick={() => setOpenVariants(ids => ids.includes(comp.id) ? ids.filter(id => id !== comp.id) : [...ids, comp.id])}>
               {openVariants.includes(comp.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
-          {comp.source && <div className="library-link-note"><small><Link size={11} /> Read-only · {comp.source.projectName}</small></div>}
           {mode === 'playground' && <>
             {hasVariants(comp) && <LibraryVariants key={`${project.id}:${comp.id}`} projectId={project.id} component={comp} components={project.components} open={openVariants.includes(comp.id)} onSpawnAll={() => libraryActions.current.spawn(comp, comp.rows.map((_, i) => i), undefined, true)} />}
           </>}

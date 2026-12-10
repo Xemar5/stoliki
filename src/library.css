@@ -39,7 +39,6 @@
 .component-library.library-small .library-item:hover .library-edit, .component-library.library-small .library-edit:focus-visible { opacity: 1; }
 .component-library.library-small .library-reorder { width: 18px !important; height: 18px !important; border-radius: 4px; background: #ffffffd9; opacity: 0; transition: opacity .12s; }
 .component-library.library-small .library-item:hover .library-reorder, .component-library.library-small .library-reorder:focus-visible { opacity: 1; }
-.component-library.library-small .library-link-note { display: none; }
 
 /* List: the grip, the name and its details on the left, a small icon on the right. */
 .component-library.library-list .library-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 0; padding: 4px 4px 4px 0; border-radius: 6px; }
@@ -50,7 +49,7 @@
 .component-library.library-list .library-preview { height: 40px; border-radius: 6px; }
 .component-library.library-list .preview-kind, .component-library.library-list .preview-hint, .component-library.library-list .preview-variants, .component-library.library-list .library-preview .preview-add, .component-library.library-list .preview-spawn-all { display: none; }
 .component-library.library-list .preview-main { transform: none; }
-.component-library.library-list .library-variants, .component-library.library-list .library-link-note { order: 2; flex-basis: 100%; }
+.component-library.library-list .library-variants { order: 2; flex-basis: 100%; }
 .component-library.library-small .library-item.active .library-preview, .component-library.library-list .library-item.active .library-preview { border-color: #9bb585; }
 
 /* Grids show where a dragged item lands with a line beside the tile; the list keeps the line above or below. */

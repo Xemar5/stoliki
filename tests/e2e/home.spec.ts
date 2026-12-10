@@ -407,6 +407,12 @@ test('a linked component\'s preview pads its actions, and loads the project it c
   }
   // The library card says only where it comes from: its actions are in the preview.
   await expect(page.locator('.library-link-note').first()).toHaveText('Read-only · Source');
+  // That's the name's third row, lined up under the component's size.
+  const name = page.getByRole('button', { name: 'Edit Spirit cards', exact: true });
+  const size = (await name.locator('small').boundingBox())!, from = (await name.locator('.library-link-note').boundingBox())!;
+  expect(Math.abs(from.x - size.x)).toBeLessThan(1);
+  expect(from.y).toBeGreaterThanOrEqual(size.y + size.height - 1);
+  expect(from.y).toBeLessThan(size.y + size.height + 8);
   await expect(page.locator('.library-item').getByRole('button', { name: /^(Make local copy|Load Source)/ })).toHaveCount(0);
   await view.getByRole('button', { name: 'Load Source, the project Spirit cards comes from', exact: true }).click();
   await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save snapshot', exact: true }).click();
