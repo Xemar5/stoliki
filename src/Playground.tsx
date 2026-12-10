@@ -1998,9 +1998,11 @@ export function Playground({ project: source, actor, owner, host = false, viewer
             const rect = boxRect(box.x, box.y, e);
             setMarquee(rect);
             if (rect.width > 3 || rect.height > 3) {
-              // A piece is caught by what it draws (its .piece-reach when its face draws past its box). Empty pieces are
-              // passed over unless they ask to be caught, or are combined (and so drawn as a piece).
-              const caught = (element: Element | null | undefined) => touches(element, rect) || touches(element?.querySelector(':scope > .piece-reach'), rect);
+              // A piece is caught by what it draws: its box, its .piece-reach when its face draws past its box, and the
+              // parts it's combined with. Empty pieces are passed over unless they ask to be caught, or are combined (and
+              // so drawn as a piece).
+              const caught = (element: Element | null | undefined) => touches(element, rect) || touches(element?.querySelector(':scope > .piece-reach'), rect)
+                || [...element?.querySelectorAll('.face-part') ?? []].some(part => touches(part, rect));
               const catchable = (item: Instance) => !item.locked && (!item.empty || !!item.empty.boxSelect || !!item.combine);
               const ids = topPieces.filter(item => catchable(item) && caught(viewport.current?.querySelector(`[data-piece-id="${CSS.escape(item.id)}"]`)))
                 .flatMap(item => stackMembers(p, item).map(i => i.id));

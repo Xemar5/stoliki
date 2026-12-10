@@ -225,4 +225,22 @@ test.describe('a card combined with a token past its edge', () => {
     expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width + 1);
     expect(part.y + part.height).toBeLessThanOrEqual(box.y + box.height + 1);
   });
+
+  test('is picked by a box drawn over the token alone', async ({ page }) => {
+    await page.goto('/');
+    const piece = page.locator(`.table-piece[data-piece-id="${card.id}"]`);
+    const part = (await piece.locator(`[data-part-id="${token.id}"]`).boundingBox())!, face = (await piece.boundingBox())!;
+    // From a clear spot just past one of the token's corners (below the card) to its middle.
+    expect(part.y + part.height / 2).toBeGreaterThan(face.y + face.height);
+    const corners = [[part.x + part.width + 12, part.y + part.height + 12], [part.x - 12, part.y + part.height + 12], [part.x + part.width + 12, part.y + part.height / 2]];
+    const clear = await page.evaluate(points => points.find(([x, y]) => !document.elementFromPoint(x, y)?.closest('[data-piece-id],[data-part-id]')), corners);
+    expect(clear).toBeTruthy();
+    await page.mouse.move(clear![0], clear![1]);
+    await page.mouse.down();
+    await page.mouse.move(part.x + part.width / 2, part.y + part.height / 2, { steps: 6 });
+    await expect(page.locator('.selection-marquee')).toBeVisible();
+    await expect(piece).toHaveClass(/selected/);
+    await page.mouse.up();
+    await expect(piece).toHaveClass(/selected/);
+  });
 });
