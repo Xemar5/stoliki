@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Ban, BookOpen, BringT
 import { ComponentThumbnail, ComponentView, hasOpenFace, type FacePart, type FieldEditing } from './ComponentView';
 import { fieldAt, nestedAt, type InputValue } from './inputFields';
 import { DEFAULT_LABEL_STEPS, labelMode, labelReach, pieceLabelTexts, type LabelMode, type LabelSteps } from './pieceLabels';
-import { MIN_PIECE_SCALE, layerPath, componentTags, pieceComponent, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, componentOfPiece, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
+import { MIN_PIECE_SCALE, layerPath, componentTags, fitsPersistentStack, handPermissions, stackFilterOf, stackJoinError, stackSearchFlipOf, hasPages, isAsset, nextSeatPlacement, stackMembers, uid, visibleBack, visibleStackMembers, withGroupLocks, componentOfPiece, type Command, type PersistentStack, type Component, type Instance, type Player, type Project } from './domain';
 import { createEmptyCommand, pieceLayer } from './pieceGroups';
 import { ancestorsOf, combinedRootOf, descendantsOf, familyOf, followsOneOf, localPose, placePart } from './pieceFamilies';
 import { PieceFamilySettings } from './PieceFamilySettings';
@@ -311,8 +311,7 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   const lastPointer = useRef<{ x: number; y: number }>(undefined);
   const closeFullscreen = useCallback(() => setFullscreen(undefined), []);
   const fullscreenItem = p.instances.find(item => item.id === fullscreen?.id);
-  const fullscreenSource = p.components.find(component => component.id === fullscreenItem?.componentId);
-  const fullscreenComponent = fullscreenSource && fullscreenItem ? pieceComponent(p, fullscreenItem, fullscreenSource) : fullscreenSource;
+  const fullscreenComponent = fullscreenItem && componentOfPiece(p, fullscreenItem);
   const [seatPosition, setSeatPosition] = useState<{ id: string; x: number; y: number; rotation: number }>();
   const seatGesture = useRef<{ id: string; pointer: number; x: number; y: number; startX: number; startY: number; startWorld: { x: number; y: number }; rotation: number }>(null);
   const [hoveredSeat, setHoveredSeat] = useState<string>();
@@ -578,8 +577,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
   /**
    * What a piece holds, drawn over its face (see ComponentView's parts): on the table, its pieces there (but those in
    * `skip`), in table order; in a hand or a stack, what it carries. Of a stack, its top piece; empty pieces draw nothing.
+   * `flipped` gives them as they'd be with the piece flipped over: mirrored across its pivot, the flippable ones turned
+   * over too (as flipping it on the table places them; see followParents).
    */
-  const compositeOf = (root: Instance, skip: readonly string[] = []): FacePart[] => {
+  const compositeOf = (root: Instance, skip: readonly string[] = [], flipped = false): FacePart[] => {
     const rootComp = componentOfPiece(p, root);
     if (!rootComp) return [];
     const pivot = componentPivot(rootComp), away = !!root.holder || !!root.stack;
@@ -594,7 +595,8 @@ export function Playground({ project: source, actor, owner, host = false, viewer
       const comp = componentOfPiece(p, item);
       if (!comp) return [];
       // Carried pieces keep their place relative to it (see partOf): placed about the middle of nowhere, unturned.
-      const pose = away ? placePart({ x: 0, y: 0, rotation: 0, scale: 1, flipped: root.flipped }, item) : localPose(root, item);
+      const placed = away ? placePart({ x: 0, y: 0, rotation: 0, scale: 1, flipped: root.flipped }, item) : localPose(root, item);
+      const pose = flipped ? { ...placed, x: -placed.x, rotation: -placed.rotation, flipped: comp.flippable ? !placed.flipped : placed.flipped } : placed;
       return [{ piece: item.id, component: comp, row: item.row, back: visibleBack({ ...item, flipped: pose.flipped }), inputs: item.inputs,
         x: pivot.x * rootComp.width + pose.x, y: pivot.y * rootComp.height + pose.y, rotation: pose.rotation, scale: pose.scale }];
     });
@@ -2588,7 +2590,10 @@ export function Playground({ project: source, actor, owner, host = false, viewer
     {fullscreenItem && fullscreenComponent && <PiecePreview key={fullscreenItem.id} {...(() => {
       // A bag shows full screen as itself.
       const bag = !fullscreenItem.holder ? bagLook(fullscreenItem.stack) : undefined;
-      return bag ? { item: { ...fullscreenItem, row: 0, flipped: false, stackReversed: false, inputs: undefined }, component: bag.component } : { item: fullscreenItem, component: fullscreenComponent };
+      if (bag) return { item: { ...fullscreenItem, row: 0, flipped: false, stackReversed: false, inputs: undefined }, component: bag.component };
+      // A combined piece (and an empty one) shows with all it holds, as the selection's picture does, and turns over as one.
+      const whole = fullscreenItem.empty || fullscreenItem.combine;
+      return { item: fullscreenItem, component: fullscreenComponent, ...whole ? { parts: compositeOf(fullscreenItem), flippedParts: compositeOf(fullscreenItem, [], true) } : {} };
     })()} components={p.components} actor={actor} viewer={viewer} pointer={fullscreen?.pointer} stackCount={fullscreenItem.stack ? stackMembers(p, fullscreenItem).length : 1} onClose={closeFullscreen} />}
     {seatEditor && <Modal title="A seat at the table" subtitle="Your name, your color, your little corner of the world." onClose={() => setSeatEditor(undefined)}>
       <form className="seat-form" onSubmit={e => { e.preventDefault(); dispatch({ type: 'player', player: seatEditor }); setSeatEditor(undefined); }}>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Layers } from 'lucide-react';
-import { ComponentView } from './ComponentView';
+import { ComponentView, drawnExtent, type FacePart } from './ComponentView';
 import { type Component, type Instance } from './domain';
 import { previewPermission } from './playgroundPreview';
 import { cssPx } from './uiScale';
@@ -23,8 +23,13 @@ function previewCentre(size: number, start: number, end: number, pointer: number
 /** The zoom the last fullscreen preview was left at, for the next one (until the page reloads). */
 let lastZoom = 1;
 
-export function PiecePreview({ item, component, components, actor, viewer, pointer: openedAt, stackCount = 1, stack, onClose }: {
+export function PiecePreview({ item, component, components, actor, viewer, pointer: openedAt, stackCount = 1, stack, parts, flippedParts, onClose }: {
   item: Instance; component: Component; components: Component[]; actor: string; viewer: boolean;
+  /**
+   * What it's combined with (see ViewProps.parts), drawn and fitted with it as one piece: as on the table, and as they'd
+   * be with it flipped over (F).
+   */
+  parts?: FacePart[]; flippedParts?: FacePart[];
   /** How many pieces the previewed stack holds, shown as on the table. */
   stackCount?: number;
   /**
@@ -47,6 +52,14 @@ export function PiecePreview({ item, component, components, actor, viewer, point
   const turn = useCallback((delta: number) => setPage(value => Math.max(0, Math.min(pages - 1, value + delta))), [pages]);
   const steps = useRef(stack);
   steps.current = stack;
+  // Re-evaluate permissions on every render, including while a remote seat/face changes.
+  const back = permission.canFlip ? permission.back !== flipped : permission.back;
+  const shownParts = permission.hidden ? undefined : flipped ? flippedParts : parts;
+  // All it draws is fitted, panned and turned about its middle: a face drawing past its box, and what it's combined with.
+  const extent = drawnExtent(component, components, back, shownParts);
+  const extentWidth = extent.right - extent.left, extentHeight = extent.bottom - extent.top;
+  const longest = useRef(0);
+  longest.current = Math.max(extentWidth, extentHeight);
   const root = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLDivElement>(null);
@@ -62,8 +75,8 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     if (!element || !frame) return;
     const { zoom, rotation } = view.current;
     const turn = rotation * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-    const width = (cos * component.width + sin * component.height) * zoom;
-    const height = (sin * component.width + cos * component.height) * zoom;
+    const width = (cos * extentWidth + sin * extentHeight) * zoom;
+    const height = (sin * extentWidth + cos * extentHeight) * zoom;
     // Layout sizes are page CSS pixels; pointer and bounding-rect positions are viewport pixels.
     const rect = frame.getBoundingClientRect(), frameWidth = frame.clientWidth, frameHeight = frame.clientHeight;
     const at = pointer.current && { x: cssPx(pointer.current.x - rect.left), y: cssPx(pointer.current.y - rect.top) };
@@ -79,7 +92,7 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     // browser redraw the piece sharp at its zoom.
     window.clearTimeout(settle.current);
     settle.current = window.setTimeout(() => { element.style.transform = transform; animation.current?.cancel(); animation.current = undefined; }, 150);
-  }, [component.width, component.height]);
+  }, [extentWidth, extentHeight]);
   useLayoutEffect(() => {
     view.current = { zoom, rotation };
     place();
@@ -97,7 +110,7 @@ export function PiecePreview({ item, component, components, actor, viewer, point
     const wheel = (event: WheelEvent) => {
       event.preventDefault(); event.stopImmediatePropagation();
       // Out until the longest side is about 200 pixels, however big the component.
-      setZoom(value => Math.max(Math.min(.1, 200 / Math.max(component.width, component.height)), Math.min(8, value * (event.deltaY > 0 ? .9 : 1.1))));
+      setZoom(value => Math.max(Math.min(.1, 200 / longest.current), Math.min(8, value * (event.deltaY > 0 ? .9 : 1.1))));
     };
     element?.addEventListener('wheel', wheel, { passive: false });
     return () => {
@@ -128,14 +141,12 @@ export function PiecePreview({ item, component, components, actor, viewer, point
       window.removeEventListener('keydown', key, true);
     };
   }, [onClose, pages, permission.canFlip, turn, component.rotationStep]);
-  // Re-evaluate permissions on every render, including while a remote seat/face changes.
-  const back = permission.canFlip ? permission.back !== flipped : permission.back;
   return createPortal(<div ref={root} tabIndex={-1} role="dialog" aria-modal="true" data-theme-fixed aria-label={`Fullscreen preview: ${component.name}`}
     className="piece-preview-fullscreen" onClick={onClose} onPointerDown={event => event.stopPropagation()}
     onPointerMove={event => { pointer.current = { x: event.clientX, y: event.clientY }; place(); }}>
-    <div ref={art} className="piece-preview-art" data-back={back} data-rotation={rotation} style={{
-      width: component.width, height: component.height,
-    }}><ComponentView component={component} components={components} row={pages ? page : item.row} back={back} hidden={permission.hidden} piece={item.id} inputs={item.inputs} /></div>
+    <div ref={art} className="piece-preview-art" data-back={back} data-rotation={rotation} style={{ width: extentWidth, height: extentHeight }}>
+      <div className="piece-preview-face" style={extent.left || extent.top ? { transform: `translate(${-extent.left}px, ${-extent.top}px)` } : undefined}>
+        <ComponentView component={component} components={components} row={pages ? page : item.row} back={back} hidden={permission.hidden} piece={item.id} inputs={item.inputs} parts={shownParts} /></div></div>
     <div ref={title} className="piece-preview-title"><strong>{component.name}</strong>
       {stackCount > 1 && <span className="piece-preview-stack-count" aria-label={`Stack of ${stackCount}`}><Layers size={13} aria-hidden="true" /> {stackCount}</span>}
       {stack && stack.count > 1 && <span className="piece-preview-pages" role="group" aria-label="Pieces in the stack" onClick={event => event.stopPropagation()}>

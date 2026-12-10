@@ -256,4 +256,26 @@ test.describe('a card combined with a token past its edge', () => {
     await page.mouse.up();
     await expect(piece).toHaveClass(/selected/);
   });
+  test('shows whole in the fullscreen preview, and flips over as one piece', async ({ page }) => {
+    await page.goto('/');
+    await page.locator(`.table-piece[data-piece-id="${card.id}"]`).click({ position: { x: 10, y: 10 } });
+    await page.keyboard.press('z');
+    const dialog = page.getByRole('dialog', { name: /^Fullscreen preview/ }), art = dialog.locator('.piece-preview-art');
+    const face = art.locator('.piece-preview-face > .component-face'), part = art.locator(`.face-part[data-part-id="${token.id}"]`);
+    await expect(part).toHaveCount(1);
+    // The token past the card's edge is inside the preview's art (which is fitted and panned as a whole), not cut off.
+    const box = (await art.boundingBox())!, at = (await part.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(box.x - 1);
+    expect(at.y).toBeGreaterThanOrEqual(box.y - 1);
+    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    // Right of the card's middle and below it; flipped over (F), the token is mirrored to the left, as on the table.
+    const offset = async () => { const a = await centre(part), b = await centre(face); return { x: Math.round(a.x - b.x), y: Math.round(a.y - b.y) }; };
+    const before = await offset();
+    expect(before.x).toBeGreaterThan(0);
+    expect(before.y).toBeGreaterThan(0);
+    await page.keyboard.press('f');
+    await expect(art).toHaveAttribute('data-back', 'true');
+    await expect.poll(async () => { const after = await offset(); return [Math.abs(after.x + before.x) <= 2, Math.abs(after.y - before.y) <= 2]; }).toEqual([true, true]);
+  });
 });

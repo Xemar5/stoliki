@@ -17,6 +17,9 @@
   pointer-events: none;
   transform-origin: center;
 }
+/* Its face, moved so all it draws (past its box, and what it's combined with) sits in the art's box. */
+.piece-preview-face { position: relative; }
+.piece-preview-art .face-part { pointer-events: none; }
 .piece-preview-fullscreen[data-theme-fixed] .piece-preview-title, .piece-preview-fullscreen[data-theme-fixed] .piece-preview-help {
   position: absolute;
   left: 0;
