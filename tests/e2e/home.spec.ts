@@ -187,7 +187,8 @@ test('fresh visits start at Home, open projects resume, and the logo returns Hom
   // Closed, its card has the others' background again.
   expect(await tint(page.locator('.home-project').first())).not.toBe(openTint);
   await expect(page.locator('.home-project')).toContainText('2 snapshots');
-  await expect(page.locator('.home-project')).toContainText(`${starterProject().instances.length + 1} pieces`);
+  // Empty pieces hold others: they aren't counted.
+  await expect(page.locator('.home-project')).toContainText(`${starterProject().instances.filter(item => !item.empty).length + 1} pieces`);
   await page.reload();
   await expect(page.getByRole('region', { name: 'Project home' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load project Wildwood', exact: true })).toBeVisible();
