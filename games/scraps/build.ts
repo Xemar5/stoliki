@@ -224,7 +224,7 @@ function layoutFaction(f: Faction, ox: number, withSetup: boolean) {
 /**
  * A faction's table for the combined game's script, laid out from x = 0 (the script adds where its table goes): the pieces
  * in table order (boards first, the player's pieces last), the decks to stack, the bags, the action grid's cells and the
- * Pieces panel groups. Pieces and bags are named by key; the script maps keys to the ids it gets.
+ * parts of the table, each an empty piece. Pieces and bags are named by key; the script maps keys to the ids it gets.
  */
 function scriptLayout(f: Faction) {
   const l = layoutFaction(f, 0, false);
@@ -324,7 +324,7 @@ function projectCommands(plan: ProjectPlan, created: any) {
   ].join('\n');
   commands.push({ type: 'script', script: { id: 'script-setup', name: 'Setup', source: prelude + readFileSync(join(here, 'src/setup.lua'), 'utf8') } });
 
-  // Pieces panel groups (a group is made around existing pieces or groups, so children come first), by layer. The
+  // The table's parts, each an empty piece (made around existing pieces or parts, so inner ones first), by layer. The
   // combined game's script makes each faction's as it lays its table out.
   if (!plan.combined) tableGroups(commands, layouts);
   commands.push({ type: 'settings', patch: { turns: true, turn: 0, grid: false } });
@@ -338,11 +338,12 @@ function projectCommands(plan: ProjectPlan, created: any) {
   return commands;
 }
 
-/** A faction project's Pieces panel groups, in the table order: boards, the action grid, supports, rules, supplies, player. */
+/** A faction project's parts, as empty pieces in the table order: boards, the action grid, supports, rules, supplies, player. */
 function tableGroups(commands: object[], [l]: ReturnType<typeof layoutFaction>[]) {
   const members = new Map<string, string[]>();
+  // Each part is an empty piece holding its pieces and the parts inside it (made inside out).
   const group = (id: string, name: string, pieces: string[], groups: string[] = []) => {
-    commands.push({ type: 'createGroup', id, name, ids: pieces, groups });
+    commands.push({ type: 'createEmpty', id, name, ids: [...pieces, ...groups] });
     members.set(id, [...pieces, ...groups.flatMap(g => members.get(g)!)]);
   };
   if (l.incinerators.length) group('group-boards-incinerators', 'Incinerators', l.incinerators);
@@ -356,8 +357,8 @@ function tableGroups(commands: object[], [l]: ReturnType<typeof layoutFaction>[]
   // The table order, bottom first: boards, the action grid, supporting actions, rules, supplies, and the players' workers
   // and markers on top, so a card never covers them. Order locks keep it. Markers and tokens setup adds come in on top.
   const LAYERS = ['group-boards', 'group-grid', 'group-supports', 'group-rules', 'group-supply', 'group-players'];
-  LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [], groups: [id], target: members.get(LAYERS[i])!, position: 'above' }));
-  commands.push({ type: 'lockGroups', ids: LAYERS, locked: true, order: true });
+  LAYERS.slice(1).forEach((id, i) => commands.push({ type: 'arrangePieces', parent: null, ids: [id], target: [LAYERS[i], ...members.get(LAYERS[i])!], position: 'above' }));
+  commands.push({ type: 'move', ids: LAYERS, patch: { orderLocked: true, orderLockPlayers: [] } });
 }
 
 function buildProject(plan: ProjectPlan): Project {
@@ -458,11 +459,10 @@ async function rebuildRoom(url: string, built: Project, plan: ProjectPlan) {
   const table: object[] = [];
   const popups = (current as Project & { popups?: { id: string }[] }).popups ?? [];
   if (popups.length) table.push({ type: 'closePopup', ids: popups.map(p => p.id) });
-  // Bags first (an infinite bag puts its piece back while it stands), then every table piece, which empties the groups.
+  // Bags first (an infinite bag puts its piece back while it stands), then every table piece, empty pieces too.
   for (const record of current.stacks ?? []) table.push({ type: 'unpersistStack', stackId: record.id });
   const pieces = current.instances.filter(item => !item.holder).map(item => item.id);
   if (pieces.length) table.push({ type: 'delete', ids: pieces });
-  for (const group of current.groups ?? []) if (!group.parent) table.push({ type: 'ungroup', ids: [group.id] });
   // A component can't go while another uses it (a bag handing it out, a design nesting it), so users go first.
   let dropped = current.components.filter(c => (c.id.startsWith('sc-') && !built.components.some(item => item.id === c.id)) || relinked.includes(c.id));
   while (dropped.length) {

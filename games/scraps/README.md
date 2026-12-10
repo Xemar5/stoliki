@@ -84,7 +84,7 @@ rulebook below the left ones, and the supplies in the spine.
   and the Grid board on the left, the Metalurgy board on the right; Power Supply and Electricity Cost token supplies,
   the Resupplier and the Overclock Module upgrade deck (one upgrade, 20 copies, for now).
 
-Every piece is in a Pieces panel group, and the groups keep a fixed table order, bottom first: boards, the action grid,
+Every piece is in an empty piece (a part of the table), and the parts keep a fixed table order, bottom first: boards, the action grid,
 supporting actions, rules and setup, supplies, and the player's workers and marker bag on top. Their order is locked, so
 picking up a card doesn't raise it over the pieces on it; markers and pieces taken from the supplies come in on top. In
 the game each of these groups holds one group per faction.
@@ -99,7 +99,7 @@ The game's table opens empty, with no seats and no factions, and a **Players** p
 Everyone sees it, and the host answers it without needing a seat. Choosing adds that many empty seats, and whoever takes
 one gets a **Faction** popup. Each player takes a faction no one else has (a taken faction shows who took it; a pick is
 final). Picking a faction lays out its table, to the right of the tables already there, as its own project shows it,
-with its pieces in one Pieces panel group (`<Faction> table`) whose place in the order is locked, and the seat moves to
+with its pieces in one empty piece (`<Faction> table`) whose place in the order is locked, and the seat moves to
 it and takes the faction's colour. More factions only add more choices: only the factions in play reach the table.
 Once everyone has one, the **Set up Scraps** button appears above the tables, and sets them up.
 
@@ -115,10 +115,11 @@ A Set up button runs the `setup` function of the **Setup** script, for every fac
   achievements; units and buildings fill theirs when bought or built) gets a resource token of that rarity, locked
   over the socket (the icons' **Socket** pivot). It's a resource of a faction in play (`:in` the card's own faction;
   `:ex` the others) that the card doesn't print and hasn't already got. When the choice runs out of unique resources,
-  they repeat as evenly as possible. The card and its tokens become one Pieces panel group, named after the card, in
-  the card's section.
-- **Supports**: every joined action whose slot is empty gets a supporting action of the same rarity, face up on the
-  right half of its cell, at random, always from another faction. A faction set up alone pairs its own cards.
+  they repeat as evenly as possible. The tokens go into the card, combined with it: one piece, moved and picked
+  as one.
+- **Supports** (dealt first, so their sockets are filled too): every joined action whose slot is empty gets a
+  supporting action of the same rarity, face up on the right half of its cell, at random, always from another faction.
+  A faction set up alone pairs its own cards. The support goes into the joined action, combined with it.
 
 What is already in place stays, so pressing it again only fills what is still empty.
 

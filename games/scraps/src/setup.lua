@@ -142,23 +142,29 @@ end
 -- Units and buildings come into play when they're bought or built: their sockets are filled then, not at setup.
 local NOT_IN_PLAY = { ["Units"] = true, ["Buildings"] = true, ["Upgrades"] = true }
 
--- A card with sockets and the resource tokens on them make one Pieces-panel group, named after the card, in the card's
--- group. The action grids' places in the order are locked (a faction's project: its Action grid group; the combined
--- game: each faction's table group), so their locks open while the groups form.
+-- The empty pieces whose place in the order is locked (a faction's project: each part of its table; the combined game:
+-- each faction's table). Setup opens them while it puts pieces into cards, and locks them again after.
 local function orderLockedGroups()
-  if not COMBINED then return { "group-grid" } end
+  if not COMBINED then return { "group-boards", "group-grid", "group-supports", "group-rules", "group-supply", "group-players" } end
   local list = {}
   for _, id in pairs(memory.tableGroups or {}) do table.insert(list, id) end
   return list
 end
-local function groupSocketed(card, tokens)
-  memory.socketGroups = memory.socketGroups or {}
-  local ids = { card.id }
-  for _, token in ipairs(tokens) do table.insert(ids, token) end
-  local before = memory.socketGroups[card.id]
-  if before and pcall(game.ungroup, before) == false then before = nil end
-  local name = (card.data and card.data.name ~= "" and card.data.name) or card.component
-  memory.socketGroups[card.id] = game.group(ids, { name = name })
+local function withOrderOpen(work)
+  local opened = {}
+  for _, id in ipairs(orderLockedGroups()) do
+    if pcall(game.lockGroup, id, false, true) then table.insert(opened, id) end
+  end
+  local ok, problem = pcall(work)
+  for _, id in ipairs(opened) do game.lockGroup(id, true, true) end
+  if not ok then error(problem, 0) end
+end
+-- Puts pieces into a card and combines them with it: one piece, which moves as one and is picked by any part (a joined
+-- action with its supporting action, a card with the resource tokens on its sockets).
+local function attach(card, pieces)
+  if #pieces == 0 then return end
+  game.setParent(pieces, card)
+  game.combine(card)
 end
 
 local function fillSockets(players)
@@ -220,14 +226,7 @@ local function fillSockets(players)
       end
     end
   end
-  if #socketed > 0 then
-    local opened = {}
-    for _, id in ipairs(orderLockedGroups()) do
-      if pcall(game.lockGroup, id, false, true) then table.insert(opened, id) end
-    end
-    for _, item in ipairs(socketed) do groupSocketed(item.card, item.tokens) end
-    for _, id in ipairs(opened) do game.lockGroup(id, true, true) end
-  end
+  for _, item in ipairs(socketed) do attach(item.card.id, item.tokens) end
   return filled
 end
 
@@ -267,6 +266,7 @@ local function deal(support, action)
   if now.locked then game.unlock(now) end
   if now.stack then game.extract(now, x, y) else game.move(now, x, y) end
   game.setFaceUp(now.id, true)
+  attach(action.id, { now.id })
 end
 
 -- Deals a support to every empty slot; returns how many it dealt and a note on slots left empty.
@@ -310,8 +310,12 @@ function setup(button, player)
     return
   end
   local placed, tokens = placeMarkers(players)
-  local sockets = fillSockets(players)
-  local dealt, note = dealSupports()
+  -- Supports first, so the sockets of those dealt are filled too.
+  local dealt, note, sockets
+  withOrderOpen(function()
+    dealt, note = dealSupports()
+    sockets = fillSockets(players)
+  end)
   local who = player and player.name or "Setup"
   game.announce(who .. " set up: " .. placed .. " markers on the tracks, " .. (COST_TOKEN and (tokens .. " Electricity Cost tokens, ") or "") ..
     sockets .. " sockets filled, " .. dealt .. " supporting actions dealt." .. note)
@@ -351,11 +355,16 @@ local function layOut(f)
       game.addGridPoints(grid, points, layout.pointGroups)
     end
   end
+  -- Each part of the table is an empty piece holding its pieces and the parts inside it (made inside out).
   local function makeGroup(node)
-    local pieces, groups = {}, {}
+    local pieces = {}
     for _, key in ipairs(node.keys) do if ids[key] then table.insert(pieces, ids[key]) end end
-    for _, child in ipairs(node.children) do table.insert(groups, makeGroup(child)) end
-    return game.group(pieces, { name = node.name, groups = groups })
+    for _, child in ipairs(node.children) do
+      local part = makeGroup(child)
+      if part then table.insert(pieces, part) end
+    end
+    if #pieces == 0 then return nil end
+    return game.group(pieces, { name = node.name })
   end
   local tableGroup = makeGroup(layout.group)
   game.lockGroup(tableGroup, true, true)
