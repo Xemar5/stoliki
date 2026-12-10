@@ -40,7 +40,8 @@ test('live project links share readonly snapshots without requiring the source w
     await expect(a.locator('.table-piece')).toHaveCount(1);
     await chooseHeader(a, 'Undo');
     await expect(b.locator('.table-piece')).toHaveCount(0);
-    await b.getByRole('button', { name: 'Make local copy of Spirit cards', exact: true }).click();
+    await b.getByRole('button', { name: 'Edit Spirit cards', exact: true }).click();
+    await b.locator('.linked-component-view').getByRole('button', { name: 'Make local copy', exact: true }).click();
     await expect(b.getByRole('button', { name: 'Add text', exact: true })).toBeVisible();
     await a.getByRole('tab', { name: /Local/ }).click();
     await expect(a.getByRole('button', { name: 'Drag Spirit cards (copy) onto the table', exact: true })).toBeVisible();

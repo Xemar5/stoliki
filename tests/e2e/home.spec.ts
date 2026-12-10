@@ -382,6 +382,37 @@ test('linked components stay read-only, refresh from their source, survive sourc
   await expect(page.getByRole('button', { name: 'Drag My local artwork onto the table', exact: true })).toHaveCount(0);
 });
 
+test('a linked component\'s preview pads its actions, and loads the project it comes from', async ({ page }) => {
+  const source = { ...starterTable(), id: 'source', name: 'Source' };
+  const target = { ...starterTable(), id: 'target', name: 'Target', components: [], instances: [] };
+  await page.goto('/');
+  await page.evaluate(projects => {
+    localStorage.setItem('tablecraft.workspace.v1', JSON.stringify({ format: 'tablecraft', version: 1, projects }));
+  }, [source, target]);
+  await page.reload();
+  await page.getByRole('button', { name: 'Load project Target', exact: true }).click();
+  await page.getByRole('button', { name: 'Link from another project', exact: true }).click();
+  await page.getByRole('button', { name: 'Link Spirit cards from Source', exact: true }).click();
+  // The preview's actions keep some room round their text.
+  const view = page.locator('.linked-component-view');
+  await expect(view.locator('.button-row .button')).toHaveText(['Make local copy', 'Load project', 'Export component', 'Remove link']);
+  for (const button of await view.locator('.button-row .button').all()) {
+    const room = await button.evaluate(element => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      const text = range.getBoundingClientRect(), box = element.getBoundingClientRect();
+      return Math.min(text.left - box.left, box.right - text.right);
+    });
+    expect(room).toBeGreaterThanOrEqual(10);
+  }
+  // The library card says only where it comes from: its actions are in the preview.
+  await expect(page.locator('.library-link-note').first()).toHaveText('Read-only · Source');
+  await expect(page.locator('.library-item').getByRole('button', { name: /^(Make local copy|Load Source)/ })).toHaveCount(0);
+  await view.getByRole('button', { name: 'Load Source, the project Spirit cards comes from', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save snapshot', exact: true }).click();
+  await expect(page.locator('.project-heading h1')).toHaveText('Source');
+  await expect(page.getByRole('tab', { name: /Linked/ })).toContainText('0');
+});
+
 test('Home shows what each project takes in browser storage, and how full the storage is', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Stoliki home', exact: true }).click();

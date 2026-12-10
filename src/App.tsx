@@ -1565,7 +1565,7 @@ export default function App() {
   // The library shows the tab of the component being edited: a component just linked, or a local copy just made.
   const activeLinked = !!activeComponent?.source;
   useEffect(() => { if (componentId) setLibraryTab(activeLinked ? 'linked' : 'local'); }, [componentId, activeLinked]);
-  const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; place: (component: Component) => void; copyLinked: (component: Component) => Promise<void> }>(undefined!);
+  const libraryActions = useRef<{ dispatch: typeof dispatch; edit: typeof edit; spawn: typeof spawn; place: (component: Component) => void }>(undefined!);
   // Scripts are listed after the components (under All and Scripts), and found by the library search too.
   const visibleScripts = libraryTab === 'local' && (filter === 'all' || filter === 'script') ? (project.scripts ?? []).filter(script => script.name.toLowerCase().includes(search.toLowerCase())) : [];
   // Grids reorder across (the left and right halves of a tile); the list reorders up and down. Components and scripts
@@ -1628,7 +1628,7 @@ export default function App() {
     spawn(comp, hasVariants(comp) ? comp.rows.map((_, i) => i) : [0], tableViewCentre(project.id), hasVariants(comp));
     setDrawer(undefined);
   };
-  libraryActions.current = { dispatch, edit, spawn, place, copyLinked };
+  libraryActions.current = { dispatch, edit, spawn, place };
   const componentCards = useMemo(() => visible.map((comp, index) => <div key={comp.id} role="listitem"
           className={`library-item ${selectedComponentId === comp.id ? 'active' : ''}${libraryDrag === comp.id ? ' library-dragging' : ''}${libraryDrop?.id === comp.id ? ` library-drop-${libraryDrop.position}` : ''}${openVariants.includes(comp.id) ? ' library-item-open' : ''}`}
           {...reorderTarget(comp.id, false, (id, position) => libraryActions.current.dispatch({ type: 'reorderComponent', id, targetId: comp.id, position }))}>
@@ -1666,7 +1666,7 @@ export default function App() {
               title={`${openVariants.includes(comp.id) ? 'Hide' : 'Show'} ${comp.rows.length} variants`}
               onClick={() => setOpenVariants(ids => ids.includes(comp.id) ? ids.filter(id => id !== comp.id) : [...ids, comp.id])}>
               {openVariants.includes(comp.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
-          {comp.source && <div className="library-link-note"><small><Link size={11} /> Read-only · {comp.source.projectName}</small><button className="text-button" aria-label={`Make local copy of ${comp.name}`} onClick={() => void libraryActions.current.copyLinked(comp)}>Make local copy</button></div>}
+          {comp.source && <div className="library-link-note"><small><Link size={11} /> Read-only · {comp.source.projectName}</small></div>}
           {mode === 'playground' && <>
             {hasVariants(comp) && <LibraryVariants key={`${project.id}:${comp.id}`} projectId={project.id} component={comp} components={project.components} open={openVariants.includes(comp.id)} onSpawnAll={() => libraryActions.current.spawn(comp, comp.rows.map((_, i) => i), undefined, true)} />}
           </>}
@@ -1854,7 +1854,8 @@ export default function App() {
         activeComponent?.source ? <LinkedComponent key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           start={designStart?.id === activeComponent.id ? designStart : undefined}
           available={!!linkedProject(archive.projects, activeComponent.source, project.id)?.components.some(c => c.id === activeComponent.source?.componentId)}
-          onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)} /> :
+          onCopy={() => void copyLinked(activeComponent)} onRemove={() => setRemoveLink(activeComponent)}
+          onLoadSource={(() => { const from = linkedProject(archive.projects, activeComponent.source, project.id); return from ? () => loadProject(from.id) : undefined; })()} /> :
         activeComponent?.kind === 'model' ? <Suspense fallback={<div className="no-component"><p>Loading the 3D view…</p></div>}><ModelDesigner key={activeComponent.id} component={activeComponent} components={project.components} notify={notify}
           onChange={component => dispatch({ type: 'component', component })} onDelete={async () => {
             if (await dispatch({ type: 'removeComponent', id: activeComponent.id })) { setComponentId(undefined); setSelected([]); }

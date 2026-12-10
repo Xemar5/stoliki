@@ -6,8 +6,10 @@ import { variantLabels } from './csv';
 import { SearchSelect } from './SearchSelect';
 import { startVariant, type DesignVariant } from './designVariant';
 
-export function LinkedComponent({ component, components, available, onCopy, onRemove, notify, start }: {
+export function LinkedComponent({ component, components, available, onCopy, onRemove, onLoadSource, notify, start }: {
   component: Component; components: Component[]; available: boolean; onCopy: () => void; onRemove: () => void;
+  /** Loads the project it comes from, when that project is in this workshop. */
+  onLoadSource?: () => void;
   notify: (message: string, error?: boolean) => void;
   /** The variant it opens on, as Edit design passes the selected piece's (it shows that face and row). */
   start?: DesignVariant;
@@ -19,6 +21,8 @@ export function LinkedComponent({ component, components, available, onCopy, onRe
     <p role="status">Read-only link from <strong>{component.source?.projectName}</strong>.</p>
     <p>{available ? 'Edit the original in its source project to update this component.' : 'Source unavailable locally. Showing the last saved snapshot.'}</p>
     <div className="button-row"><button className="button primary" onClick={onCopy}>Make local copy</button>
+      {onLoadSource && <button className="button" aria-label={`Load ${component.source?.projectName}, the project ${component.name} comes from`}
+        title={`Load ${component.source?.projectName}, the project it comes from (asks to save unsaved changes first)`} onClick={onLoadSource}>Load project</button>}
       <button className="button" onClick={() => {
         try { downloadZip(`${component.name}.component.zip`, componentZip(component, components)); }
         catch (error) { notify(`Export failed: ${String(error)}`, true); }
