@@ -17,24 +17,26 @@ A faction project holds only what that faction uses: its own icons, resource art
 
 | File | What it is |
 |---|---|
+| `*.md` | The design documents, and this file. |
 | `scraps.tablecraft.zip`, `scraps-<faction>.tablecraft.zip` | Portable projects, written by the build with `--zip`. Import them from Stoliki's Home (**Import projects**), the faction projects first, so the game's links find them. |
-| `scraps.tablecraft.json` | Internal source snapshot of the game for the contact sheet; not a portable import file. |
-| `build.ts` | Regenerates the projects through the Stoliki CLI, lays out the tables and rebuilds the hosted rooms. |
-| `src/content.ts` | What every faction shares: rarities, keywords, the faction, card and board types, the game's name. |
-| `src/factions/*.ts` | Each faction's resources, tracks, cards, boards, pieces and rules text. |
-| `src/components.ts`, `src/art.ts` | Card templates, boards, tokens, popups and vector art. |
-| `src/setup.lua` | The **Setup** script behind the Set up buttons and the game's start popups. |
-| `preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/preview.html`; add `?c=supports`, `?pairs`, `?pairs=technocracy` or `?back`). |
+| `project/` | Everything that makes them: |
+| `project/build.ts` | Regenerates the projects through the Stoliki CLI, lays out the tables and rebuilds the hosted rooms. |
+| `project/src/content.ts` | What every faction shares: rarities, keywords, the faction, card and board types, the game's name. |
+| `project/src/factions/*.ts` | Each faction's resources, tracks, cards, boards, pieces and rules text. |
+| `project/src/components.ts`, `project/src/art.ts` | Card templates, boards, tokens, popups and vector art. |
+| `project/src/setup.lua` | The **Setup** script behind the Set up buttons and the game's start popups. |
+| `project/scraps.tablecraft.json` | Internal source snapshot of the game for the contact sheet; not a portable import file. |
+| `project/preview.html` | Contact sheet of every card (`npm run dev`, then open `/games/scraps/project/preview.html`; add `?c=supports`, `?pairs`, `?pairs=technocracy` or `?back`). |
 
 Rebuild after editing the content or templates (from the repository root):
 
 ```powershell
-npx tsx games/scraps/build.ts
+npx tsx games/scraps/project/build.ts
 ```
 
 Name projects to build only those (`boilerwrights`, `technocracy`, `scraps`). The build rebuilds the table of each
 project's hosted room in place. Host the project in Stoliki, copy the room's MCP address from **AI access**, and put it
-in `games/scraps/.env` (git ignores it, since the address holds the room's key):
+in `games/scraps/project/.env` (git ignores it, since the address holds the room's key):
 
 ```
 TABLECRAFT_ROOM_BOILERWRIGHTS=http://127.0.0.1:3000/v1/database/<database>/route/mcp?key=<key>

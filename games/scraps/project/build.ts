@@ -1,9 +1,9 @@
 // Builds the Scraps projects through the Stoliki CLI and rebuilds their live rooms:
 //   Scraps · Boilerwrights, Scraps · Technocracy   one faction each, to look it over (a faction's own Set up button)
 //   Scraps                                         the game: every faction side by side, linked from the faction projects
-// Run from the repository root:  npx tsx games/scraps/build.ts [--zip] [--dry] [boilerwrights|technocracy|scraps …]
+// Run from the repository root:  npx tsx games/scraps/project/build.ts [--zip] [--dry] [boilerwrights|technocracy|scraps …]
 // Naming projects builds only those. Each project's room is the MCP address of a hosted table (Stoliki's AI access) in
-// games/scraps/.env (which git ignores, as an address holds the room's key): TABLECRAFT_ROOM_BOILERWRIGHTS,
+// games/scraps/project/.env (which git ignores, as an address holds the room's key): TABLECRAFT_ROOM_BOILERWRIGHTS,
 // TABLECRAFT_ROOM_TECHNOCRACY and TABLECRAFT_ROOM_SCRAPS (TABLECRAFT_ROOM is the Boilerwrights' too). --zip also writes
 // each project's portable ZIP to import into Stoliki; --dry rebuilds no room and writes each
 // room's batch to the temp folder instead. The combined game's ZIP is scraps.tablecraft.zip, a faction's
@@ -13,8 +13,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Component, Project } from '../../src/domain';
-import { createPortableZip, readPortableZip } from '../../src/portable';
+import type { Component, Project } from '../../../src/domain';
+import { createPortableZip, readPortableZip } from '../../../src/portable';
 import {
   ID, INC, achievements, artLibrary, board, buildings, factionPopup, flammable, flammableSupply, fullActions, icons, incinerator, joinedActions,
   markerSupply, markers, operators, pieceSupply, pieceToken, playersPopup, reminder, resourceArt, resourceSupplies, resourceTokens, rulebook,
@@ -24,7 +24,7 @@ import { GAME, RARITIES, fullOf, joinedOf, type Action, type Faction, type Modul
 import { FACTIONS } from './src/factions';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repo = resolve(here, '../..');
+const repo = resolve(here, '../../..');
 const dry = process.argv.includes('--dry');
 
 function cli(...args: string[]): any {
@@ -377,7 +377,8 @@ function buildProject(plan: ProjectPlan): Project {
   const file = plan.combined ? 'scraps.tablecraft' : `scraps-${plan.key}.tablecraft`;
   // The combined game holds every component: its snapshot feeds the contact sheet (preview.html).
   if (plan.combined) writeFileSync(join(here, `${file}.json`), JSON.stringify(saved, null, 2) + '\n');
-  if (process.argv.includes('--zip')) writeFileSync(join(here, `${file}.zip`), createPortableZip(saved));
+  // The ZIPs go next to the design documents, a folder up.
+  if (process.argv.includes('--zip')) writeFileSync(join(here, '..', `${file}.zip`), createPortableZip(saved));
   rmSync(work, { recursive: true, force: true });
   return saved.projects[0];
 }
@@ -388,7 +389,7 @@ for (const plan of wanted.length ? wanted : PROJECTS) {
   const built = buildProject(plan);
   const room = plan.env.map(key => env[key]).find(Boolean);
   if (room) await rebuildRoom(room, built, plan);
-  else console.log(`${plan.name}: no room (set ${plan.env[0]} in games/scraps/.env to a hosted table's MCP address to rebuild it).`);
+  else console.log(`${plan.name}: no room (set ${plan.env[0]} in games/scraps/project/.env to a hosted table's MCP address to rebuild it).`);
 }
 
 function envFile(file: string): Record<string, string> {

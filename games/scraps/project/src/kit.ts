@@ -1,7 +1,7 @@
 // Small drawing toolkit that produces Tablecraft DesignNode layers (adapted from games/arcane-assembly).
-import { makeNode, type Component, type DesignNode } from '../../../src/domain';
-import type { ConverterStep } from '../../../src/converters';
-import { splitPathSegment } from '../../../src/vectorGeometry';
+import { makeNode, type Component, type DesignNode } from '../../../../src/domain';
+import type { ConverterStep } from '../../../../src/converters';
+import { splitPathSegment } from '../../../../src/vectorGeometry';
 
 export const PAPER = '#F2EFE8', INK = '#24272D', MUTED = '#7D808A', WHITE = '#FFFFFF';
 export const TITLE = 'Oswald', BODY = 'Barlow', WORDMARK = 'Saira Stencil One';

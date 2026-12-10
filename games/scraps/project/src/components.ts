@@ -1,6 +1,6 @@
 // Component (template) builders. Every card type is one component whose CSV rows are the cards. Icons, art and
 // resource faces are designed once and nested, so changing them updates every card.
-import type { Component } from '../../../src/domain';
+import type { Component } from '../../../../src/domain';
 import { ART, NOTCH, RESOURCE_ART, boltPts, carvedOutlinePts, currentPts, factionGlyph, rarityOutline, rarityShape, shade, tint } from './art';
 import {
   GAME, RARITIES, keywordsOf, fullOf, joinedOf, type Action, type Board, type Faction, type Module, type Piece, type Rarity, type Resource,

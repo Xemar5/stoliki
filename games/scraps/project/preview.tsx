@@ -1,12 +1,12 @@
 // Contact sheet: renders every component variant with the app's own renderer.
-// Open /games/scraps/preview.html while `npm run dev` is running.
+// Open /games/scraps/project/preview.html while `npm run dev` is running.
 // Query: ?c=<id filter>&s=<scale>&back (render back faces), ?pairs[=<faction>] (a faction's joined actions next to
 // another faction's supporting actions, as setup pairs them; the first faction's by default)
 import { Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ComponentView } from '../../src/ComponentView';
-import '../../src/styles.css';
-import type { Component } from '../../src/domain';
+import { ComponentView } from '../../../src/ComponentView';
+import '../../../src/styles.css';
+import type { Component } from '../../../src/domain';
 
 const params = new URLSearchParams(location.search);
 const filter = params.get('c') ?? '', scale = Number(params.get('s') ?? 1), back = params.has('back');
